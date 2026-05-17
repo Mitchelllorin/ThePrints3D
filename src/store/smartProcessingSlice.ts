@@ -16,6 +16,7 @@ export interface SmartProcessingState {
   stageLabel: string
   correctionCount: number
   detectedWallTypes: import('../types').DetectedWallType[]
+  tracesRedoStack: import('../types').UserTrace[]
 }
 
 export const defaultSmartProcessingState: SmartProcessingState = {
@@ -27,4 +28,5 @@ export const defaultSmartProcessingState: SmartProcessingState = {
   stageLabel: 'Heuristic Detection',
   correctionCount: 0,
   detectedWallTypes: [],
+  tracesRedoStack: [],
 }

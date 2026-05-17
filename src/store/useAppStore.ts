@@ -178,6 +178,7 @@ interface AppState {
   smartStageLabel: string
   correctionCount: number
   detectedWallTypes: DetectedWallType[]
+  tracesRedoStack: UserTrace[]
 
   // Actions
   setView: (view: AppView) => void
@@ -215,6 +216,8 @@ interface AppState {
   correctElement: (wallId: string, wallTypeId: string) => void
   setProjectWallTypes: (types: WallType[]) => void
   exportCorrectionDataset: () => string
+  undoTrace: () => void
+  redoTrace: () => void
 }
 
 // ─── Store ─────────────────────────────────────────────────────────────────────
@@ -259,6 +262,7 @@ export const useAppStore = create<AppState>()(
     smartStageLabel: defaultSmartProcessingState.stageLabel,
     correctionCount: defaultSmartProcessingState.correctionCount,
     detectedWallTypes: [],
+    tracesRedoStack: [],
 
     setView: (view) =>
       set((s) => {
@@ -369,12 +373,14 @@ export const useAppStore = create<AppState>()(
         if (d) { d.status = 'processing'; d.parseProgress = 0 }
       })
 
+      const traces = get().userTraces
+      const types = get().projectWallTypes
       const patch = await runProcessor(drawing, (pct) => {
         set((s) => {
           const d = s.drawings.find((d) => d.id === id)
           if (d) d.parseProgress = pct
         })
-      })
+      }, undefined, traces, types)
 
       set((s) => {
         const d = s.drawings.find((d) => d.id === id)
@@ -557,6 +563,7 @@ export const useAppStore = create<AppState>()(
     clearTraces: () =>
       set((s) => {
         s.userTraces = []
+        s.tracesRedoStack = []
         s.seedMode = false
         s.smartStageLabel = 'Heuristic Detection'
       }),
@@ -564,7 +571,6 @@ export const useAppStore = create<AppState>()(
     processWithSeeds: async (drawingId) => {
       const drawing = get().drawings.find((d) => d.id === drawingId)
       if (!drawing) return
-      const traces = get().userTraces
       const types = get().projectWallTypes
 
       set((s) => {
@@ -572,38 +578,22 @@ export const useAppStore = create<AppState>()(
         s.smartStageLabel = 'Seed-guided Detection'
       })
 
-      const { rasterizeFile } = await import('../services/pdfRasterizer')
-      const { detectWalls } = await import('../services/enhancedWallDetector')
-      const { extractSeedFromTraces } = await import('../services/seedDetector')
-
       try {
-        const raster = await rasterizeFile(drawing.file, () => {})
-        const seeds = extractSeedFromTraces(traces)
-        const result = detectWalls(raster.imageData, seeds, types, drawing.scaleMmPerPx, {
-          edgeThreshold: 20,
-          minWallLengthPx: 40,
-          minWallThicknessPx: 2,
-          maxWallThicknessPx: 120,
-          mergeGapPx: 4,
-        })
+        await get().processDrawing(drawingId)
 
         set((s) => {
           const d = s.drawings.find((dr) => dr.id === drawingId)
           if (d) {
-            const autoWalls = d.parsedWalls.filter((w) => (w.source ?? 'auto') !== 'user')
-            const userWalls = d.parsedWalls.filter((w) => w.source === 'user')
-            const merged = mergeAutoAndUserWalls(autoWalls, userWalls)
-            d.parsedWalls = merged
+            s.detectedWallTypes = d.parsedWalls
+              .filter((w) => w.wallType && w.wallType !== 'unknown' && w.detectionConfidence != null)
+              .map((w) => ({
+                wallId: `${w.x1},${w.y1}`,
+                wallType: types.find((t) => t.id === w.wallType)!,
+                confidence: w.detectionConfidence!,
+                fromSeed: true,
+              }))
+              .filter((dwt) => dwt.wallType != null)
           }
-          s.detectedWallTypes = result
-            .filter((w) => w.wallTypeId && w.wallTypeId !== 'unknown')
-            .map((w) => ({
-              wallId: `${w.x1},${w.y1}`,
-              wallType: types.find((t) => t.id === w.wallTypeId)!,
-              confidence: w.confidence,
-              fromSeed: true,
-            }))
-            .filter((dwt) => dwt.wallType != null)
           s.smartStageLabel = 'Complete'
         })
       } catch {
@@ -638,5 +628,17 @@ export const useAppStore = create<AppState>()(
         correctionCount: state.correctionCount,
       }, null, 2)
     },
+
+    undoTrace: () =>
+      set((s) => {
+        const last = s.userTraces.pop()
+        if (last) s.tracesRedoStack.push(last)
+      }),
+
+    redoTrace: () =>
+      set((s) => {
+        const last = s.tracesRedoStack.pop()
+        if (last) s.userTraces.push(last)
+      }),
   }))
 )

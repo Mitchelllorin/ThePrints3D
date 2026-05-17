@@ -3,6 +3,7 @@ import { useAppStore } from '../../store/useAppStore'
 import type { Drawing, DrawingType } from '../../types'
 import ScaleCalibrator from './ScaleCalibrator'
 import WallTracer, { WALL_LEGEND_AUTO, WALL_LEGEND_LOW_CONFIDENCE, WALL_COLOR_USER } from './WallTracer'
+import WallTypeLegend from '../WallTypeLegend'
 import { buildPilotSnapshot, downloadPilotMetricsCsv } from '../../services/pilotMetrics'
 import { logEvent } from '../../services/logger'
 import styles from './DrawingManager.module.css'
@@ -323,18 +324,36 @@ function DrawingPreview({ drawing, onProcess, onCalibrate, onAddUserWall, onClea
   const userTraceCount = drawing.parsedWalls.filter((w) => w.source === 'user').length
 
   const userTraces = useAppStore((s) => s.userTraces)
+  const tracesRedoStack = useAppStore((s) => s.tracesRedoStack)
   const startTraceMode = useAppStore((s) => s.startTraceMode)
   const addTrace = useAppStore((s) => s.addTrace)
   const clearTraces = useAppStore((s) => s.clearTraces)
   const processWithSeeds = useAppStore((s) => s.processWithSeeds)
+  const undoTrace = useAppStore((s) => s.undoTrace)
+  const redoTrace = useAppStore((s) => s.redoTrace)
 
   const [smartTrace, setSmartTrace] = useState(false)
   const [activeTrace, setActiveTrace] = useState<[number, number][]>([])
   const [seedsProcessing, setSeedsProcessing] = useState(false)
+  const [configOpen, setConfigOpen] = useState(false)
+  const [freeform, setFreeform] = useState(false)
   const [imgNatural, setImgNatural] = useState({ w: 800, h: 600 })
   const imgRef = useRef<HTMLImageElement>(null)
   const activeTraceRef = useRef<[number, number][]>([])
+  const traceAnchorRef = useRef<[number, number] | null>(null)
   const drawingGuard = useRef(false)
+  const lastTapRef = useRef(0)
+  const projectWallTypes = useAppStore((s) => s.projectWallTypes)
+  const setProjectWallTypes = useAppStore((s) => s.setProjectWallTypes)
+  const detectedWallTypes = useAppStore((s) => s.detectedWallTypes)
+
+  const snapSegment = (from: [number, number], to: [number, number]): [number, number] => {
+    const dx = to[0] - from[0]
+    const dy = to[1] - from[1]
+    const angle = Math.abs(Math.atan2(dy, dx) * 180 / Math.PI)
+    if (angle >= 45 && angle <= 135) return [from[0], to[1]]
+    return [to[0], from[1]]
+  }
 
   const getImgCoords = (e: React.PointerEvent<SVGSVGElement>): [number, number] => {
     const rect = e.currentTarget.getBoundingClientRect()
@@ -347,25 +366,50 @@ function DrawingPreview({ drawing, onProcess, onCalibrate, onAddUserWall, onClea
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId)
     const pt = getImgCoords(e)
-    activeTraceRef.current = [pt]
-    setActiveTrace([pt])
+    if (freeform) {
+      activeTraceRef.current = [pt]
+      setActiveTrace([pt])
+    } else {
+      traceAnchorRef.current = pt
+      activeTraceRef.current = [pt, pt]
+      setActiveTrace([pt, pt])
+    }
     drawingGuard.current = true
+    const now = Date.now()
+    if (now - lastTapRef.current < 300) {
+      setFreeform((v) => !v)
+      lastTapRef.current = 0
+    } else {
+      lastTapRef.current = now
+    }
   }
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!drawingGuard.current) return
     const pt = getImgCoords(e)
-    activeTraceRef.current = [...activeTraceRef.current, pt]
-    setActiveTrace(activeTraceRef.current)
+    if (freeform) {
+      activeTraceRef.current = [...activeTraceRef.current, pt]
+      setActiveTrace(activeTraceRef.current)
+    } else if (traceAnchorRef.current) {
+      activeTraceRef.current = [traceAnchorRef.current, pt]
+      setActiveTrace([traceAnchorRef.current, pt])
+    }
   }
 
   const handlePointerUp = () => {
     if (!drawingGuard.current) return
     drawingGuard.current = false
     if (activeTraceRef.current.length >= 2) {
-      addTrace({ points: activeTraceRef.current, timestamp: Date.now() })
+      const pts = activeTraceRef.current
+      if (!freeform && traceAnchorRef.current) {
+        const snapped = snapSegment(traceAnchorRef.current, pts[pts.length - 1])
+        addTrace({ points: [traceAnchorRef.current, snapped], timestamp: Date.now() })
+      } else {
+        addTrace({ points: pts, timestamp: Date.now() })
+      }
     }
     activeTraceRef.current = []
+    traceAnchorRef.current = null
     setActiveTrace([])
   }
 
@@ -431,8 +475,25 @@ function DrawingPreview({ drawing, onProcess, onCalibrate, onAddUserWall, onClea
                   🧹 Clear Traces ({userTraceCount})
                 </button>
               )}
-              {smartTrace && (
+              <button
+                className={`${styles.actionBtn} ${configOpen ? styles.actionBtnActive : ''}`}
+                onClick={() => setConfigOpen((v) => !v)}
+                title="Detection config"
+              >
+                ⚙ Config
+              </button>
+              {(smartTrace || userTraces.length > 0) && (
                 <span className={styles.traceInfo}>{userTraces.length} trace{userTraces.length !== 1 ? 's' : ''}</span>
+              )}
+              {(smartTrace || userTraces.length > 0) && (
+                <>
+                  <button className={styles.traceBtn} onClick={undoTrace} disabled={userTraces.length === 0} title="Undo last trace">
+                    ↩
+                  </button>
+                  <button className={styles.traceBtn} onClick={redoTrace} disabled={tracesRedoStack.length === 0} title="Redo last undone trace">
+                    ↪
+                  </button>
+                </>
               )}
               {smartTrace && userTraces.length >= 2 && (
                 <button
@@ -470,7 +531,7 @@ function DrawingPreview({ drawing, onProcess, onCalibrate, onAddUserWall, onClea
         </div>
       )}
 
-      <div className={styles.previewCanvas}>
+      <div className={styles.previewCanvas} style={smartTrace ? { overflow: 'hidden' } : undefined}>
         <div style={{ transform: `scale(${scale})`, transformOrigin: 'top left', transition: 'transform 0.15s', position: 'relative' }}>
           {previewSrc ? (
             <div className={styles.previewImgWrap}>
@@ -482,6 +543,11 @@ function DrawingPreview({ drawing, onProcess, onCalibrate, onAddUserWall, onClea
                 draggable={false}
                 onLoad={(e) => setImgNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
               />
+              <div className={styles.imgZoomOverlay}>
+                <button className={styles.zoomBtn} onClick={() => setScale((s) => Math.min(4, s + 0.25))} title="Zoom in">+</button>
+                <span className={styles.zoomLabel}>{Math.round(scale * 100)}%</span>
+                <button className={styles.zoomBtn} onClick={() => setScale((s) => Math.max(0.25, s - 0.25))} title="Zoom out">−</button>
+              </div>
               {drawing.status === 'ready' && !smartTrace && (
                 <WallTracer
                   active={traceMode}
@@ -498,27 +564,48 @@ function DrawingPreview({ drawing, onProcess, onCalibrate, onAddUserWall, onClea
                     position: 'absolute', top: 0, left: 0,
                     width: '100%', height: '100%',
                     pointerEvents: 'auto', cursor: 'crosshair',
+                    touchAction: 'none',
                     zIndex: 10,
                   }}
                   onPointerDown={handlePointerDown}
                   onPointerMove={handlePointerMove}
                   onPointerUp={handlePointerUp}
                   onPointerCancel={handlePointerUp}
+                  onTouchStart={(e) => e.preventDefault()}
                 >
-                  {userTraces.map((trace, i) => (
-                    <polyline
-                      key={i}
-                      points={trace.points.map(p => `${p[0]},${p[1]}`).join(' ')}
-                      fill="none" stroke="#ffd700" strokeWidth={3}
-                      strokeLinecap="round" strokeLinejoin="round" opacity={0.8}
-                    />
-                  ))}
-                  {activeTrace.length > 1 && (
-                    <polyline
-                      points={activeTrace.map(p => `${p[0]},${p[1]}`).join(' ')}
+                  {!freeform && (
+                    <text x={10} y={24} fill="#ffd700" fontSize={14} fontWeight={700} opacity={0.7}>
+                      ⬟ Snapping to grid
+                    </text>
+                  )}
+                  {freeform && (
+                    <text x={10} y={24} fill="#ff6b6b" fontSize={14} fontWeight={700} opacity={0.7}>
+                      ✦ Freeform (double-tap to snap)
+                    </text>
+                  )}
+                  {userTraces.map((trace, i) => {
+                    const isSnapped = trace.points.length === 2
+                    if (isSnapped) {
+                      const [p1, p2] = trace.points
+                      return (
+                        <line key={i} x1={p1[0]} y1={p1[1]} x2={p2[0]} y2={p2[1]}
+                          stroke="#ffd700" strokeWidth={3} strokeLinecap="round" opacity={0.85} />
+                      )
+                    }
+                    return (
+                      <polyline key={i} points={trace.points.map(p => `${p[0]},${p[1]}`).join(' ')}
+                        fill="none" stroke="#ff6b6b" strokeWidth={3}
+                        strokeLinecap="round" strokeLinejoin="round" opacity={0.7} />
+                    )
+                  })}
+                  {!freeform && activeTrace.length === 2 && (
+                    <line x1={activeTrace[0][0]} y1={activeTrace[0][1]} x2={activeTrace[1][0]} y2={activeTrace[1][1]}
+                      stroke="#ff6b6b" strokeWidth={3} strokeLinecap="round" strokeDasharray="6 3" />
+                  )}
+                  {freeform && activeTrace.length > 1 && (
+                    <polyline points={activeTrace.map(p => `${p[0]},${p[1]}`).join(' ')}
                       fill="none" stroke="#ff6b6b" strokeWidth={3}
-                      strokeLinecap="round" strokeLinejoin="round" strokeDasharray="6 3"
-                    />
+                      strokeLinecap="round" strokeLinejoin="round" strokeDasharray="6 3" />
                   )}
                 </svg>
               )}
@@ -556,6 +643,36 @@ function DrawingPreview({ drawing, onProcess, onCalibrate, onAddUserWall, onClea
           </span>
         )}
       </div>
+
+      {configOpen && (
+        <div className={styles.configDrawer}>
+          <div className={styles.section}>
+            <h4>Wall Types</h4>
+            <WallTypeLegend
+              types={projectWallTypes}
+              onUpdateTypes={setProjectWallTypes}
+              detectedIds={detectedWallTypes.map((d) => d.wallType.id)}
+            />
+          </div>
+          <div className={styles.section}>
+            <h4>Scale</h4>
+            {drawing.scaleMmPerPx ? (
+              <label>{drawing.scaleMmPerPx.toFixed(3)} mm/px{drawing.scaleNotation ? ` (${drawing.scaleNotation})` : ''}</label>
+            ) : (
+              <label>
+                Not calibrated
+                <button className={styles.actionBtn} onClick={onCalibrate} style={{ marginTop: 4 }}>
+                  📏 Calibrate
+                </button>
+              </label>
+            )}
+          </div>
+          <div className={styles.section}>
+            <h4>Detection</h4>
+            <label>Edge threshold: {drawing.parseProgress > 0 ? `${drawing.parsedWalls.length} walls` : 'run Analyse'}</label>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

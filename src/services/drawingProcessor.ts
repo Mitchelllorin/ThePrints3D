@@ -1,13 +1,12 @@
 import { rasterizeFile } from './pdfRasterizer'
-import { detectWalls } from './wallDetector'
 import { inferFloorNumber } from './sheetParser'
 import { deriveScaleFromNotation } from './scaleParser'
 import { inferDiscipline, shouldDetectWalls } from './sheetDiscipline'
-import { classifyWallType, pxToMm, type DrywallConfig } from './wallTypeClassifier'
 import { extractRooms } from './roomExtractor'
 import { detectOpenings } from './openingDetector'
-import type { Drawing, ParsedWall } from '../types'
-import { detectWallsWithAI } from './aiWallDetector'
+import { detectWallsIntegrated } from './integratedDetector'
+import type { Drawing, UserTrace, WallType } from '../types'
+import type { DrywallConfig } from './wallTypeClassifier'
 
 export type DrawingPatch = Partial<Drawing>
 
@@ -16,14 +15,16 @@ export type DrawingPatch = Partial<Drawing>
  * Resolves with a patch to apply to the Drawing in the store.
  *
  * @param drywall Drywall configuration assumed when converting finished →
- *                framing thickness. Defaults to single-layer 5/8" both sides
- *                (residential). Override to 'double-layer' for fire-rated
- *                demising / shaft walls common in multi-unit / commercial.
+ *                framing thickness.
+ * @param userTraces Optional user-drawn traces to guide detection.
+ * @param wallTypes Optional project wall types for classification.
  */
 export async function processDrawing(
   drawing: Drawing,
   onProgress: (pct: number) => void,
   drywall: DrywallConfig = 'single-layer',
+  userTraces: UserTrace[] = [],
+  wallTypes: WallType[] = [],
 ): Promise<DrawingPatch> {
   try {
     let lastProgress = 0
@@ -57,90 +58,36 @@ export async function processDrawing(
       }
     }
 
-    // 3. Detect walls (runs in main thread — acceptable for most drawing sizes)
-    setProgress(82)
-    const isRasterPhoto = drawing.file.type.startsWith('image/')
-    let result = await detectWallsWithAI(raster.imageData)
-    if (!result) {
-      result = detectWalls(raster.imageData, {
-        // Stricter defaults reduce annotation noise (text/dimension lines)
-        edgeThreshold: isRasterPhoto ? 30 : 34,
-        minWallLengthPx: isRasterPhoto ? 55 : 70,
-        minWallThicknessPx: 3,
-        maxWallThicknessPx: 60,
-        requirePairedEdges: true,
-        mergeGapPx: 4,
-      })
-    }
-    if (result.walls.length === 0) {
-      // Stricter defaults reduce annotation noise (text/dimension lines)
-      // Fallback pass for noisy scans/photos where strict pairing can miss walls.
-      result = detectWalls(raster.imageData, {
-        edgeThreshold: isRasterPhoto ? 26 : 30,
-        minWallLengthPx: isRasterPhoto ? 40 : 55,
-        minWallThicknessPx: 2,
-        maxWallThicknessPx: 72,
-        requirePairedEdges: false,
-        mergeGapPx: 6,
-      })
-    }
-    if (result.walls.length === 0) {
-      // Third pass: very lenient — targets heavily degraded scans, low-contrast
-      // prints, and hand-drawn sketches where normal edge magnitudes are low.
-      result = detectWalls(raster.imageData, {
-        edgeThreshold: isRasterPhoto ? 16 : 20,
-        minWallLengthPx: isRasterPhoto ? 28 : 38,
-        minWallThicknessPx: 2,
-        maxWallThicknessPx: 120,
-        requirePairedEdges: false,
-        mergeGapPx: 8,
-      })
-    }
-    const classificationStats = result.stats
-    setProgress(92)
-
-    // 4. Derive scale from notation if available
+    // 3. Derive scale from notation if available
+    setProgress(80)
     let scaleMmPerPx: number | null = null
     if (raster.scaleNotation) {
       scaleMmPerPx = deriveScaleFromNotation(raster.scaleNotation)
     }
     const effectiveScale = scaleMmPerPx ?? drawing.scaleMmPerPx
 
-    // 5. Classify each detected wall into a structural type (2x4 / 2x6 / etc.)
-    //    Only meaningful once scale is known — otherwise leave as 'unknown'.
-    const walls: ParsedWall[] = result.walls.map((w) => {
-      const finishedMm = pxToMm(w.thickness, effectiveScale)
-      if (finishedMm === null) {
-        return {
-          ...w,
-          source: w.source ?? 'auto',
-          detectionConfidence: w.detectionConfidence ?? 0.65,
-          wallType: 'unknown' as const,
-        }
-      }
-      const c = classifyWallType(finishedMm, drywall)
-      return {
-        ...w,
-        source: w.source ?? 'auto',
-        detectionConfidence: w.detectionConfidence ?? c.confidence,
-        wallType: c.type,
-        framingMm: c.framingMm,
-        finishedMm: c.finishedMm,
-        typeConfidence: c.confidence,
-      }
+    // 4. Integrated detection: ensemble of heuristic + AI + seed-guided
+    setProgress(82)
+    const integrated = await detectWallsIntegrated(raster.imageData, {
+      drywall,
+      userTraces,
+      wallTypes,
+      scaleMmPerPx: effectiveScale,
     })
+    const walls = integrated.walls
+    setProgress(92)
 
-    // 6. Extract enclosed room regions from the rasterized image
+    // 5. Extract enclosed room regions from the rasterized image
     const rooms = extractRooms(raster.imageData, {
       scaleMmPerPx: effectiveScale,
     })
 
-    // 7. Detect door/window openings as gaps between co-linear wall segments
+    // 6. Detect door/window openings as gaps between co-linear wall segments
     const openings = detectOpenings(walls, {
       scaleMmPerPx: effectiveScale,
     })
 
-    // 8. Floor number from filename
+    // 7. Floor number from filename
     const floorNumber = inferFloorNumber(drawing.name)
 
     setProgress(100)
@@ -154,7 +101,6 @@ export async function processDrawing(
       parsedWalls: walls,
       parsedRooms: rooms,
       parsedOpenings: openings,
-      lineClassificationStats: classificationStats,
       parseProgress: 100,
       scaleNotation: raster.scaleNotation ?? drawing.scaleNotation,
       scaleMmPerPx: effectiveScale,

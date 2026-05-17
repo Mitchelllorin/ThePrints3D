@@ -42,6 +42,16 @@ export default function Sidebar() {
           <p className={styles.hint}>Select a drawing to preview it</p>
         </section>
       )}
+      {view === 'drawings' && (
+        <section className={styles.section}>
+          <h2 className={styles.sectionTitle}>Wall Types</h2>
+          <WallTypeLegend
+            types={projectWallTypes}
+            onUpdateTypes={setProjectWallTypes}
+            detectedIds={detectedWallTypes.map((d) => d.wallType.id)}
+          />
+        </section>
+      )}
 
       {view === 'upload' && (
         <section className={styles.section}>
