@@ -1,5 +1,5 @@
 {
-  "installCmd": "npm ci",
-  "buildCmd": "npm run build",
+  "installCmd": "npm install",
+  "buildCmd": "npx vite build",
   "outputDir": "dist"
 }
