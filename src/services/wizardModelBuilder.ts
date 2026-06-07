@@ -1,4 +1,6 @@
 import type { Wall3D, PlacedComponent } from '../types'
+import { buildAssembly } from './constructionLogicEngine'
+import type { ConstructionDecisionPlan } from './constructionDecisionEngine'
 
 export interface WizardBuildResult {
   walls: Wall3D[]
@@ -12,7 +14,16 @@ function n(answers: Record<string, string>, key: string, fallback: number): numb
   return isFinite(v) && v > 0 ? v : fallback
 }
 
-export function buildModelFromWizard(answers: Record<string, string>): WizardBuildResult {
+export function buildModelFromWizard(
+  answers: Record<string, string>,
+  decisionPlan?: ConstructionDecisionPlan,
+): WizardBuildResult {
+  const decisionModes = new Map(decisionPlan?.decisions.map((decision) => [decision.key, decision.status] as const) ?? [])
+  const isUnresolved = (key: string): boolean => {
+    const status = decisionModes.get(key)
+    return status === 'skipped' || status === 'deferred'
+  }
+
   // ─── Read all answers with defaults ─────────────────────────────────
   const foundationType = answers['foundation-type'] || 'monolithic-slab'
   const bldgLen = n(answers, 'building-length', 240)
@@ -25,10 +36,10 @@ export function buildModelFromWizard(answers: Record<string, string>): WizardBui
   const studSpacing = answers['stud-spacing'] || '16'
   const wallHt = n(answers, 'wall-height', 96)
   const wallThk = n(answers, 'wall-thickness', 4.5)
-  const hasDoors = answers['has-doors'] !== 'false'
+  const hasDoors = !isUnresolved('has-doors') && answers['has-doors'] !== 'false'
   const doorW = n(answers, 'door-width', 36)
   const doorH = n(answers, 'door-height', 80)
-  const hasWindows = answers['has-windows'] !== 'false'
+  const hasWindows = !isUnresolved('has-windows') && answers['has-windows'] !== 'false'
   const winW = n(answers, 'window-width', 48)
   const winH = n(answers, 'window-height', 36)
   const winSill = n(answers, 'window-sill', 36)
@@ -36,7 +47,7 @@ export function buildModelFromWizard(answers: Record<string, string>): WizardBui
   const roofPitch = n(answers, 'roof-pitch', 4)
   const roofOverhang = n(answers, 'roof-overhang', 12)
 
-  const hasElec = answers['has-electrical'] !== 'false'
+  const hasElec = !isUnresolved('has-electrical') && answers['has-electrical'] !== 'false'
   const outletCnt = Math.min(n(answers, 'outlet-count', 4), 20)
   const switchCnt = Math.min(n(answers, 'switch-count', 2), 10)
   const lightCnt = Math.min(n(answers, 'light-count', 1), 10)
@@ -54,7 +65,7 @@ export function buildModelFromWizard(answers: Record<string, string>): WizardBui
   const insulType = answers['insulation-type'] || 'batt'
 
   const drywallThk = answers['drywall-thickness'] || '0.5'
-  const hasFlooring = answers['has-flooring'] !== 'false'
+  const hasFlooring = !isUnresolved('has-flooring') && answers['has-flooring'] !== 'false'
   const hasAppliances = answers['has-appliances'] === 'true'
 
   const walls: Wall3D[] = []
@@ -62,10 +73,26 @@ export function buildModelFromWizard(answers: Record<string, string>): WizardBui
   const tradeLayerUpdates: { id: string; visible: boolean; opacity: number }[] = []
 
   // ─── Color maps ─────────────────────────────────────────────────────
-  const wallColor: Record<string, string> = {
-    wood: '#d97706', steel: '#94a3b8', concrete: '#64748b', icf: '#a78bfa',
+  const materialPresetByAnswer: Record<string, { id: string; label: string; description: string; thicknessMm: number; category: 'stud' | 'steel' | 'block' | 'other'; defaultLoadBearing: boolean; defaultInternal: boolean; color: string }> = {
+    wood: { id: 'stud-2x6', label: 'Wood Stud 2x6', description: 'Wizard assembly', thicknessMm: Math.max(90, Math.round(wallThk * 25.4)), category: 'stud', defaultLoadBearing: true, defaultInternal: false, color: '#b45309' },
+    steel: { id: 'steel-stud', label: 'Steel Stud', description: 'Wizard assembly', thicknessMm: Math.max(92, Math.round(wallThk * 25.4)), category: 'steel', defaultLoadBearing: false, defaultInternal: true, color: '#64748b' },
+    concrete: { id: 'concrete-wall', label: 'Concrete Wall', description: 'Wizard assembly', thicknessMm: Math.max(150, Math.round(wallThk * 25.4)), category: 'other', defaultLoadBearing: true, defaultInternal: false, color: '#78716c' },
+    icf: { id: 'icf', label: 'ICF', description: 'Wizard assembly', thicknessMm: Math.max(200, Math.round(wallThk * 25.4)), category: 'other', defaultLoadBearing: true, defaultInternal: false, color: '#8b5cf6' },
   }
-  const color = wallColor[wallMat] || '#d97706'
+  const preset = materialPresetByAnswer[wallMat] ?? materialPresetByAnswer.wood
+  const assembly = buildAssembly({
+    preset,
+    requestedThicknessMm: preset.thicknessMm,
+    requestedHeightMm: Math.round(wallHt * 25.4),
+    loadBearing: preset.defaultLoadBearing,
+    isInternal: preset.defaultInternal,
+    studSpacingOcIn: studSpacing === '24' ? 24 : 16,
+  })
+
+  const color = preset.color
+  const wallThicknessM = assembly.thicknessMm / 1000
+  const wallHeightM = assembly.heightMm / 1000
+  const wall3dType = assembly.wall3dType
 
   // ─── Foundation: footings ───────────────────────────────────────────
   // Footings are wider than foundation walls
@@ -179,7 +206,7 @@ export function buildModelFromWizard(answers: Record<string, string>): WizardBui
     }
     walls.push({
       id: '', start: [mx - len / 2, actualFloor, mz], end: [mx + len / 2, actualFloor, mz],
-      height: wallHt, thickness: wallThk, color, layer: 'structure', type: wallMat === 'concrete' ? 'block' : 'stud',
+      height: wallHeightM, thickness: wallThicknessM, color, layer: 'structure', type: wall3dType,
       openings: opens,
     })
     wallIdx++
@@ -188,7 +215,7 @@ export function buildModelFromWizard(answers: Record<string, string>): WizardBui
   // Interior partition (middle)
   walls.push({
     id: '', start: [0, actualFloor, bldgWd / 2], end: [bldgLen * 0.6, actualFloor, bldgWd / 2],
-    height: wallHt, thickness: wallThk * 0.7, color: '#d97706', layer: 'structure', type: 'stud',
+    height: wallHeightM, thickness: Math.max(0.07, wallThicknessM * 0.7), color: '#d97706', layer: 'structure', type: wall3dType,
     openings: hasDoors ? [{ id: '', wallId: '', type: 'door' as const, pos: 0.5, width: doorW - 4, height: doorH, sillHeight: 0 }] : [],
   })
 
@@ -338,7 +365,7 @@ export function buildModelFromWizard(answers: Record<string, string>): WizardBui
   }
 
   // ─── Finishes: furniture placeholder if appliances ───────────────────
-  if (hasAppliances) {
+  if (!isUnresolved('has-appliances') && hasAppliances) {
     components.push({
       id: '', type: 'appliance', label: 'Refrigerator',
       position: [bldgLen * 0.15, actualFloor + 18, bldgWd * 0.1],

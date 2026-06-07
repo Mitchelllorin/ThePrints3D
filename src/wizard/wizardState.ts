@@ -1,4 +1,5 @@
 import { wizardGroups, getStepsInGroup, type WizardGroup } from './wizardGroups'
+import { flattenVisibleSubQuestions } from '../services/wizardFlow'
 
 export interface WizardNavigationState {
   currentGroupIndex: number
@@ -29,7 +30,8 @@ export function canGoForward(
 ): boolean {
   const step = getCurrentStep(state)
   if (!step) return false
-  return step.subQuestions.every((sq) => answers[sq.id] !== undefined)
+  const visible = flattenVisibleSubQuestions(step.subQuestions, answers)
+  return visible.every((sq) => answers[sq.id] !== undefined)
 }
 
 export function isLastStepInGroup(state: WizardNavigationState): boolean {
@@ -81,7 +83,8 @@ export function getMissingFields(
 ): string[] {
   const step = getCurrentStep(state)
   if (!step) return []
-  return step.subQuestions
+  const visible = flattenVisibleSubQuestions(step.subQuestions, answers)
+  return visible
     .filter((sq) => answers[sq.id] === undefined)
     .map((sq) => sq.label)
 }

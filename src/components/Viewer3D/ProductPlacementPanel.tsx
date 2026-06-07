@@ -3,6 +3,11 @@ import { useAppStore } from '../../store/useAppStore'
 import type { ProductCatalogItem, ProductCategory } from '../../types/products'
 import styles from './ProductPlacementPanel.module.css'
 
+interface ProductPlacementPanelProps {
+  onClose?: () => void
+  topOffset?: number
+}
+
 const CATEGORY_LABELS: Record<ProductCategory, string> = {
   doors: 'Doors',
   windows: 'Windows',
@@ -18,7 +23,7 @@ const PLACEMENT_GRID_SPACING = 1.2
 const PLACEMENT_DEFAULT_HEIGHT = 0.3
 const PLACEMENT_GRID_CENTER_OFFSET = 2
 
-export default function ProductPlacementPanel() {
+export default function ProductPlacementPanel({ onClose, topOffset = 12 }: ProductPlacementPanelProps) {
   const productCatalog = useAppStore((s) => s.productCatalog)
   const productPlacements = useAppStore((s) => s.productPlacements)
   const setProductCatalog = useAppStore((s) => s.setProductCatalog)
@@ -84,12 +89,17 @@ export default function ProductPlacementPanel() {
   }
 
   return (
-    <aside className={styles.panel}>
+    <aside className={styles.panel} style={{ ['--panel-top' as '--panel-top']: `${topOffset}px` }}>
       <div className={styles.header}>
         <h3>Product Catalogue</h3>
-        {productPlacements.length > 0 && (
-          <button className={styles.btn} onClick={clearProductPlacements}>Clear</button>
-        )}
+        <div className={styles.headerActions}>
+          {productPlacements.length > 0 && (
+            <button className={styles.btn} onClick={clearProductPlacements}>Clear</button>
+          )}
+          {onClose && (
+            <button className={styles.closeBtn} onClick={onClose} title="Close product catalogue">✕</button>
+          )}
+        </div>
       </div>
 
       <div className={styles.field}>

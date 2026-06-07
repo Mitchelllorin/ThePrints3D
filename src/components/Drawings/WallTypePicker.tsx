@@ -1,5 +1,13 @@
 import { useState } from 'react'
 import type { ParsedWall, WallTypePreset } from '../../types'
+import { getWallMemory, setWallMemory } from '../../wizard/wallMemory'
+import {
+  WALL_FRAMING_SYSTEMS,
+  WALL_GAUGE_OPTIONS,
+  WALL_HEIGHT_OPTIONS,
+  WALL_SIZE_OPTIONS,
+  WALL_TRACK_OPTIONS,
+} from '../../data/wallSpecLibrary'
 import styles from './WallTypePicker.module.css'
 
 const STORAGE_KEY = 'blueprint3d-wall-preset'
@@ -33,14 +41,22 @@ const CATEGORY_LABELS: Record<string, string> = {
 }
 
 export default function WallTypePicker({ wall, position, onConfirm, onDismiss, onContinueDrawing }: WallTypePickerProps) {
-  const lastPresetId = typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null
+  const memory = getWallMemory()
+  const lastPresetId = typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : memory.presetId
   const defaultPreset = WALL_PRESETS.find((p) => p.id === lastPresetId) ?? WALL_PRESETS[0]
   const [selectedPreset, setSelectedPreset] = useState<WallTypePreset>(defaultPreset)
   const [customMm, setCustomMm] = useState('')
   const [showCustom, setShowCustom] = useState(false)
-  const [loadBearing, setLoadBearing] = useState(WALL_PRESETS[0].defaultLoadBearing)
-  const [isInternal, setIsInternal] = useState(WALL_PRESETS[0].defaultInternal)
+  const [loadBearing, setLoadBearing] = useState(memory.loadBearing)
+  const [isInternal, setIsInternal] = useState(memory.isInternal)
   const [showFullList, setShowFullList] = useState(false)
+  const [wallHeightMm, setWallHeightMm] = useState(String(memory.wallHeightMm))
+  const [framingSystem, setFramingSystem] = useState<ParsedWall['framingSystem']>(memory.framingSystem)
+  const [studSize, setStudSize] = useState(memory.studSize)
+  const [studGauge, setStudGauge] = useState(memory.studGauge)
+  const [trackType, setTrackType] = useState(memory.trackType)
+  const [topPlateCount, setTopPlateCount] = useState(memory.topPlateCount)
+  const [bottomPlateCount, setBottomPlateCount] = useState(memory.bottomPlateCount)
 
   const handlePresetSelect = (p: WallTypePreset) => {
     setSelectedPreset(p)
@@ -50,16 +66,47 @@ export default function WallTypePicker({ wall, position, onConfirm, onDismiss, o
     localStorage.setItem(STORAGE_KEY, p.id)
   }
 
-  const handleConfirm = () => {
-    const thicknessMm = showCustom ? parseFloat(customMm) || selectedPreset.thicknessMm : selectedPreset.thicknessMm
-    onConfirm({
-      ...wall,
-      framingMm: thicknessMm,
-      finishedMm: thicknessMm + (isInternal ? 25 : 50),
-      wallType: selectedPreset.id as any,
-      isLoadBearing: loadBearing,
+  const wallThicknessMm = showCustom ? parseFloat(customMm) || selectedPreset.thicknessMm : selectedPreset.thicknessMm
+  const resolvedWallHeightMm = parseFloat(wallHeightMm) || 2743
+  const filteredSizes = WALL_SIZE_OPTIONS.filter((o) => o.family === framingSystem || o.family === 'other')
+  const filteredGauges = WALL_GAUGE_OPTIONS.filter((o) => o.family === framingSystem || o.family === 'other')
+  const filteredTracks = WALL_TRACK_OPTIONS.filter((o) => o.family === framingSystem || o.family === 'other')
+
+  const buildEnrichedWall = (): ParsedWall => ({
+    ...wall,
+    framingMm: wallThicknessMm,
+    finishedMm: wallThicknessMm + (isInternal ? 25 : 50),
+    wallType: selectedPreset.id as any,
+    isLoadBearing: loadBearing,
+    isInternal,
+    wallHeightMm: resolvedWallHeightMm,
+    framingSystem,
+    studSize,
+    studGauge,
+    trackType,
+    topPlateCount,
+    bottomPlateCount,
+  })
+
+  const persistWallSpec = () => {
+    setWallMemory({
+      thicknessMm: wallThicknessMm,
+      presetId: selectedPreset.id,
+      loadBearing,
       isInternal,
+      wallHeightMm: resolvedWallHeightMm,
+      framingSystem: framingSystem ?? 'other',
+      studSize,
+      studGauge,
+      trackType,
+      topPlateCount,
+      bottomPlateCount,
     })
+  }
+
+  const handleConfirm = () => {
+    persistWallSpec()
+    onConfirm(buildEnrichedWall())
   }
 
   const categories = [...new Set(WALL_PRESETS.map(p => p.category))] as string[]
@@ -155,6 +202,69 @@ export default function WallTypePicker({ wall, position, onConfirm, onDismiss, o
           )}
         </div>
 
+        <div className={styles.customRow}>
+          <label className={styles.customLabel}>Wall Height (mm)</label>
+          <div className={styles.customInputRow}>
+            <select className={styles.customInput} value={wallHeightMm} onChange={(e) => setWallHeightMm(e.target.value)}>
+              {WALL_HEIGHT_OPTIONS.map((o) => (
+                <option key={o.id} value={o.mm}>{o.label}</option>
+              ))}
+              <option value={wallHeightMm}>Custom: {resolvedWallHeightMm} mm</option>
+            </select>
+            <span className={styles.customUnit}>mm</span>
+          </div>
+        </div>
+
+        <div className={styles.customRow}>
+          <label className={styles.customLabel}>Framing System</label>
+          <select className={styles.customInput} value={framingSystem ?? 'other'} onChange={(e) => setFramingSystem(e.target.value as ParsedWall['framingSystem'])}>
+            {WALL_FRAMING_SYSTEMS.map((s) => (
+              <option key={s.id} value={s.id}>{s.label}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className={styles.customRow}>
+          <label className={styles.customLabel}>Stud Size</label>
+          <select className={styles.customInput} value={studSize} onChange={(e) => setStudSize(e.target.value)}>
+            {filteredSizes.map((o) => (
+              <option key={o.id} value={o.label}>{o.label}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className={styles.customRow}>
+          <label className={styles.customLabel}>Stud Gauge</label>
+          <select className={styles.customInput} value={studGauge} onChange={(e) => setStudGauge(e.target.value)}>
+            {filteredGauges.map((o) => (
+              <option key={o.id} value={o.label}>{o.label}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className={styles.customRow}>
+          <label className={styles.customLabel}>Track Type</label>
+          <select className={styles.customInput} value={trackType} onChange={(e) => setTrackType(e.target.value)}>
+            {filteredTracks.map((o) => (
+              <option key={o.id} value={o.label}>{o.label}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className={styles.customRow}>
+          <label className={styles.customLabel}>Top / Bottom Plates</label>
+          <div className={styles.customInputRow}>
+            <select className={styles.customInput} value={topPlateCount} onChange={(e) => setTopPlateCount(parseInt(e.target.value, 10))}>
+              <option value={1}>Top: 1</option>
+              <option value={2}>Top: 2</option>
+            </select>
+            <select className={styles.customInput} value={bottomPlateCount} onChange={(e) => setBottomPlateCount(parseInt(e.target.value, 10))}>
+              <option value={1}>Bottom: 1</option>
+              <option value={2}>Bottom: 2</option>
+            </select>
+          </div>
+        </div>
+
         {showCustom && customMm && (
           <div className={styles.preview}>
             {customMm}mm wall • {loadBearing ? 'Load-bearing' : 'Non-load-bearing'} • {isInternal ? 'Internal' : 'External'}
@@ -165,14 +275,10 @@ export default function WallTypePicker({ wall, position, onConfirm, onDismiss, o
           <button className={styles.confirmBtn} onClick={handleConfirm}>
             ✓ Apply
           </button>
-          <button className={styles.continueBtn} onClick={() => { onContinueDrawing?.({
-            ...wall,
-            framingMm: showCustom ? parseFloat(customMm) || selectedPreset.thicknessMm : selectedPreset.thicknessMm,
-            finishedMm: (showCustom ? parseFloat(customMm) || selectedPreset.thicknessMm : selectedPreset.thicknessMm) + (isInternal ? 25 : 50),
-            wallType: selectedPreset.id as any,
-            isLoadBearing: loadBearing,
-            isInternal,
-          }) }}>
+          <button className={styles.continueBtn} onClick={() => {
+            persistWallSpec()
+            onContinueDrawing?.(buildEnrichedWall())
+          }}>
             ✓ Apply & Continue Drawing
           </button>
           <button className={styles.dismissBtn} onClick={onDismiss}>

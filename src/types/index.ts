@@ -47,6 +47,20 @@ export interface ParsedWall {
   isLoadBearing?: boolean
   /** User-assigned: whether this wall is internal (vs exterior) */
   isInternal?: boolean
+  /** User-assigned wall height in millimetres */
+  wallHeightMm?: number
+  /** Primary framing/material system selected by user */
+  framingSystem?: 'wood-stud' | 'steel-stud' | 'masonry' | 'other'
+  /** User-selected stud depth/profile (label form for flexible catalogs) */
+  studSize?: string
+  /** User-selected steel/wood gauge designation */
+  studGauge?: string
+  /** User-selected track profile/type */
+  trackType?: string
+  /** User-selected top plate count (typically 1 or 2) */
+  topPlateCount?: number
+  /** User-selected bottom plate count (typically 1 or 2) */
+  bottomPlateCount?: number
 }
 
 export interface WallTypePreset {

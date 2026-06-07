@@ -1,6 +1,6 @@
 .hud {
   position: absolute;
-  top: 16px;
+  top: 64px;
   right: 16px;
   display: flex;
   flex-direction: column;

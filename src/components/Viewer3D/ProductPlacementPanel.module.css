@@ -1,10 +1,10 @@
 .panel {
   position: absolute;
   right: 12px;
-  top: 12px;
+  top: var(--panel-top, 12px);
   z-index: 12;
   width: 320px;
-  max-height: calc(100% - 24px);
+  max-height: calc(100% - var(--panel-top, 12px) - 12px);
   overflow: auto;
   background: rgba(15, 23, 42, 0.92);
   border: 1px solid #1e293b;
@@ -20,6 +20,12 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .header h3 {
@@ -54,6 +60,22 @@
 }
 
 .btn:hover {
+  background: #334155;
+}
+
+.closeBtn {
+  width: 32px;
+  height: 32px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #cbd5e1;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.closeBtn:hover {
   background: #334155;
 }
 

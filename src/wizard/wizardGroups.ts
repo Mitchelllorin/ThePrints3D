@@ -1,4 +1,4 @@
-import { wizardSteps, type WizardStep } from '../services/wizardFlow'
+import { flattenVisibleSubQuestions, wizardSteps, type WizardStep } from '../services/wizardFlow'
 
 export interface WizardGroup {
   id: string
@@ -81,7 +81,8 @@ export function getGroupProgress(
   let answered = 0
   let total = 0
   for (const step of steps) {
-    for (const sq of step.subQuestions) {
+    const visible = flattenVisibleSubQuestions(step.subQuestions, answers)
+    for (const sq of visible) {
       total++
       if (answers[sq.id] !== undefined) answered++
     }
@@ -103,7 +104,8 @@ export function getOverallProgress(
   for (const group of wizardGroups) {
     const steps = getStepsInGroup(group)
     for (const step of steps) {
-      for (const sq of step.subQuestions) {
+      const visible = flattenVisibleSubQuestions(step.subQuestions, answers)
+      for (const sq of visible) {
         total++
         if (answers[sq.id] !== undefined) answered++
       }
@@ -125,7 +127,8 @@ export function getGroupStepProgress(
   const steps = getStepsInGroup(group)
   let completedSteps = 0
   for (const step of steps) {
-    const allAnswered = step.subQuestions.every((sq) => answers[sq.id] !== undefined)
+    const visible = flattenVisibleSubQuestions(step.subQuestions, answers)
+    const allAnswered = visible.every((sq) => answers[sq.id] !== undefined)
     if (allAnswered) completedSteps++
   }
   return { done: completedSteps === steps.length, totalSteps: steps.length, completedSteps }

@@ -8,6 +8,10 @@ import {
 import { pushState } from '../../services/editing/undoRedo'
 import styles from './ModelViewer.module.css'
 
+interface PropertiesPanelProps {
+  onClose?: () => void
+}
+
 interface PropRowProps {
   label: string
   value: string
@@ -61,7 +65,7 @@ function EditablePropRow({ label, value, onChange, step = 0.01 }: EditablePropRo
   )
 }
 
-export default function PropertiesPanel() {
+export default function PropertiesPanel({ onClose }: PropertiesPanelProps) {
   const [selected, setSelected] = useState<THREE.Object3D | null>(() => getSelectedObject())
 
   useEffect(() => onSelectionChange((obj) => { setSelected(obj) }), [])
@@ -98,6 +102,7 @@ export default function PropertiesPanel() {
       <aside className={styles.propertiesPanel}>
         <div className={styles.propertiesHeader}>
           <h3 className={styles.propertiesTitle}>Properties</h3>
+          {onClose && <button className={styles.propertiesClose} onClick={onClose} title="Close">✕</button>}
         </div>
         <div className={styles.propertiesBody}>
           <div className={styles.propNone}>Select an object</div>
@@ -117,7 +122,7 @@ export default function PropertiesPanel() {
     <aside className={styles.propertiesPanel}>
       <div className={styles.propertiesHeader}>
         <h3 className={styles.propertiesTitle}>Properties</h3>
-        <button className={styles.propertiesClose} onClick={clearSelection} title="Close">✕</button>
+        <button className={styles.propertiesClose} onClick={onClose ?? clearSelection} title="Close">✕</button>
       </div>
       <div className={styles.propertiesBody}>
         {/* Type */}

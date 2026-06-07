@@ -330,7 +330,7 @@ function buildMEPProcedural(
 const ROOM_TINTS = [
   '#bfdbfe', // blue-200
   '#bbf7d0', // green-200
-  '#fde68a', // amber-200
+  '#c7d2fe', // indigo-200
   '#fecaca', // red-200
   '#e9d5ff', // purple-200
   '#fed7aa', // orange-200

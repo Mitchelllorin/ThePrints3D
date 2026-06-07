@@ -4,6 +4,11 @@ import { SAMPLE_DRAWINGS, renderSvgToPng } from '../../data/sampleDrawings'
 import type { SampleDrawingDef } from '../../data/sampleDrawings'
 import styles from './SampleDrawingGallery.module.css'
 
+interface SampleDrawingGalleryProps {
+  embedded?: boolean
+  onClose?: () => void
+}
+
 function difficultyLabel(d: SampleDrawingDef['difficulty']): { label: string; className: string } {
   switch (d) {
     case 'simple':       return { label: 'SIMPLE', className: styles.badgeSimple }
@@ -20,10 +25,19 @@ function difficultyIcon(d: SampleDrawingDef['difficulty']): string {
   }
 }
 
-export default function SampleDrawingGallery() {
+export default function SampleDrawingGallery({ embedded = false, onClose }: SampleDrawingGalleryProps) {
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState<string | null>(null)
   const addDrawings = useAppStore((s) => s.addDrawings)
+
+  const isOpen = embedded || open
+  const closeGallery = () => {
+    if (embedded) {
+      onClose?.()
+      return
+    }
+    setOpen(false)
+  }
 
   const handleSelect = async (sample: SampleDrawingDef) => {
     setLoading(sample.id)
@@ -53,7 +67,7 @@ export default function SampleDrawingGallery() {
         store.setCalibrationPendingDrawingId(d.id)
         store.processDrawing(d.id)
       }
-      setOpen(false)
+      closeGallery()
     } catch (err) {
       console.error('Failed to load sample drawing:', err)
       alert('Could not load sample drawing. Try again.')
@@ -64,16 +78,18 @@ export default function SampleDrawingGallery() {
 
   return (
     <>
-      <button className={styles.trigger} onClick={() => setOpen(true)} title="Load a sample drawing to test with">
-        📋 Sample Drawings
-      </button>
+      {!embedded && (
+        <button className={styles.trigger} onClick={() => setOpen(true)} title="Load a sample drawing to test with">
+          📋 Sample Drawings
+        </button>
+      )}
 
-      {open && (
-        <div className={styles.overlay} onClick={() => setOpen(false)}>
+      {isOpen && (
+        <div className={styles.overlay} onClick={closeGallery}>
           <div className={styles.panel} onClick={(e) => e.stopPropagation()}>
             <div className={styles.header}>
               <span className={styles.title}>Sample Drawings</span>
-              <button className={styles.closeBtn} onClick={() => setOpen(false)}>✕</button>
+              <button className={styles.closeBtn} onClick={closeGallery}>✕</button>
             </div>
             <p className={styles.subtitle}>
               Pick a pre-built floor plan to test the pipeline instantly. No upload needed.

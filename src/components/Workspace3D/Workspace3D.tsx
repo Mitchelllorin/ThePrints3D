@@ -56,16 +56,16 @@ function GridFloor() {
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]} receiveShadow>
         <planeGeometry args={[80, 80]} />
-        <meshStandardMaterial color="#0f172a" roughness={0.9} />
+        <meshStandardMaterial color="#0b1220" roughness={0.9} />
       </mesh>
       <Grid
         args={[60, 60]}
         cellSize={1}
-        cellThickness={0.5}
-        cellColor="#1e293b"
+        cellThickness={0.8}
+        cellColor="#334155"
         sectionSize={5}
-        sectionThickness={1}
-        sectionColor="#334155"
+        sectionThickness={1.6}
+        sectionColor="#64748b"
         fadeDistance={80}
         position={[0, 0, 0]}
       />
@@ -990,8 +990,10 @@ export default function Workspace3D() {
   const calibrationPendingDrawingId = useAppStore((s) => s.calibrationPendingDrawingId)
   const controlsRef = useRef<OrbitControlsImpl | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [showDrawings, setShowDrawings] = useState(drawings.length === 0)
+  const [showDrawings, setShowDrawings] = useState(false)
   const [showGallery, setShowGallery] = useState(false)
+  const [showPropertiesPanel, setShowPropertiesPanel] = useState(false)
+  const [showProductPanel, setShowProductPanel] = useState(false)
 
   // Dynamically adjust OrbitControls mouse buttons by tool mode
   useEffect(() => {
@@ -1035,15 +1037,34 @@ export default function Workspace3D() {
     setPendingForm(null)
   }
 
-  useEffect(() => {
-    if (drawings.length === 0) {
-      setShowDrawings(true)
-    }
-  }, [drawings.length])
-
   const handleGoToWorkspace = () => setShowDrawings(false)
 
   const handleGoToDrawings = () => setShowDrawings(true)
+
+  const closeWorkspaceOverlays = useCallback(() => {
+    setModalOpen(null)
+    setWizardOpen(false)
+    setSettingsOpen(false)
+    setSidebarOpen(false)
+    setActivePanel(null)
+    setSelectedWallId(null)
+    setPendingForm(null)
+    setShowGallery(false)
+    setShowPropertiesPanel(false)
+    setShowProductPanel(false)
+
+    const s = useAppStore.getState()
+    if (s.drawStart) s.setDrawStart(null)
+    if (s.wallTypePromptWallId) s.setWallTypePromptWallId(null)
+    if (s.calibrationPendingDrawingId) {
+      s.setCalibrationPendingDrawingId(null)
+      s.clearCalibrationPoints()
+    }
+    if (s.activeTool !== 'select') {
+      s.setActiveTool('select')
+      s.setCurrentMode('idle')
+    }
+  }, [setModalOpen, setWizardOpen, setSettingsOpen, setSidebarOpen, setActivePanel, setSelectedWallId])
 
   // ─── Wall click handler ─────────────────────────────────
   const onWallClick = useCallback((id: string) => {
@@ -1061,16 +1082,18 @@ export default function Workspace3D() {
   // ─── Keyboard shortcuts ─────────────────────────────────
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null
+      const tag = target?.tagName?.toLowerCase()
+      const isTypingTarget = tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable
+
       if (e.key === 'Escape') {
-        if (modalOpen) { setModalOpen(null); return }
-        if (wizardOpen) { setWizardOpen(false); return }
-        // Cancel in-progress wall draw first
-        const s = useAppStore.getState()
-        if (s.drawStart) { s.setDrawStart(null); return }
-        if (activeTool !== 'select') { setActiveTool('select'); setCurrentMode('idle'); return }
-        setSelectedWallId(null)
-        setActivePanel(null)
+        e.preventDefault()
+        closeWorkspaceOverlays()
+        return
       }
+
+      if (isTypingTarget) return
+
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (selectedWallId && !modalOpen) { removeWall(selectedWallId); setSelectedWallId(null) }
       }
@@ -1090,7 +1113,7 @@ export default function Workspace3D() {
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [modalOpen, wizardOpen, activeTool, selectedWallId, walls, setActiveTool, setCurrentMode, setWizardOpen, setModalOpen, setSelectedWallId, setActivePanel, removeWall, undo, redo])
+  }, [modalOpen, activeTool, selectedWallId, walls, setActiveTool, setCurrentMode, setSelectedWallId, removeWall, undo, redo, closeWorkspaceOverlays])
 
   // ─── Floorplan import ───────────────────────────────────
   const handleFloorplanImport = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1187,48 +1210,58 @@ export default function Workspace3D() {
   return (
     <div className={styles.workspace}>
       <div className={styles.canvasArea}>
-        {/* Top bar */}
+        {/* ── Unified top bar ────────────────────────────── */}
         <div className={styles.topBar}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <button className={styles.backBtn} onClick={handleGoToDrawings}>
-              ← Drawings
-            </button>
-            <div className={styles.brand}>
-              <span style={{ color: '#38bdf8' }}>Blue</span>Print3D
-            </div>
+          {/* Brand */}
+          <div className={styles.topBarBrand}>
+            <span className={styles.brandBlue}>Blue</span>Print3D
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <button className={styles.backBtn} onClick={() => setShowGallery(true)} title="Load a sample drawing">
-              📋 Samples
-            </button>
-            <button className={styles.backBtn} onClick={() => setWizardOpen(!wizardOpen)} title="Building wizard">
-              🧙 {wizardOpen ? 'Hide Wizard' : 'Wizard'}
-            </button>
-            <button className={styles.backBtn} onClick={() => setSettingsOpen(!settingsOpen)}>
-              ⚙ {settingsOpen ? 'Hide' : 'Settings'}
-            </button>
-            <button className={styles.backBtn} onClick={() => setSidebarOpen(!sidebarOpen)}>
-              {sidebarOpen ? '▶' : '◀'} Layers
-            </button>
-          </div>
-        </div>
 
-        {/* Toolbar (left) */}
-        <div className={styles.toolbar}>
-          {tools.map((tool) => (
-            <button
-              key={tool.id}
-              className={`${styles.toolBtn} ${activeTool === tool.id ? styles.toolBtnActive : ''}`}
-              onClick={() => {
-                setActiveTool(activeTool === tool.id ? 'select' : tool.id)
-                setCurrentMode(activeTool === tool.id ? 'idle' : `tool-${tool.id}`)
-              }}
-              title={tool.label}
-            >
-              {tool.icon}
-              <span className={styles.toolLabel}>{tool.label}</span>
+          {/* Drawing tools */}
+          <div className={styles.topBarTools}>
+            {tools.map((tool) => (
+              <button
+                key={tool.id}
+                className={`${styles.topBarBtn} ${activeTool === tool.id ? styles.topBarBtnActive : ''}`}
+                onClick={() => {
+                  setActiveTool(activeTool === tool.id ? 'select' : tool.id)
+                  setCurrentMode(activeTool === tool.id ? 'idle' : `tool-${tool.id}`)
+                }}
+                title={tool.label}
+              >
+                <span className={styles.topBarBtnIcon}>{tool.icon}</span>
+                <span className={styles.topBarBtnLabel}>{tool.label}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* Panel toggles */}
+          <div className={styles.topBarPanels}>
+            <div className={styles.topBarSep} />
+            {([
+              { icon: '📋', label: 'Samples',    active: showGallery,         onClick: () => setShowGallery((v) => !v) },
+              { icon: '🧙', label: 'Wizard',     active: wizardOpen,          onClick: () => setWizardOpen((v) => !v) },
+              { icon: '🗂', label: 'Layers',     active: sidebarOpen,         onClick: () => setSidebarOpen((v) => !v) },
+              { icon: '🧩', label: 'Props',      active: showPropertiesPanel, onClick: () => setShowPropertiesPanel((v) => !v) },
+              { icon: '🛍', label: 'Catalog',    active: showProductPanel,    onClick: () => setShowProductPanel((v) => !v) },
+              { icon: '⚙',  label: 'Settings',  active: settingsOpen,        onClick: () => setSettingsOpen((v) => !v) },
+            ] as const).map(({ icon, label, active, onClick }) => (
+              <button
+                key={label}
+                className={`${styles.topBarBtn} ${active ? styles.topBarBtnActive : ''}`}
+                onClick={onClick}
+                title={label}
+              >
+                <span className={styles.topBarBtnIcon}>{icon}</span>
+                <span className={styles.topBarBtnLabel}>{label}</span>
+              </button>
+            ))}
+            <div className={styles.topBarSep} />
+            <button className={styles.topBarBtn} onClick={handleGoToDrawings} title="Go to drawings list">
+              <span className={styles.topBarBtnIcon}>←</span>
+              <span className={styles.topBarBtnLabel}>Drawings</span>
             </button>
-          ))}
+          </div>
         </div>
 
         {/* Right panels */}
@@ -1238,7 +1271,7 @@ export default function Workspace3D() {
             <div className={styles.panel}>
               <div className={styles.panelHeader}>
                 Trade Layers
-                <button className={styles.panelClose} onClick={() => setSidebarOpen(false)}>✕</button>
+                <button className={styles.panelClose} onClick={() => setSidebarOpen(false)} aria-label="Close trade layers">✕ Close</button>
               </div>
               <div className={styles.panelBody}>
                 {tradeLayers.map((layer) => (
@@ -1434,7 +1467,7 @@ export default function Workspace3D() {
         {/* Status bar */}
         <div className={styles.statusBar}>
           <div className={styles.statusHint}>
-            <span>{toolHint}</span>
+            <span>{toolHint} | Esc: Close all menus/tools</span>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <span>{walls.length} walls</span>
@@ -1449,12 +1482,7 @@ export default function Workspace3D() {
 
         {/* Sample Drawing Gallery Modal */}
         {showGallery && (
-          <div className={styles.modalOverlay} onClick={() => setShowGallery(false)}>
-            <div className={styles.modalContent} onClick={(e) => e.stopPropagation()}>
-              <button className={styles.modalClose} onClick={() => setShowGallery(false)}>✕</button>
-              <SampleDrawingGallery />
-            </div>
-          </div>
+          <SampleDrawingGallery embedded onClose={() => setShowGallery(false)} />
         )}
 
         {/* Wizard */}
@@ -1532,8 +1560,13 @@ export default function Workspace3D() {
         {/* Viewer3D overlays */}
         <CameraHud />
         <Toolbar />
-        <PropertiesPanel />
-        <ProductPlacementPanel />
+        {showPropertiesPanel && <PropertiesPanel onClose={() => setShowPropertiesPanel(false)} />}
+        {showProductPanel && (
+          <ProductPlacementPanel
+            onClose={() => setShowProductPanel(false)}
+            topOffset={showPropertiesPanel ? 336 : 12}
+          />
+        )}
 
         {/* Annotation creation form */}
         {pendingForm && (

@@ -229,7 +229,7 @@ export const useAppStore = create<AppState>()(
     previousMode: null,
     modalOpen: null,
     activePanel: null,
-    sidebarOpen: true,
+    sidebarOpen: false,
     settingsOpen: false,
     watermarkOpacity: 0.08,
     wizardOpen: false,

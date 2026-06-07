@@ -83,7 +83,8 @@ export default function DrawingUploader() {
       <div className={styles.hero}>
         <h1 className={styles.title}>
           <span className={styles.titleBlue}>Blue</span>
-          <span>Print3D</span>
+          <span className={styles.titlePrint}>Print</span>
+          <span className={styles.title3D}>3D</span>
         </h1>
         <p className={styles.subtitle}>
           Scan your construction drawings and turn them into an interactive 3D model.

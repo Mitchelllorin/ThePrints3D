@@ -1,3 +1,11 @@
+type WizardValue = string | number | boolean
+
+export interface QuestionDependency {
+  id: string
+  equals?: WizardValue | WizardValue[]
+  notEquals?: WizardValue | WizardValue[]
+}
+
 export interface SubQuestion {
   id: string
   label: string
@@ -5,6 +13,8 @@ export interface SubQuestion {
   options?: { label: string; value: string }[]
   hint?: string
   defaultValue?: string | number | boolean
+  dependsOn?: QuestionDependency
+  followUps?: SubQuestion[]
 }
 
 export interface WizardStep {
@@ -12,6 +22,45 @@ export interface WizardStep {
   question: string
   icon: string
   subQuestions: SubQuestion[]
+}
+
+function asList(value: WizardValue | WizardValue[] | undefined): WizardValue[] {
+  if (value === undefined) return []
+  return Array.isArray(value) ? value : [value]
+}
+
+export function isQuestionVisible(
+  question: SubQuestion,
+  answers: Record<string, string | boolean>,
+): boolean {
+  if (!question.dependsOn) return true
+  const dependency = question.dependsOn
+  const actual = answers[dependency.id]
+  const expectedValues = asList(dependency.equals).map(String)
+  const rejectedValues = asList(dependency.notEquals).map(String)
+
+  if (expectedValues.length > 0 && !expectedValues.includes(String(actual))) {
+    return false
+  }
+  if (rejectedValues.length > 0 && rejectedValues.includes(String(actual))) {
+    return false
+  }
+  return true
+}
+
+export function flattenVisibleSubQuestions(
+  questions: SubQuestion[],
+  answers: Record<string, string | boolean>,
+): SubQuestion[] {
+  const result: SubQuestion[] = []
+  for (const question of questions) {
+    if (!isQuestionVisible(question, answers)) continue
+    result.push(question)
+    if (question.followUps && question.followUps.length > 0) {
+      result.push(...flattenVisibleSubQuestions(question.followUps, answers))
+    }
+  }
+  return result
 }
 
 export const wizardSteps: WizardStep[] = [
@@ -152,6 +201,105 @@ export const wizardSteps: WizardStep[] = [
         type: 'number',
         hint: 'Standard: 4.5" for 2x4, 6.5" for 2x6',
         defaultValue: 4.5,
+      },
+      {
+        id: 'wall-function',
+        label: 'Primary wall function',
+        type: 'select',
+        options: [
+          { label: 'Exterior envelope', value: 'exterior' },
+          { label: 'Interior partition', value: 'interior' },
+          { label: 'Shaft / rated core', value: 'shaft' },
+        ],
+        defaultValue: 'exterior',
+      },
+      {
+        id: 'is-load-bearing',
+        label: 'Is this wall load-bearing?',
+        type: 'boolean',
+        defaultValue: true,
+        followUps: [
+          {
+            id: 'bearing-levels-supported',
+            label: 'How many levels/roof systems does it support?',
+            type: 'select',
+            options: [
+              { label: 'Roof only', value: 'roof-only' },
+              { label: 'One level + roof', value: 'one-level' },
+              { label: 'Two+ levels', value: 'multi-level' },
+            ],
+            defaultValue: 'roof-only',
+            dependsOn: { id: 'is-load-bearing', equals: 'true' },
+          },
+          {
+            id: 'collector-or-shear',
+            label: 'Lateral role',
+            type: 'select',
+            options: [
+              { label: 'Gravity only', value: 'gravity' },
+              { label: 'Collector', value: 'collector' },
+              { label: 'Shear wall', value: 'shear' },
+            ],
+            defaultValue: 'gravity',
+            dependsOn: { id: 'is-load-bearing', equals: 'true' },
+            followUps: [
+              {
+                id: 'sheathing-type',
+                label: 'Sheathing panel type',
+                type: 'select',
+                options: [
+                  { label: 'OSB / Plywood', value: 'osb-plywood' },
+                  { label: 'Gypsum sheathing', value: 'gypsum-sheathing' },
+                  { label: 'None / other', value: 'none' },
+                ],
+                defaultValue: 'osb-plywood',
+                dependsOn: { id: 'collector-or-shear', equals: 'shear' },
+              },
+              {
+                id: 'hold-down-required',
+                label: 'Hold-down anchors required?',
+                type: 'boolean',
+                defaultValue: true,
+                dependsOn: { id: 'collector-or-shear', equals: 'shear' },
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'fire-rated-wall',
+        label: 'Fire-resistance rating needed?',
+        type: 'select',
+        options: [
+          { label: 'No special rating', value: 'none' },
+          { label: '1 hour', value: '1hr' },
+          { label: '2 hour', value: '2hr' },
+        ],
+        defaultValue: 'none',
+        followUps: [
+          {
+            id: 'rated-side-count',
+            label: 'Rated side coverage',
+            type: 'select',
+            options: [
+              { label: 'One side', value: 'one-side' },
+              { label: 'Both sides', value: 'both-sides' },
+            ],
+            defaultValue: 'both-sides',
+            dependsOn: { id: 'fire-rated-wall', notEquals: 'none' },
+          },
+        ],
+      },
+      {
+        id: 'acoustic-target',
+        label: 'Acoustic target',
+        type: 'select',
+        options: [
+          { label: 'Standard', value: 'standard' },
+          { label: 'Enhanced privacy', value: 'enhanced' },
+          { label: 'High isolation', value: 'high' },
+        ],
+        defaultValue: 'standard',
       },
     ],
   },

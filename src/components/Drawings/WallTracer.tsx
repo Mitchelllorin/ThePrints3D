@@ -12,73 +12,85 @@ export const WALL_LEGEND_AUTO = 'rgb(52,211,153)'
 export const WALL_LEGEND_LOW_CONFIDENCE = 'rgb(251,191,36)'
 
 const DRAG_THRESHOLD = 8
-const DEBOUNCE_MS = 400
 
-type Phase = 'idle' | 'dragging' | 'pending-finalize' | 'cad-first'
+type Phase = 'idle' | 'point-a' | 'point-b'
 
 interface Props {
   active: boolean
   imageWidth: number
   imageHeight: number
   walls: ParsedWall[]
+  snapToAngles?: boolean
   onAddWall: (wall: ParsedWall) => void
   onRequestConfirm?: (wall: ParsedWall, midpoint: { x: number; y: number }) => void
+  onFirstPointPlaced?: (point: StrokePoint) => void
 }
 
-export default function WallTracer({ active, imageWidth, imageHeight, walls, onAddWall, onRequestConfirm }: Props) {
+export default function WallTracer({
+  active,
+  imageWidth,
+  imageHeight,
+  walls,
+  snapToAngles = true,
+  onAddWall,
+  onRequestConfirm,
+  onFirstPointPlaced
+}: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const [phase, setPhase] = useState<Phase>('idle')
+  const [phase, setPhase] = useState<Phase>('point-a')
   const [anchor, setAnchor] = useState<StrokePoint | null>(null)
   const [cursor, setCursor] = useState<StrokePoint | null>(null)
-  const [, setCadFirstPoint] = useState<StrokePoint | null>(null)
+  const isDragging = useRef(false)
 
-  const anchorRef = useRef<StrokePoint | null>(null)
-  const cadRef = useRef<StrokePoint | null>(null)
-  const endRef = useRef<StrokePoint | null>(null)
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const isDown = useRef(false)
-  const [, setTick] = useState(0)
+  const userWalls = useMemo(() => walls.filter(w => w.source === 'user'), [walls])
+  const autoWalls = useMemo(() => walls.filter(w => w.source !== 'user'), [walls])
 
-  const userWalls = useMemo(() => walls.filter((w) => w.source === 'user'), [walls])
-  const autoWalls = useMemo(() => walls.filter((w) => w.source !== 'user'), [walls])
+  // FIX: allow undefined OR null
+  const emitWall = useCallback(
+    (startPt: StrokePoint, endPt: StrokePoint): ParsedWall | null => {
+      const wall = reduceStrokeToWall([startPt, endPt], { snapToAngles })
 
-  const cancelDebounce = useCallback(() => {
-    if (debounceRef.current !== null) {
-      clearTimeout(debounceRef.current)
-      debounceRef.current = null
-    }
-  }, [])
+      if (wall == null) return null
 
-  const emitWall = useCallback((startPt: StrokePoint, endPt: StrokePoint) => {
-    const wall = reduceStrokeToWall([startPt, endPt])
-    if (!wall) return
-    const midX = (wall.x1 + wall.x2) / 2
-    const midY = (wall.y1 + wall.y2) / 2
-    if (onRequestConfirm) {
-      onRequestConfirm(wall, { x: midX, y: midY })
-    } else {
-      onAddWall(wall)
-    }
-  }, [onRequestConfirm, onAddWall])
+      const midX = (wall.x1 + wall.x2) / 2
+      const midY = (wall.y1 + wall.y2) / 2
 
-  const cleanup = useCallback(() => {
-    cancelDebounce()
-    isDown.current = false
-    anchorRef.current = null
-    endRef.current = null
+      if (onRequestConfirm) {
+        onRequestConfirm(wall, { x: midX, y: midY })
+      } else {
+        onAddWall(wall)
+      }
+
+      return wall
+    },
+    [onRequestConfirm, onAddWall, snapToAngles]
+  )
+
+  const resetToPointA = useCallback(() => {
+    isDragging.current = false
     setAnchor(null)
     setCursor(null)
-    setTick((t) => t + 1)
-  }, [cancelDebounce])
+    setPhase('point-a')
+  }, [])
 
-  // Cleanup on unmount
-  useEffect(() => cleanup, [cleanup])
+  useEffect(() => {
+    if (active) {
+      setPhase(p => (p === 'idle' ? 'point-a' : p))
+    } else {
+      setPhase('idle')
+      setAnchor(null)
+      setCursor(null)
+      isDragging.current = false
+    }
+  }, [active])
 
   const redraw = useCallback(() => {
     const canvas = canvasRef.current
     if (!canvas) return
+
     const ctx = canvas.getContext('2d')
     if (!ctx) return
+
     const dpr = window.devicePixelRatio || 1
     canvas.width = Math.max(1, Math.floor(canvas.clientWidth * dpr))
     canvas.height = Math.max(1, Math.floor(canvas.clientHeight * dpr))
@@ -88,83 +100,78 @@ export default function WallTracer({ active, imageWidth, imageHeight, walls, onA
     const sx = canvas.clientWidth / imageWidth
     const sy = canvas.clientHeight / imageHeight
 
+    // AUTO WALLS
     for (const wall of autoWalls) {
       const confidence = wall.detectionConfidence ?? 1
-      const isLowConfidence = confidence < 0.65
-      ctx.strokeStyle = isLowConfidence ? WALL_COLOR_LOW_CONFIDENCE : WALL_COLOR_AUTO
-      ctx.lineWidth = Math.max(3, (wall.thickness > 1 ? wall.thickness : 4) * ((sx + sy) / 2) * 0.35)
-      ctx.setLineDash(isLowConfidence ? [4, 4] : [])
+      const low = confidence < 0.65
+
+      ctx.strokeStyle = low ? WALL_COLOR_LOW_CONFIDENCE : WALL_COLOR_AUTO
+      ctx.lineWidth = Math.max(
+        3,
+        (wall.thickness > 1 ? wall.thickness : 4) * ((sx + sy) / 2) * 0.35
+      )
+      ctx.setLineDash(low ? [4, 4] : [])
+
       ctx.beginPath()
       ctx.moveTo(wall.x1 * sx, wall.y1 * sy)
       ctx.lineTo(wall.x2 * sx, wall.y2 * sy)
       ctx.stroke()
     }
+
     ctx.setLineDash([])
 
+    // USER WALLS
     for (const wall of userWalls) {
       ctx.strokeStyle = WALL_COLOR_USER
       ctx.lineWidth = Math.max(4, wall.thickness * ((sx + sy) / 2))
+
       ctx.beginPath()
       ctx.moveTo(wall.x1 * sx, wall.y1 * sy)
       ctx.lineTo(wall.x2 * sx, wall.y2 * sy)
       ctx.stroke()
     }
 
-    // CAD first-point indicator
-    const cp = cadRef.current
-    if (cp && phase === 'cad-first') {
-      const px = cp.x * sx
-      const py = cp.y * sy
+    // POINT A MARKER
+    if (anchor) {
+      const px = anchor.x * sx
+      const py = anchor.y * sy
+
       ctx.fillStyle = '#38bdf8'
       ctx.beginPath()
       ctx.arc(px, py, 6, 0, Math.PI * 2)
       ctx.fill()
+
       ctx.strokeStyle = '#f1f5f9'
       ctx.lineWidth = 2
       ctx.beginPath()
       ctx.arc(px, py, 6, 0, Math.PI * 2)
       ctx.stroke()
-      ctx.fillStyle = '#94a3b8'
-      ctx.font = '11px sans-serif'
-      ctx.fillText('Tap second point', px + 10, py + 4)
-    }
 
-    // Anchor dot
-    const a = anchor ?? anchorRef.current
-    if (a && phase !== 'cad-first') {
-      const px = a.x * sx
-      const py = a.y * sy
       ctx.fillStyle = '#38bdf8'
-      ctx.beginPath()
-      ctx.arc(px, py, 6, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.strokeStyle = '#f1f5f9'
-      ctx.lineWidth = 2
-      ctx.beginPath()
-      ctx.arc(px, py, 6, 0, Math.PI * 2)
-      ctx.stroke()
+      ctx.font = 'bold 12px sans-serif'
+      ctx.fillText('A', px + 10, py + 4)
     }
 
-    // Preview line from anchor to cursor
-    const start = anchor ?? anchorRef.current
-    const end = cursor
-    if (start && end && phase !== 'idle' && phase !== 'cad-first') {
-      const x1 = start.x * sx
-      const y1 = start.y * sy
-      const x2 = end.x * sx
-      const y2 = end.y * sy
+    // PREVIEW LINE
+    if (anchor && cursor && phase === 'point-b') {
+      const x1 = anchor.x * sx
+      const y1 = anchor.y * sy
+      const x2 = cursor.x * sx
+      const y2 = cursor.y * sy
+
       ctx.strokeStyle = '#f59e0b'
       ctx.lineWidth = 3
-      ctx.setLineDash([6, 4])
       ctx.beginPath()
       ctx.moveTo(x1, y1)
       ctx.lineTo(x2, y2)
       ctx.stroke()
-      ctx.setLineDash([])
 
       const angle = Math.atan2(y2 - y1, x2 - x1)
-      const headLen = 10
+      const headLen = 11
+
       ctx.fillStyle = '#f59e0b'
+
+      // END ARROW
       ctx.beginPath()
       ctx.moveTo(x2, y2)
       ctx.lineTo(x2 - headLen * Math.cos(angle - 0.4), y2 - headLen * Math.sin(angle - 0.4))
@@ -172,153 +179,165 @@ export default function WallTracer({ active, imageWidth, imageHeight, walls, onA
       ctx.closePath()
       ctx.fill()
 
-      ctx.fillStyle = '#f59e0b'
+      // START ARROW
+      ctx.beginPath()
+      ctx.moveTo(x1, y1)
+      ctx.lineTo(x1 + headLen * Math.cos(angle - 0.4), y1 + headLen * Math.sin(angle - 0.4))
+      ctx.lineTo(x1 + headLen * Math.cos(angle + 0.4), y1 + headLen * Math.sin(angle + 0.4))
+      ctx.closePath()
+      ctx.fill()
+
+      // END DOT
       ctx.beginPath()
       ctx.arc(x2, y2, 4, 0, Math.PI * 2)
+      ctx.fill()
+
+      const livePx = Math.hypot(cursor.x - anchor.x, cursor.y - anchor.y)
+      if (livePx > 0) {
+        const mx = (x1 + x2) / 2
+        const my = (y1 + y2) / 2
+
+        ctx.fillStyle = 'rgba(15,23,42,0.85)'
+        ctx.strokeStyle = '#f59e0b'
+        ctx.lineWidth = 1
+
+        ctx.beginPath()
+        ctx.roundRect(mx - 52, my - 24, 104, 20, 4)
+        ctx.fill()
+        ctx.stroke()
+
+        ctx.fillStyle = '#fbbf24'
+        ctx.font = '12px ui-monospace, monospace'
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(`${livePx.toFixed(0)} px`, mx, my - 14)
+      }
+    }
+
+    // POINT B HOVER DOT
+    if (phase === 'point-a' && cursor) {
+      ctx.fillStyle = '#38bdf8'
+      ctx.beginPath()
+      ctx.arc(cursor.x * sx, cursor.y * sy, 5, 0, Math.PI * 2)
       ctx.fill()
     }
   }, [imageHeight, imageWidth, userWalls, autoWalls, anchor, cursor, phase])
 
-  useEffect(() => { redraw() }, [redraw])
+  useEffect(() => {
+    redraw()
+  }, [redraw])
 
-  const eventToPoint = useCallback((event: React.PointerEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current
-    if (!canvas) return null
-    const rect = canvas.getBoundingClientRect()
-    const rx = (event.clientX - rect.left) / rect.width
-    const ry = (event.clientY - rect.top) / rect.height
-    return {
-      x: Math.max(0, Math.min(imageWidth, rx * imageWidth)),
-      y: Math.max(0, Math.min(imageHeight, ry * imageHeight)),
-    }
-  }, [imageHeight, imageWidth])
+  const eventToPoint = useCallback(
+    (event: React.PointerEvent<HTMLCanvasElement>): StrokePoint | null => {
+      const canvas = canvasRef.current
+      if (!canvas) return null
 
-  // ─── Pointer handlers ─────────────────────────────────────────────────────
+      const rect = canvas.getBoundingClientRect()
+      const rx = (event.clientX - rect.left) / rect.width
+      const ry = (event.clientY - rect.top) / rect.height
 
-  const onPointerDown = useCallback((event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!active) return
-    if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return
-    const p = eventToPoint(event)
-    if (!p) return
-    event.currentTarget.setPointerCapture(event.pointerId)
-    isDown.current = true
-
-    // If awaiting finalize → cancel debounce and resume from existing anchor
-    if (phase === 'pending-finalize') {
-      cancelDebounce()
-      setPhase('dragging')
-      setCursor(p)
-      setTick((t) => t + 1)
-      return
-    }
-
-    // If CAD first point set, finalize on second tap
-    const cp = cadRef.current
-    if (cp) {
-      const wall = reduceStrokeToWall([cp, p])
-      if (wall) {
-        cadRef.current = null
-        setCadFirstPoint(null)
-        setPhase('idle')
-        const midX = (wall.x1 + wall.x2) / 2
-        const midY = (wall.y1 + wall.y2) / 2
-        if (onRequestConfirm) onRequestConfirm(wall, { x: midX, y: midY })
-        else onAddWall(wall)
+      return {
+        x: Math.max(0, Math.min(imageWidth, rx * imageWidth)),
+        y: Math.max(0, Math.min(imageHeight, ry * imageHeight))
       }
-      return
-    }
+    },
+    [imageHeight, imageWidth]
+  )
 
-    // Start new drag
-    anchorRef.current = p
-    endRef.current = p
-    setAnchor(p)
-    setCursor(p)
-    setPhase('dragging')
-    setTick((t) => t + 1)
-  }, [active, eventToPoint, phase, cancelDebounce, onRequestConfirm, onAddWall])
+  // POINTER DOWN
+  const onPointerDown = useCallback(
+    (event: React.PointerEvent<HTMLCanvasElement>) => {
+      if (!active) return
+      if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return
 
-  const onPointerMove = useCallback((event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!active || !isDown.current) return
-    if (phase !== 'dragging') return
-    const p = eventToPoint(event)
-    if (!p) return
-    endRef.current = p
-    setCursor(p)
-    setTick((t) => t + 1)
-  }, [active, eventToPoint, phase])
+      const p = eventToPoint(event)
+      if (!p) return
 
-  const onPointerUp = useCallback((event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!active || !isDown.current) return
-    isDown.current = false
+      event.currentTarget.setPointerCapture(event.pointerId)
 
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId)
-    }
+      if (phase === 'point-a' || !anchor) {
+        setAnchor(p)
+        setCursor(p)
+        setPhase('point-b')
+        isDragging.current = true
+        onFirstPointPlaced?.(p)
+        return
+      }
 
-    if (phase !== 'dragging') return
-
-    const endPt = eventToPoint(event)
-    const startPt = anchorRef.current
-    if (!startPt || !endPt) {
-      cleanup()
-      return
-    }
-
-    const dx = endPt.x - startPt.x
-    const dy = endPt.y - startPt.y
-    const moved = Math.hypot(dx, dy)
-
-    if (moved < DRAG_THRESHOLD) {
-      // Tap → CAD double-tap mode
-      const cp = cadRef.current
-      if (cp) {
-        // Second tap → complete wall
-        const wall = reduceStrokeToWall([cp, endPt])
-        if (wall) {
-          cadRef.current = null
-          setCadFirstPoint(null)
-          const midX = (wall.x1 + wall.x2) / 2
-          const midY = (wall.y1 + wall.y2) / 2
-          if (onRequestConfirm) onRequestConfirm(wall, { x: midX, y: midY })
-          else onAddWall(wall)
+      if (phase === 'point-b' && !isDragging.current) {
+        const built = emitWall(anchor, p)
+        if (built) {
+          const nextStart = { x: built.x2, y: built.y2 }
+          setAnchor(nextStart)
+          setCursor(nextStart)
+          setPhase('point-b')
+        } else {
+          setCursor(p)
         }
-        cleanup()
-      } else {
-        // First tap → set CAD point
-        cadRef.current = endPt
-        setCadFirstPoint(endPt)
-        setPhase('cad-first')
-        anchorRef.current = null
-        setAnchor(null)
-        setCursor(null)
-        setTick((t) => t + 1)
+        return
       }
-      return
-    }
 
-    // Drag → enter debounce window
-    endRef.current = endPt
-    setPhase('pending-finalize')
-    setTick((t) => t + 1)
+      isDragging.current = true
+    },
+    [active, eventToPoint, phase, anchor, emitWall, onFirstPointPlaced]
+  )
 
-    debounceRef.current = setTimeout(() => {
-      debounceRef.current = null
-      const s = anchorRef.current
-      const e = endRef.current
-      cleanup()
-      if (s && e) {
-        emitWall(s, e)
+  // POINTER MOVE
+  const onPointerMove = useCallback(
+    (event: React.PointerEvent<HTMLCanvasElement>) => {
+      if (!active) return
+      const p = eventToPoint(event)
+      if (!p) return
+
+      if (phase === 'point-a' || phase === 'point-b') {
+        setCursor(p)
       }
-    }, DEBOUNCE_MS)
-  }, [active, eventToPoint, phase, cleanup, emitWall, onRequestConfirm, onAddWall])
+    },
+    [active, eventToPoint, phase]
+  )
+
+  // POINTER UP
+  const onPointerUp = useCallback(
+    (event: React.PointerEvent<HTMLCanvasElement>) => {
+      if (!active) return
+
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId)
+      }
+
+      if (phase !== 'point-b' || !anchor) {
+        isDragging.current = false
+        return
+      }
+
+      const endPt = eventToPoint(event)
+      if (!endPt) {
+        isDragging.current = false
+        return
+      }
+
+      const moved = Math.hypot(endPt.x - anchor.x, endPt.y - anchor.y)
+      if (!isDragging.current || moved < DRAG_THRESHOLD) {
+        isDragging.current = false
+        return
+      }
+
+      const built = emitWall(anchor, endPt)
+      if (built) {
+        const nextStart = { x: built.x2, y: built.y2 }
+        setAnchor(nextStart)
+        setCursor(nextStart)
+        setPhase('point-b')
+      }
+
+      isDragging.current = false
+    },
+    [active, eventToPoint, phase, anchor, emitWall]
+  )
 
   const onPointerCancel = useCallback(() => {
-    cleanup()
-    cadRef.current = null
-    setCadFirstPoint(null)
-    setPhase('idle')
-    setTick((t) => t + 1)
-  }, [cleanup])
+    resetToPointA()
+  }, [resetToPointA])
 
   if (!active) return null
 
@@ -332,18 +351,10 @@ export default function WallTracer({ active, imageWidth, imageHeight, walls, onA
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
       />
-      {phase === 'idle' && (
-        <div className={styles.hint}>Drag to draw · Tap twice for CAD mode</div>
-      )}
-      {phase === 'dragging' && (
-        <div className={styles.hint}>Release to confirm · tap again to continue</div>
-      )}
-      {phase === 'pending-finalize' && (
-        <div className={styles.hint}>Tap to continue drawing · wait to finalize</div>
-      )}
-      {phase === 'cad-first' && (
-        <div className={`${styles.hint} ${styles.hintCad}`}>
-          Tap a second point to complete the wall
+      {phase === 'point-a' && <div className={styles.hint}>Draw Wall: pick point A</div>}
+      {phase === 'point-b' && (
+        <div className={styles.hint}>
+          Pick point B or drag smoothly. {snapToAngles ? 'Angle snap ON' : 'Free angle ON'}.
         </div>
       )}
     </div>

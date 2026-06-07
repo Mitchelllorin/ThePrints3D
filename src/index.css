@@ -4,6 +4,12 @@
   padding: 0;
 }
 
+:root {
+  --brand-blue: #38bdf8;
+  --brand-print: #ff7a00;
+  --brand-3d: #22c55e;
+}
+
 html, body, #root {
   height: 100%;
   width: 100%;
@@ -13,7 +19,7 @@ html, body, #root {
 body {
   background: #0f172a;
   color: #f1f5f9;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: var(--ui-font-family, 'Space Grotesk', 'Avenir Next', 'Segoe UI', sans-serif);
   -webkit-font-smoothing: antialiased;
 }
 

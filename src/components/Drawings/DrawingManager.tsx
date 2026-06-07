@@ -94,10 +94,36 @@ export default function DrawingManager() {
   const [calibratingId, setCalibratingId] = useState<string | null>(null)
   const [symbolRefOpen, setSymbolRefOpen] = useState(false)
   const [pendingWall, setPendingWall] = useState<{ wall: ParsedWall; drawingId: string; screenPos: { x: number; y: number } } | null>(null)
-  const [adjustingWall, setAdjustingWall] = useState<{ wall: ParsedWall; drawingId: string } | null>(null)
+  const [adjustingWall, setAdjustingWall] = useState<{ wall: ParsedWall; drawingId: string; fromFirstPoint?: boolean } | null>(null)
+  const [firstPointSpecArmed, setFirstPointSpecArmed] = useState(false)
   const [continueTraceTick, setContinueTraceTick] = useState(0)
   const selected = drawings.find((d) => d.id === selectedDrawingId) ?? null
   const calibrating = drawings.find((d) => d.id === calibratingId) ?? null
+
+  useEffect(() => {
+    setFirstPointSpecArmed(false)
+  }, [selectedDrawingId])
+
+  const handleFirstPointPlaced = (pt: { x: number; y: number }) => {
+    if (!selected) return
+    const userWalls = selected.parsedWalls.filter((w) => w.source === 'user')
+    if (userWalls.length > 0 || firstPointSpecArmed) return
+
+    setFirstPointSpecArmed(true)
+    setAdjustingWall({
+      drawingId: selected.id,
+      fromFirstPoint: true,
+      wall: {
+        x1: pt.x,
+        y1: pt.y,
+        x2: pt.x,
+        y2: pt.y,
+        thickness: 8,
+        source: 'user',
+        detectionConfidence: 1,
+      },
+    })
+  }
 
   const getScreenPosForWall = useCallback((midX: number, midY: number, drawing: Drawing): { x: number; y: number } => {
     const el = document.getElementById('preview-canvas-area')
@@ -114,6 +140,26 @@ export default function DrawingManager() {
   const handleRequestConfirm = (wall: ParsedWall, midPoint: { x: number; y: number }) => {
     if (!selected) return
     const userWalls = selected.parsedWalls.filter((w) => w.source === 'user')
+    if (userWalls.length === 0 && firstPointSpecArmed) {
+      const mem = getWallMemory()
+      addUserTracedWall(selected.id, {
+        ...wall,
+        framingMm: mem.thicknessMm,
+        finishedMm: mem.thicknessMm + (mem.isInternal ? 25 : 50),
+        wallType: mem.presetId as any,
+        isLoadBearing: mem.loadBearing,
+        isInternal: mem.isInternal,
+        wallHeightMm: mem.wallHeightMm,
+        framingSystem: mem.framingSystem,
+        studSize: mem.studSize,
+        studGauge: mem.studGauge,
+        trackType: mem.trackType,
+        topPlateCount: mem.topPlateCount,
+        bottomPlateCount: mem.bottomPlateCount,
+      })
+      return
+    }
+
     if (userWalls.length === 0) {
       // First wall — open WallTypePicker directly
       setAdjustingWall({ wall, drawingId: selected.id })
@@ -134,6 +180,13 @@ export default function DrawingManager() {
       wallType: mem.presetId as any,
       isLoadBearing: mem.loadBearing,
       isInternal: mem.isInternal,
+      wallHeightMm: mem.wallHeightMm,
+      framingSystem: mem.framingSystem,
+      studSize: mem.studSize,
+      studGauge: mem.studGauge,
+      trackType: mem.trackType,
+      topPlateCount: mem.topPlateCount,
+      bottomPlateCount: mem.bottomPlateCount,
     })
     setPendingWall(null)
   }
@@ -150,6 +203,10 @@ export default function DrawingManager() {
 
   const handleWallTypeConfirm = (enriched: ParsedWall) => {
     if (adjustingWall) {
+      if (adjustingWall.fromFirstPoint) {
+        setAdjustingWall(null)
+        return
+      }
       if (enriched.wallType) {
         const preset = WALL_PRESETS.find((p) => p.id === enriched.wallType)
         if (preset) {
@@ -319,6 +376,7 @@ export default function DrawingManager() {
             onProcess={() => processDrawing(selected.id)}
             onCalibrate={() => setCalibratingId(selected.id)}
             onAddUserWall={() => {}}
+            onFirstPointPlaced={handleFirstPointPlaced}
             onRequestConfirm={handleRequestConfirm}
             onClearUserWalls={() => clearUserTracedWalls(selected.id)}
             onUndoUserWall={() => removeLastUserTracedWall(selected.id)}
@@ -467,6 +525,7 @@ interface PreviewProps {
   onProcess: () => void
   onCalibrate: () => void
   onAddUserWall: (wall: ParsedWall) => void
+  onFirstPointPlaced?: (point: { x: number; y: number }) => void
   onRequestConfirm?: (wall: ParsedWall, midPoint: { x: number; y: number }) => void
   onClearUserWalls: () => void
   onUndoUserWall: () => void
@@ -474,11 +533,12 @@ interface PreviewProps {
   continueTraceTick?: number
 }
 
-function DrawingPreview({ drawing, onProcess, onCalibrate, onAddUserWall, onRequestConfirm, onClearUserWalls, onUndoUserWall, onUndoScale, continueTraceTick }: PreviewProps) {
+function DrawingPreview({ drawing, onProcess, onCalibrate, onAddUserWall, onFirstPointPlaced, onRequestConfirm, onClearUserWalls, onUndoUserWall, onUndoScale, continueTraceTick }: PreviewProps) {
   const [scale, setScale] = useState(1)
   const [panX, setPanX] = useState(0)
   const [panY, setPanY] = useState(0)
   const [traceMode, setTraceMode] = useState(false)
+  const [traceSnapToAngles, setTraceSnapToAngles] = useState(true)
   const previewSrc = drawing.rasterUrl ?? drawing.previewUrl
   const lowConfidenceCount = drawing.parsedWalls.filter((w) => (w.detectionConfidence ?? 1) < 0.75).length
   const userTraceCount = drawing.parsedWalls.filter((w) => w.source === 'user').length
@@ -677,6 +737,13 @@ function DrawingPreview({ drawing, onProcess, onCalibrate, onAddUserWall, onRequ
                 ✍️ Trace Walls
               </button>
               <button
+                className={`${styles.actionBtn} ${traceMode && !traceSnapToAngles ? styles.actionBtnActive : ''}`}
+                onClick={() => setTraceSnapToAngles((v) => !v)}
+                title={traceSnapToAngles ? 'Angle snap is ON (45°/90°). Click for free-angle drawing.' : 'Free-angle drawing is ON. Click to re-enable angle snap.'}
+              >
+                {traceSnapToAngles ? '🧲 Snap' : '〰️ Free Angle'}
+              </button>
+              <button
                 className={`${styles.traceBtn} ${smartTrace ? styles.traceBtnActive : ''}`}
                 onClick={toggleSmartTrace}
               >
@@ -779,6 +846,8 @@ function DrawingPreview({ drawing, onProcess, onCalibrate, onAddUserWall, onRequ
                   imageWidth={drawing.rasterWidth ?? 800}
                   imageHeight={drawing.rasterHeight ?? 600}
                   walls={drawing.parsedWalls}
+                  snapToAngles={traceSnapToAngles}
+                  onFirstPointPlaced={onFirstPointPlaced}
                   onAddWall={onAddUserWall}
                   onRequestConfirm={onRequestConfirm}
                 />

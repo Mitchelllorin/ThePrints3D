@@ -6,6 +6,7 @@ import {
   Environment,
   GizmoHelper,
   GizmoViewport,
+  Text,
   Stats,
 } from '@react-three/drei'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
@@ -20,7 +21,7 @@ import AnnotationTool from './AnnotationTool'
 import CameraHud from './CameraHud'
 import ProductPlacementPanel from './ProductPlacementPanel'
 import ProductPlacements from './ProductPlacements'
-import { clearSelection } from '../../services/editing/selectionSystem'
+import { clearSelection, getSelectedObject, onSelectionChange } from '../../services/editing/selectionSystem'
 import styles from './ModelViewer.module.css'
 
 function SceneBackground() {
@@ -78,6 +79,50 @@ function BuildingProgress() {
       <octahedronGeometry args={[1, 0]} />
       <meshStandardMaterial color="#38bdf8" wireframe />
     </mesh>
+  )
+}
+
+function SelectedObjectMetrics() {
+  const nameplates = useAppStore((s) => s.nameplates)
+  const [selectedObj, setSelectedObj] = useState<THREE.Object3D | null>(() => getSelectedObject())
+
+  useEffect(() => onSelectionChange((obj) => { setSelectedObj(obj) }), [])
+
+  if (!nameplates.showMetricsOnSelect || !selectedObj) return null
+
+  const world = new THREE.Vector3()
+  selectedObj.getWorldPosition(world)
+
+  const ud = selectedObj.userData ?? {}
+  const meta = ud.metadata ?? {}
+  const dims = meta.dimensions as { x?: number; y?: number; z?: number } | undefined
+
+  const labels: string[] = []
+  if (ud.type) labels.push(String(ud.type))
+  if (ud.layer) labels.push(`layer:${String(ud.layer)}`)
+  if (dims) {
+    if (typeof dims.x === 'number') labels.push(`L:${Math.round(dims.x * 1000)}mm`)
+    if (typeof dims.y === 'number') labels.push(`H:${Math.round(dims.y * 1000)}mm`)
+    if (typeof dims.z === 'number') labels.push(`T:${Math.round(dims.z * 1000)}mm`)
+  }
+  if (typeof meta.material === 'string') labels.push(`mat:${meta.material}`)
+
+  const text = labels.join(' | ') || 'Selected object'
+
+  return (
+    <Text
+      position={[world.x, world.y + 0.75, world.z]}
+      fontSize={0.12 * nameplates.scale}
+      color="#fef08a"
+      fillOpacity={Math.max(0.35, nameplates.opacity)}
+      outlineWidth={0.02}
+      outlineColor="#111827"
+      anchorX="center"
+      anchorY="bottom"
+      maxWidth={6}
+    >
+      {text}
+    </Text>
   )
 }
 
@@ -195,6 +240,7 @@ export default function ModelViewer() {
   const setView = useAppStore((s) => s.setView)
   const setModelStatus = useAppStore((s) => s.setModelStatus)
   const controlsRef = useRef<OrbitControlsImpl | null>(null)
+  const grid = useAppStore((s) => s.gridSettings)
   const [measurementsPanelCollapsed, setMeasurementsPanelCollapsed] = useState(false)
   const [pendingForm, setPendingForm] = useState<FormState | null>(null)
 
@@ -372,12 +418,12 @@ export default function ModelViewer() {
 
         <Grid
           args={[50, 50]}
-          cellSize={1}
-          cellThickness={0.6}
-          cellColor="#334155"
-          sectionSize={5}
-          sectionThickness={1.2}
-          sectionColor="#475569"
+          cellSize={grid.cellSize}
+          cellThickness={grid.cellThickness}
+          cellColor={grid.cellColor}
+          sectionSize={grid.sectionSize}
+          sectionThickness={grid.sectionThickness}
+          sectionColor={grid.sectionColor}
           fadeDistance={80}
           position={[0, -0.01, 0]}
         />
@@ -387,6 +433,7 @@ export default function ModelViewer() {
           <>
             <BuildingModel layers={layers} />
             <ProductPlacements />
+            <SelectedObjectMetrics />
             {model.status === 'ready' && <SelectionManager />}
             {model.status === 'ready' && <MeasureTool key={measureMode ? 'measure-on' : 'measure-off'} />}
             {model.status === 'ready' && (
