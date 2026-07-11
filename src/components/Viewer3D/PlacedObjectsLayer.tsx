@@ -97,6 +97,7 @@ export default function PlacedObjectsLayer() {
   const editMode = useFloorplanLocalStore((s) => s.editMode)
   const editHover = useFloorplanLocalStore((s) => s.editHover)
   const setEditHover = useFloorplanLocalStore((s) => s.setEditHover)
+  const setComponentDragging = useFloorplanLocalStore((s) => s.setComponentDragging)
 
   const ceilingM = deriveWorkspaceSceneConfig(wizardInputs).wallHeightM
 
@@ -117,6 +118,7 @@ export default function PlacedObjectsLayer() {
   const startDrag = (e: ThreeEvent<PointerEvent>, obj: PlacedObject, kind: 'move' | 'rotate') => {
     e.stopPropagation()
     select(obj.id)
+    setComponentDragging(true) // lock the camera so the drag moves the piece, not the view
     setDrag({ id: obj.id, kind, x: obj.x, z: obj.z, rotationY: obj.rotationY, moved: false })
   }
 
@@ -124,6 +126,7 @@ export default function PlacedObjectsLayer() {
   // moves it becomes a drag; if it doesn't, the release selects it (tap).
   const startObjectPress = (e: ThreeEvent<PointerEvent>, obj: PlacedObject) => {
     e.stopPropagation()
+    setComponentDragging(true)
     setDrag({ id: obj.id, kind: 'move', x: obj.x, z: obj.z, rotationY: obj.rotationY, moved: false })
   }
 
@@ -150,6 +153,7 @@ export default function PlacedObjectsLayer() {
       select(drag.id)   // a tap (no movement) just selects → opens the editor
     }
     setDrag(null)
+    setComponentDragging(false) // release the camera
   }
 
   return (

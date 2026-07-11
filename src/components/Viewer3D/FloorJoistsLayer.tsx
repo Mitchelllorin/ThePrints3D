@@ -175,6 +175,7 @@ export default function FloorJoistsLayer() {
   const editSelected = useFloorplanLocalStore((s) => s.editSelected)
   const setEditHover = useFloorplanLocalStore((s) => s.setEditHover)
   const setEditSelected = useFloorplanLocalStore((s) => s.setEditSelected)
+  const setComponentDragging = useFloorplanLocalStore((s) => s.setComponentDragging)
   const [bodyDrag, setBodyDrag] = useState<{ id: string; start: THREE.Vector3; offset: [number, number]; moved: boolean } | null>(null)
 
   // Storey-to-storey rise = wall height + the floor assembly on top of it, so a
@@ -242,7 +243,7 @@ export default function FloorJoistsLayer() {
     e.stopPropagation()
     setEditSelected({ kind: 'floor', id: area.id })
     const g = rayToGround(e)
-    if (g) setBodyDrag({ id: area.id, start: g, offset: [0, 0], moved: false })
+    if (g) { setBodyDrag({ id: area.id, start: g, offset: [0, 0], moved: false }); setComponentDragging(true) }
   }
   const onBodyMove = (e: ThreeEvent<PointerEvent>) => {
     if (!bodyDrag) return
@@ -260,6 +261,7 @@ export default function FloorJoistsLayer() {
       translateFloorsArea(bodyDrag.id, dpx, dpy)
     }
     setBodyDrag(null)
+    setComponentDragging(false)
   }
   const handlersFor = (area: TracedLine): Record<string, (e: ThreeEvent<PointerEvent>) => void> => editMode
     ? {

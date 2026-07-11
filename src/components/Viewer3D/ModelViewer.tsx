@@ -362,9 +362,10 @@ export default function ModelViewer() {
 
   // The camera stays free to orbit/pan even mid-trace/calibration — it's only
   // locked while a gesture must own the pointer (dragging an overlay handle or
-  // freehand-drawing). Trace/calibration points are placed on a tap, so a drag
-  // moves the view instead of dropping a point.
-  const orbitEnabled = !overlay.orbitLocked
+  // freehand-drawing), OR while a component (object/floor/roof) is being dragged
+  // in edit mode — otherwise the drag would also orbit the view.
+  const componentDragging = useFloorplanLocalStore((s) => s.componentDragging)
+  const orbitEnabled = !overlay.orbitLocked && !componentDragging
 
   function handleDragOver(e: React.DragEvent) {
     e.preventDefault()

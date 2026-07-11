@@ -253,7 +253,13 @@ export default function FloorplanOverlay() {
   // locked ("can't orbit, even when exploded"). A window-level pointerup/cancel
   // always clears it; the geometry was already applied live during the drag.
   useEffect(() => {
-    const clear = () => { if (useFloorplanLocalStore.getState().drag) setDrag(null) }
+    const clear = () => {
+      const st = useFloorplanLocalStore.getState()
+      if (st.drag) setDrag(null)
+      // Also release the component-drag camera lock (object/floor/roof drags) in
+      // case a release landed off their catcher — otherwise orbit stays frozen.
+      if (st.componentDragging) st.setComponentDragging(false)
+    }
     window.addEventListener('pointerup', clear)
     window.addEventListener('pointercancel', clear)
     return () => {

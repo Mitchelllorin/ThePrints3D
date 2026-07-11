@@ -265,6 +265,7 @@ export default function RoofLayer() {
   const editSelected = useFloorplanLocalStore((s) => s.editSelected)
   const setEditHover = useFloorplanLocalStore((s) => s.setEditHover)
   const setEditSelected = useFloorplanLocalStore((s) => s.setEditSelected)
+  const setComponentDragging = useFloorplanLocalStore((s) => s.setComponentDragging)
 
   const groupRef = useRef<THREE.Group>(null)
   useExplodeChildren(groupRef, 'roof')
@@ -306,7 +307,7 @@ export default function RoofLayer() {
     e.stopPropagation()
     setEditSelected({ kind: 'roof', id: area.id })
     const g = rayToGround(e)
-    if (g) setBodyDrag({ id: area.id, start: g, offset: [0, 0], moved: false })
+    if (g) { setBodyDrag({ id: area.id, start: g, offset: [0, 0], moved: false }); setComponentDragging(true) }
   }
   const onBodyMove = (e: ThreeEvent<PointerEvent>) => {
     if (!bodyDrag) return
@@ -325,6 +326,7 @@ export default function RoofLayer() {
       translateRoofArea(bodyDrag.id, dpx, dpy)
     }
     setBodyDrag(null)
+    setComponentDragging(false)
   }
 
   const hoverHandlers = (area: TracedLine): Record<string, (e: ThreeEvent<PointerEvent>) => void> => (editMode ? {

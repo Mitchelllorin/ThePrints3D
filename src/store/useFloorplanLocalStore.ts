@@ -147,6 +147,10 @@ interface FloorplanLocalState {
   /** Post-build "Edit Everything": hover-highlight + select + drag any element.
    *  ON → the whole model is grabbable; OFF → locked back to normal viewing. */
   editMode: boolean
+  /** True while a component (object / floor / roof area) is being dragged. Locks
+   *  the camera so the drag moves the piece instead of orbiting the view. */
+  componentDragging: boolean
+  setComponentDragging: (v: boolean) => void
   /** Element currently hovered while in edit mode (drives the hover highlight). */
   editHover: EditTarget | null
   /** Element selected in edit mode (persistent highlight + modify chip). Kept
@@ -289,6 +293,7 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   selectedArea: null,
   selectedLine: null,
   editMode: false,
+  componentDragging: false,
   editHover: null,
   editSelected: null,
   activePanel: null,
@@ -400,6 +405,7 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
         editMode: false, editHover: null, editSelected: null, activePanel: null,
         selectedArea: null, selectedObjectId: null, selectedWallIndex: null, selectedLine: null,
       }),
+  setComponentDragging: (v) => set({ componentDragging: v }),
   setEditHover: (h) => set({ editHover: h }),
   setEditSelected: (h) => set({ editSelected: h }),
 }))
