@@ -3,7 +3,9 @@
 .bar {
   position: fixed;
   top: 10px;
-  right: 10px;
+  /* Clear the Settings drawer tab, which protrudes ~34px from the right edge —
+     otherwise the rightmost icon (zoom −) crowds/collides with it. */
+  right: 44px;
   display: flex;
   flex-direction: row;
   gap: 6px;
