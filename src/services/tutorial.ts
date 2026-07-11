@@ -100,9 +100,9 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   },
   {
     id: 'build',
-    title: 'Build it in 3D',
-    body: 'Now stand it up. "Build 3D" frames every wall — studs, plates, headers — and raises the model so you can orbit it.',
-    hint: 'Tap the highlighted "Build 3D →" button.',
+    title: 'Finish — it stands up',
+    body: 'Now stand it up. Done frames every wall — studs, plates, headers — and raises the model so you can orbit it. (You\'re already in 3D; finishing just materialises the framing.)',
+    hint: 'Tap the highlighted "Done" button.',
     target: 'build-3d',
     done: (c) => c.built,
   },

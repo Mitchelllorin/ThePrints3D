@@ -118,8 +118,8 @@ export function nextSuggestion(ctx: AssistantContext): Suggestion | null {
   if (ctx.userWallCount > 0) {
     return {
       id: 'build',
-      message: `Nice — ${ctx.userWallCount} wall${ctx.userWallCount === 1 ? '' : 's'} traced. Ready to see it in 3D?`,
-      actionLabel: 'Build 3D',
+      message: `Nice — ${ctx.userWallCount} wall${ctx.userWallCount === 1 ? '' : 's'} traced. Frame it up?`,
+      actionLabel: 'Done',
       actionKind: 'build',
       tone: 'idle',
     }

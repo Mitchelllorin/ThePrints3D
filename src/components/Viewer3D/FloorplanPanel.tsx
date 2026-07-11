@@ -630,11 +630,9 @@ export default function FloorplanPanel() {
           {traceStart && (
             <button className={`${styles.traceBarBtn} ${styles.traceBarBuild}`} onClick={() => setTraceStart(null)} title="Stop this wall run">■ End run</button>
           )}
-          {((framingActive && userWallCount > 0) || (floorsActive && hasFloor) || (roofActive && hasRoof)
-            || activeTraceLayer === 'plumbing' || activeTraceLayer === 'electrical' || activeTraceLayer === 'hvac') && (
-            <button data-tour="build-3d" className={`${styles.traceBarBtn} ${styles.traceBarBuild}`} onClick={() => { cancelTracing(); buildModel() }}>Build 3D →</button>
-          )}
-          <button className={styles.traceBarBtn} onClick={cancelTracing} title="Finish tracing">✓ Done</button>
+          {/* No separate "Build 3D" step — the workspace is already 3D, so
+              finishing IS building. Done materialises what you traced. */}
+          <button data-tour="build-3d" className={`${styles.traceBarBtn} ${styles.traceBarBuild}`} onClick={() => { cancelTracing(); buildModel() }} title="Finish — builds in 3D">✓ Done</button>
         </div>
       )}
 
@@ -821,18 +819,9 @@ export default function FloorplanPanel() {
               <div className={styles.btnRow}>
                 {traceStart && <button className={styles.secondary} onClick={() => setTraceStart(null)}>End run</button>}
                 {activeTraceLayer === 'electrical' && <button className={styles.secondary} onClick={openPanelBoard}>Panel</button>}
-                {/* Make this step real — e.g. the poured slab becomes the built floor. */}
-                {floorsActive && hasFloor && (
-                  <button className={styles.action} onClick={() => { cancelTracing(); buildModel() }}>Build 3D →</button>
-                )}
-                {roofActive && hasRoof && (
-                  <button className={styles.action} onClick={() => { cancelTracing(); buildModel() }}>Build 3D →</button>
-                )}
-                {/* Trades render live, but give the same positive "it's in" commit. */}
-                {(activeTraceLayer === 'plumbing' || activeTraceLayer === 'electrical' || activeTraceLayer === 'hvac') && (
-                  <button className={styles.action} onClick={() => { cancelTracing(); buildModel() }}>Build 3D →</button>
-                )}
-                <button className={styles.cancel} onClick={cancelTracing}>Done</button>
+                {/* Finishing IS building — the model is already in 3D, so Done
+                    materialises what you traced instead of a separate step. */}
+                <button className={styles.action} onClick={() => { cancelTracing(); buildModel() }}>Done →</button>
               </div>
             </div>
             )
@@ -976,11 +965,11 @@ export default function FloorplanPanel() {
                       : `${drawing.parsedWalls.length} walls detected`}
                   </span>
                   <span className={styles.stepHint}>
-                    {userWallCount > 0 ? 'Build, or trace more' : 'Trace manually to correct, or build now'}
+                    {userWallCount > 0 ? "Done, or trace more" : "Trace manually to correct, or you're done"}
                   </span>
                   <div className={styles.btnRow}>
                     <button className={styles.action} onClick={() => buildModel()}>
-                      Build 3D →
+                      Done →
                     </button>
                     <button className={styles.secondary} onClick={openPicker}>
                       {userWallCount > 0 ? 'Trace more' : 'Trace walls'}
@@ -1102,7 +1091,7 @@ export default function FloorplanPanel() {
                 <div className={styles.btnRow}>
                   {userWallCount > 0 && (
                     <button className={styles.action} onClick={() => { cancelTracing(); buildModel() }}>
-                      Build 3D →
+                      Done →
                     </button>
                   )}
                   {traceStyle === 'line' && traceStart && (
@@ -1512,16 +1501,10 @@ export default function FloorplanPanel() {
             </button>
             <button className={styles.secondary} onClick={deleteSelectedObject}>Delete</button>
           </div>
-          {/* Positive confirm — the placement is already live, but there was no
-              commit affordance (you had to ✕ out). Done closes the editor;
-              Build 3D re-finalises the model so the opening is cut into framing. */}
+          {/* The placement is already live; Done closes the editor AND re-finalises
+              the model (so the opening is cut into framing) — no separate build. */}
           <div className={styles.btnRow}>
-            {modelReady && (
-              <button className={styles.action} onClick={() => { buildModel(); setSelectedObjectId(null) }}>
-                Build 3D →
-              </button>
-            )}
-            <button className={modelReady ? styles.secondary : styles.action} onClick={() => setSelectedObjectId(null)}>
+            <button className={styles.action} onClick={() => { if (modelReady) buildModel(); setSelectedObjectId(null) }}>
               Done ✓
             </button>
           </div>
