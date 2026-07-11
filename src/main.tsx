@@ -18,11 +18,25 @@ if (import.meta.env.DEV) {
 // Dev self-heal: the production build ships a PWA service worker that precaches
 // the app shell. If a built/preview version was ever served on this origin, that
 // service worker keeps serving the OLD cached app over the dev server — so live
-// code edits (e.g. new Settings) never appear. In dev we proactively unregister
-// any service worker and drop its caches so the dev server is always authoritative.
+// code edits never appear (this silently masked many changes on phones that had
+// once loaded a built version). Unregistering alone isn't enough: the stale
+// bundle already served THIS page, so the fix only lands on the NEXT load. So we
+// unregister, drop the caches, and force ONE reload to pull fresh dev code.
 if (import.meta.env.DEV && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => r.unregister()))
-  if ('caches' in window) caches.keys().then((keys) => keys.forEach((k) => caches.delete(k)))
+  navigator.serviceWorker.getRegistrations().then(async (regs) => {
+    if (regs.length === 0) return
+    await Promise.all(regs.map((r) => r.unregister()))
+    if ('caches' in window) {
+      const keys = await caches.keys()
+      await Promise.all(keys.map((k) => caches.delete(k)))
+    }
+    // Guard against a reload loop: after unregistering, the next load has no
+    // registration and returns early above; sessionStorage is a belt-and-braces.
+    if (!sessionStorage.getItem('bp-sw-healed')) {
+      sessionStorage.setItem('bp-sw-healed', '1')
+      location.reload()
+    }
+  })
 }
 
 // R3F v9 requires explicit registration of Three.js classes for JSX usage.
