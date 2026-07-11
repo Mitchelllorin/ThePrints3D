@@ -415,11 +415,11 @@
   border-radius: 6px;
 }
 @media (max-width: 767px), (max-height: 600px) {
-  /* Lift Edit off the bottom edge into the same visible band as the Place tab —
-     the phone's gesture bar (and the emulator's window chrome) clip anything
-     within ~40px of the bottom. Left column, so no conflict with Place (centre)
-     or Explode (right, lifted higher still). */
-  .editBar { bottom: calc(46px + env(safe-area-inset-bottom, 0px)); left: 10px; }
+  /* Sit Edit in the SAME visible row as the Explode slider (which clears the
+     phone's nav bar fine) — 46px still landed under the gesture bar on real
+     hardware. Left column, so no conflict with Explode (right) or the Place tab
+     (centre, which peeks lower). */
+  .editBar { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); left: 10px; }
   .editHint { display: none; }
 }
 

@@ -6,7 +6,7 @@
  * down to the floor — so runs go vertical + horizontal, not just along the base.
  * Runs are placed with the same overlay transform as the walls.
  */
-import { useMemo, useRef } from 'react'
+import { memo, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useAppStore } from '../../store/useAppStore'
 import { useConfigStore } from '../../store/useConfigStore'
@@ -41,7 +41,7 @@ function PipeRun({ a, b, color, radius, stickM, coupling, glow = 0 }: {
   const joints = coupling ? Math.max(0, Math.ceil(len / stickM) - 1) : 0
   return (
     <group>
-      <mesh position={mid} quaternion={quat} castShadow>
+      <mesh position={mid} quaternion={quat}>
         <cylinderGeometry args={[radius, radius, len, 10]} />
         <meshStandardMaterial color={color} roughness={0.5} metalness={0.15} emissive={color} emissiveIntensity={glow} />
       </mesh>
@@ -96,6 +96,9 @@ function BundleRun({ a, b, colors, radius, stickM, coupling, glow = 0 }: {
 
 const GALV = '#c9ced6'         // bare galvanised sheet metal
 const HANGER_SPACING = 1.2     // strap hanger every ~4'
+const MAX_HANGERS = 8          // cap per run — a long duct otherwise spawns a
+                               // hanger every 1.2m (3 meshes each), which made
+                               // HVAC tracing janky as runs accumulated.
 
 /**
  * An HVAC duct as shiny galvanised metal — a RECTANGULAR trunk (Supply/Return/
@@ -111,16 +114,16 @@ function DuctRun({ a, b, element, sizeM }: { a: THREE.Vector3; b: THREE.Vector3;
   const ductW = round ? sizeM : sizeM
   const ductH = round ? sizeM : sizeM * 0.7
   const perp = new THREE.Vector3().crossVectors(ndir, UP).normalize()
-  const hangers = Math.max(1, Math.floor(len / HANGER_SPACING))
+  const hangers = Math.min(MAX_HANGERS, Math.max(1, Math.floor(len / HANGER_SPACING)))
   return (
     <group>
       {round ? (
-        <mesh position={mid} quaternion={new THREE.Quaternion().setFromUnitVectors(UP, ndir)} castShadow>
+        <mesh position={mid} quaternion={new THREE.Quaternion().setFromUnitVectors(UP, ndir)}>
           <cylinderGeometry args={[sizeM / 2, sizeM / 2, len, 16]} />
           <meshStandardMaterial color={GALV} roughness={0.24} metalness={0.92} />
         </mesh>
       ) : (
-        <mesh position={mid} quaternion={new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), ndir)} castShadow>
+        <mesh position={mid} quaternion={new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), ndir)}>
           <boxGeometry args={[ductW, ductH, len]} />
           <meshStandardMaterial color={GALV} roughness={0.24} metalness={0.92} />
         </mesh>
@@ -174,6 +177,41 @@ function computeRisers(lines: TracedLine[], fallback: string, colorOf: (l: Trace
   return risers
 }
 
+type ToWorld = (px: number, py: number, y: number) => THREE.Vector3
+
+/**
+ * One traced run, memoised so it only rebuilds when ITS OWN line or the overlay
+ * transform changes. Previously every map pass called toWorld() inline, minting
+ * fresh Vector3 props for every run on every render — so adding one segment
+ * rebuilt the geometry of ALL prior runs (O(n²)), which is what made tracing go
+ * sticky as runs piled up. The store keeps unchanged line objects by reference,
+ * so memo on `l` lets React skip everything but the newly added run.
+ */
+const PlumbLine = memo(function PlumbLine({ l, toWorld, stickM }: { l: TracedLine; toWorld: ToWorld; stickM: number }) {
+  const y = bandY(l, 'under-floor')
+  const a = useMemo(() => toWorld(l.x1, l.y1, y), [toWorld, l.x1, l.y1, y])
+  const b = useMemo(() => toWorld(l.x2, l.y2, y), [toWorld, l.x2, l.y2, y])
+  return l.elementType === 'Supply Line'
+    ? <BundleRun a={a} b={b} colors={SUPPLY_PAIR} radius={0.02} stickM={stickM} coupling />
+    : <PipeRun a={a} b={b} color={plumbingColor(l)} radius={0.02} stickM={stickM} coupling />
+})
+
+const ElecLine = memo(function ElecLine({ l, toWorld, stickM }: { l: TracedLine; toWorld: ToWorld; stickM: number }) {
+  const y = bandY(l, 'in-wall')
+  const a = useMemo(() => toWorld(l.x1, l.y1, y), [toWorld, l.x1, l.y1, y])
+  const b = useMemo(() => toWorld(l.x2, l.y2, y), [toWorld, l.x2, l.y2, y])
+  return l.elementType === 'Low Voltage'
+    ? <PipeRun a={a} b={b} color={electricalColor(l)} radius={0.013} stickM={stickM} coupling={false} glow={0.45} />
+    : <BundleRun a={a} b={b} colors={ELEC_CONDUCTORS} radius={0.011} stickM={stickM} coupling={false} glow={0.4} />
+})
+
+const HvacLine = memo(function HvacLine({ l, toWorld }: { l: TracedLine; toWorld: ToWorld }) {
+  const y = bandY(l, 'ceiling')
+  const a = useMemo(() => toWorld(l.x1, l.y1, y), [toWorld, l.x1, l.y1, y])
+  const b = useMemo(() => toWorld(l.x2, l.y2, y), [toWorld, l.x2, l.y2, y])
+  return <DuctRun a={a} b={b} element={l.elementType} sizeM={(parseFloat(l.size) || 6) * 0.0254} />
+})
+
 export default function TradeLayersRenderer() {
   const drawings = useAppStore((s) => s.drawings)
   const overlay = useAppStore((s) => s.floorplanOverlay)
@@ -213,7 +251,7 @@ export default function TradeLayersRenderer() {
   const RiserMesh = ({ r, radius, glow = 0 }: { r: Riser; radius: number; glow?: number }) => {
     const c = toWorld(r.px, r.py, (r.lo + r.hi) / 2)
     return (
-      <mesh position={c} castShadow>
+      <mesh position={c}>
         <cylinderGeometry args={[radius, radius, r.hi - r.lo, 10]} />
         <meshStandardMaterial color={r.color} roughness={0.5} metalness={0.15} emissive={r.color} emissiveIntensity={glow} />
       </mesh>
@@ -224,33 +262,20 @@ export default function TradeLayersRenderer() {
     <group name="trade-layers" ref={groupRef}>
       {showPlumb && plumbingLines.map((l) => (
         // A supply run carries hot + cold together; drain/vent/etc. is one pipe.
-        l.elementType === 'Supply Line' ? (
-          <BundleRun key={l.id} a={toWorld(l.x1, l.y1, bandY(l, 'under-floor'))} b={toWorld(l.x2, l.y2, bandY(l, 'under-floor'))}
-            colors={SUPPLY_PAIR} radius={0.02} stickM={stickM} coupling />
-        ) : (
-          <PipeRun key={l.id} a={toWorld(l.x1, l.y1, bandY(l, 'under-floor'))} b={toWorld(l.x2, l.y2, bandY(l, 'under-floor'))}
-            color={plumbingColor(l)} radius={0.02} stickM={stickM} coupling />
-        )
+        <PlumbLine key={l.id} l={l} toWorld={toWorld} stickM={stickM} />
       ))}
       {showPlumb && plumbRisers.map((r, i) => <RiserMesh key={`pr-${i}`} r={r} radius={0.02} />)}
       {/* Electrical wires are exaggerated (thicker + a soft glow) so the runs
           stay readable while routing. A standard circuit pulls 3 conductors at
           once (hot/neutral/ground); low-voltage is a single run. */}
       {showElec && electricalLines.map((l) => (
-        l.elementType === 'Low Voltage' ? (
-          <PipeRun key={l.id} a={toWorld(l.x1, l.y1, bandY(l, 'in-wall'))} b={toWorld(l.x2, l.y2, bandY(l, 'in-wall'))}
-            color={electricalColor(l)} radius={0.013} stickM={stickM} coupling={false} glow={0.45} />
-        ) : (
-          <BundleRun key={l.id} a={toWorld(l.x1, l.y1, bandY(l, 'in-wall'))} b={toWorld(l.x2, l.y2, bandY(l, 'in-wall'))}
-            colors={ELEC_CONDUCTORS} radius={0.011} stickM={stickM} coupling={false} glow={0.4} />
-        )
+        <ElecLine key={l.id} l={l} toWorld={toWorld} stickM={stickM} />
       ))}
       {showElec && elecRisers.map((r, i) => <RiserMesh key={`er-${i}`} r={r} radius={0.013} glow={0.45} />)}
       {/* HVAC ducts — shiny galvanised metal; rectangular trunks (Supply/Return/
           Exhaust) + round branches (Branch / Flex), hung from strap hangers. */}
       {showHvac && hvacLines.map((l) => (
-        <DuctRun key={l.id} a={toWorld(l.x1, l.y1, bandY(l, 'ceiling'))} b={toWorld(l.x2, l.y2, bandY(l, 'ceiling'))}
-          element={l.elementType} sizeM={(parseFloat(l.size) || 6) * 0.0254} />
+        <HvacLine key={l.id} l={l} toWorld={toWorld} />
       ))}
       {showHvac && hvacRisers.map((r, i) => <RiserMesh key={`hr-${i}`} r={r} radius={0.09} />)}
     </group>
