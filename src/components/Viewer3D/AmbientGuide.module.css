@@ -406,7 +406,9 @@
 .loadFill { height: 100%; background: var(--bp-accent, #38bdf8); }
 .loadFillOver { background: #ef4444; }
 
-/* Off-print nudge — centred toast near the top of the workspace. */
+/* Off-print nudge — CONTAINERLESS centred prompt near the top of the workspace.
+   No card: the text floats with a legibility shadow, buttons stay pills. Matches
+   the containerless coach prompt (see AssistantBubble). */
 .offPrintToast {
   position: absolute;
   top: 60px;
@@ -417,15 +419,16 @@
   flex-direction: column;
   gap: 5px;
   max-width: min(86vw, 320px);
-  padding: 12px 16px;
-  border-radius: 12px;
-  background: rgba(var(--bp-panel-rgb, 15, 23, 42), 0.92);
-  border: 1px solid var(--bp-accent, #38bdf8);
-  backdrop-filter: blur(8px);
+  padding: 2px 4px;
   pointer-events: none; /* see-through to workspace; buttons re-enable below */
 }
 .offPrintToast button,
 .offPrintToast a { pointer-events: auto; }
+/* The text is its own backing now — a crisp dark halo, no box. */
+.offPrintToast .stepText,
+.offPrintToast .stepHint {
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95), 0 0 3px rgba(0, 0, 0, 0.9);
+}
 
 /* Phones (narrow) + landscape phones (short): cap the contextual popovers so
    they scroll instead of overflowing. The drawers handle their own sizing. */
@@ -439,6 +442,8 @@
 }
 
 /* ── Live measurement readout — running length while tracing ─────────────── */
+/* CONTAINERLESS live-measure readout — the number floats over the workspace
+   while tracing; a text-shadow keeps it legible instead of a black box. */
 .measureHud {
   position: absolute;
   /* Below the top icon row (bottom at 46px) so it never overlaps the icons. */
@@ -449,11 +454,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 16px;
-  background: rgba(0, 0, 0, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 8px;
-  backdrop-filter: blur(6px);
+  padding: 2px 4px;
   pointer-events: none;
 }
 .measureHudLabel {
@@ -461,13 +462,15 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.6px;
-  color: rgba(255, 255, 255, 0.55);
+  color: rgba(255, 255, 255, 0.7);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
 }
 .measureHudValue {
   font-size: 18px;
   font-weight: 700;
   color: #ffffff;
   font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.98), 0 0 3px rgba(0, 0, 0, 0.9);
 }
 
 /* ── Placement bar — bottom-centre, above the tray, while placing an object ── */
