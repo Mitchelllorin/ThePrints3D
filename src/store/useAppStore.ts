@@ -1079,11 +1079,13 @@ export const useAppStore = create<AppState>()(
       }),
 
     buildModel: () => {
-      // Frame the walls as part of the 3D build — Build 3D and Build-for-me now
-      // produce the same framed result; the Framing toggle controls visibility.
+      // Finishing a trace ("Done") frames the WALLS and renders whatever areas
+      // the user has traced — nothing more. It deliberately does NOT auto-derive
+      // a slab/roof/ceiling: a roof appearing every time you finish a wall was
+      // unwanted. The full slab→roof auto-build is an ON-DEMAND capability that
+      // lives in buildForMe (the "build it for me" / Rebuild action).
       const framing = computeFramingResult(get().drawings, get().placedObjects)
-      const cfg = useConfigStore.getState()
-      const autoFraming = cfg.buildAutoEnableFraming
+      const autoFraming = useConfigStore.getState().buildAutoEnableFraming
       set((s) => {
         s.model.status = s.drawings.length > 0 ? 'building' : 'idle'
         s.model.generatedAt = null
@@ -1101,29 +1103,11 @@ export const useAppStore = create<AppState>()(
           if (framingLayer && autoFraming) framingLayer.visible = true
         }
 
-        // Complete the shell: the engine only frames WALLS, so without this a
-        // build stands on nothing under open sky. Derive the slab / deck /
-        // ceiling / roof from the wall footprint — the roof's eave overhang is
-        // what carries the soffit + fascia. Strictly additive: an area kind the
-        // user already traced is left exactly as they drew it.
-        let shell: ReturnType<typeof deriveBuildAreas> | null = null
-        if (cfg.buildAutoShell) {
-          const walls = s.drawings.flatMap((d) => d.parsedWalls)
-          shell = deriveBuildAreas(walls, {
-            levels: Math.max(1, levels.length),
-            makeId: (role, level) => `auto-${role}-${level}-${genId()}`,
-          })
-          if (s.floorsAreas.length === 0) s.floorsAreas.push(...shell.floors)
-          if (s.roofAreas.length === 0) s.roofAreas.push(...shell.roofs)
-        }
-
         logEvent('model.build.started', {
           drawingCount: s.drawings.length,
           floorCount: levels.length,
           framed: framing !== null,
           uncalibratedCount: s.drawings.filter((d) => !d.scaleMmPerPx).length,
-          autoShellFloors: shell?.floors.length ?? 0,
-          autoShellRoofs: shell?.roofs.length ?? 0,
         })
       })
     },
@@ -1594,9 +1578,11 @@ export const useAppStore = create<AppState>()(
     // ─── Construction Engine ──────────────────────────────────────────
     buildForMe: () => {
       const result = computeFramingResult(get().drawings, get().placedObjects)
-      const buildAutoEnableFraming = useConfigStore.getState().buildAutoEnableFraming
+      const cfg = useConfigStore.getState()
+      const buildAutoEnableFraming = cfg.buildAutoEnableFraming
 
       pushHistory()
+      let shell: ReturnType<typeof deriveBuildAreas> | null = null
       set((s) => {
         // Rebuild ALWAYS shows the model and re-derives floor levels — even when
         // there are no walls to frame (floors/roofs/objects-only). Previously it
@@ -1610,6 +1596,22 @@ export const useAppStore = create<AppState>()(
           const framingLayer = s.layers.find((l) => l.id === 'framing')
           if (framingLayer && buildAutoEnableFraming) framingLayer.visible = true
         }
+
+        // This is the "build it completely for me" path — the AI finishes the
+        // whole shell the framing engine can't: slab / floor deck / ceiling /
+        // roof (the roof's eave carries soffit + fascia), derived from the wall
+        // footprint. Strictly additive — an area kind the user already traced is
+        // left exactly as they drew it, so their roof/floor is never replaced.
+        if (cfg.buildAutoShell) {
+          const walls = s.drawings.flatMap((d) => d.parsedWalls)
+          shell = deriveBuildAreas(walls, {
+            levels: Math.max(1, levels.length),
+            makeId: (role, level) => `auto-${role}-${level}-${genId()}`,
+          })
+          if (s.floorsAreas.length === 0) s.floorsAreas.push(...shell.floors)
+          if (s.roofAreas.length === 0) s.roofAreas.push(...shell.roofs)
+        }
+
         s.model.status = 'ready'
         s.view = 'model'
       })
@@ -1619,6 +1621,8 @@ export const useAppStore = create<AppState>()(
         decisionCount: result?.decisions.length ?? 0,
         suggestionCount: result?.suggestions.length ?? 0,
         framed: result !== null,
+        autoShellFloors: shell?.floors.length ?? 0,
+        autoShellRoofs: shell?.roofs.length ?? 0,
       })
     },
 
