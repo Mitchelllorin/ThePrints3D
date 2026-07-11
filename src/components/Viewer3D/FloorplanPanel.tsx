@@ -439,7 +439,11 @@ export default function FloorplanPanel() {
   const prevTracingActive = useRef(false)
   useEffect(() => {
     if (tracingActive !== prevTracingActive.current) {
-      setDrawerOpen('build', !tracingActive)
+      // Retract the Build drawer when tracing STARTS (workspace clear during the
+      // action). Do NOT reopen it when tracing ENDS — finishing builds and
+      // returns to the clean workspace. Reopening it here made "Done" reopen the
+      // builder over and over (endless rebuild, couldn't exit).
+      if (tracingActive) setDrawerOpen('build', false)
       prevTracingActive.current = tracingActive
     }
   }, [tracingActive, setDrawerOpen])
@@ -634,7 +638,7 @@ export default function FloorplanPanel() {
           )}
           {/* No separate "Build 3D" step — the workspace is already 3D, so
               finishing IS building. Done materialises what you traced. */}
-          <button data-tour="build-3d" className={`${styles.traceBarBtn} ${styles.traceBarBuild}`} onClick={() => { cancelTracing(); buildModel() }} title="Finish — builds in 3D">✓ Done</button>
+          <button data-tour="build-3d" className={`${styles.traceBarBtn} ${styles.traceBarBuild}`} onClick={() => { cancelTracing(); buildModel(); setDrawerOpen('build', false) }} title="Finish — builds in 3D">✓ Done</button>
         </div>
       )}
 
@@ -838,7 +842,7 @@ export default function FloorplanPanel() {
                 {activeTraceLayer === 'electrical' && <button className={styles.secondary} onClick={openPanelBoard}>Panel</button>}
                 {/* Finishing IS building — the model is already in 3D, so Done
                     materialises what you traced instead of a separate step. */}
-                <button className={styles.action} onClick={() => { cancelTracing(); buildModel() }}>Done →</button>
+                <button className={styles.action} onClick={() => { cancelTracing(); buildModel(); setDrawerOpen('build', false) }}>Done →</button>
               </div>
             </div>
             )
@@ -985,7 +989,7 @@ export default function FloorplanPanel() {
                     {userWallCount > 0 ? "Done, or trace more" : "Trace manually to correct, or you're done"}
                   </span>
                   <div className={styles.btnRow}>
-                    <button className={styles.action} onClick={() => buildModel()}>
+                    <button className={styles.action} onClick={() => { buildModel(); setDrawerOpen('build', false) }}>
                       Done →
                     </button>
                     <button className={styles.secondary} onClick={openPicker}>
@@ -1107,7 +1111,7 @@ export default function FloorplanPanel() {
                 </div>
                 <div className={styles.btnRow}>
                   {userWallCount > 0 && (
-                    <button className={styles.action} onClick={() => { cancelTracing(); buildModel() }}>
+                    <button className={styles.action} onClick={() => { cancelTracing(); buildModel(); setDrawerOpen('build', false) }}>
                       Done →
                     </button>
                   )}
