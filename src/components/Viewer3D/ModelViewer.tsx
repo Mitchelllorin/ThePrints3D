@@ -25,6 +25,7 @@ import RoofLayer from './RoofLayer'
 import HoverNameplate from './HoverNameplate'
 import ExplodeDriver from './ExplodeDriver'
 import DrywallLayer from './DrywallLayer'
+import SheathingLayer from './SheathingLayer'
 import PlacedObjectsLayer from './PlacedObjectsLayer'
 import TradeLayersRenderer from './TradeLayersRenderer'
 import styles from './ModelViewer.module.css'
@@ -674,6 +675,7 @@ export default function ModelViewer() {
         <RoofLayer />
         <HoverNameplate />
         <DrywallLayer />
+        <SheathingLayer />
         <PlacedObjectsLayer />
         <TradeLayersRenderer />
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { wallFootprintPx, deriveBuildAreas } from './autoBuildAreas'
+import { wallFootprintPx, deriveBuildAreas, exteriorWallIndices } from './autoBuildAreas'
 import type { ParsedWall } from '../types'
 
 const wall = (x1: number, y1: number, x2: number, y2: number): ParsedWall => ({
@@ -75,5 +75,29 @@ describe('deriveBuildAreas', () => {
     const { floors, roofs } = deriveBuildAreas(box, { levels: 2, makeId: ids })
     const all = [...floors, ...roofs].map((a) => a.id)
     expect(new Set(all).size).toBe(all.length)
+  })
+})
+
+describe('exteriorWallIndices', () => {
+  it('all four walls of a plain rectangle are exterior', () => {
+    expect(exteriorWallIndices(box).sort()).toEqual([0, 1, 2, 3])
+  })
+
+  it('an interior partition is NOT exterior', () => {
+    // box (4 perimeter walls) + one wall bisecting the middle (interior)
+    const withPartition: ParsedWall[] = [...box, wall(600, 100, 600, 900)]
+    const ext = exteriorWallIndices(withPartition)
+    expect(ext).toEqual([0, 1, 2, 3]) // the partition (index 4) is excluded
+    expect(ext).not.toContain(4)
+  })
+
+  it('empty for no walls', () => {
+    expect(exteriorWallIndices([])).toEqual([])
+  })
+
+  it('a wall hugging one edge but not spanning to the boundary corners still counts if both ends sit on that edge', () => {
+    // a short exterior wall along the top edge (both ends at y=minY)
+    const walls: ParsedWall[] = [...box, wall(300, 100, 800, 100)]
+    expect(exteriorWallIndices(walls)).toContain(4)
   })
 })

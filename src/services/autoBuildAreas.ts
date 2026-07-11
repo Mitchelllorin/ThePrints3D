@@ -48,6 +48,31 @@ export function wallFootprintPx(walls: ParsedWall[]): FootprintPx | null {
   return { x1: minX, y1: minY, x2: maxX, y2: maxY }
 }
 
+/**
+ * Which walls sit on the building's outer edge — the ones an exterior skin
+ * (sheathing/cladding) wraps. A wall is exterior when BOTH endpoints lie on the
+ * footprint bounding-box perimeter (within `tol` px). Axis-aligned bbox matches
+ * how areas are stored and is exact for rectangular plans; for L-shapes it
+ * catches the outer envelope (good enough to sheathe the perimeter). Returns the
+ * indices into `walls` so callers keep their own wall objects.
+ */
+export function exteriorWallIndices(walls: ParsedWall[], tolPx?: number): number[] {
+  const fp = wallFootprintPx(walls)
+  if (!fp) return []
+  const bw = fp.x2 - fp.x1, bh = fp.y2 - fp.y1
+  const tol = tolPx ?? Math.max(24, 0.04 * Math.min(bw, bh))
+  const near = (a: number, b: number) => Math.abs(a - b) <= tol
+  const out: number[] = []
+  walls.forEach((w, i) => {
+    const onLeft = near(w.x1, fp.x1) && near(w.x2, fp.x1)
+    const onRight = near(w.x1, fp.x2) && near(w.x2, fp.x2)
+    const onTop = near(w.y1, fp.y1) && near(w.y2, fp.y1)
+    const onBottom = near(w.y1, fp.y2) && near(w.y2, fp.y2)
+    if (onLeft || onRight || onTop || onBottom) out.push(i)
+  })
+  return out
+}
+
 export interface DerivedAreas {
   floors: TracedLine[]
   roofs: TracedLine[]

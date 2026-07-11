@@ -1299,6 +1299,7 @@ const SHEET_LONG = 2.438   // 8'
 const SHEET_SHORT = 1.219  // 4'
 const DRYWALL_T = 0.0127   // 1/2"
 const SHEET_GAP = 0.004    // visible joint between sheets
+const SHEATHING_T = 0.0111 // 7/16" OSB wall sheathing
 
 /**
  * Board a wall with real 4×8 drywall sheets, tiled in the chosen orientation so
@@ -1350,6 +1351,54 @@ export function buildWallDrywall(opts: WallDrywallOpts): THREE.Group {
         m.userData.layer = 'drywall'
         group.add(m)
       }
+    }
+  }
+  return group
+}
+
+/**
+ * Sheathe a wall's EXTERIOR face with 4×8 OSB/plywood sheets — the skin nailed
+ * to the studs after the walls are stood, before cladding. Same tiled 4×8 sheet
+ * layout + opening cutouts as the drywall, but a single plane at local z=0 (the
+ * caller offsets the whole group out to the exterior face) and an OSB colour.
+ * Openings are cut so windows/doors read through the sheathing.
+ */
+export function buildWallSheathing(opts: { length: number; height: number; openings?: WallOpening[]; opacity?: number }): THREE.Group {
+  const { length, height, openings = [], opacity = 1 } = opts
+  const group = new THREE.Group()
+  if (length < 0.05 || height < 0.05) return group
+  const half = length / 2
+
+  const mat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#c8a066'), roughness: 0.85, metalness: 0, // OSB tan
+    transparent: opacity < 1, opacity,
+  })
+
+  const rects = openings.map((o) => {
+    const cx = o.centerM - half
+    const isDoor = o.type === 'door'
+    const sill = isDoor ? 0 : (o.sillM ?? 0.9)
+    const oh = o.heightM ?? (isDoor ? 2.06 : 1.13)
+    const yLo = isDoor ? 0 : Math.min(sill, height - 0.3)
+    const yHi = Math.min(yLo + oh, height)
+    return { x0: cx - o.widthM / 2, x1: cx + o.widthM / 2, y0: yLo, y1: yHi }
+  })
+  const overlapsOpening = (x0: number, x1: number, y0: number, y1: number) =>
+    rects.some((r) => x0 < r.x1 && x1 > r.x0 && y0 < r.y1 && y1 > r.y0)
+
+  // Sheathing runs sheets on the LONG axis horizontally (typical wall install).
+  for (let x = -half; x < half - 0.02; x += SHEET_LONG + SHEET_GAP) {
+    const w = Math.min(SHEET_LONG, half - x)
+    if (w < 0.05) continue
+    for (let y = 0; y < height - 0.02; y += SHEET_SHORT + SHEET_GAP) {
+      const h = Math.min(SHEET_SHORT, height - y)
+      if (h < 0.05) continue
+      if (overlapsOpening(x, x + w, y, y + h)) continue
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w - SHEET_GAP, h - SHEET_GAP, SHEATHING_T), mat)
+      m.position.set(x + w / 2, y + h / 2, 0)
+      m.receiveShadow = true
+      m.userData.layer = 'sheathing'
+      group.add(m)
     }
   }
   return group

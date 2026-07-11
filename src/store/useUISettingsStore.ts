@@ -27,6 +27,8 @@ export interface UISettings {
   // Drywall boarding
   drywallVisible: boolean
   drywallOrientation: 'vertical' | 'horizontal'
+  // Exterior OSB/plywood sheathing on the perimeter walls
+  sheathingVisible: boolean
   // Workspace lighting / background
   bgColor: string
   lightColor: string
@@ -63,6 +65,7 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   gridCellSize: 1,
   drywallVisible: false,
   drywallOrientation: 'vertical',
+  sheathingVisible: false,
   bgColor: '#0b0e14',
   lightColor: '#ffffff',
   dirIntensity: 1.0,
