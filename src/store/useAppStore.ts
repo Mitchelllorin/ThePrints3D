@@ -31,6 +31,7 @@ import type { ProductCatalogItem, ProductPlacement } from '../types/products'
 import { processDrawing as runProcessor } from '../services/drawingProcessor'
 import { buildFraming } from '../services/constructionEngine'
 import { deriveBuildAreas } from '../services/autoBuildAreas'
+import { autoPlaceElectrical } from '../services/autoElectrical'
 import { getCatalogItem } from '../data/objectCatalog'
 import {
   groupByFloorWithLog,
@@ -453,6 +454,9 @@ interface AppState {
   // Trade trace lines
   addPlumbingLines: (lines: TracedLine[]) => void
   addElectricalLines: (lines: TracedLine[]) => void
+  /** AI sparky: auto-place + wire the electrical from the print's detected
+   *  devices + code spacing (tradeRules). Returns a short summary for a prompt. */
+  autoWireElectrical: () => { fromPrint: number; filled: number; total: number }
   addHvacLines: (lines: TracedLine[]) => void
   removePlumbingLine: (id: string) => void
   removeElectricalLine: (id: string) => void
@@ -1874,6 +1878,31 @@ export const useAppStore = create<AppState>()(
         const live = s.circuits.find((c) => c.id === circuit!.id)!
         live.lineIds.push(...ids)
       })
+    },
+
+    autoWireElectrical: () => {
+      const st = get()
+      const drawing = st.drawings.find((d) => d.id === st.floorplanOverlay.drawingId) ?? st.drawings[0] ?? null
+      if (!drawing) return { fromPrint: 0, filled: 0, total: 0 }
+      const walls = st.drawings.flatMap((d) => d.parsedWalls)
+      const symbols = st.drawings.flatMap((d) => d.parsedSymbols)
+      const scaleMmPerPx = drawing.scaleMmPerPx ?? 23.5
+      const stamp = Date.now()
+      const result = autoPlaceElectrical(walls, symbols, {
+        scaleMmPerPx,
+        makeId: (role, i) => `auto-elec-${role}-${stamp}-${i}`,
+      })
+      if (result.lines.length > 0) {
+        // Reuse the normal add path so the runs group into circuits + push history.
+        get().addElectricalLines(result.lines)
+        set((s) => {
+          const next = new Set(s.visibleLayers)
+          next.add('electrical')
+          s.visibleLayers = next
+          s.view = 'model'
+        })
+      }
+      return { fromPrint: result.fromPrint, filled: result.filled, total: result.lines.length }
     },
 
     toggleTradeLayerVisible: (layer) => {

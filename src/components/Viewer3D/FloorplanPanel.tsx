@@ -178,6 +178,8 @@ export default function FloorplanPanel() {
   const roofOverhangIn = useConfigStore((s) => s.roofOverhangIn)
   // Nudge step for moving a selected wall, expressed in the active unit.
   const [nudgeStep, setNudgeStep] = useState(1)
+  // Result of the AI electrical auto-wire, shown as a brief containerless prompt.
+  const [autoWireInfo, setAutoWireInfo] = useState<{ fromPrint: number; filled: number; total: number } | null>(null)
 
   // Picking a framing type ONLY arms the next trace — it no longer flips the
   // global build config. The material/size/gauge are stamped per-wall (via
@@ -633,6 +635,21 @@ export default function FloorplanPanel() {
           {/* No separate "Build 3D" step — the workspace is already 3D, so
               finishing IS building. Done materialises what you traced. */}
           <button data-tour="build-3d" className={`${styles.traceBarBtn} ${styles.traceBarBuild}`} onClick={() => { cancelTracing(); buildModel() }} title="Finish — builds in 3D">✓ Done</button>
+        </div>
+      )}
+
+      {/* AI auto-wire result — brief containerless confirmation. */}
+      {autoWireInfo && (
+        <div className={styles.offPrintToast}>
+          <span className={styles.stepText}>⚡ Wired the electrical</span>
+          <span className={styles.stepHint}>
+            {autoWireInfo.total === 0
+              ? 'No walls to wire yet — trace or detect walls first.'
+              : `${autoWireInfo.fromPrint} from the print · ${autoWireInfo.filled} added to meet code spacing · ${autoWireInfo.total} runs. Trace to add more, or drag to adjust.`}
+          </span>
+          <div className={styles.btnRow}>
+            <button className={styles.secondary} onClick={() => setAutoWireInfo(null)}>Got it</button>
+          </div>
         </div>
       )}
 
@@ -1181,6 +1198,20 @@ export default function FloorplanPanel() {
             )}
             {activeTraceLayer === 'electrical' && (
               <>
+                {/* AI-first: the sparky auto-places + wires from the print's
+                    detected devices + code spacing. Manual tracing stays below
+                    for corrections — both workflows, side by side. */}
+                <button
+                  className={styles.action}
+                  onClick={() => {
+                    const r = useAppStore.getState().autoWireElectrical()
+                    closeAllPanels()
+                    setAutoWireInfo(r)
+                  }}
+                >
+                  ⚡ AI: Auto-wire from the print
+                </button>
+                <span className={styles.stepHint}>…or trace it manually:</span>
                 <span className={styles.stepHint}>Element</span>
                 <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
                   {ELECTRICAL_PICKER.element.map((e) => (
