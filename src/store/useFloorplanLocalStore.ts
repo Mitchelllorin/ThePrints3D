@@ -186,6 +186,11 @@ interface FloorplanLocalState {
 
   // ─── actions ─────────────────────────────────────────────────────
   setTraceMode: (v: boolean) => void
+  /**
+   * Enter tracing in one atomic update. This closes every competing surface
+   * before the next pointer event can reach the plan.
+   */
+  armTracing: (layer?: TraceLayer) => void
   setTracePaused: (v: boolean) => void
   setOffPrintWarn: (v: boolean) => void
   setPlumbNudge: (v: PlumbNudge | null) => void
@@ -269,11 +274,9 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   calibrationA: null,
   calibrationB: null,
   distanceInput: '',
-  activeWallType: 'wood-2x6',
+  activeWallType: 'wood-2x8',
   activeWallRole: 'exterior-bearing',
-  // Floors-first: the foundation/floor goes down before walls frame on top, so
-  // the Build drawer opens on Floors (not Framing) and guides the right order.
-  activeTraceLayer: 'floors',
+  activeTraceLayer: 'framing',
   traceBand: 'under-floor',
   plumbElement: PLUMBING_DEFAULTS.element,
   plumbSize: PLUMBING_DEFAULTS.size,
@@ -322,6 +325,32 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   placeDrawerOpen: false,
 
   setTraceMode: (v) => set(v ? { traceMode: true, tracePaused: false } : { traceMode: false, tracePaused: false, traceStart: null, traceStroke: [], pendingWalls: null }),
+  armTracing: (layer) => set((s) => {
+    const activeTraceLayer = layer ?? s.activeTraceLayer
+    const layerChanged = activeTraceLayer !== s.activeTraceLayer
+    return {
+      traceMode: true,
+      tracePaused: false,
+      activeTraceLayer,
+      traceStyle: activeTraceLayer === 'framing' ? s.traceStyle : 'line',
+      // A segment cannot cross disciplines, but reopening the type picker for
+      // the current discipline must not discard the user's in-progress run.
+      traceStart: layerChanged ? null : s.traceStart,
+      traceStroke: layerChanged ? [] : s.traceStroke,
+      pendingWalls: layerChanged ? null : s.pendingWalls,
+      activePanel: null,
+      selectedObjectId: null,
+      selectedWallIndex: null,
+      selectedLine: null,
+      selectedArea: null,
+      placeObjectType: null,
+      // Retract chrome synchronously. FloorplanOverlay also clears panels as a
+      // safety net, but doing it here prevents an intervening tap being caught.
+      buildDrawerOpen: false,
+      settingsDrawerOpen: false,
+      placeDrawerOpen: false,
+    }
+  }),
   setTracePaused: (v) => set({ tracePaused: v }),
   setOffPrintWarn: (v) => set({ offPrintWarn: v }),
   setPlumbNudge: (v) => set({ plumbNudge: v }),
@@ -347,7 +376,14 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   setDistanceUnit: (v) => set({ distanceUnit: v }),
   setPendingTraceAfterCalibration: (v) => set({ pendingTraceAfterCalibration: v }),
   setActiveWallType: (v) => set({ activeWallType: v }),
-  setActiveWallRole: (v) => set({ activeWallRole: v }),
+  setActiveWallRole: (v) => set({
+    activeWallRole: v,
+    activeWallType: v === 'exterior-bearing'
+      ? 'wood-2x8'
+      : v === 'partition'
+        ? 'wood-2x4'
+        : 'wood-2x6',
+  }),
   // Switching discipline drops any in-progress run anchor, so a resumed/new run
   // starts fresh in the newly selected trade instead of chaining from the old.
   // Switching tab KEEPS the active level, so you can lay a 2nd-floor floor and

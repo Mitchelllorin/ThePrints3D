@@ -27,10 +27,10 @@ function runAction(kind: AssistantActionKind) {
       if (drawing) fp.markCalibrationHandled(drawing.id)
       break
     case 'layFloor':
-      fp.setActiveTraceLayer('floors'); fp.openPicker()
+      fp.armTracing('floors')
       break
     case 'trace':
-      fp.setActiveTraceLayer('framing'); fp.openPicker()
+      fp.armTracing('framing')
       break
     case 'autoBuild':
       app.buildForMe()
@@ -98,7 +98,7 @@ export default function AssistantBubble() {
         <span className={styles.message}>{suggestion.message}</span>
         {suggestion.actionKind && suggestion.actionLabel && (
           <button
-            className={styles.action}
+            className={`${styles.action} ${suggestion.actionKind === 'trace' || suggestion.actionKind === 'layFloor' ? styles.traceEntry : ''}`}
             onClick={() => runAction(suggestion.actionKind as AssistantActionKind)}
           >
             {suggestion.actionLabel}

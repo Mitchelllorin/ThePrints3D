@@ -26,6 +26,7 @@
   backdrop-filter: blur(10px);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
   animation: bubbleIn 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+  max-width: 100%;
 }
 @keyframes bubbleIn {
   from { opacity: 0; transform: translateY(-6px); }
@@ -58,6 +59,8 @@
 @keyframes spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
 
 .message {
+  flex: 1 1 100px;
+  min-width: 0;
   font-size: 12.5px;
   line-height: 1.35;
   color: var(--bp-text, #f1f5f9);
@@ -78,6 +81,14 @@
   transition: opacity 0.15s;
 }
 .action:hover { opacity: 0.88; }
+
+/* Trace is a primary mobile action, never a compact chip. */
+.traceEntry {
+  min-height: 44px;
+  padding-inline: 14px;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
 
 .dismiss {
   flex-shrink: 0;

@@ -93,6 +93,7 @@ export default function FloorplanPanel() {
 
   const traceMode      = useFloorplanLocalStore((s) => s.traceMode)
   const setTraceMode   = useFloorplanLocalStore((s) => s.setTraceMode)
+  const armTracing     = useFloorplanLocalStore((s) => s.armTracing)
   const tracePaused    = useFloorplanLocalStore((s) => s.tracePaused)
   const setTracePaused = useFloorplanLocalStore((s) => s.setTracePaused)
   const offPrintWarn   = useFloorplanLocalStore((s) => s.offPrintWarn)
@@ -270,34 +271,40 @@ export default function FloorplanPanel() {
     setCalibrationA(null); setCalibrationB(null); setHoverPixel(null)
     setDistanceInput(''); setPendingTrace(false)
     updateOverlay({ calibrationMode: false }, false)
-    setTraceMode(true)
+    armTracing()
   }
 
-  // Tracing always confirms the scale first — a wrong scale poisons every
-  // measurement and material estimate downstream. 'parsed' means the user
-  // calibrated (or the title block was read); anything weaker asks first.
-  const startTracing = () => {
+  // A single entry path for buttons, layers, and types. It immediately clears
+  // competing chrome before the user returns to the print, so Android taps
+  // cannot land on a stale drawer or prompt.
+  const armTraceLayer = (layer = activeTraceLayer) => {
     if (!drawing) return
-    if (drawing.scaleMmPerPx !== null && drawing.scaleConfidence === 'parsed') {
-      beginTracing()
+    const calibrationHandled = calibrationHandledIds.includes(drawing.id)
+    // Framing needs a real scale unless the user explicitly skipped calibration.
+    // Honour that skip: re-opening calibration here was the loop that returned
+    // users to “Start tracing” after they had already made a choice.
+    if (layer === 'framing' && (drawing.scaleMmPerPx === null || drawing.scaleConfidence !== 'parsed') && !calibrationHandled) {
+      setActiveTraceLayer(layer)
+      setPendingTrace(true)
+      startCalibration()
       return
     }
-    setPendingTrace(true)
-    startCalibration()
+    if (layer !== 'framing') setTraceStyle('line')
+    armTracing(layer)
   }
 
   // Confirm the wall-type picker. Pre-trace it enters trace mode; reopened
   // mid-session it just applies the new type and returns to tracing.
   const confirmWallType = () => {
-    closeAllPanels()
-    if (traceMode) return
-    if (activeTraceLayer === 'framing') {
-      startTracing()
-    } else {
-      // Trade layers trace lines directly — no scale calibration gate.
-      setTraceStyle('line')
-      setTraceMode(true)
-    }
+    armTraceLayer()
+  }
+
+  // Choosing the defining type is a trace command, not another menu step.
+  // Secondary attributes can still be set before it, or changed from the
+  // trace-bar picker while tracing.
+  const selectTraceType = (selectType: () => void) => {
+    selectType()
+    armTraceLayer()
   }
 
   const finalizeCalibration = () => {
@@ -317,7 +324,7 @@ export default function FloorplanPanel() {
     setCalibrationA(null); setCalibrationB(null); setHoverPixel(null); setDistanceInput('')
     if (pendingTrace) {
       setPendingTrace(false)
-      setTraceMode(true)
+      armTracing()
     }
   }
 
@@ -737,16 +744,17 @@ export default function FloorplanPanel() {
           </div>
         )}
 
-        {/* ── Discipline layer tabs (hidden while actively tracing, but shown
-              again when paused so you can switch trades mid-flow). ── */}
-        {showSteps && drawing.status === 'ready' && !overlay.calibrationMode && (!traceMode || tracePaused) && (
+        {/* ── Discipline layer tabs. The trace-bar chip opens the picker during
+              an active run, so keep the tabs available there to make switching
+              layers an explicit, one-tap action. ── */}
+        {showSteps && drawing.status === 'ready' && !overlay.calibrationMode && (!traceMode || tracePaused || pickerOpen) && (
           <div className={styles.layerTabs}>
             {TRACE_LAYERS.map((l) => (
               <button
                 key={l.key}
                 className={activeTraceLayer === l.key ? styles.layerTabActive : styles.layerTab}
                 style={activeTraceLayer === l.key ? { borderColor: l.color, color: l.color } : undefined}
-                onClick={() => { setActiveTraceLayer(l.key); closeAllPanels() }}
+                onClick={() => armTraceLayer(l.key)}
               >
                 {l.label}
               </button>
@@ -868,7 +876,7 @@ export default function FloorplanPanel() {
               )}
               <span className={styles.stepHint}>{tradeIndicator}</span>
               <div className={styles.btnRow}>
-                <button className={styles.action} onClick={openPicker}>Choose type →</button>
+                <button className={`${styles.action} ${styles.traceEntry}`} onClick={openPicker}>Choose type →</button>
                 {activeTraceLayer === 'electrical' && <button className={styles.secondary} onClick={openPanelBoard}>Panel board</button>}
               </div>
             </div>
@@ -959,10 +967,10 @@ export default function FloorplanPanel() {
               <span className={styles.stepText}>Lay the floor</span>
               <span className={styles.stepHint}>Concrete slab or wood-frame floor — pull the floor area, then the walls frame on top of it.</span>
               <div className={styles.btnRow}>
-                <button className={styles.action} onClick={() => { setActiveTraceLayer('floors'); openPicker() }}>
+                <button className={`${styles.action} ${styles.traceEntry}`} onClick={() => armTraceLayer('floors')}>
                   Lay the floor →
                 </button>
-                <button className={styles.secondary} onClick={openPicker}>Skip to walls</button>
+                <button className={styles.secondary} onClick={() => armTraceLayer('framing')}>Skip to walls</button>
               </div>
             </div>
           ) : (
@@ -982,7 +990,7 @@ export default function FloorplanPanel() {
                     <button className={styles.action} onClick={() => buildModel()}>
                       Build 3D →
                     </button>
-                    <button className={styles.secondary} onClick={openPicker}>
+                    <button className={styles.secondary} onClick={() => armTraceLayer('framing')}>
                       {userWallCount > 0 ? 'Trace more' : 'Trace walls'}
                     </button>
                     <button className={styles.secondary} onClick={startCalibration}>
@@ -995,7 +1003,7 @@ export default function FloorplanPanel() {
                   <span className={styles.stepLabel}>Step 3 of 3</span>
                   <span className={styles.stepText}>Trace the walls</span>
                   <span className={styles.stepHint}>Draw over each wall — they frame on top of the floor</span>
-                  <button className={styles.action} onClick={openPicker}>
+                  <button className={`${styles.action} ${styles.traceEntry}`} onClick={() => armTraceLayer('framing')}>
                     Start tracing →
                   </button>
                 </>
@@ -1138,7 +1146,7 @@ export default function FloorplanPanel() {
             {/* Primary action FIRST so it's always visible on a phone — the long
                 options below can scroll, but "Start tracing" never hides. */}
             <div className={styles.btnRow}>
-              <button className={styles.action} onClick={confirmWallType}>
+              <button className={`${styles.action} ${styles.traceEntry}`} onClick={confirmWallType}>
                 {traceMode ? 'Apply' : 'Start Tracing →'}
               </button>
               <button className={styles.secondary} onClick={() => closeAllPanels()}>Cancel</button>
@@ -1148,7 +1156,7 @@ export default function FloorplanPanel() {
                 <span className={styles.stepHint}>Framing</span>
                 <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
                   {FRAMING_TYPES.map((ft) => (
-                    <button key={ft.key} className={activeWallType === ft.key ? styles.action : styles.secondary} onClick={() => pickFraming(ft.key)}>{ft.label}</button>
+                    <button key={ft.key} className={activeWallType === ft.key ? styles.action : styles.secondary} onClick={() => selectTraceType(() => pickFraming(ft.key))}>{ft.label}</button>
                   ))}
                 </div>
                 <span className={styles.stepHint}>Role</span>
@@ -1164,7 +1172,7 @@ export default function FloorplanPanel() {
                 <span className={styles.stepHint}>Element</span>
                 <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
                   {PLUMBING_PICKER.element.map((e) => (
-                    <button key={e} className={plumbElement === e ? styles.action : styles.secondary} onClick={() => setPlumb({ plumbElement: e })}>{e}</button>
+                    <button key={e} className={plumbElement === e ? styles.action : styles.secondary} onClick={() => selectTraceType(() => setPlumb({ plumbElement: e }))}>{e}</button>
                   ))}
                 </div>
                 {plumbElement === 'Supply Line' && (
@@ -1195,7 +1203,7 @@ export default function FloorplanPanel() {
                 <span className={styles.stepHint}>Element</span>
                 <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
                   {ELECTRICAL_PICKER.element.map((e) => (
-                    <button key={e} className={elecElement === e ? styles.action : styles.secondary} onClick={() => setElec({ elecElement: e })}>{e}</button>
+                    <button key={e} className={elecElement === e ? styles.action : styles.secondary} onClick={() => selectTraceType(() => setElec({ elecElement: e }))}>{e}</button>
                   ))}
                 </div>
                 <span className={styles.stepHint}>Amperage</span>
@@ -1227,7 +1235,7 @@ export default function FloorplanPanel() {
                 <span className={styles.stepHint}>Element</span>
                 <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
                   {HVAC_PICKER.element.map((e) => (
-                    <button key={e} className={hvacElement === e ? styles.action : styles.secondary} onClick={() => setHvac({ hvacElement: e })}>{e}</button>
+                    <button key={e} className={hvacElement === e ? styles.action : styles.secondary} onClick={() => selectTraceType(() => setHvac({ hvacElement: e }))}>{e}</button>
                   ))}
                 </div>
                 <span className={styles.stepHint}>Size</span>
@@ -1269,7 +1277,7 @@ export default function FloorplanPanel() {
                 <span className={styles.stepHint}>Floor type</span>
                 <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
                   {FLOORS_PICKER.element.map((e) => (
-                    <button key={e} className={floorsElement === e ? styles.action : styles.secondary} onClick={() => setFloors({ floorsElement: e })}>{e}</button>
+                    <button key={e} className={floorsElement === e ? styles.action : styles.secondary} onClick={() => selectTraceType(() => setFloors({ floorsElement: e }))}>{e}</button>
                   ))}
                 </div>
                 {floorsElement !== 'Concrete Slab' && (
@@ -1289,7 +1297,7 @@ export default function FloorplanPanel() {
                 <span className={styles.stepHint}>Roof type</span>
                 <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
                   {ROOF_PICKER.element.map((e) => (
-                    <button key={e} className={roofElement === e ? styles.action : styles.secondary} onClick={() => setRoof({ roofElement: e })}>{e}</button>
+                    <button key={e} className={roofElement === e ? styles.action : styles.secondary} onClick={() => selectTraceType(() => setRoof({ roofElement: e }))}>{e}</button>
                   ))}
                 </div>
                 <span className={styles.stepHint}>Pitch</span>

@@ -30,4 +30,39 @@ describe('useFloorplanLocalStore — active level vs trace layer', () => {
     expect(s().traceStart).toBeNull()
     expect(s().activeLevel).toBe(2) // level preserved, anchor dropped
   })
+
+  it('arms a selected layer and closes intercepting chrome in one update', () => {
+    useFloorplanLocalStore.setState({
+      traceMode: false,
+      activePanel: 'picker',
+      buildDrawerOpen: true,
+      settingsDrawerOpen: true,
+      placeDrawerOpen: true,
+      placeObjectType: 'window',
+    })
+
+    s().armTracing('plumbing')
+
+    expect(s().traceMode).toBe(true)
+    expect(s().tracePaused).toBe(false)
+    expect(s().activeTraceLayer).toBe('plumbing')
+    expect(s().activePanel).toBeNull()
+    expect(s().buildDrawerOpen).toBe(false)
+    expect(s().settingsDrawerOpen).toBe(false)
+    expect(s().placeDrawerOpen).toBe(false)
+    expect(s().placeObjectType).toBeNull()
+  })
+
+  it('keeps an in-progress run when applying a type on the same layer', () => {
+    useFloorplanLocalStore.setState({
+      traceMode: true,
+      activeTraceLayer: 'framing',
+      traceStart: [10, 20],
+    })
+
+    s().armTracing('framing')
+
+    expect(s().traceMode).toBe(true)
+    expect(s().traceStart).toEqual([10, 20])
+  })
 })

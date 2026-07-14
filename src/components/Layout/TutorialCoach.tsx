@@ -18,9 +18,9 @@ export default function TutorialCoach() {
   const setStep = useFloorplanLocalStore((s) => s.setTutorialStep)
   const exit = useFloorplanLocalStore((s) => s.exitTutorial)
   const calibrationHandledIds = useFloorplanLocalStore((s) => s.calibrationHandledIds)
-  const setActiveTraceLayer = useFloorplanLocalStore((s) => s.setActiveTraceLayer)
   const setDrawerOpen = useFloorplanLocalStore((s) => s.setDrawerOpen)
   const setTraceMode = useFloorplanLocalStore((s) => s.setTraceMode)
+  const armTracing = useFloorplanLocalStore((s) => s.armTracing)
   const closeAllPanels = useFloorplanLocalStore((s) => s.closeAllPanels)
 
   const drawings = useAppStore((s) => s.drawings)
@@ -73,10 +73,9 @@ export default function TutorialCoach() {
       // layer AND drop straight into trace mode so a tap on the plan actually
       // draws — selecting the layer alone leaves taps inert. Trace mode retracts
       // the drawer (workspace clear); the coach guides the action.
-      setActiveTraceLayer(e)
-      setTraceMode(true)
+      armTracing(e)
     }
-  }, [active, step, setActiveTraceLayer, setDrawerOpen, setTraceMode, closeAllPanels])
+  }, [active, step, setDrawerOpen, setTraceMode, armTracing, closeAllPanels])
 
   // ── Auto-advance only steps the user COMPLETES (not ones done on arrival) ────
   const arrivalDone = useRef<Record<number, boolean>>({})

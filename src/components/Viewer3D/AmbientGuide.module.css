@@ -119,6 +119,18 @@
   cursor: not-allowed;
 }
 
+/* The entry into trace mode is intentionally larger than utility controls.
+   It sits above any click-through drawer surface and disables double-tap zoom,
+   making it dependable on Android touch screens. */
+.traceEntry {
+  min-height: 44px;
+  padding: 8px 14px;
+  pointer-events: auto;
+  position: relative;
+  z-index: 1;
+  touch-action: manipulation;
+}
+
 .cancel {
   background: transparent;
   color: var(--bp-text, #475569);
