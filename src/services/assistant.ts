@@ -16,6 +16,7 @@ export type AssistantActionKind =
   | 'calibrate'
   | 'useDetectedScale'
   | 'layFloor'
+  | 'layRoof'
   | 'autoBuild'
   | 'build'
   | 'trace'
@@ -35,6 +36,7 @@ export interface AssistantContext {
   calibrationCleared: boolean
   calibrationMode: boolean
   hasFloor: boolean
+  hasRoof: boolean
   hasWalls: boolean
   userWallCount: number
   detectedScaleAvailable: boolean
@@ -50,7 +52,7 @@ const BUSY_PANELS = new Set(['picker', 'object', 'wall', 'line', 'panelBoard'])
 
 /**
  * The next thing worth saying — or null to stay quiet. First match wins, so the
- * order encodes the build sequence (calibrate → floor → walls → build).
+ * order encodes the build sequence (calibrate → walls → floor → roof → build).
  */
 export function nextSuggestion(ctx: AssistantContext): Suggestion | null {
   // No plan yet — the onboarding card already guides this; don't double up.
@@ -90,24 +92,29 @@ export function nextSuggestion(ctx: AssistantContext): Suggestion | null {
     }
   }
 
-  if (!ctx.hasFloor) {
+  if (ctx.userWallCount > 0 && !ctx.hasFloor) {
     return {
       id: 'floor',
-      message: 'Next up: lay the floor — the walls frame on top of it. I can get you started.',
-      actionLabel: 'Lay the floor',
+      message: 'Walls are traced. Next, choose a floor type and trace each floor area.',
+      actionLabel: 'Choose floor',
       actionKind: 'layFloor',
       tone: 'idle',
     }
   }
 
-  // "Model's standing" is the TERMINAL step — only declare it once there are real
-  // WALLS in the model. `ctx.built` is sticky (a fresh auto-build on load, or
-  // building right after laying a floor, flips it true), so gating the terminal
-  // on build status alone made the coach jump straight to "your model's ready"
-  // out of sequence — right after a floor, before any walls. Requiring walls
-  // keeps the coach in step: floor → walls → build → done.
-  const hasRealWalls = ctx.userWallCount > 0 || ctx.hasWalls
-  if (ctx.built && hasRealWalls) {
+  if (ctx.userWallCount > 0 && !ctx.hasRoof) {
+    return {
+      id: 'roof',
+      message: 'Floor areas are set. Next, choose a roof type and trace the roof footprint.',
+      actionLabel: 'Choose roof',
+      actionKind: 'layRoof',
+      tone: 'idle',
+    }
+  }
+
+  // "Model's standing" is terminal only after the same inputs the tutorial
+  // teaches: user-traced walls, floor areas, and a roof.
+  if (ctx.built && ctx.userWallCount > 0 && ctx.hasFloor && ctx.hasRoof) {
     return {
       id: 'built',
       message: "Your model's standing. Tap a wall to tweak it, or add doors, windows and fixtures from Place.",
@@ -118,24 +125,15 @@ export function nextSuggestion(ctx: AssistantContext): Suggestion | null {
   if (ctx.userWallCount > 0) {
     return {
       id: 'build',
-      message: `Nice — ${ctx.userWallCount} wall${ctx.userWallCount === 1 ? '' : 's'} traced. Frame it up?`,
+      message: `Nice — ${ctx.userWallCount} wall${ctx.userWallCount === 1 ? '' : 's'} traced, with floor and roof areas chosen. Frame it up?`,
       actionLabel: 'Done',
       actionKind: 'build',
       tone: 'idle',
     }
   }
-  if (ctx.hasWalls) {
-    return {
-      id: 'autoBuild',
-      message: `I found ${ctx.detectedWallCount} wall${ctx.detectedWallCount === 1 ? '' : 's'} in the plan. Want me to build the whole 3D from them?`,
-      actionLabel: 'Build it for me',
-      actionKind: 'autoBuild',
-      tone: 'idle',
-    }
-  }
   return {
     id: 'trace',
-    message: "Now trace the walls over the plan — or pick a type and I'll guide you.",
+    message: "First, trace the walls over the plan — or pick a type and I'll guide you.",
     actionLabel: 'Start tracing',
     actionKind: 'trace',
     tone: 'idle',

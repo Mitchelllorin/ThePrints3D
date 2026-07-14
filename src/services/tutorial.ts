@@ -1,6 +1,6 @@
 /**
  * The guided tutorial — a single ordered walkthrough that builds a whole house
- * (plan → scale → walls → floor → 3D → roof → doors → plumbing → electrical →
+ * (plan → scale → walls → floor → roof → 3D → doors → plumbing → electrical →
  * takeoff). Pure data + predicates so it's trivially testable and so the UI
  * (TutorialCoach) just reads a context snapshot and shows the current step.
  *
@@ -75,17 +75,9 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     done: (c) => c.calibrationCleared,
   },
   {
-    id: 'floor',
-    title: 'Lay the floor first',
-    body: "Foundation before framing: the floor goes down first and the walls frame on top of it. I've opened Floors for you — tap two opposite corners to box in the footprint.",
-    hint: 'Tap one corner, then the opposite corner, to drop the floor.',
-    enter: 'floors',
-    done: (c) => c.hasFloor,
-  },
-  {
     id: 'wall',
     title: 'Trace your first wall',
-    body: "Now the walls. I've switched you to Framing — tap one corner, then the next, to lay a wall over the print. It squares up automatically; double-tap or \"End run\" to finish.",
+    body: "Walls come first. I've switched you to Framing — tap one corner, then the next, to lay a wall over the print. It squares up automatically; double-tap or \"End run\" to finish.",
     hint: 'Tap two corners on the plan to lay a wall.',
     enter: 'framing',
     done: (c) => c.userWallCount >= 1,
@@ -99,20 +91,28 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     done: (c) => c.totalWallCount > c.userWallCount,
   },
   {
-    id: 'build',
-    title: 'Finish — it stands up',
-    body: 'Now stand it up. Done frames every wall — studs, plates, headers — and raises the model so you can orbit it. (You\'re already in 3D; finishing just materialises the framing.)',
-    hint: 'Tap the highlighted "Done" button.',
-    target: 'build-3d',
-    done: (c) => c.built,
+    id: 'floor',
+    title: 'Choose and trace floor areas',
+    body: "With the walls in place, choose wood-frame or concrete, then box in each floor area. I've opened Floors for you — tap two opposite corners.",
+    hint: 'Choose the floor type, then tap one corner and the opposite corner for each area.',
+    enter: 'floors',
+    done: (c) => c.hasFloor,
   },
   {
     id: 'roof',
     title: 'Put a roof on',
-    body: "Roof's open. Choose a pitch, then tap two opposite corners over the footprint — gable ends get a sloped rake automatically, no flat boxes.",
+    body: "With the floor area set, choose a pitch and tap two opposite corners over the footprint — gable ends get a sloped rake automatically, no flat boxes.",
     hint: 'Tap one corner, then the opposite corner, over the footprint.',
     enter: 'roof',
     done: (c) => c.hasRoof,
+  },
+  {
+    id: 'build',
+    title: 'Finish — it stands up',
+    body: 'Now stand it up. Done frames every wall — studs, plates, headers — and raises the complete model so you can orbit it.',
+    hint: 'Tap the highlighted "Done" button.',
+    target: 'build-3d',
+    done: (c) => c.built,
   },
   {
     id: 'openings',

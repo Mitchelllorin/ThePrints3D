@@ -193,8 +193,8 @@ export default function FloorplanPanel() {
   const setTraceStroke = useFloorplanLocalStore((s) => s.setTraceStroke)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
-  // Edge drawers replace the old click-through guide: Build (left) holds the
-  // tracing workflow; Place (bottom) holds the catalog + editors.
+  // Build (left) holds tracing controls; Place (bottom) holds the catalog and
+  // editors. Each stays solid and directly interactive when opened.
   const buildDrawerOpen = useFloorplanLocalStore((s) => s.buildDrawerOpen)
   const placeDrawerOpen = useFloorplanLocalStore((s) => s.placeDrawerOpen)
   const setDrawerOpen = useFloorplanLocalStore((s) => s.setDrawerOpen)
@@ -273,6 +273,7 @@ export default function FloorplanPanel() {
     setDistanceInput(''); setPendingTrace(false)
     updateOverlay({ calibrationMode: false }, false)
     setTraceMode(true)
+    setDrawerOpen('build', false)
   }
 
   // Tracing always confirms the scale first — a wrong scale poisons every
@@ -299,6 +300,7 @@ export default function FloorplanPanel() {
       // Trade layers trace lines directly — no scale calibration gate.
       setTraceStyle('line')
       setTraceMode(true)
+      setDrawerOpen('build', false)
     }
   }
 
@@ -320,6 +322,7 @@ export default function FloorplanPanel() {
     if (pendingTrace) {
       setPendingTrace(false)
       setTraceMode(true)
+      setDrawerOpen('build', false)
     }
   }
 
@@ -413,40 +416,18 @@ export default function FloorplanPanel() {
   // Exclusive menus: while an object is selected or placement is armed, the
   // picker is render-gated out (showSteps === false), so menus never overlap.
 
-  // The Build drawer opens when the user needs to CHOOSE or READ — calibration,
-  // the type picker, or a wall/run selection. Active tracing is deliberately
-  // excluded here (see the retract effect below) so the menu never sits over the
-  // workspace while you tap. Edge-triggered so a drawer you closed stays shut.
+  // The Build drawer opens when the user needs to choose or read — calibration,
+  // the type picker, or a wall/run selection. Edge-triggered so a drawer the
+  // user closed stays shut.
   // MUST sit above the early return below so hook order is stable across renders.
-  // Workspace-clear rule: while you're actively tracing (tapping corners on the
-  // print), NO drawer may sit over the workspace — the slim floating trace bar
-  // carries the live controls. This is THE happy-place invariant: an action owns
-  // the workspace; menus retract and cannot pop back until the action ends.
   const tracingActive = traceMode && !tracePaused && !pickerOpen && !pendingWalls
 
   const buildCtx = overlay.calibrationMode || pickerOpen || selectedWallIndex != null || !!selectedLine || !!selectedArea
   const prevBuildCtx = useRef(false)
   useEffect(() => {
-    // Open on a new choose/read context — but NEVER while actively tracing (a
-    // selection made mid-trace used to pop the drawer open over the print).
-    // Open on a new choose/read context — but NEVER while actively tracing (a
-    // selection mid-run used to pop the drawer over the print). The user-invoked
-    // picker still opens the drawer (pickerOpen flips tracingActive off).
-    if (buildCtx && !prevBuildCtx.current && !tracingActive) setDrawerOpen('build', true)
+    if (buildCtx && !prevBuildCtx.current) setDrawerOpen('build', true)
     prevBuildCtx.current = buildCtx
-  }, [buildCtx, tracingActive, setDrawerOpen])
-
-  const prevTracingActive = useRef(false)
-  useEffect(() => {
-    if (tracingActive !== prevTracingActive.current) {
-      // Retract the Build drawer when tracing STARTS (workspace clear during the
-      // action). Do NOT reopen it when tracing ENDS — finishing builds and
-      // returns to the clean workspace. Reopening it here made "Done" reopen the
-      // builder over and over (endless rebuild, couldn't exit).
-      if (tracingActive) setDrawerOpen('build', false)
-      prevTracingActive.current = tracingActive
-    }
-  }, [tracingActive, setDrawerOpen])
+  }, [buildCtx, setDrawerOpen])
 
   // ── state machine ─────────────────────────────────────────────────────────
   // No drawing at all — render nothing (the drop zone in ModelViewer handles it)
@@ -462,11 +443,11 @@ export default function FloorplanPanel() {
   const calibrationHandled = calibrationHandledIds.includes(drawing.id)
   // Tracing/building is reachable once calibration is set OR explicitly skipped.
   const calibrationCleared = isCalibrated || calibrationHandled
-  const hasWalls     = drawing.parsedWalls.length > 0
+  const userWalls = drawing.parsedWalls.filter((w) => w.source === 'user')
+  const hasUserWalls = userWalls.length > 0
 
   // ── editing (post-build): wall + object selection ───────────────────────
   const editMode = !overlay.calibrationMode && !traceMode
-  const userWalls = drawing.parsedWalls.filter((w) => w.source === 'user')
   const selectedObject = placedObjects.find((o) => o.id === selectedObjectId) ?? null
   const selectedObjItem = selectedObject ? getCatalogItem(selectedObject.type) : null
 
@@ -562,7 +543,6 @@ export default function FloorplanPanel() {
   const roofActive = activeTraceLayer === 'roof'
   // Floors & roofs are "area" layers: pull a rectangle instead of tracing a line.
   const areaActive = floorsActive || roofActive
-  // Construction order in the guided flow: floor goes in before the walls.
   const hasFloor = floorsAreas.length > 0
   const hasRoof = roofAreas.length > 0
   // Floors/roofs reuse the same trace flow as the trades (start/pause/picker/done),
@@ -611,8 +591,7 @@ export default function FloorplanPanel() {
         </div>
       )}
 
-      {/* Slim floating trace controls — shown ONLY while actively tracing, when
-          the Build drawer is retracted, so the workspace stays clear. The camera
+      {/* Slim floating trace controls — available while actively tracing. The camera
           stays free (tap a corner, drag to orbit), so there's no pause: the chip
           reopens the picker (type / level), Build builds, Done finishes the run.
           End run stops the rubber-band without dropping another wall; you can
@@ -695,25 +674,14 @@ export default function FloorplanPanel() {
 
       {/* LEFT drawer — the Build workflow: calibrate → lay floor → trace walls,
           discipline tabs, the type picker, level/band selectors, and the
-          selected-wall / selected-run editors. Retracts to just its tab. */}
+          selected-wall / selected-run editors. */}
       <EdgeDrawer
         side="left"
         title="Build"
         tabLabel="Build"
         tabIcon="✏"
-        /* Hard invariant: the drawer can NEVER be open while actively tracing —
-           even if some state briefly sets buildDrawerOpen, the workspace stays
-           clear and the slim trace bar is the interface. */
-        open={buildDrawerOpen && !tracingActive}
+        open={buildDrawerOpen}
         onToggle={() => setDrawerOpen('build', !buildDrawerOpen)}
-        /* Click-through is the NARROW FALLBACK, not the default. During active
-           tracing the drawer already RETRACTS (see the tracingActive effect), so
-           there's nothing overlapping to tap through — retract-on-action is the
-           primary mobile model. The one context where the drawer must stay open
-           OVER the plan while you tap it is calibration (the step card guides you
-           while you place the two scale points), so click-through is limited to
-           that. Avoids the tap-ambiguity that broad click-through caused. */
-        clickThrough={overlay.calibrationMode}
       >
 
         {/* Drawing switcher — only shown when multiple drawings */}
@@ -961,55 +929,58 @@ export default function FloorplanPanel() {
           </div>
         )}
 
-        {/* ── Step 2: lay the floor, then Step 3: walls (real construction order) ── */}
+        {/* ── Construction sequence: walls → floors → roof → build ── */}
         {!isAnalysing && !isPending && calibrationCleared && !overlay.calibrationMode && !traceMode && !pickerOpen && (
-          !hasFloor ? (
+          !hasUserWalls ? (
             <div className={styles.step}>
-              <span className={styles.stepLabel}>Step 2 of 3</span>
-              <span className={styles.stepText}>Lay the floor</span>
-              <span className={styles.stepHint}>Concrete slab or wood-frame floor — pull the floor area, then the walls frame on top of it.</span>
+              <span className={styles.stepLabel}>Step 2 of 5</span>
+              <span className={styles.stepText}>Trace the walls</span>
+              <span className={styles.stepHint}>Draw over each wall first, then choose and trace the floor areas inside them.</span>
+              <button className={styles.action} onClick={openPicker}>
+                Start tracing →
+              </button>
+            </div>
+          ) : !hasFloor ? (
+            <div className={styles.step}>
+              <span className={styles.stepLabel}>Step 3 of 5</span>
+              <span className={styles.stepText}>Choose and trace floor areas</span>
+              <span className={styles.stepHint}>Choose wood-frame or concrete, then tap two opposite corners for each floor area.</span>
               <div className={styles.btnRow}>
                 <button className={styles.action} onClick={() => { setActiveTraceLayer('floors'); openPicker() }}>
-                  Lay the floor →
+                  Choose floor type →
                 </button>
-                <button className={styles.secondary} onClick={openPicker}>Skip to walls</button>
+                <button className={styles.secondary} onClick={openPicker}>
+                  Trace more walls
+                </button>
+              </div>
+            </div>
+          ) : !hasRoof ? (
+            <div className={styles.step}>
+              <span className={styles.stepLabel}>Step 4 of 5</span>
+              <span className={styles.stepText}>Choose and trace the roof</span>
+              <span className={styles.stepHint}>Choose a roof type and pitch, then tap two opposite corners over the footprint.</span>
+              <div className={styles.btnRow}>
+                <button className={styles.action} onClick={() => { setActiveTraceLayer('roof'); openPicker() }}>
+                  Choose roof type →
+                </button>
+                <button className={styles.secondary} onClick={() => { setActiveTraceLayer('floors'); openPicker() }}>
+                  Trace another floor
+                </button>
               </div>
             </div>
           ) : (
             <div className={styles.step}>
-              {hasWalls ? (
-                <>
-                  <span className={styles.stepLabel}>{userWallCount > 0 ? 'Walls' : 'Step 3 of 3'}</span>
-                  <span className={styles.stepText}>
-                    {userWallCount > 0
-                      ? `${userWallCount} wall${userWallCount === 1 ? '' : 's'} traced`
-                      : `${drawing.parsedWalls.length} walls detected`}
-                  </span>
-                  <span className={styles.stepHint}>
-                    {userWallCount > 0 ? "Done, or trace more" : "Trace manually to correct, or you're done"}
-                  </span>
-                  <div className={styles.btnRow}>
-                    <button className={styles.action} onClick={() => { buildModel(); setDrawerOpen('build', false) }}>
-                      Done →
-                    </button>
-                    <button className={styles.secondary} onClick={openPicker}>
-                      {userWallCount > 0 ? 'Trace more' : 'Trace walls'}
-                    </button>
-                    <button className={styles.secondary} onClick={startCalibration}>
-                      Re-calibrate
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <span className={styles.stepLabel}>Step 3 of 3</span>
-                  <span className={styles.stepText}>Trace the walls</span>
-                  <span className={styles.stepHint}>Draw over each wall — they frame on top of the floor</span>
-                  <button className={styles.action} onClick={openPicker}>
-                    Start tracing →
-                  </button>
-                </>
-              )}
+              <span className={styles.stepLabel}>Step 5 of 5</span>
+              <span className={styles.stepText}>Finish the build</span>
+              <span className={styles.stepHint}>Walls, floor areas, and roof are ready. Stand the model up in 3D.</span>
+              <div className={styles.btnRow}>
+                <button className={styles.action} onClick={() => { buildModel(); setDrawerOpen('build', false) }}>
+                  Done →
+                </button>
+                <button className={styles.secondary} onClick={() => { setActiveTraceLayer('roof'); openPicker() }}>
+                  Trace another roof
+                </button>
+              </div>
             </div>
           )
         )}
@@ -1572,7 +1543,7 @@ export default function FloorplanPanel() {
       )}
 
       {/* BOTTOM drawer — Place & Layers: trade-layer visibility toggles + the
-          object catalog. Retracts to just its tab so it never covers the plan. */}
+          object catalog. */}
       {drawing && drawing.status === 'ready' && (
         <EdgeDrawer
           side="bottom"
@@ -1580,9 +1551,7 @@ export default function FloorplanPanel() {
           tabLabel="Place"
           tabIcon="▦"
           tourTab="place-tab"
-          /* Same happy-place invariant as Build: no drawer over the workspace
-             while actively tracing. */
-          open={placeDrawerOpen && !tracingActive}
+          open={placeDrawerOpen}
           onToggle={() => setDrawerOpen('place', !placeDrawerOpen)}
         >
           <span className={styles.stepLabel}>Layers</span>

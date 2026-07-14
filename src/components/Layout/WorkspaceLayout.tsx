@@ -583,15 +583,14 @@ export default function WorkspaceLayout() {
       />
 
       {/* RIGHT drawer — Settings & view. Always mounted so its tab stays on the
-          edge; the body retracts off-screen until opened. The Explode control
-          folds in here (single home — no separate floating bar). */}
+          edge; the body retracts off-screen until opened. */}
       <EdgeDrawer
         side="right"
         title="Settings"
         tabLabel="Settings"
         tabIcon="⚙"
         tourTab="settings-tab"
-        open={settingsDrawerOpen && !traceMode}
+        open={settingsDrawerOpen}
         onToggle={() => setDrawerOpen('settings', !settingsDrawerOpen)}
       >
         <SettingsContent />
@@ -660,8 +659,9 @@ export default function WorkspaceLayout() {
       {/* Persistent Explode slider — always reachable on its own SOLID surface
           (so it can't vanish at low UI opacity), bottom-right. RETAINED on mobile
           even with the Place sheet open (Android parity) — it just lifts above the
-          sheet so it never overlaps. Hidden only during calibration. */}
-      {hasDrawings && !calibrationMode && !traceMode && (
+          sheet so it never overlaps. It remains available during active modes so
+          a chosen separation is ready as soon as the workspace returns to 3D. */}
+      {hasDrawings && (
         <div className={`${styles.explodeBar} ${placeDrawerOpen ? styles.explodeBarLifted : ''}`}>
           <span className={styles.explodeLabel}>Explode</span>
           <input
@@ -669,6 +669,7 @@ export default function WorkspaceLayout() {
             type="range" min={0} max={1} step={0.01} value={explodeAmount}
             onChange={(e) => setExplodeAmount(Number(e.target.value))}
             aria-label="Explode separation"
+            data-testid="explode-slider"
           />
           {explodeAmount > 0 && (
             <button className={styles.explodeReset} onClick={() => setExplodeAmount(0)} aria-label="Reset explode">Reset</button>

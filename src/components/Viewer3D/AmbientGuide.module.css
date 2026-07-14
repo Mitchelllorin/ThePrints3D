@@ -435,10 +435,33 @@
 @media (max-width: 767px), (max-height: 600px) {
   .panelBoard { max-height: 60vh; }
   .propCard { max-height: 60vh; }
-  /* Keep controls the same slim size on phones — no oversized touch bump; the
-     drawers give plenty of deliberate space, so this stays a clean pro UI. */
   .stepText, .propTitle { font-size: 14px; }
   .stepHint, .propLabel, .unit { font-size: 13px; }
+}
+
+/* Keep direct trace and placement controls as easy to hit as drawer controls
+   on Android and other coarse-pointer devices. */
+@media (pointer: coarse) {
+  .action,
+  .secondary,
+  .cancel,
+  .layerTab,
+  .layerTabActive,
+  .trayCard,
+  .trayCardActive,
+  .traceBarChip,
+  .traceBarBtn {
+    min-height: 44px;
+  }
+
+  .numInput,
+  .select,
+  .dimInput,
+  .brandInput {
+    min-height: 44px;
+  }
+
+  .nudgeGrid button { min-height: 44px; }
 }
 
 /* ── Live measurement readout — running length while tracing ─────────────── */

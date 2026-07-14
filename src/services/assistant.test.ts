@@ -7,6 +7,7 @@ const base: AssistantContext = {
   calibrationCleared: true,
   calibrationMode: false,
   hasFloor: true,
+  hasRoof: true,
   hasWalls: false,
   userWallCount: 0,
   detectedScaleAvailable: false,
@@ -55,29 +56,45 @@ describe('nextSuggestion — decision tree (first match wins)', () => {
     expect(s?.id).toBe('calibrate')
     expect(s?.actionKind).toBe('calibrate')
   })
-  it('calibrated, no floor → layFloor', () => {
-    const s = nextSuggestion(ctx({ hasFloor: false }))
+  it('calibrated, no walls → trace before choosing a floor', () => {
+    const s = nextSuggestion(ctx({ hasFloor: false, hasWalls: false }))
+    expect(s?.id).toBe('trace')
+    expect(s?.actionKind).toBe('trace')
+  })
+  it('detected walls still prompt the user to trace a wall first', () => {
+    const s = nextSuggestion(ctx({ hasFloor: false, hasWalls: true, detectedWallCount: 7 }))
+    expect(s?.id).toBe('trace')
+    expect(s?.actionKind).toBe('trace')
+  })
+  it('traced walls, no floor → choose floor', () => {
+    const s = nextSuggestion(ctx({ hasFloor: false, hasWalls: true, userWallCount: 3 }))
     expect(s?.id).toBe('floor')
     expect(s?.actionKind).toBe('layFloor')
   })
-  it('floor + detected walls, none traced → autoBuild', () => {
-    const s = nextSuggestion(ctx({ hasWalls: true, detectedWallCount: 7 }))
-    expect(s?.id).toBe('autoBuild')
-    expect(s?.message).toContain('7')
-  })
-  it('floor + user-traced walls → build', () => {
+  it('floor and roof + user-traced walls → build', () => {
     const s = nextSuggestion(ctx({ hasWalls: true, userWallCount: 3 }))
     expect(s?.id).toBe('build')
     expect(s?.message).toContain('3 walls')
   })
+  it('floor areas complete → choose roof before build', () => {
+    const s = nextSuggestion(ctx({ hasWalls: true, userWallCount: 3, hasRoof: false }))
+    expect(s?.id).toBe('roof')
+    expect(s?.actionKind).toBe('layRoof')
+  })
   it('floor, no walls at all → trace', () => {
     expect(nextSuggestion(ctx({ hasWalls: false }))?.id).toBe('trace')
   })
-  it('built beats trace/build (success, no action)', () => {
+  it('built beats trace/build only after the roof is traced', () => {
     const s = nextSuggestion(ctx({ built: true, userWallCount: 3, hasWalls: true }))
     expect(s?.id).toBe('built')
     expect(s?.tone).toBe('success')
     expect(s?.actionKind).toBeUndefined()
+  })
+  it('a prematurely built model still prompts for its roof', () => {
+    expect(nextSuggestion(ctx({ built: true, hasWalls: true, userWallCount: 3, hasRoof: false }))?.id).toBe('roof')
+  })
+  it('an auto-built detected plan still begins with a user wall', () => {
+    expect(nextSuggestion(ctx({ built: true, hasWalls: true, userWallCount: 0 }))?.id).toBe('trace')
   })
   it('singular wall copy', () => {
     expect(nextSuggestion(ctx({ hasWalls: true, userWallCount: 1 }))?.message).toContain('1 wall traced')

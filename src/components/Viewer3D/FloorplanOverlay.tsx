@@ -9,13 +9,13 @@
  * useFloorplanLocalStore so both reconcilers can read/write it.
  */
 
-import { useCallback, useEffect, useMemo, useRef } from 'react'
-import type { ThreeEvent } from '@react-three/fiber'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
+import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { Line } from '@react-three/drei'
 import * as THREE from 'three'
 import { useAppStore } from '../../store/useAppStore'
 import { useConfigStore } from '../../store/useConfigStore'
-import { useFloorplanLocalStore, type DragState } from '../../store/useFloorplanLocalStore'
+import { isTraceSegmentActive, useFloorplanLocalStore, type DragState } from '../../store/useFloorplanLocalStore'
 import type { ParsedWall, TracedLine } from '../../types'
 import type { WallType } from '../../services/wallTypeClassifier'
 
@@ -116,7 +116,73 @@ function TraceArrow({ start, end, color = '#38bdf8' }: {
   )
 }
 
+type WorldPoint = [number, number, number]
+
+interface LiveTraceArrowHandle {
+  update: (start: WorldPoint, end: WorldPoint) => void
+}
+
+/**
+ * Pointer motion must not make the full overlay (and its Zustand consumers)
+ * reconcile. This tiny line is mutated directly at pointer-event frequency;
+ * trace commits still use the normal snapping path below.
+ */
+const LiveTraceArrow = forwardRef<LiveTraceArrowHandle, {
+  active: boolean
+  color: string
+  start: WorldPoint | null
+}>(({ active, color, start }, ref) => {
+  const lineRef = useRef<THREE.LineSegments>(null)
+
+  const update = useCallback((from: WorldPoint, to: WorldPoint) => {
+    const line = lineRef.current
+    if (!line) return
+
+    const dx = to[0] - from[0]
+    const dz = to[2] - from[2]
+    const len = Math.hypot(dx, dz)
+    line.visible = len >= 0.05
+    if (len < 0.05) return
+
+    const theta = Math.atan2(dz, dx)
+    const barbLen = Math.min(0.5, len * 0.35)
+    const barbAngle = (25 * Math.PI) / 180
+    const back = theta + Math.PI
+    const b1: WorldPoint = [
+      to[0] + Math.cos(back + barbAngle) * barbLen, to[1], to[2] + Math.sin(back + barbAngle) * barbLen,
+    ]
+    const b2: WorldPoint = [
+      to[0] + Math.cos(back - barbAngle) * barbLen, to[1], to[2] + Math.sin(back - barbAngle) * barbLen,
+    ]
+    const positions = line.geometry.getAttribute('position') as THREE.BufferAttribute
+    positions.set([
+      from[0], from[1], from[2], to[0], to[1], to[2],
+      b1[0], b1[1], b1[2], to[0], to[1], to[2],
+      b2[0], b2[1], b2[2], to[0], to[1], to[2],
+    ])
+    positions.needsUpdate = true
+  }, [])
+
+  useImperativeHandle(ref, () => ({ update }), [update])
+
+  useEffect(() => {
+    if (active && start) update(start, start)
+    else if (lineRef.current) lineRef.current.visible = false
+  }, [active, start, update])
+
+  return (
+    <lineSegments ref={lineRef} frustumCulled={false} renderOrder={50}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" args={[new Float32Array(18), 3]} />
+      </bufferGeometry>
+      <lineBasicMaterial color={color} transparent opacity={0.95} depthTest={false} depthWrite={false} />
+    </lineSegments>
+  )
+})
+LiveTraceArrow.displayName = 'LiveTraceArrow'
+
 export default function FloorplanOverlay() {
+  const { gl, camera, invalidate } = useThree()
   const drawings = useAppStore((s) => s.drawings)
   const overlay = useAppStore((s) => s.floorplanOverlay)
   const setOverlayDrawing = useAppStore((s) => s.setFloorplanOverlayDrawing)
@@ -196,6 +262,14 @@ export default function FloorplanOverlay() {
   const roofElement = useFloorplanLocalStore((s) => s.roofElement)
   const roofSize = useFloorplanLocalStore((s) => s.roofSize)
   const activeLevel = useFloorplanLocalStore((s) => s.activeLevel)
+  const tracePreviewRef = useRef<LiveTraceArrowHandle>(null)
+  const calibrationPreviewRef = useRef<LiveTraceArrowHandle>(null)
+  const latestHoverPixelRef = useRef<[number, number] | null>(null)
+  const hoverSyncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pointerRaycasterRef = useRef(new THREE.Raycaster())
+  const pointerNdcRef = useRef(new THREE.Vector2())
+  const pointerWorldRef = useRef(new THREE.Vector3())
+  const pointerPlaneRef = useRef(new THREE.Plane())
 
   const drawing = drawings.find((d) => d.id === overlay.drawingId) ?? drawings[0] ?? null
   const imageUrl = drawing ? (drawing.rasterUrl ?? drawing.previewUrl) : null
@@ -229,22 +303,28 @@ export default function FloorplanOverlay() {
     void ensureInkBuffer(drawing.id, drawing.rasterUrl)
   }, [drawing?.id, drawing?.status, drawing?.rasterUrl])
 
-  // Lock the camera whenever a gesture must own the pointer: tracing,
-  // calibrating, placing an object, or dragging an overlay handle. The grid
-  // never drifts while you tap points/place; zoom +/- still works (it drives
-  // the controls directly). Pan/orbit resumes when you leave these modes.
+  // Selecting a trace tool alone must not freeze the workspace. Only a live
+  // segment (or an actual drag) owns the pointer, and it releases on end/pause.
+  const traceSegmentActive = isTraceSegmentActive(
+    traceMode,
+    tracePaused,
+    traceStyle,
+    traceStart,
+    traceStroke,
+  )
+  const calibrationSegmentActive = overlay.calibrationMode && calibrationA !== null && calibrationB === null
   useEffect(() => {
     updateOverlay({
-      // Lock the camera whenever a gesture or active mode must own the pointer:
-      // any trace session (line or freehand), dragging a handle, placing an
-      // object, or the guided calibration taps. Zoom +/- still works.
-      // Pan/orbit resumes when you leave these modes.
       orbitLocked: drag !== null
-        || (traceMode && !tracePaused)
-        || overlay.calibrationMode
-        || placeObjectType !== null,
+        || traceSegmentActive
+        || calibrationSegmentActive,
     }, false)
-  }, [drag, traceMode, tracePaused, overlay.calibrationMode, placeObjectType, updateOverlay])
+  }, [drag, traceSegmentActive, calibrationSegmentActive, updateOverlay])
+
+  // A view change must never preserve a stale pointer lock from this canvas.
+  useEffect(() => () => {
+    updateOverlay({ orbitLocked: false }, false)
+  }, [updateOverlay])
 
   // Safety net: a drag that releases OFF its handle/catcher (fast flick, pointer
   // leaves the window) could leave `drag` set forever — which keeps the camera
@@ -288,7 +368,9 @@ export default function FloorplanOverlay() {
   const halfW = width / 2
   const halfD = depth / 2
   const rotationRad = THREE.MathUtils.degToRad(overlay.rotationDeg)
-  const canEdit = overlay.calibrationMode && !overlay.locked
+  // The print is a fixed reference while points are being calibrated or traced.
+  // Overlay transforms are available only while the workspace is idle.
+  const canEdit = !traceMode && !overlay.calibrationMode && !overlay.locked
   // Edit handles scale up so they're visible/tappable — much larger on phones,
   // and a touch larger on a big overlay so the dots don't get lost on the print.
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 768
@@ -359,16 +441,106 @@ export default function FloorplanOverlay() {
   // roofs can be pulled past the edge of the drawing (lay a deck "for miles"),
   // so their corners must not snap back to the image edge the way wall/trace
   // points do — that edge-clamp was building the floor short on the far side.
-  const worldToPixelRaw = (point: THREE.Vector3): [number, number] => {
+  const worldToPixelRaw = useCallback((point: THREE.Vector3): [number, number] => {
     const translated = new THREE.Vector3(point.x - overlay.position[0], 0, point.z - overlay.position[1])
       .applyAxisAngle(new THREE.Vector3(0, 1, 0), -rotationRad)
     return [((translated.x / width) + 0.5) * imageWidth, ((translated.z / depth) + 0.5) * imageHeight]
-  }
+  }, [depth, imageHeight, imageWidth, overlay.position, rotationRad, width])
   /** Everything pulls freely past the print — the print line is the source of
    *  truth (trace snaps ONTO it), but the user can deliberately pull past it
    *  ("miles away") when they want, and trades originate OUTSIDE the footprint
    *  (service entrance). Snapping reins you in near a line; nothing clamps you. */
   const toPixel = (point: THREE.Vector3): [number, number] => worldToPixelRaw(point)
+
+  // The readout and area rectangle can update at a modest cadence. The arrow,
+  // however, is driven directly below for every pointer event.
+  const syncHoverPixel = useCallback((pixel: [number, number]) => {
+    latestHoverPixelRef.current = pixel
+    if (hoverSyncTimeoutRef.current !== null) return
+
+    setHoverPixel(pixel)
+    hoverSyncTimeoutRef.current = setTimeout(() => {
+      hoverSyncTimeoutRef.current = null
+      const state = useFloorplanLocalStore.getState()
+      if (!state.traceMode && !useAppStore.getState().floorplanOverlay.calibrationMode) return
+      if (latestHoverPixelRef.current) state.setHoverPixel(latestHoverPixelRef.current)
+    }, 80)
+  }, [setHoverPixel])
+
+  useEffect(() => () => {
+    if (hoverSyncTimeoutRef.current !== null) clearTimeout(hoverSyncTimeoutRef.current)
+  }, [])
+
+  const updateLiveTracePreview = useCallback((pixel: [number, number]) => {
+    if (
+      traceMode &&
+      !tracePaused &&
+      traceStyle === 'line' &&
+      traceStart &&
+      activeTraceLayer !== 'floors' &&
+      activeTraceLayer !== 'roof'
+    ) {
+      tracePreviewRef.current?.update(planeLocalToTrace(traceStart), planeLocalToTrace(pixel))
+      return
+    }
+    if (overlay.calibrationMode && calibrationA && !calibrationB) {
+      calibrationPreviewRef.current?.update(planeLocalToTrace(calibrationA), planeLocalToTrace(pixel))
+    }
+  }, [
+    activeTraceLayer,
+    calibrationA,
+    calibrationB,
+    overlay.calibrationMode,
+    planeLocalToTrace,
+    traceMode,
+    tracePaused,
+    traceStart,
+    traceStyle,
+  ])
+
+  const directPreviewActive = (
+    traceMode
+    && !tracePaused
+    && traceStyle === 'line'
+    && traceStart !== null
+  ) || calibrationSegmentActive
+
+  // R3F pointer events are dispatched only through the raycast target that wins
+  // the event. A model mesh in front of the print can therefore starve the
+  // catcher of move events. Listen on the live canvas as well, project that
+  // screen point onto the trace plane, and mutate the Three.js line every move.
+  // This keeps the rubber band smooth even when another scene object is under
+  // the cursor or touch point.
+  const pixelFromCanvasPointer = useCallback((event: PointerEvent): [number, number] | null => {
+    const rect = gl.domElement.getBoundingClientRect()
+    if (!rect.width || !rect.height) return null
+
+    pointerNdcRef.current.set(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1,
+    )
+    pointerRaycasterRef.current.setFromCamera(pointerNdcRef.current, camera)
+    pointerPlaneRef.current.normal.set(0, 1, 0)
+    pointerPlaneRef.current.constant = -(traceElevation + 0.03)
+    if (!pointerRaycasterRef.current.ray.intersectPlane(pointerPlaneRef.current, pointerWorldRef.current)) return null
+    return worldToPixelRaw(pointerWorldRef.current)
+  }, [camera, gl, traceElevation, worldToPixelRaw])
+
+  useEffect(() => {
+    if (!directPreviewActive) return
+
+    const onCanvasPointerMove = (event: PointerEvent) => {
+      const pixel = pixelFromCanvasPointer(event)
+      if (!pixel) return
+      updateLiveTracePreview(pixel)
+      syncHoverPixel(pixel)
+      invalidate()
+    }
+
+    const canvas = gl.domElement
+    canvas.addEventListener('pointermove', onCanvasPointerMove, { passive: true })
+    return () => canvas.removeEventListener('pointermove', onCanvasPointerMove)
+  }, [directPreviewActive, gl, invalidate, pixelFromCanvasPointer, syncHoverPixel, updateLiveTracePreview])
 
   const traceWorldPoints = useMemo(
     () => traceStroke.map(planeLocalToTrace),
@@ -377,19 +549,10 @@ export default function FloorplanOverlay() {
 
   const calibrationPreviewPoints = useMemo(() => {
     const start = calibrationA ? planeLocalToTrace(calibrationA) : null
-    const endPixel = calibrationB ?? (overlay.calibrationMode ? hoverPixel : null)
-    const end = endPixel ? planeLocalToTrace(endPixel) : null
+    const end = calibrationB ? planeLocalToTrace(calibrationB) : null
     if (!start || !end) return null
     return [start, end] as [[number, number, number], [number, number, number]]
-  }, [calibrationA, calibrationB, hoverPixel, overlay.calibrationMode, planeLocalToTrace])
-
-  // Rubber-band trace preview — same stretchy interaction as calibration.
-  // Floors preview as a rectangle (below), not a diagonal line, so it's skipped here.
-  const tracePreviewPoints = useMemo(() => {
-    if (!traceMode || tracePaused || traceStyle !== 'line' || activeTraceLayer === 'floors' || activeTraceLayer === 'roof' || !traceStart || !hoverPixel) return null
-    return [planeLocalToTrace(traceStart), planeLocalToTrace(hoverPixel)] as
-      [[number, number, number], [number, number, number]]
-  }, [traceMode, tracePaused, traceStyle, activeTraceLayer, traceStart, hoverPixel, planeLocalToTrace])
+  }, [calibrationA, calibrationB, planeLocalToTrace])
 
   // A floor area's 4 pixel corners → a closed world-space rectangle loop.
   const floorsRectWorld = useCallback((x1: number, y1: number, x2: number, y2: number) =>
@@ -770,7 +933,13 @@ export default function FloorplanOverlay() {
       const mx = rw * 0.25, my = rh * 0.25
       if (pixel[0] < -mx || pixel[1] < -my || pixel[0] > rw + mx || pixel[1] > rh + my) return
     }
-    setHoverPixel(pixel)
+    // Line/calibration previews are fed by the canvas listener above so they
+    // continue to update over any scene mesh. Other preview types still use
+    // their raycast event (area rectangle and freehand stroke).
+    if (!directPreviewActive) {
+      updateLiveTracePreview(pixel)
+      syncHoverPixel(pixel)
+    }
     if (!traceMode || traceStyle !== 'freehand') return
     setTraceStroke((prev) => (prev.length === 0 ? prev : [...prev, pixel]))
   }
@@ -1237,9 +1406,19 @@ export default function FloorplanOverlay() {
         <TraceArrow start={traceWorldPoints[0]} end={traceWorldPoints[traceWorldPoints.length - 1]} />
       )}
 
-      {tracePreviewPoints && (
-        <Line points={tracePreviewPoints} color={activeLineColor} lineWidth={4} />
-      )}
+      <LiveTraceArrow
+        ref={tracePreviewRef}
+        active={
+          traceMode &&
+          !tracePaused &&
+          traceStyle === 'line' &&
+          activeTraceLayer !== 'floors' &&
+          activeTraceLayer !== 'roof' &&
+          !!traceStart
+        }
+        color={activeLineColor}
+        start={traceStart ? planeLocalToTrace(traceStart) : null}
+      />
 
       {/* Floor/roof area being pulled — rubber-band rectangle, lifted to the
           ACTIVE storey so it hugs the cursor on the raised print/catcher (which
@@ -1430,6 +1609,13 @@ export default function FloorplanOverlay() {
           <meshBasicMaterial transparent opacity={0} depthWrite={false} side={THREE.BackSide} />
         </mesh>
       )}
+
+      <LiveTraceArrow
+        ref={calibrationPreviewRef}
+        active={overlay.calibrationMode && !!calibrationA && !calibrationB}
+        color="#f59e0b"
+        start={calibrationA ? planeLocalToTrace(calibrationA) : null}
+      />
 
       {calibrationPreviewPoints && (
         <TraceArrow start={calibrationPreviewPoints[0]} end={calibrationPreviewPoints[1]} color="#f59e0b" />

@@ -316,29 +316,6 @@ function buildRealWalls(
   })
 }
 
-function buildFoundation(
-  group: THREE.Group,
-  fp: Footprint,
-  foundationType: string,
-) {
-  const W = fp.maxX - fp.minX + 0.8
-  const D = fp.maxZ - fp.minZ + 0.8
-  const cx = (fp.minX + fp.maxX) / 2
-  const cz = (fp.minZ + fp.maxZ) / 2
-  const depth = /basement/i.test(foundationType) ? 1.2 : /pier|pile/i.test(foundationType) ? 0.5 : 0.35
-  // Concrete grey so it reads as a poured foundation, not a mystery black slab.
-  const material = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#aab0b8'),
-    metalness: 0.02,
-    roughness: 0.96,
-  })
-  const slab = new THREE.Mesh(new THREE.BoxGeometry(W, depth, D), material)
-  slab.position.set(cx, -depth / 2, cz)
-  slab.receiveShadow = true
-  slab.userData.layer = 'structure'
-  group.add(slab)
-}
-
 function buildSpecialFeatures(
   group: THREE.Group,
   fp: Footprint,
@@ -417,25 +394,6 @@ function buildProceduralWalls(
   part.position.set(cx - W * 0.15, elevation + floorHeight / 2, cz)
   part.userData.layer = 'walls'
   group.add(part)
-}
-
-// ─── Floor slab ───────────────────────────────────────────────────────────────
-
-function buildFloorSlab(
-  group: THREE.Group,
-  fp: Footprint,
-  elevation: number,
-  color: string,
-  opacity: number
-) {
-  const W = fp.maxX - fp.minX
-  const D = fp.maxZ - fp.minZ
-  const geo = new THREE.BoxGeometry(W, 0.2, D)
-  const mesh = new THREE.Mesh(geo, mat(color, opacity, { roughness: 0.8 }))
-  mesh.position.set((fp.minX + fp.maxX) / 2, elevation, (fp.minZ + fp.maxZ) / 2)
-  mesh.receiveShadow = true
-  mesh.userData.layer = 'floors'
-  group.add(mesh)
 }
 
 // ─── Ceiling / RCP ────────────────────────────────────────────────────────────
@@ -762,7 +720,6 @@ export default function BuildingModel({ layers }: Props) {
   const wizardInputs = useAppStore((s) => s.wizardInputs)
   const overlay = useAppStore((s) => s.floorplanOverlay)
   const placedObjects = useAppStore((s) => s.placedObjects)
-  const floorsAreas = useAppStore((s) => s.floorsAreas)
   const setModelStatus = useAppStore((s) => s.setModelStatus)
   const explodeAmountRaw = useAppStore((s) => s.explodeAmount)
   const traceModeExplode = useFloorplanLocalStore((s) => s.traceMode)
@@ -907,12 +864,6 @@ export default function BuildingModel({ layers }: Props) {
         }
       })
 
-    // Skip the auto foundation slab when the user traced their own floor — it
-    // sits in the joist zone and reads as a redundant slab under the joists.
-    if (floorsAreas.length === 0) {
-      buildFoundation(group, fp, sceneConfig.foundationType)
-    }
-
     let levelIndex = 0
     for (const level of floorLevels) {
       const levelChildStart = group.children.length
@@ -931,16 +882,10 @@ export default function BuildingModel({ layers }: Props) {
           case 'foundation':
           case 'excavation':
             break
-          case 'floors': {
-            const floorLayer = layerMap.get('floors')
-            // Skip the auto slab when the user traced their own floors — the
-            // traced joist/slab floor (FloorJoistsLayer) IS the real floor, so
-            // the slab must not cover it (it was turning wood floors to slab).
-            if (floorLayer?.visible && floorsAreas.length === 0) {
-              buildFloorSlab(group, fp, elev, floorLayer.color, floorLayer.opacity)
-            }
+          case 'floors':
+            // Floors are rendered exclusively from the user's traced areas by
+            // FloorJoistsLayer. Build for me creates those areas explicitly.
             break
-          }
           case 'walls': {
             // The persisted ghost owns user-traced walls (ghost → solid). Only
             // build engine walls for auto-only plans.
@@ -1079,7 +1024,7 @@ export default function BuildingModel({ layers }: Props) {
       })
     }, 1500)
     return () => clearTimeout(timer)
-  }, [drawings, layers, model.floorLevels, setModelStatus, wizardInputs, buildResult, overlay, placedObjects, floorsAreas])
+  }, [drawings, layers, model.floorLevels, setModelStatus, wizardInputs, buildResult, overlay, placedObjects])
 
   // Explode driver: each frame, ease the current progress toward the slider
   // target and fan every component out along its vector from the model centre,

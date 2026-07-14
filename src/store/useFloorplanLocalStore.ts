@@ -23,6 +23,18 @@ type TraceStyle = 'line' | 'freehand'
 
 type DragKind = 'move' | 'corner' | 'edge' | 'rotate' | 'wall' | 'wall-end'
 
+/** A selected trace tool does not own the camera until it has a live segment. */
+export function isTraceSegmentActive(
+  traceMode: boolean,
+  tracePaused: boolean,
+  traceStyle: TraceStyle,
+  traceStart: [number, number] | null,
+  traceStroke: [number, number][],
+) {
+  if (!traceMode || tracePaused) return false
+  return traceStyle === 'line' ? traceStart !== null : traceStroke.length > 0
+}
+
 /** What kind of model element an edit-mode hover/select points at. */
 export type EditKind = 'floor' | 'roof' | 'wall' | 'object' | 'line'
 /** A hovered/selected element in edit-everything mode. */
@@ -262,9 +274,8 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   distanceInput: '',
   activeWallType: 'wood-2x6',
   activeWallRole: 'exterior-bearing',
-  // Floors-first: the foundation/floor goes down before walls frame on top, so
-  // the Build drawer opens on Floors (not Framing) and guides the right order.
-  activeTraceLayer: 'floors',
+  // Walls are the first construction action; floor areas follow after walls.
+  activeTraceLayer: 'framing',
   traceBand: 'under-floor',
   plumbElement: PLUMBING_DEFAULTS.element,
   plumbSize: PLUMBING_DEFAULTS.size,

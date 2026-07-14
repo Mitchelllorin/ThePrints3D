@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { useFloorplanLocalStore } from './useFloorplanLocalStore'
+import { isTraceSegmentActive, useFloorplanLocalStore } from './useFloorplanLocalStore'
 
 const s = () => useFloorplanLocalStore.getState()
 
@@ -29,5 +29,27 @@ describe('useFloorplanLocalStore — active level vs trace layer', () => {
     s().setActiveTraceLayer('roof')
     expect(s().traceStart).toBeNull()
     expect(s().activeLevel).toBe(2) // level preserved, anchor dropped
+  })
+
+  it('only treats a live segment as camera-owning', () => {
+    expect(isTraceSegmentActive(true, false, 'line', null, [])).toBe(false)
+    expect(isTraceSegmentActive(true, false, 'line', [10, 20], [])).toBe(true)
+    expect(isTraceSegmentActive(true, true, 'line', [10, 20], [])).toBe(false)
+    expect(isTraceSegmentActive(false, false, 'line', [10, 20], [])).toBe(false)
+
+    expect(isTraceSegmentActive(true, false, 'freehand', null, [])).toBe(false)
+    expect(isTraceSegmentActive(true, false, 'freehand', null, [[10, 20]])).toBe(true)
+  })
+
+  it('clears the active segment when tracing is cancelled', () => {
+    s().setTraceMode(true)
+    s().setTraceStart([10, 20])
+    s().setTracePaused(true)
+    s().setTraceMode(false)
+
+    expect(s().traceMode).toBe(false)
+    expect(s().tracePaused).toBe(false)
+    expect(s().traceStart).toBeNull()
+    expect(isTraceSegmentActive(s().traceMode, s().tracePaused, s().traceStyle, s().traceStart, s().traceStroke)).toBe(false)
   })
 })

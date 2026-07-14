@@ -18,8 +18,8 @@ describe('tutorial script', () => {
   it('covers the full house build in order', () => {
     const ids = TUTORIAL_STEPS.map((s) => s.id)
     expect(ids).toEqual([
-      'plan', 'scale', 'floor', 'wall', 'findRest',
-      'build', 'roof', 'openings', 'plumbing', 'electrical', 'takeoff',
+      'plan', 'scale', 'wall', 'findRest', 'floor',
+      'roof', 'build', 'openings', 'plumbing', 'electrical', 'takeoff',
     ])
   })
 
@@ -47,6 +47,14 @@ describe('tutorial script', () => {
     const i = TUTORIAL_STEPS.findIndex((s) => s.id === 'findRest')
     expect(tutorialAdvance(i, { ...EMPTY, userWallCount: 1, totalWallCount: 1 }).done).toBe(false)
     expect(tutorialAdvance(i, { ...EMPTY, userWallCount: 1, totalWallCount: 6 }).done).toBe(true)
+  })
+
+  it('moves from floors to roof before the final build', () => {
+    const floor = TUTORIAL_STEPS.findIndex((s) => s.id === 'floor')
+    const roof = TUTORIAL_STEPS.findIndex((s) => s.id === 'roof')
+    expect(tutorialAdvance(floor, { ...EMPTY, hasFloor: true }).nextIndex).toBe(roof)
+    expect(tutorialAdvance(roof, { ...EMPTY, hasRoof: true }).nextIndex).toBe(roof + 1)
+    expect(TUTORIAL_STEPS[roof + 1].id).toBe('build')
   })
 
   it('the terminal takeoff step never auto-advances', () => {

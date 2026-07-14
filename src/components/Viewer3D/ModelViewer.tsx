@@ -360,10 +360,9 @@ export default function ModelViewer() {
   // Zoom is driven from TopIcons (DOM) via the cameraControls singleton, which
   // mirrors the OrbitControls ref above — so the +/- sit inline with Undo/Redo.
 
-  // The camera stays free to orbit/pan even mid-trace/calibration — it's only
-  // locked while a gesture must own the pointer (dragging an overlay handle or
-  // freehand-drawing), OR while a component (object/floor/roof) is being dragged
-  // in edit mode — otherwise the drag would also orbit the view.
+  // Trace/calibration modes leave the camera free until they have a live
+  // segment. The overlay sets orbitLocked only for that segment or an actual
+  // drag; component drags use their own lock for the same reason.
   const componentDragging = useFloorplanLocalStore((s) => s.componentDragging)
   const orbitEnabled = !overlay.orbitLocked && !componentDragging
 

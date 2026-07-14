@@ -181,33 +181,6 @@
   border-radius: 10px 10px 0 0;
 }
 
-/* ── Click-through mode ──────────────────────────────────────────────────────
-   While the user is tapping the PRINT (tracing / calibrating), the open drawer
-   must not swallow taps that land between controls — on a phone it covers most
-   of the screen. The surface goes fully transparent (the print shows through)
-   and the body stops catching pointers; the individual step cards keep their
-   own background so they stay readable, and only the real controls + the tab
-   stay live. Restores the old click-through guide behaviour. */
-.clickThrough {
-  /* The ROOT itself must opt out — otherwise elementFromPoint skips the
-     pointer-events:none body and lands back on the root surface (which is what
-     was still swallowing taps meant for the print). */
-  pointer-events: none;
-  background: transparent;
-  backdrop-filter: none;
-  border-color: transparent;
-  box-shadow: none;
-}
-/* Re-arm the tab + every interactive control so they still receive taps; the
-   empty gaps between the step cards fall straight through to the workspace. */
-.clickThrough .tab,
-.clickThrough .close,
-.clickThrough .scroll button,
-.clickThrough .scroll input,
-.clickThrough .scroll select,
-.clickThrough .scroll textarea,
-.clickThrough .scroll a { pointer-events: auto; }
-
 /* Phones: the very bottom edge is unreliable — a gesture/nav bar and (in the
    emulator) window chrome eat the last ~40px, clipping the Place tab. So on a
    phone the closed Place drawer keeps a taller peek, lifting its tab into a
@@ -226,4 +199,27 @@
   /* Still clear the Place peek + tab — see the .left/.right rule above. */
   .left, .right { top: 8px; bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
   .bottom { max-height: 78dvh; }
+}
+
+/* Android and other touch devices need a reliable 44px hit area. This applies
+   to every control hosted by a primary drawer without changing desktop density. */
+@media (pointer: coarse) {
+  .left .tab, .right .tab { width: 44px; }
+  .left .tab { right: -44px; }
+  .right .tab { left: -44px; }
+  .bottom .tab {
+    top: -44px;
+    height: 44px;
+    min-width: 112px;
+  }
+
+  .scroll button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .scroll select,
+  .scroll input:not([type='checkbox']):not([type='radio']),
+  .scroll textarea {
+    min-height: 44px;
+  }
 }

@@ -1587,6 +1587,8 @@ export const useAppStore = create<AppState>()(
 
       pushHistory()
       let shell: ReturnType<typeof deriveBuildAreas> | null = null
+      let autoShellFloors = 0
+      let autoShellRoofs = 0
       set((s) => {
         // Rebuild ALWAYS shows the model and re-derives floor levels — even when
         // there are no walls to frame (floors/roofs/objects-only). Previously it
@@ -1612,8 +1614,14 @@ export const useAppStore = create<AppState>()(
             levels: Math.max(1, levels.length),
             makeId: (role, level) => `auto-${role}-${level}-${genId()}`,
           })
-          if (s.floorsAreas.length === 0) s.floorsAreas.push(...shell.floors)
-          if (s.roofAreas.length === 0) s.roofAreas.push(...shell.roofs)
+          if (s.floorsAreas.length === 0) {
+            s.floorsAreas.push(...shell.floors)
+            autoShellFloors = shell.floors.length
+          }
+          if (s.roofAreas.length === 0) {
+            s.roofAreas.push(...shell.roofs)
+            autoShellRoofs = shell.roofs.length
+          }
         }
 
         s.model.status = 'ready'
@@ -1625,8 +1633,8 @@ export const useAppStore = create<AppState>()(
         decisionCount: result?.decisions.length ?? 0,
         suggestionCount: result?.suggestions.length ?? 0,
         framed: result !== null,
-        autoShellFloors: shell?.floors.length ?? 0,
-        autoShellRoofs: shell?.roofs.length ?? 0,
+        autoShellFloors,
+        autoShellRoofs,
       })
     },
 

@@ -457,11 +457,16 @@
 .explodeReset:hover { color: var(--bp-text, #f1f5f9); }
 /* When the bottom Place sheet is open, float the explode control ABOVE it so it
    stays reachable (Android parity) instead of hiding behind the sheet. */
-.explodeBarLifted { bottom: calc(42dvh + 14px); }
+.explodeBarLifted { bottom: calc(60dvh + 14px + env(safe-area-inset-bottom, 0px)); }
 @media (max-width: 767px), (max-height: 600px) {
   /* Sits one row ABOVE the Edit + Place band: Explode (right) and the Place tab
      (centre) overlap horizontally, so they can't share a height. */
   .explodeBar { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); right: 10px; }
-  .explodeBarLifted { bottom: calc(42dvh + 10px); }
+  .explodeBarLifted { bottom: calc(60dvh + 10px + env(safe-area-inset-bottom, 0px)); }
   .explodeSlider { width: 90px; }
+}
+@media (max-height: 600px) {
+  /* Short landscape drawers expand to 78dvh; their control must clear that
+     taller sheet too. */
+  .explodeBarLifted { bottom: calc(78dvh + 10px + env(safe-area-inset-bottom, 0px)); }
 }

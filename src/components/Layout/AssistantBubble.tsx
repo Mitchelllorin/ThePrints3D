@@ -29,6 +29,9 @@ function runAction(kind: AssistantActionKind) {
     case 'layFloor':
       fp.setActiveTraceLayer('floors'); fp.openPicker()
       break
+    case 'layRoof':
+      fp.setActiveTraceLayer('roof'); fp.openPicker()
+      break
     case 'trace':
       fp.setActiveTraceLayer('framing'); fp.openPicker()
       break
@@ -45,6 +48,7 @@ export default function AssistantBubble() {
   const drawings = useAppStore((s) => s.drawings)
   const overlay = useAppStore((s) => s.floorplanOverlay)
   const floorsAreas = useAppStore((s) => s.floorsAreas)
+  const roofAreas = useAppStore((s) => s.roofAreas)
   const buildResult = useAppStore((s) => s.buildResult)
   const modelStatus = useAppStore((s) => s.model.status)
   const traceMode = useFloorplanLocalStore((s) => s.traceMode)
@@ -66,6 +70,7 @@ export default function AssistantBubble() {
     calibrationCleared: isCalibrated || calibrationHandled,
     calibrationMode: overlay.calibrationMode,
     hasFloor: floorsAreas.length > 0,
+    hasRoof: roofAreas.length > 0,
     hasWalls: !!drawing && drawing.parsedWalls.length > 0,
     userWallCount: drawing ? drawing.parsedWalls.filter((w) => w.source === 'user').length : 0,
     detectedScaleAvailable: !!drawing && drawing.scaleMmPerPx !== null,

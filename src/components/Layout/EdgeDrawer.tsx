@@ -1,11 +1,9 @@
 /**
  * EdgeDrawer — a retractable panel anchored to the left, right, or bottom edge.
  *
- * Fully retracts off-screen leaving only a small toggle tab; slides back in when
- * opened. The body is SOLID (full pointer input) and scrolls with an always-
- * visible, grabbable scrollbar — so unlike the old click-through overlays the
- * content is fully usable. Menus stay out of the way because they're retracted,
- * not because clicks fall through them. One reusable shell for all three edges.
+ * Fully retracts off-screen leaving only a toggle tab; slides back in when
+ * opened. The body is always solid and scrollable, so controls have one
+ * predictable interaction surface. One reusable shell for all three edges.
  */
 import type { ReactNode } from 'react'
 import styles from './EdgeDrawer.module.css'
@@ -17,17 +15,8 @@ interface EdgeDrawerProps {
   onToggle: () => void
   tabLabel: string
   tabIcon?: ReactNode
-  /** Optional header title shown inside the body. (Closing is the tab's job — no
-   *  separate ✕: it's redundant with the always-visible toggle tab and dead in
-   *  click-through mode, where taps on it fall through to the workspace.) */
+  /** Optional header title shown inside the body. Closing is the tab's job. */
   title?: string
-  /**
-   * Let taps that land between controls fall THROUGH to the workspace behind.
-   * The surface goes transparent and stops catching pointers; only the actual
-   * controls + the tab stay live. Used while tracing/calibrating so the open
-   * drawer (up to 88vw on a phone) can't swallow taps meant for the print.
-   */
-  clickThrough?: boolean
   /** `data-tour` value on the toggle tab, so the guided tutorial can spotlight it. */
   tourTab?: string
   children: ReactNode
@@ -36,9 +25,9 @@ interface EdgeDrawerProps {
 
 const SIDE_CLASS = { left: styles.left, right: styles.right, bottom: styles.bottom } as const
 
-export default function EdgeDrawer({ side, open, onToggle, tabLabel, tabIcon, title, clickThrough, tourTab, children, className }: EdgeDrawerProps) {
+export default function EdgeDrawer({ side, open, onToggle, tabLabel, tabIcon, title, tourTab, children, className }: EdgeDrawerProps) {
   return (
-    <div className={`${styles.root} ${SIDE_CLASS[side]} ${open ? styles.open : ''} ${clickThrough ? styles.clickThrough : ''} ${className ?? ''}`}>
+    <div className={`${styles.root} ${SIDE_CLASS[side]} ${open ? styles.open : ''} ${className ?? ''}`}>
       <button
         className={styles.tab}
         onClick={onToggle}
