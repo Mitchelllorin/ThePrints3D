@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//c/Users/mitch/Documents/BluePrint3D-fresh/**)",
+      "Bash(npx tsc *)",
+      "mcp__Claude_Preview__preview_start",
+      "Bash(echo \"TSC_EXIT=$?\")",
+      "Bash(npm run *)",
+      "Bash(echo \"LINT_EXIT=$?\")",
+      "mcp__d5c38f4c-2b6b-4eb9-aa7d-f0e5d87fd15c__search_threads",
+      "mcp__Claude_in_Chrome__list_connected_browsers",
+      "mcp__d5c38f4c-2b6b-4eb9-aa7d-f0e5d87fd15c__label_thread",
+      "WebFetch(domain:github.com)",
+      "mcp__Claude_in_Chrome__select_browser",
+      "mcp__Claude_in_Chrome__navigate",
+      "mcp__Claude_in_Chrome__browser_batch",
+      "WebSearch",
+      "mcp__d5c38f4c-2b6b-4eb9-aa7d-f0e5d87fd15c__create_draft",
+      "mcp__d5c38f4c-2b6b-4eb9-aa7d-f0e5d87fd15c__get_thread",
+      "WebFetch(domain:www.circuitry3d.net)"
+    ]
+  }
+}
