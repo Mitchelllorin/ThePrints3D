@@ -17,7 +17,15 @@
       "WebSearch",
       "mcp__d5c38f4c-2b6b-4eb9-aa7d-f0e5d87fd15c__create_draft",
       "mcp__d5c38f4c-2b6b-4eb9-aa7d-f0e5d87fd15c__get_thread",
-      "WebFetch(domain:www.circuitry3d.net)"
+      "WebFetch(domain:www.circuitry3d.net)",
+      "Bash(grep -iE \"\\\\.\\(pdf|png|jpg|jpeg\\)$\")",
+      "Bash(tasklist)",
+      "Bash(rm -f .git/index.lock)",
+      "Bash(git checkout *)",
+      "Bash(git pull *)",
+      "Bash(git merge *)",
+      "Bash(git push *)",
+      "Bash(git stash *)"
     ]
   }
 }
