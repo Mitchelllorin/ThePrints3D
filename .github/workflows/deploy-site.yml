@@ -1,13 +1,27 @@
 name: Deploy marketing site
 
-# Publishes the public marketing website to theprints3d.com (GitHub Pages).
-# The site is static — just the landing + privacy pages. The app itself is NOT
-# served here; it ships through the Play / Microsoft / Apple stores.
+# Publishes the public marketing website to theprints3d.com (GitHub Pages),
+# and the app itself to theprints3d.com/app/.
+#
+# The app used to be store-only. It is served here now because there is no
+# supported way to run an ordinary Android app on a desktop — Play Games on PC
+# takes games only, and Windows Subsystem for Android is gone. The app is a
+# PWA already (one file, billing.ts, touches anything native, and it disables
+# itself off Android), so the same build runs in a desktop browser as-is.
+#
+# This is desktop ACCESS to the product, not a separate free edition. The
+# stores stay the distribution route for phones and tablets.
 
 on:
   push:
     branches: [main]
     paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
       - 'public/landing.html'
       - 'public/privacy.html'
       - 'public/datasafety.html'
@@ -33,6 +47,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      # Served from /app/, so the bundle's asset URLs have to be built with that
+      # prefix — a root-relative build 404s on every chunk from a subpath.
+      - name: Build the app
+        run: npm run build
+        env:
+          VITE_BASE_PATH: /app/
+
       - name: Assemble static marketing site
         run: |
           mkdir -p _site
@@ -43,6 +73,10 @@ jobs:
           cp public/datasafety.html  _site/datasafety.html
           cp public/favicon.svg      _site/favicon.svg
           cp public/CNAME         _site/CNAME
+          # The app, under /app/. Copied after the marketing pages so it cannot
+          # overwrite index.html at the root.
+          mkdir -p _site/app
+          cp -r dist/. _site/app/
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
