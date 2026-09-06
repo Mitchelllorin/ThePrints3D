@@ -484,7 +484,7 @@ export async function processDrawing(
     })
 
     // 6. Extract enclosed room regions from the rasterized image
-    const rooms = extractRooms(detectImage, {
+    const allRooms = extractRooms(detectImage, {
       scaleMmPerPx: effectiveScale,
       /**
        * The drawing's own labels, as ground truth for the fill.
@@ -499,6 +499,41 @@ export async function processDrawing(
         .filter((t) => looksLikeRoomName(t.text))
         .map((t) => ({ x: t.x, y: t.y, text: t.text })),
     })
+
+    /**
+     * A ROOM OUTSIDE THE DRAWING IS NOT A ROOM.
+     *
+     * portland derives 57 rooms and rejects 46 of them. The ones it keeps
+     * include paragraphs of general notes: body text encloses white space, so a
+     * flood fill happily calls a note block a room, and `wallsFromRooms` then
+     * builds walls around it.
+     *
+     * Masking the raster before detection would fix that and was measured
+     * doing real damage — 35% of portland's walls, 43% of the 71sqm
+     * screenshot's — because anything the mask gets wrong is building that was
+     * deleted before the detector ever saw it.
+     *
+     * Filtering ROOMS is the same idea with the blast radius removed. Wall
+     * detection still reads the entire sheet, so no wall can be lost this way;
+     * only regions that the plan finder places outside the drawing are dropped,
+     * and the walls those regions would have invented go with them.
+     *
+     * A room is judged by its CENTROID, not its bounding box: a note block
+     * sitting beside the plan can have a box that clips the plan's edge, and
+     * asking where its middle is answers "which part of the sheet is this on".
+     */
+    const region = plan.region
+    const rooms = region
+      ? allRooms.filter((r) => r.cx >= region.x1 && r.cx < region.x2 && r.cy >= region.y1 && r.cy < region.y2)
+      : allRooms
+    if (region && rooms.length !== allRooms.length) {
+      logEvent('drawing.walls.roomsOutsidePlan', {
+        drawingId: drawing.id,
+        before: allRooms.length,
+        after: rooms.length,
+        dropped: allRooms.length - rooms.length,
+      })
+    }
 
     // 7. Detect door/window openings — and REJOIN the walls they interrupt.
     //    In framing this hole is a ROUGH OPENING (R.O.): the studs stop, king

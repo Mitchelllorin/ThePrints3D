@@ -49,7 +49,9 @@ export type PlanRegionReason =
   | 'image-too-small'
   | 'no-structural-ink'
   | 'ink-not-dominant'
+  | 'rival-plan'
   | 'region-too-small'
+  | 'region-too-thin'
   | 'covers-page'
 
 export interface PlanRegionResult {
@@ -79,22 +81,27 @@ const MIN_RUN_FRACTION = 0.05
 const MIN_RUN_FLOOR = 6
 
 /**
- * AND A RUN CAN BE TOO LONG TO BE A WALL.
+ * WHAT A BORDER IS, EXACTLY.
  *
  * The sheet border is a single stroke down the full height and across the full
- * width of the page, and so are the rules boxing in a title block or a
- * schedule. They are the longest runs on the drawing, so a length-based signal
- * scores them highest of all — and because they touch everything, an
+ * width of the page. It is the longest run on the drawing, so a length-based
+ * signal scores it highest of all — and because it touches everything, an
  * 8-connected search welds the plan, the notes and the schedules into one blob
- * covering the whole page.
+ * covering the page. Measured on bungalow-ukiah-adu with no border handling at
+ * all: one region, inkShare 0.958, areaShare 1.0, declined as `covers-page`.
  *
- * That is not theory. Measured on bungalow-ukiah-adu before this cap: one
- * region, inkShare 0.958, areaShare 1.0, declined as `covers-page`. The step
- * did nothing on any of the six corpus prints.
+ * The first attempt at this said "too long to be a wall" and filtered any long
+ * run anywhere. That is true of a border and FALSE of the exterior wall of a
+ * plan cropped to its own edges, so it ate the building: the 71sqm screenshot
+ * lost 43% of its walls (51 → 29) and flipped from correctly declining to
+ * wrongly masking.
  *
- * A wall does not run the width of a drawing sheet. Page furniture does.
+ * So a border is defined as what it actually is — a run that spans nearly the
+ * WHOLE page AND lies along one of its EDGES. Both conditions. An exterior wall
+ * can satisfy either one on its own; page furniture satisfies both.
  */
-const MAX_RUN_FRACTION = 0.7
+const BORDER_RUN_FRACTION = 0.9
+const BORDER_EDGE_MARGIN = 0.06
 
 /** Cells across the short side of the image. Coarse on purpose. */
 const GRID = 24
@@ -103,22 +110,43 @@ const GRID = 24
  * A region has to hold this much of the sheet's structural ink before it is
  * allowed to speak for the drawing.
  *
- * The rule is a RATIO, not a taste: the winner must hold at least half as much
- * again as everything else on the sheet put together — 0.6 of the ink against
- * 0.4, or 1.5x. Stating it that way is what keeps this from being a number
- * chosen to make one print pass.
+ * The rule is a RATIO, not a taste: the winner must hold more structural ink
+ * than everything else on the sheet put together, with room to spare.
  *
- * Above one half is the part that matters. Two equally-sized plans on one sheet
- * — a first floor beside a second floor, which is how permit sets are actually
- * drawn — split the structural ink about 50/50, or 1.0x, and any threshold at
- * or below half lets one win and silently deletes the other. A sheet like that
- * is left alone instead, which is the honest answer until choosing BETWEEN
- * plans is built properly.
+ * Above one half is the part that matters, and it is not arbitrary. Two
+ * equally-sized plans on one sheet — a first floor beside a second floor, which
+ * is how permit sets are actually drawn — split the structural ink about 50/50,
+ * so any bar at or below half lets one win and silently discards the other.
  *
- * Measured: portland's plan holds 0.62 against the rest of its sheet, which is
- * dominance; a 50/50 split is not.
+ * WHAT THIS BAR IS FOR. The region is used to decide which extracted regions
+ * are rooms and which are paragraphs of notes, and getting that wrong drops a
+ * room. It is NOT used to erase pixels before detection: that was measured
+ * costing 35% of portland's walls and 43% of the 71sqm screenshot's, because
+ * anything a mask gets wrong is building deleted before the detector sees it.
+ *
+ * Those are different stakes and would want different bars. Masking would need
+ * to be near-certain that what it removes contains no structure at all —
+ * something like 0.9, since inkShare 0.659 means throwing away a third of the
+ * drawing. Sorting rooms only has to beat an even split. If masking is ever
+ * switched on, it needs its own, much stricter threshold; do not reuse this.
  */
-const MIN_INK_SHARE = 0.6
+const MIN_INK_SHARE = 0.5
+
+/**
+ * AND NO COMPARABLE RIVAL.
+ *
+ * A share alone cannot tell "one plan beside its equal" from "one plan beside
+ * scattered notes" — measured, two equal synthetic plans split 0.552 / 0.448,
+ * which is a hair off an even split and sits right on top of any threshold
+ * tuned to admit a real sheet. Tuning between those two numbers would be
+ * fitting the constant to the corpus, not stating a rule.
+ *
+ * The rule that actually separates them is whether a RIVAL exists. Two floor
+ * plans on a sheet are near equals; a plan and its notes are not. So the
+ * winner must also be at least twice its nearest competitor, which a 50/50
+ * sheet can never be no matter how the ink rounds.
+ */
+const MIN_RIVAL_RATIO = 2
 
 /**
  * Below this share of the page, a "plan" is more likely a title block or a
@@ -131,6 +159,21 @@ const MIN_AREA_SHARE = 0.02
  * page, and cropping would only risk shaving a wall off the edge.
  */
 const MAX_AREA_SHARE = 0.85
+
+/**
+ * A FLOOR PLAN IS NOT A STRIP.
+ *
+ * When a plan is cropped so tightly that its exterior walls sit along the page
+ * edge, those walls match the border definition and are filtered out — leaving
+ * only the interior partitions, whose bounding box can be a tall thin sliver.
+ * Measured on a synthetic full-bleed plan: an 18 x 400 region holding 100% of
+ * the surviving ink, which every other guard was happy to accept.
+ *
+ * Footprints are blocky. A long narrow one is real — a corridor building, a row
+ * house — but 1:6 is already generous, and past it the box is far more likely
+ * to be a column of notes or the remains of a filtered boundary than a plan.
+ */
+const MAX_ASPECT = 6
 
 /** Padding added around the found region, as a share of its own size. */
 const PAD = 0.04
@@ -173,12 +216,22 @@ export function findPlanRegion(image: ImageData): PlanRegionResult {
   const minRun = Math.max(MIN_RUN_FLOOR, Math.round(Math.min(dw, dh) * MIN_RUN_FRACTION))
   const structural = new Uint8Array(dw * dh)
 
-  const maxRunX = dw * MAX_RUN_FRACTION
-  const maxRunY = dh * MAX_RUN_FRACTION
+  const marginX = dw * BORDER_EDGE_MARGIN
+  const marginY = dh * BORDER_EDGE_MARGIN
 
-  const markRun = (start: number, end: number, step: number, max: number) => {
-    const len = (end - start) / step
-    if (len < minRun || len > max) return
+  /**
+   * @param across  How far the run reaches along its own axis.
+   * @param span    The page's length on that axis.
+   * @param offset  Where the run sits on the OTHER axis — its distance from the
+   *                top for a horizontal run, from the left for a vertical one.
+   * @param depth   The page's length on that other axis.
+   */
+  const isBorder = (across: number, span: number, offset: number, depth: number, margin: number) =>
+    across >= span * BORDER_RUN_FRACTION && (offset <= margin || offset >= depth - margin)
+
+  const markRun = (start: number, end: number, step: number, border: boolean) => {
+    if (border) return
+    if ((end - start) / step < minRun) return
     for (let i = start; i < end; i += step) structural[i] = 1
   }
 
@@ -187,7 +240,10 @@ export function findPlanRegion(image: ImageData): PlanRegionResult {
     for (let x = 0; x <= dw; x++) {
       const on = x < dw && ink[y * dw + x] === 1
       if (on && run < 0) run = x
-      else if (!on && run >= 0) { markRun(y * dw + run, y * dw + x, 1, maxRunX); run = -1 }
+      else if (!on && run >= 0) {
+        markRun(y * dw + run, y * dw + x, 1, isBorder(x - run, dw, y, dh, marginY))
+        run = -1
+      }
     }
   }
   for (let x = 0; x < dw; x++) {
@@ -195,7 +251,10 @@ export function findPlanRegion(image: ImageData): PlanRegionResult {
     for (let y = 0; y <= dh; y++) {
       const on = y < dh && ink[y * dw + x] === 1
       if (on && run < 0) run = y
-      else if (!on && run >= 0) { markRun(run * dw + x, y * dw + x, dw, maxRunY); run = -1 }
+      else if (!on && run >= 0) {
+        markRun(run * dw + x, y * dw + x, dw, isBorder(y - run, dh, x, dw, marginX))
+        run = -1
+      }
     }
   }
 
@@ -228,6 +287,8 @@ export function findPlanRegion(image: ImageData): PlanRegionResult {
   // ── Largest connected block of plan cells ─────────────────────────────────
   const seen = new Uint8Array(gw * gh)
   let best: { ink: number; x1: number; y1: number; x2: number; y2: number } | null = null
+  /** The largest block that is NOT the winner — is there a rival plan here? */
+  let runnerUp = 0
   for (let start = 0; start < isPlan.length; start++) {
     if (!isPlan[start] || seen[start]) continue
     const queue = [start]
@@ -256,11 +317,17 @@ export function findPlanRegion(image: ImageData): PlanRegionResult {
         }
       }
     }
-    if (!best || inkSum > best.ink) best = { ink: inkSum, x1, y1, x2, y2 }
+    if (!best || inkSum > best.ink) {
+      runnerUp = best ? best.ink : runnerUp
+      best = { ink: inkSum, x1, y1, x2, y2 }
+    } else if (inkSum > runnerUp) {
+      runnerUp = inkSum
+    }
   }
   if (!best) return decline('no-structural-ink')
 
   const inkShare = best.ink / totalStructural
+  const rivalRatio = runnerUp > 0 ? best.ink / runnerUp : Infinity
 
   // Back to source pixels, with a little padding so a wall on the boundary
   // keeps its thickness.
@@ -288,7 +355,12 @@ export function findPlanRegion(image: ImageData): PlanRegionResult {
    * title block. If it already fills the page, there is nothing to remove.
    */
   if (inkShare < MIN_INK_SHARE) return decline('ink-not-dominant', inkShare, areaShare)
+  if (rivalRatio < MIN_RIVAL_RATIO) return decline('rival-plan', inkShare, areaShare)
   if (areaShare < MIN_AREA_SHARE) return decline('region-too-small', inkShare, areaShare)
+  const w = rx2 - rx1
+  const h = ry2 - ry1
+  if (w <= 0 || h <= 0) return decline('region-too-small', inkShare, areaShare)
+  if (Math.max(w / h, h / w) > MAX_ASPECT) return decline('region-too-thin', inkShare, areaShare)
   if (areaShare > MAX_AREA_SHARE) return decline('covers-page', inkShare, areaShare)
 
   return {

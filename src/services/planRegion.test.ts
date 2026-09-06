@@ -86,7 +86,26 @@ describe('findPlanRegion', () => {
     const img = sheet(900, 400)
     drawPlan(img, 30, 40, 380, 350)
     drawPlan(img, 520, 40, 870, 350)
-    expect(findPlanRegion(img).region).toBeNull()
+    const { region, reason } = findPlanRegion(img)
+    expect(region).toBeNull()
+    // Refused because a rival of comparable size exists — NOT because the
+    // winner's share fell under a threshold. Two near-equal plans split about
+    // 0.55/0.45, which no share-based bar separates from a real sheet safely.
+    expect(reason).toBe('rival-plan')
+  })
+
+  /**
+   * The border filter's own failure mode. A full-bleed plan's exterior walls
+   * ARE at the page edge and DO span it, so they are filtered as border and
+   * only the interior partitions survive — a tall thin sliver that held 100% of
+   * the remaining ink and satisfied every other guard.
+   */
+  it('declines a sliver left behind after the boundary is filtered', () => {
+    const img = sheet(400, 400)
+    drawPlan(img, 5, 5, 394, 394)
+    const { region, reason } = findPlanRegion(img)
+    expect(region).toBeNull()
+    expect(reason).toBe('region-too-thin')
   })
 
   it('survives an image too small to analyse', () => {
