@@ -919,6 +919,8 @@ export default function FloorplanOverlay() {
    * row were a zig-zag of walls nobody meant.
    */
   const pressOnDot = useRef(false)
+  /** A finger slid off its press to aim with the loupe: its lift places the point. */
+  const touchAiming = useRef(false)
   const fingers = useRef(new Set<number>())
   const pinched = useRef(false)
   useEffect(() => {
@@ -978,6 +980,7 @@ export default function FloorplanOverlay() {
     pressPixel.current = screenToPixel(event.nativeEvent) ?? toPixel(rayToTracePlane(event) ?? event.point)
     dragAnchored.current = false
     pressOnDot.current = false
+    touchAiming.current = false
     if (pressPixel.current) {
       const pp = pressPixel.current
       const k = scaleAt(pp).pxPerPrintPx
@@ -1850,12 +1853,21 @@ export default function FloorplanOverlay() {
       const moved = Math.hypot(event.nativeEvent.clientX - down.x, event.nativeEvent.clientY - down.y)
       const limit = event.nativeEvent.pointerType === 'touch' ? TAP_MOVE_TOUCH_PX : TAP_MOVE_PX
       if (moved > limit && !pressOnDot.current) {
-        // A slide that did not start on a dot draws nothing: no band, no loupe.
-        setHoverPixel(null)
-        setTraceTouchDown(false)
-        return
+        // A FINGER AIMS LIKE A MOUSE HOVERS. On a laptop the cursor glides to
+        // the corner with the band, the snap marker and the guide showing, and
+        // the click puts it there. A finger has no hover, so the slide IS the
+        // hover: the loupe stays up and follows, the band and snaps follow,
+        // and lifting puts the corner where the loupe shows it. It used to
+        // throw the loupe away on any slide, so on a phone the scope could
+        // never be used to aim. A mouse slide still draws nothing.
+        if (event.nativeEvent.pointerType === 'mouse') {
+          setHoverPixel(null)
+          setTraceTouchDown(false)
+          return
+        }
+        touchAiming.current = true
       }
-      if (!traceStart && pressPixel.current && moved > limit) {
+      if (!traceStart && pressPixel.current && moved > limit && pressOnDot.current) {
         commitTraceOrCalibrationPoint(event, pressPixel.current)
         dragAnchored.current = true
       }
@@ -1965,10 +1977,20 @@ export default function FloorplanOverlay() {
           commitTraceOrCalibrationPoint(event)
           // The finger is gone: no arrow left hanging off the new corner.
           setHoverPixel(null)
+        } else if (dragDrawsWalls() && touchAiming.current) {
+          // The finger aimed with the loupe: the corner goes where it lifted,
+          // as a mouse click would. Not a tap, so never half of a double tap.
+          event.stopPropagation()
+          touchAiming.current = false
+          lastTapRef.current = null
+          if (tracePaused) setTracePaused(false)
+          commitTraceOrCalibrationPoint(event)
+          setHoverPixel(null)
         }
         return
       }
     }
+    touchAiming.current = false
     event.stopPropagation()
     // Tap model while a run is active:
     //   single tap  → place a point (each tap drops a corner; the run chains)
@@ -2002,6 +2024,7 @@ export default function FloorplanOverlay() {
     if (drawEditing) editUp()
     roomPress.current = null
     pointerDownScreen.current = null
+    touchAiming.current = false
     setTraceTouchDown(false)
     if (drawing && traceMode && traceStyle === 'freehand') commitFreehandStroke(event)
   }
