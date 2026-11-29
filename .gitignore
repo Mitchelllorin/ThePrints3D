@@ -52,3 +52,4 @@ vite-dev.log
 # not in history. `build-android.sh` drops theprints3d-release.aab here too.
 *.aab
 *.apk
+docs/failure-maps/out/
