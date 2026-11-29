@@ -42,6 +42,10 @@ export type RampStripProps = {
   parts?: RampOption[];
   part?: string;
   onPart?: (id: string) => void;
+  /** What the picker row reads, when the part id alone does not say it ("SBC 350 · Pistons"). */
+  partLabel?: string;
+  /** Rows the picker ticks, when more than `part` is on the bench (a motor and its make). */
+  selected?: string[];
   /** Battle: the line-up. Given, the picker becomes a multi-pick of 2..maxPicked. */
   picked?: string[];
   onPicked?: (ids: string[]) => void;
@@ -211,7 +215,7 @@ function Nudge({ dir, onStep, disabled }: { dir: 1 | -1; onStep: (dir: 1 | -1) =
 
 export function RampStrip(props: RampStripProps) {
   const {
-    modes, mode, onMode, parts, part, onPart, picked, onPicked, maxPicked = RAMP_BATTLE_MAX,
+    modes, mode, onMode, parts, part, onPart, partLabel, selected, picked, onPicked, maxPicked = RAMP_BATTLE_MAX,
     onShuffle, rate, onRate, value, onValue,
     step = 0.02, readout, level, ticks = [], state, onRun, onPause, onResume,
     onReset, result, onMore, onHeight, className, attrs,
@@ -251,7 +255,7 @@ export function RampStrip(props: RampStripProps) {
   const pickList = parts && parts.length > 0 && (battle || onPart) ? parts.map(asPick) : null;
   const pickLabel = battle
     ? `${picked!.length} parts`
-    : parts?.find((p) => p.id === part)?.label ?? "Pick a part";
+    : partLabel ?? parts?.find((p) => p.id === part)?.label ?? "Pick a part";
   // A run starts clean: the picker goes the moment the load climbs.
   useEffect(() => {
     if (state === "running") setPicking(false);
@@ -289,7 +293,7 @@ export function RampStrip(props: RampStripProps) {
           <PartPicker
             open={picking && state !== "running"}
             parts={pickList}
-            selected={battle ? picked ?? [] : part ? [part] : []}
+            selected={battle ? picked ?? [] : selected ?? (part ? [part] : [])}
             many={battle}
             min={2}
             max={maxPicked}
