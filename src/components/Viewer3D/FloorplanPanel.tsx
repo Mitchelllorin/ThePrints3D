@@ -181,6 +181,26 @@ export default function FloorplanPanel() {
   const drawEditing    = useFloorplanLocalStore((s) => s.drawEditing)
   const drawRooms      = useFloorplanLocalStore((s) => s.drawRooms)
   const drawBalcony    = useFloorplanLocalStore((s) => s.drawBalcony)
+  // The trace bar's tool row scrolls sideways on a narrow screen: which ends
+  // have more off screen, so the fade shows only where there is something.
+  const traceScrollRef = useRef<HTMLDivElement | null>(null)
+  const [traceMore, setTraceMore] = useState<'none' | 'right' | 'left' | 'both'>('none')
+  const updateTraceMore = (el: HTMLDivElement | null) => {
+    if (!el) return
+    const left = el.scrollLeft > 2
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2
+    const next = left && right ? 'both' : left ? 'left' : right ? 'right' : 'none'
+    setTraceMore((prev) => (prev === next ? prev : next))
+  }
+  useEffect(() => {
+    const el = traceScrollRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => updateTraceMore(el))
+    ro.observe(el)
+    for (const c of Array.from(el.children)) ro.observe(c)
+    updateTraceMore(el)
+    return () => ro.disconnect()
+  })
   const wallHeightM    = useConfigStore((s) => s.ceilingHeightM) ?? 2.44
   const [heightTyping, setHeightTyping] = useState(false)
   const [heightDraft, setHeightDraft] = useState('')
@@ -916,6 +936,12 @@ export default function FloorplanPanel() {
           double-tap the workspace (stops the trailing rubber-band). */}
       {tracingActive && showSteps && (
         <div className={styles.traceBar} data-trace-bar>
+          {/* ONE ROW. At 360 wide these used to wrap into four rows and cover the
+              bottom third of the plan. The tools scroll sideways in one row (a
+              fade says there is more); Frame it, the way out, stays pinned at the
+              end so it is never off screen. */}
+          <div className={styles.traceBarScroll} ref={traceScrollRef} data-more={traceMore}
+            onScroll={(e) => updateTraceMore(e.currentTarget)}>
           {/* BACK, to the step before. On a plan that is the scale-and-position
               step, with the print free to move, and drawing picks up again when
               it is set. On a blank sheet there is no step before: it stops
@@ -1057,6 +1083,7 @@ export default function FloorplanPanel() {
               {drawBalcony ? '✏ Draw' : '▱ Balcony'}
             </button>
           )}
+          </div>
           {/* FRAME IT — the button the old Draw it sheet ended on. Drawing is
               done when you say so: stop drawing, stand the walls, frame them.
               Same on a print and on a blank sheet. */}

@@ -34,7 +34,10 @@ weren't looking.
 5. **Draw it** (chip note reads *tap the corners*) → straight into plan view,
    drawing walls, on a blank squared sheet: 40 × 30 ft, or 12 × 9 m in metric.
    No sizes asked, no second editor. Grid visible, scale known.
-6. The trace bar: **← Back** (on the blank sheet it just stops drawing; nothing
+6. The trace bar is ONE row along the bottom at 360×640 and in landscape: swipe it
+   sideways for the rest (a fade shows on the side with more), **🔨 Frame it**
+   pinned at the right end, never off screen; a swipe on it draws no wall.
+   The bar: **← Back** (on the blank sheet it just stops drawing; nothing
    drawn is lost), the wall-type chip, **⊾ Square / ∠ Any angle**, **▦ Grid**
    (same switch as Settings → *Graph paper when drawing*), **◯ Circle**.
    **↕ 8′ 0″** is the wall height: tap, type `9 1` — it reads 9′ 1″ and the
