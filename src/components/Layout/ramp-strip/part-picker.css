@@ -85,7 +85,9 @@
   text-transform: uppercase;
   background: rgba(21, 28, 37, 0.92);
 }
-.pp-row {
+/* .pp .pp-row, not .pp-row: an app-wide `button { min-height }` (CircuiTry3D's
+   .builder-shell sets 44px) must not shrink the rows under 48px. */
+.pp .pp-row {
   display: flex;
   align-items: center;
   gap: 8px;
