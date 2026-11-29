@@ -280,7 +280,7 @@ function RubberBandPreview({
           showControls={!traceTouchDown}
         />
       )}
-      {/* The loupe: only while a finger is down, so it never hides anything. */}
+      {/* The loupe: only while a press is held or aiming, so it never hides anything. */}
       {walls && traceTouchDown && hoverPixel && scaleAt && (() => {
         const p: [number, number] = tracePreviewPoints?.endPixel ?? (() => { const q = draw.snap(hoverPixel).point; return [q.x, q.y] as [number, number] })()
         const segs = draw.segments()
@@ -326,6 +326,9 @@ interface DrawBridge {
 
 /** Mouse travel (screen px) after a touch before mouse hover moves the drawing again. */
 const MOUSE_WAKE_PX = 40
+
+/** How long a press is held before the loupe comes up — a quick tap never flashes it. */
+const LOUPE_HOLD_MS = 160
 
 export default function FloorplanOverlay() {
   /**
@@ -919,8 +922,13 @@ export default function FloorplanOverlay() {
    * row were a zig-zag of walls nobody meant.
    */
   const pressOnDot = useRef(false)
-  /** A finger slid off its press to aim with the loupe: its lift places the point. */
+  /** A press slid off its spot to aim with the loupe: its lift places the point. */
   const touchAiming = useRef(false)
+  /** Where the last point was put down, as tapped (before any snap). */
+  const lastRawTap = useRef<[number, number] | null>(null)
+  /** The loupe comes up once a press is HELD, not on a quick tap or click. */
+  const loupeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const dropLoupeTimer = () => { if (loupeTimer.current) { clearTimeout(loupeTimer.current); loupeTimer.current = null } }
   const fingers = useRef(new Set<number>())
   const pinched = useRef(false)
   useEffect(() => {
@@ -996,11 +1004,15 @@ export default function FloorplanOverlay() {
     // dot dragged the dot away from the corner it had just joined. Undo takes a
     // wall back; corners are dragged once the run is done.
     if (wallsLayer) {
-      // A FINGER GETS A LOUPE: the point is drawn above it while it is down.
-      if (event.nativeEvent.pointerType === 'touch') {
-        setTraceTouchDown(true)
-        setHoverPixel(pressPixel.current)
-      }
+      // THE SAME LOUPE FOR A FINGER, A MOUSE AND A TOUCHPAD: the point is drawn
+      // magnified above the press once it is held. A quick tap or click places
+      // its corner with no loupe flashing up; hold, or slide to aim, and it shows.
+      setHoverPixel(pressPixel.current)
+      dropLoupeTimer()
+      loupeTimer.current = setTimeout(() => {
+        loupeTimer.current = null
+        if (pointerDownScreen.current) setTraceTouchDown(true)
+      }, LOUPE_HOLD_MS)
       // No long-press to finish: the loupe asks you to hold still and aim,
       // and holding still used to end the run under you. Done, the last point
       // or the first point finish it.
@@ -1797,17 +1809,26 @@ export default function FloorplanOverlay() {
       if (!traceStart) {
         setTraceStart([snap.point.x, snap.point.y])
         setHoverPixel(pixel)
+        lastRawTap.current = pixel
         return
       }
       // A tap right on the anchor (the last point) finishes the run. Right on
       // it: at the full reach a short wall could not go in, the tap ended the run.
+      // Also a tap where the last one LANDED, before snapping: a finger's wider
+      // reach can snap the same spot to two different points (the last corner
+      // caught a wall end, the next tap caught a guide), and a second tap in
+      // the same place drew a wall instead of ending the run. A mouse never
+      // showed it only because its reach is smaller.
       const tol = DRAW.ON_DOT_PX / scaleAt(pixel).pxPerPrintPx
-      if (Math.hypot(snap.point.x - traceStart[0], snap.point.y - traceStart[1]) < tol) { endRun(); return }
+      const last = lastRawTap.current
+      const sameSpot = !!last && Math.hypot(pixel[0] - last[0], pixel[1] - last[1]) < tol
+      if (sameSpot || Math.hypot(snap.point.x - traceStart[0], snap.point.y - traceStart[1]) < tol) { endRun(); return }
       const base = {
         x1: traceStart[0], y1: traceStart[1], x2: snap.point.x, y2: snap.point.y,
         thickness: 8, source: 'user' as const, detectionConfidence: 1,
       } as ParsedWall
       commitWall(base, traceStart, snap.kind === 'end' || snap.kind === 'line' || snap.kind === 'close')
+      lastRawTap.current = pixel
       // The first point again: the shape is closed and the run is done.
       if (snap.closes) endRun()
       return
@@ -1853,19 +1874,13 @@ export default function FloorplanOverlay() {
       const moved = Math.hypot(event.nativeEvent.clientX - down.x, event.nativeEvent.clientY - down.y)
       const limit = event.nativeEvent.pointerType === 'touch' ? TAP_MOVE_TOUCH_PX : TAP_MOVE_PX
       if (moved > limit && !pressOnDot.current) {
-        // A FINGER AIMS LIKE A MOUSE HOVERS. On a laptop the cursor glides to
-        // the corner with the band, the snap marker and the guide showing, and
-        // the click puts it there. A finger has no hover, so the slide IS the
-        // hover: the loupe stays up and follows, the band and snaps follow,
-        // and lifting puts the corner where the loupe shows it. It used to
-        // throw the loupe away on any slide, so on a phone the scope could
-        // never be used to aim. A mouse slide still draws nothing.
-        if (event.nativeEvent.pointerType === 'mouse') {
-          setHoverPixel(null)
-          setTraceTouchDown(false)
-          return
-        }
+        // A SLIDE AIMS, WHATEVER IS PRESSING. The loupe, band and snaps follow
+        // the press, and letting go puts the corner where the loupe shows it —
+        // a finger, a mouse button held or a touchpad held, the same. (In plan
+        // view a left drag does not move the camera, so nothing else wants it.)
         touchAiming.current = true
+        dropLoupeTimer()
+        setTraceTouchDown(true)
       }
       if (!traceStart && pressPixel.current && moved > limit && pressOnDot.current) {
         commitTraceOrCalibrationPoint(event, pressPixel.current)
@@ -1960,6 +1975,7 @@ export default function FloorplanOverlay() {
     // drifting cursor can no longer commit a point.
     const down = pointerDownScreen.current
     pointerDownScreen.current = null
+    dropLoupeTimer()
     setTraceTouchDown(false)
     // A pinch is never a tap. The second finger's press takes over the press
     // point, so the first finger up uses it up and the last one up arrived
@@ -1978,8 +1994,8 @@ export default function FloorplanOverlay() {
           // The finger is gone: no arrow left hanging off the new corner.
           setHoverPixel(null)
         } else if (dragDrawsWalls() && touchAiming.current) {
-          // The finger aimed with the loupe: the corner goes where it lifted,
-          // as a mouse click would. Not a tap, so never half of a double tap.
+          // The press aimed with the loupe: the corner goes where it let go,
+          // as a still tap would. Not a tap, so never half of a double tap.
           event.stopPropagation()
           touchAiming.current = false
           lastTapRef.current = null
@@ -2011,11 +2027,12 @@ export default function FloorplanOverlay() {
     }
     if (tracePaused) setTracePaused(false)
     commitTraceOrCalibrationPoint(event)
-    // A FINGER HAS NO HOVER. Left in place, the band and its length readout sat
-    // on the dot after a tap, right where the next short wall goes, and the
-    // next tap landed on the readout instead of the plan. Gone until the next
-    // touch puts them back.
-    if (event.nativeEvent.pointerType !== 'mouse' && traceStyle === 'line') setHoverPixel(null)
+    // NOTHING LEFT ON THE DOT AFTER A TAP. Left in place, the band and its
+    // length readout sat on the dot, right where the next short wall goes, and
+    // the next tap landed on the readout instead of the plan. Gone until the
+    // pointer moves again — for a mouse that is the next hover, for a finger
+    // the next touch.
+    if (traceStyle === 'line') setHoverPixel(null)
   }
 
   // Pointer left/cancelled: never place a point (the finger didn't lift on the
@@ -2025,6 +2042,7 @@ export default function FloorplanOverlay() {
     roomPress.current = null
     pointerDownScreen.current = null
     touchAiming.current = false
+    dropLoupeTimer()
     setTraceTouchDown(false)
     if (drawing && traceMode && traceStyle === 'freehand') commitFreehandStroke(event)
   }
