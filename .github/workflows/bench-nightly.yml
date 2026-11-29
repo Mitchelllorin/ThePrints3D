@@ -44,10 +44,14 @@ jobs:
       - name: Sweep every member to failure
         run: node scripts/bench-sweep.mjs
 
+      # A collector problem must never cost the night's maps and count, so this
+      # step may fail without stopping the commit below. The run shows it.
       - name: Send the runs to the collector (reference set)
         if: env.CF_TOKEN != ''
+        continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 34ab67ff26643c76730f028a57168568
         run: npx --yes wrangler@4 d1 execute fuse-records --remote --file=docs/failure-maps/out/theprints3d-bench.sql
 
       - name: Commit the maps and the count
