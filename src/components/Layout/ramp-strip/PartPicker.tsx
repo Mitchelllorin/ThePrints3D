@@ -116,33 +116,37 @@ export type PartPickerProps = {
   max?: number;
   onPick: (id: string) => void;
   onChange?: (ids: string[]) => void;
-  onClose: () => void;
+  /** Omitted only when inline: the host sheet owns closing. */
+  onClose?: () => void;
   title?: string;
+  /** Sit inside a sheet the app already has, instead of opening its own. */
+  inline?: boolean;
 };
 
 export function PartPicker({
-  open, parts, selected, many = false, min = 2, max = 5, onPick, onChange, onClose, title,
+  open, parts, selected, many = false, min = 2, max = 5, onPick, onChange, onClose, title, inline = false,
 }: PartPickerProps) {
+  const close = () => onClose?.();
   const [query, setQuery] = useState("");
   const boxRef = useRef<HTMLDivElement | null>(null);
   const groups = useMemo(() => groupParts(parts, query), [parts, query]);
   const count = useMemo(() => groups.reduce((n, g) => n + g.parts.length, 0), [groups]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || inline) return;
     const away = (e: PointerEvent) => {
       const t = e.target as Element | null;
       if (!boxRef.current || boxRef.current.contains(t as Node)) return;
       // The button that opened it toggles it itself.
       if (t?.closest?.("[data-pp-opener]")) return;
-      onClose();
+      close();
     };
     // Escape closes the picker and nothing else: apps close the whole Arena on it.
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
       e.preventDefault();
-      onClose();
+      close();
     };
     document.addEventListener("pointerdown", away, true);
     window.addEventListener("keydown", esc, true);
@@ -150,7 +154,8 @@ export function PartPicker({
       document.removeEventListener("pointerdown", away, true);
       window.removeEventListener("keydown", esc, true);
     };
-  }, [open, onClose]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, inline, onClose]);
 
   useEffect(() => {
     if (!open) setQuery("");
@@ -161,7 +166,7 @@ export function PartPicker({
   const tap = (p: PickPart) => {
     if (!many) {
       onPick(p.id);
-      onClose();
+      if (!inline) close();
       return;
     }
     const on = selected.includes(p.id);
@@ -175,11 +180,11 @@ export function PartPicker({
   return (
     <div
       ref={boxRef}
-      className="pp"
-      role="dialog"
+      className={`pp${inline ? " pp--inline" : ""}`}
+      role={inline ? "group" : "dialog"}
       aria-label={title ?? (many ? "Parts in the battle" : "Pick a part")}
       data-testid="part-picker"
-      id="part-picker"
+      id={inline ? undefined : "part-picker"}
     >
       <div className="pp-head">
         <input
@@ -192,9 +197,11 @@ export function PartPicker({
           aria-label="Search parts"
         />
         {many ? <span className="pp-count">{`${selected.length} of ${max}`}</span> : null}
-        <button type="button" className="pp-done" onClick={onClose}>
-          {many ? "Done" : "Close"}
-        </button>
+        {onClose ? (
+          <button type="button" className="pp-done" onClick={close}>
+            {many ? "Done" : "Close"}
+          </button>
+        ) : null}
       </div>
       <div className="pp-list" role="listbox" aria-multiselectable={many || undefined}>
         {count === 0 ? <p className="pp-empty">{`No part matches "${query}".`}</p> : null}

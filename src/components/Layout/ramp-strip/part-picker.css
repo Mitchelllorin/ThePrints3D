@@ -30,6 +30,20 @@
 @supports not (backdrop-filter: blur(1px)) {
   .pp { background: rgba(21, 28, 37, 0.96); }
 }
+/* Inline: inside a sheet the app already has. No second container. */
+.pp--inline {
+  position: static;
+  max-height: none;
+  padding: 0;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 0;
+  border-radius: 0;
+  z-index: auto;
+}
+.pp--inline .pp-list { max-height: min(42vh, 360px); }
+.pp--inline .pp-group-head { background: transparent; position: static; }
 .pp *, .pp *::before, .pp *::after { box-sizing: border-box; }
 .pp button, .pp input { font: inherit; color: inherit; margin: 0; }
 
