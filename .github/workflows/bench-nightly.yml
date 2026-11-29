@@ -54,7 +54,7 @@ jobs:
         run: |
           git config user.name "bench-bot"
           git config user.email "bench-bot@users.noreply.github.com"
-          git add docs/failure-maps/*.json docs/failure-maps/*.md
+          git add docs/failure-maps/*.json docs/failure-maps/*.md docs/failure-maps/runs
           if git diff --cached --quiet; then echo "nothing changed"; exit 0; fi
           git commit -m "bench: nightly sweep $(date -u +%Y-%m-%d) [skip ci]"
           git push

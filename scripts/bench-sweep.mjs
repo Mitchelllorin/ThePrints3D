@@ -20,7 +20,7 @@
  */
 import { createServer } from 'vite'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -40,14 +40,20 @@ const server = await createServer({
   appType: 'custom',
 })
 
-let result, partMarkdown, SET_NAME
+// New jobs per member per night, on top of the grid. See FRESH_RANGE.
+const FRESH_PER_PART = Number(process.env.BENCH_FRESH_PER_PART ?? 1000)
+const night = new Date().toISOString().slice(0, 10)
+
+let result, fresh, partMarkdown, SET_NAME
 try {
   const core = await server.ssrLoadModule('/scripts/bench-sweep-core.ts')
   partMarkdown = core.partMarkdown
   SET_NAME = core.SET_NAME
   const t0 = Date.now()
   result = core.runSweep({ modelRev })
-  console.log(`swept ${result.maps.length} parts, ${result.runCount} runs (${result.failedCount} reached factored resistance, ${result.heldCount} held) in ${Date.now() - t0} ms`)
+  fresh = core.runFresh({ modelRev, seed: night, perPart: FRESH_PER_PART })
+  console.log(`grid: ${result.maps.length} parts, ${result.runCount} runs (${result.failedCount} reached factored resistance, ${result.heldCount} held)`)
+  console.log(`fresh: ${fresh.runCount} new jobs for ${night} (${fresh.failedCount} reached factored resistance), ${Date.now() - t0} ms`)
 } finally {
   await server.close()
 }
@@ -59,15 +65,34 @@ for (const m of result.maps) {
   writeFileSync(join(OUT, `${m.part}.md`), partMarkdown(m, result))
 }
 
-// The running total. It counts runs the bench has made, night after night: the
-// number to quote as bench runs. Never users, never user runs.
+// The night's new jobs, kept: one compact file per night. A rerun on the same
+// night replaces that night's file (same seed, same jobs), so it never counts twice.
+const RUNS = join(OUT, 'runs')
+mkdirSync(RUNS, { recursive: true })
+const nightFile = join(RUNS, `${night}.json`)
+const rerun = existsSync(nightFile)
+writeFileSync(nightFile, JSON.stringify({
+  night, modelRev, perPart: fresh.perPart,
+  columns: ['span_in', 'tributary_in', 'live_psf', 'dead_psf', 'failed_at_x', 'limit', 'over_L360_at_x'],
+  parts: fresh.parts,
+}) + '\n')
+const freshTotal = readdirSync(RUNS).filter((f) => f.endsWith('.json'))
+  .reduce((n, f) => n + Object.values(JSON.parse(readFileSync(join(RUNS, f), 'utf8')).parts).reduce((k, l) => k + l.length, 0), 0)
+
+// The running total: runs the bench has made, night after night, to quote as
+// bench runs. Never users, never user runs. `distinctJobs` is the new-data part:
+// the grid once, plus every night's fresh jobs.
 const countFile = join(OUT, 'bench-count.json')
 const prev = existsSync(countFile) ? JSON.parse(readFileSync(countFile, 'utf8')) : null
+const tonight = result.runCount + fresh.runCount
 const count = {
-  what: 'Bench runs: every branded member on the bench run to failure across a grid of jobs, in the app model, on the maker\'s own figures. Not users. Not user runs.',
-  totalBenchRuns: (prev?.totalBenchRuns ?? 0) + result.runCount,
-  runsPerSweep: result.runCount,
-  sweeps: (prev?.sweeps ?? 0) + 1,
+  what: "Bench runs: every branded member on the bench run to failure, in the app model, on the maker's own figures. Not users. Not user runs.",
+  totalBenchRuns: rerun ? (prev?.totalBenchRuns ?? tonight) : (prev?.totalBenchRuns ?? 0) + tonight,
+  distinctJobs: result.runCount + freshTotal,
+  runsPerNight: tonight,
+  gridRunsPerNight: result.runCount,
+  freshJobsPerNight: fresh.runCount,
+  nights: rerun ? (prev?.nights ?? 1) : (prev?.nights ?? 0) + 1,
   partsSwept: result.maps.length,
   parts: result.maps.map((m) => m.part),
   lastRun: result.generatedAt,
@@ -75,23 +100,28 @@ const count = {
 }
 writeFileSync(countFile, JSON.stringify(count, null, 2) + '\n')
 
-// The collector's reference set: replaced whole, every sweep.
+// The collector's reference rows. The grid set is replaced whole each night;
+// the fresh set is added to and kept, keyed by the job itself.
 const COLS = ['id', 'v', 'app', 'domain', 'at', 'received_at', 'subject', 'family', 'level', 'severity',
   'severity_scale', 'failure', 'metrics', 'basis', 'manufacturer', 'part_number', 'set_name', 'model_rev']
 const lit = (v) => (v == null ? 'NULL' : typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`)
-const rowOf = (r) => ({
+const rowOf = (set) => (r) => ({
   ...r,
   received_at: r.at,
   severity_scale: r.severityScale ?? r.severity_scale ?? null,
   part_number: r.partNumber ?? r.part_number ?? null,
-  set_name: SET_NAME,
+  set_name: set,
   model_rev: result.modelRev,
 })
 const lines = [`DELETE FROM reference_records WHERE set_name = ${lit(SET_NAME)};`]
-for (let i = 0; i < result.rows.length; i += 50) {
-  const chunk = result.rows.slice(i, i + 50).map(rowOf).map((r) => `(${COLS.map((c) => lit(r[c])).join(',')})`)
-  lines.push(`INSERT OR REPLACE INTO reference_records (${COLS.join(',')}) VALUES\n${chunk.join(',\n')};`)
+const insert = (rows, set) => {
+  for (let i = 0; i < rows.length; i += 50) {
+    const chunk = rows.slice(i, i + 50).map(rowOf(set)).map((r) => `(${COLS.map((c) => lit(r[c])).join(',')})`)
+    lines.push(`INSERT OR REPLACE INTO reference_records (${COLS.join(',')}) VALUES\n${chunk.join(',\n')};`)
+  }
 }
+insert(result.rows, SET_NAME)
+insert(fresh.rows, `${SET_NAME}-fresh`)
 writeFileSync(join(SQL_DIR, `${SET_NAME}.sql`), lines.join('\n') + '\n')
 
-console.log(`maps in docs/failure-maps; total bench runs ${count.totalBenchRuns} over ${count.sweeps} sweeps`)
+console.log(`maps in docs/failure-maps; ${count.distinctJobs} distinct jobs, ${count.totalBenchRuns} bench runs over ${count.nights} nights`)

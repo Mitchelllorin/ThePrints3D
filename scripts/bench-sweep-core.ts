@@ -109,7 +109,7 @@ function factorLine(s: ArenaSpecimen, setup: BenchSetup): string {
 }
 
 function jobKey(s: ArenaSpecimen, j: BenchSetup): string {
-  return `bench:${s.id}:${j.spanFt}ft:${j.spacingFt.toFixed(3)}ft:${j.liveLoadPsf}L:${j.deadLoadPsf}D`
+  return `bench:${s.id}:${Math.round(j.spanFt * 12)}in:${Math.round(j.spacingFt * 12)}in:${j.liveLoadPsf}L:${j.deadLoadPsf}D`
 }
 
 /** Run one member on one job, the way the Ramp does. */
@@ -269,4 +269,83 @@ export function partMarkdown(m: PartMap, r: Pick<SweepResult, 'generatedAt' | 'm
   L.push(`- Longest span that carries the heaviest job (8 ft, 100 psf live, 20 psf dead): ${longest(heavy) != null ? `${longest(heavy)} ft` : 'none on this grid'}.`)
   L.push('')
   return L.join('\n')
+}
+
+/* ── Fresh jobs: new ground every night ──────────────────────────────────── */
+
+/**
+ * The grid gives the same answers every night: the model is deterministic, so
+ * the 24 ft PSL breaks at 3.55× every time it is asked. To add something each
+ * night, the bot also runs jobs it has not tried, drawn from the whole range a
+ * member can be asked to carry, to the inch and the pound:
+ *
+ *   span 4–40 ft (1" steps) · tributary 1–12 ft (1" steps)
+ *   live 30–150 psf · dead 10–35 psf
+ *
+ * About 180 million combinations per member, so nights do not repeat. Seeded
+ * from the date, so a night can be rerun and gives the same set.
+ */
+export const FRESH_RANGE = { spanIn: [48, 480], tributaryIn: [12, 144], livePsf: [30, 150], deadPsf: [10, 35] } as const
+
+function seedOf(text: string): number {
+  let h = 2166136261
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619) }
+  return h >>> 0
+}
+function rng(seed: number) {
+  let a = seed
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+const pick = (r: () => number, [lo, hi]: readonly [number, number]) => lo + Math.floor(r() * (hi - lo + 1))
+
+/** The night's new jobs, the same list for the same seed. */
+export function freshJobs(seed: string, n: number): BenchSetup[] {
+  const r = rng(seedOf(seed))
+  const jobs: BenchSetup[] = []
+  for (let i = 0; i < n; i++) {
+    jobs.push({
+      spanFt: pick(r, FRESH_RANGE.spanIn) / 12,
+      spacingFt: pick(r, FRESH_RANGE.tributaryIn) / 12,
+      liveLoadPsf: pick(r, FRESH_RANGE.livePsf),
+      deadLoadPsf: pick(r, FRESH_RANGE.deadPsf),
+    })
+  }
+  return jobs
+}
+
+/** One fresh run, compact: [span in, tributary in, live psf, dead psf, failedAt|null, check, L/360 at|null]. */
+export type FreshRow = [number, number, number, number, number | null, 'bending' | 'shear' | null, number | null]
+
+export interface FreshResult {
+  seed: string
+  modelRev: string
+  perPart: number
+  parts: Record<string, FreshRow[]>
+  rows: Array<Record<string, unknown>>
+  runCount: number
+  failedCount: number
+}
+
+export function runFresh(opts: { modelRev: string; seed: string; perPart: number; at?: number }): FreshResult {
+  const at = opts.at ?? Date.now()
+  const parts: Record<string, FreshRow[]> = {}
+  const rows: Array<Record<string, unknown>> = []
+  let failedCount = 0
+  for (const s of rateableSpecimens()) {
+    // Each member gets its own draw, so two members are not run on one list.
+    const list: FreshRow[] = []
+    for (const job of freshJobs(`${opts.seed}:${s.id}`, opts.perPart)) {
+      const { run, record } = runJob(s, job, at)
+      list.push([Math.round(job.spanFt * 12), Math.round(job.spacingFt * 12), job.liveLoadPsf, job.deadLoadPsf, run.failedAt, run.check, run.exceedsL360At])
+      rows.push({ ...record, metrics: JSON.stringify(record.metrics) })
+      if (run.failedAt != null) failedCount++
+    }
+    parts[s.id] = list
+  }
+  return { seed: opts.seed, modelRev: opts.modelRev, perPart: opts.perPart, parts, rows, runCount: rows.length, failedCount }
 }

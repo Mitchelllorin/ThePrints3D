@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { runSweep, runJob, partMarkdown, PUBLISHED } from './bench-sweep-core'
+import { runSweep, runJob, partMarkdown, PUBLISHED, freshJobs, runFresh, FRESH_RANGE } from './bench-sweep-core'
 import { PRESETS, specimenForPreset } from '../src/services/arena/bench'
 
 const SMALL = {
@@ -47,5 +47,21 @@ describe('the bench bot', () => {
     }
     const md = partMarkdown(r.maps[0], r)
     expect(md).toContain('Not users, not user runs')
+  })
+
+  it('runs new jobs every night: same night same list, next night a different one', () => {
+    const a = freshJobs('2026-11-29:x', 200), b = freshJobs('2026-11-29:x', 200), c = freshJobs('2026-11-30:x', 200)
+    expect(a).toEqual(b)
+    const key = (j: { spanFt: number; spacingFt: number; liveLoadPsf: number; deadLoadPsf: number }) => `${j.spanFt}|${j.spacingFt}|${j.liveLoadPsf}|${j.deadLoadPsf}`
+    const seen = new Set(a.map(key))
+    expect(c.filter((j) => seen.has(key(j))).length).toBeLessThan(3)
+    for (const j of [...a, ...c]) {
+      expect(j.spanFt * 12).toBeGreaterThanOrEqual(FRESH_RANGE.spanIn[0])
+      expect(j.spanFt * 12).toBeLessThanOrEqual(FRESH_RANGE.spanIn[1])
+      expect(j.liveLoadPsf).toBeGreaterThanOrEqual(FRESH_RANGE.livePsf[0])
+      expect(j.deadLoadPsf).toBeLessThanOrEqual(FRESH_RANGE.deadPsf[1])
+    }
+    const f = runFresh({ modelRev: 't', seed: '2026-11-29', perPart: 50, at: 0 })
+    expect(f.runCount).toBe(Object.keys(f.parts).length * 50)
   })
 })
