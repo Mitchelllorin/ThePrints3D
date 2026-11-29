@@ -10,9 +10,14 @@
  */
 import { record } from '../../lib/fuseRecord'
 import type { BenchSetup } from './stress'
+import { arenaRoster, isRateable } from './specimen'
 
 export function fileBenchEnd(specimenId: string | null, setup: BenchSetup, multiple: number, held: boolean): void {
   if (!specimenId || !(multiple > 1)) return
+  // A member with no limit to fail against always holds: filing that as a
+  // result would put a run in the spine that measured nothing.
+  const spec = arenaRoster().find((s) => s.id === specimenId)
+  if (!spec || !isRateable(spec)) return
   try {
     const storage = typeof window === 'undefined' ? null : window.localStorage
     record(storage, {

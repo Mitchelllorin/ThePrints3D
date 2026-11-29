@@ -53,7 +53,10 @@
 .rs button, .rs select { font: inherit; color: inherit; margin: 0; }
 .rs button:disabled { opacity: 0.4; }
 
-/* Row 1: modes · part · speed */
+/* Row 0: the part on the bench, and Random (PartPicker.tsx) */
+.rs-pickrow { min-width: 0; }
+
+/* Row 1: modes · speed */
 .rs-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .rs-group { display: flex; gap: 3px; flex: 0 0 auto; }
 .rs-chip {

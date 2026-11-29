@@ -5,7 +5,8 @@ import {
   verdictAt,
   type ArenaSpecimen,
 } from './index'
-import { arenaRoster, specimenFor } from './specimen'
+import { ARENA_GROUPS, arenaRoster, genericId, specimenFor } from './specimen'
+import { MEMBERS } from '../../data/members'
 import { getManufacturerPart } from '../../data/manufacturerParts'
 
 const roster = arenaRoster()
@@ -17,18 +18,37 @@ const PARALLAM = 'weyerhaeuser-parallam-2_2e-3_1_2x19'
 const LP = 'lp-lsl-1_35e-1_3_4x9-1_2'
 
 describe('the arena roster', () => {
-  it('puts every branded part that may be run on a card', () => {
-    expect(roster).toHaveLength(3)
-    expect(roster.map((s) => s.id)).toEqual([NORDIC, WEST_FRASER, PARALLAM])
-    // Two of the three can be run: the LVL and the PSL. Nordic's report prints no
-    // strength values at all, so it sits on the roster saying what it needs.
-    expect(roster.filter(isRateable)).toHaveLength(2)
+  it('puts every component in the catalogue on the bench, makers first', () => {
+    const branded = roster.filter((s) => s.branded)
+    expect(branded.map((s) => s.id)).toEqual([NORDIC, WEST_FRASER, PARALLAM, LP])
+    // Every member row is on it once: as a maker's part, or as the app's own size.
+    const memberIds = roster.map((s) => s.member.id)
+    expect(new Set(memberIds).size).toBe(MEMBERS.length)
+    expect(roster).toHaveLength(MEMBERS.length)
+    // Three of the four makers' parts can be run: the LVL, the PSL and LP's LSL.
+    // Nordic's report prints no strength values, so it holds and says why.
+    expect(branded.filter(isRateable).map((s) => s.id)).toEqual([WEST_FRASER, PARALLAM, LP])
   })
 
-  it('keeps the rim board off the bench, in the catalogue', () => {
-    // LP's own cited guide is its rim-board guide. A rim board is not a floor
-    // beam, so it does not get a FAILED chip for a job it was never sold for.
-    expect(roster.map((s) => s.id)).not.toContain(LP)
+  it("gives the app's own sizes no figures, so they hold and say so", () => {
+    const generic = roster.filter((s) => !s.branded)
+    expect(generic.length).toBeGreaterThan(30)
+    for (const g of generic) {
+      expect(isRateable(g)).toBe(false)
+      expect(g.limits).toEqual({ fbPsi: null, fvPsi: null, ePsi: null, depthExponent: null })
+      expect(g.basisNote).toMatch(/holds/)
+      expect(ARENA_GROUPS).toContain(g.group as (typeof ARENA_GROUPS)[number])
+    }
+    expect(byId(genericId('sawn-2x10')).group).toBe('Joists')
+    expect(byId(genericId('i-joist-11-7_8')).group).toBe('Joists')
+    expect(byId(genericId('steel-stud-3-5_8')).group).toBe('Studs')
+  })
+
+  it('files the rim board under rim board, on its own figures', () => {
+    // LP's own cited guide is its rim-board guide; its card says what it is.
+    const lp = byId(LP)
+    expect(lp.group).toBe('Rim board')
+    expect(isRateable(lp)).toBe(true)
     expect(getManufacturerPart(LP)).toBeTruthy()
   })
 

@@ -14,7 +14,7 @@
  */
 
 export {
-  arenaRoster, benchExclusion, isRateable, rateableSpecimens, specimenFor,
+  ARENA_GROUPS, arenaRoster, benchExclusion, genericId, genericSpecimen, groupOf, isRateable, rateableSpecimens, specimenFor,
   type ArenaBasis, type ArenaSpecimen, type SpecimenLimits,
 } from './specimen'
 

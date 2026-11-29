@@ -40,7 +40,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useAppStore } from '../../store/useAppStore'
 import { useBenchStore } from '../../store/useBenchStore'
-import { arenaRoster, isRateable } from '../../services/arena'
+import { arenaRoster } from '../../services/arena'
 import {
   BENCH_SWEEP_SECONDS, BENCH_Y, benchBeam, benchPose, benchViewOffsets, easeInOut, lerpPose,
   type BenchPose,
@@ -63,7 +63,7 @@ export default function BenchViz() {
   const { scene, camera, size } = useThree()
 
   const specimen = useMemo(
-    () => arenaRoster().find((s) => s.id === specimenId && isRateable(s)) ?? null,
+    () => arenaRoster().find((s) => s.id === specimenId) ?? null,
     [specimenId],
   )
   const beam = specimen ? benchBeam(specimen, spanFt) : null
@@ -116,7 +116,7 @@ export default function BenchViz() {
   const chromeBottomPx = useCallback((canvasHeight: number) => {
     if (typeof document === 'undefined') return 0
     let top = canvasHeight
-    for (const id of ['arena-strip', 'bench-fail-card']) {
+    for (const id of ['arena-strip', 'bench-fail-card', 'part-picker']) {
       const el = document.getElementById(id)
       if (!el) continue
       const r = el.getBoundingClientRect()

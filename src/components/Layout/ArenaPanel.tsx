@@ -25,7 +25,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  BENCH_LEVEL_COLOR, PHASE_COLOR, PHASE_LABEL, PRESETS, RAMP_MAX, RAMP_STEP,
+  ARENA_GROUPS, BENCH_LEVEL_COLOR, PHASE_COLOR, PHASE_LABEL, PRESETS, RAMP_MAX, RAMP_STEP,
   arenaRoster, benchLevelFor, breakFor, envelopeLine, envelopeOf, holdsAt, isRateable,
   personalBests, readRuns, recordBenchRun, runWhen, serviceLevelFor, verdictAt,
   type ArenaSpecimen, type BenchPreset,
@@ -183,11 +183,29 @@ export default function ArenaPanel() {
   const [tick, setTick] = useState(0)
   const log = useMemo(() => loadLog(typeof window === 'undefined' ? null : window.localStorage), [tick])
   const runs = useMemo(() => readRuns(typeof window === 'undefined' ? null : window.localStorage), [tick])
+  /**
+   * Every member in the catalogue, for the picker: makers' parts on their own
+   * figures, the app's sizes with none (they hold). Grouped by type, branded
+   * first in each group; Random only ever lands on one that can fail.
+   */
   const parts = useMemo(
-    () => roster.filter(isRateable).map((s) => ({ id: s.id, label: s.label })),
+    () => [...roster]
+      .sort((a, b) => ARENA_GROUPS.indexOf(a.group as never) - ARENA_GROUPS.indexOf(b.group as never))
+      .map((s) => ({
+        id: s.id,
+        label: s.branded ? `${s.product} ${s.member.size}` : s.label,
+        group: s.group,
+        maker: s.branded ? s.manufacturer : undefined,
+        partNo: s.branded ? s.designation : undefined,
+        holds: !isRateable(s),
+        note: isRateable(s)
+          ? s.basis === 'us-reference' ? "maker's U.S. figures" : "maker's figures"
+          : s.branded ? `No strength figures on the maker's plate` : undefined,
+      })),
     [roster],
   )
-  const bests = useMemo(() => personalBests(log, parts), [log, parts])
+  const rated = useMemo(() => parts.filter((p) => !p.holds), [parts])
+  const bests = useMemo(() => personalBests(log, rated), [log, rated])
 
   /**
    * THE MOMENT. Reaching factored resistance files the run, isolates the part
@@ -361,8 +379,7 @@ export default function ArenaPanel() {
                 <button
                   key={s.id}
                   className={`${styles.card} ${on ? styles.cardOn : ''} ${rated ? '' : styles.cardOff}`}
-                  onClick={() => rated && pickPart(s.id)}
-                  disabled={!rated}
+                  onClick={() => pickPart(s.id)}
                   aria-pressed={on}
                   title={rated ? `${s.label} — ${s.basisNote}` : s.basisNote}
                 >
@@ -374,7 +391,7 @@ export default function ArenaPanel() {
                   </span>
                   {rated
                     ? <span className={styles.cardLine}>{envelopeLine(envelopeOf(s, setup))}</span>
-                    : <span className={styles.cardMissing}>Waiting on the plate: {s.missing.join(', ')}</span>}
+                    : <span className={styles.cardMissing}>{s.branded ? `Waiting on the plate: ${s.missing.join(', ')}` : 'No rated figures in the app — it holds'}</span>}
                 </button>
               )
             })}
@@ -457,7 +474,7 @@ export default function ArenaPanel() {
       picked={battle ? lineup : undefined}
       onPicked={battle ? setLineup : undefined}
       onShuffle={() => {
-        if (battle) setLineup(randomSet(parts, lineup.length))
+        if (battle) setLineup(randomSet(parts, lineup.length, lineup))
         else {
           const id = randomPart(parts, specimenId ?? undefined)
           if (id) useBenchStore.getState().setSpecimen(id)
@@ -468,7 +485,9 @@ export default function ArenaPanel() {
       value={(multiple - 1) / SPAN}
       onValue={(v) => useBenchStore.getState().setMultiple(1 + v * SPAN)}
       step={RAMP_STEP / SPAN}
-      readout={`${multiple.toFixed(2)}× · ${plf(multiple)} plf`}
+      readout={specimen && !onBench
+        ? `${multiple.toFixed(2)}× · ${plf(multiple)} plf · no limit, holds`
+        : `${multiple.toFixed(2)}× · ${plf(multiple)} plf`}
       level={level}
       ticks={ticks}
       state={state}

@@ -27,7 +27,7 @@
  * maker not on the bench yet", printed where the maker can read it.
  */
 
-import { getMember, type MemberSpec } from '../../data/members'
+import { MEMBERS, getMember, type MemberSpec } from '../../data/members'
 import { MANUFACTURER_PARTS, type ManufacturerPart } from '../../data/manufacturerParts'
 
 /** How the numbers on this plate are qualified. Never inferred — read off it. */
@@ -71,6 +71,10 @@ export interface ArenaSpecimen {
    * the field. Empty means the part can be run.
    */
   missing: string[]
+  /** A maker's product (true) or one of the app's own generic sizes (false). */
+  branded: boolean
+  /** The type the picker files it under: 'Beams and headers', 'Joists', 'Studs'… */
+  group: string
 }
 
 export function isRateable(s: ArenaSpecimen): boolean {
@@ -165,6 +169,8 @@ export function specimenFor(part: ManufacturerPart): ArenaSpecimen {
       source: part.source,
       limits: { fbPsi: null, fvPsi: null, ePsi: null, depthExponent: null },
       missing: ['Member catalogue row'],
+      branded: true,
+      group: 'Beams and headers',
     }
   }
 
@@ -215,42 +221,90 @@ export function specimenFor(part: ManufacturerPart): ArenaSpecimen {
     source: part.source,
     limits: { fbPsi: fb, fvPsi: fv, ePsi: e, depthExponent: depthExponent ?? null },
     missing,
+    branded: true,
+    group: GROUP_OVERRIDE.get(part.id) ?? groupOf(member),
   }
 }
 
 /**
- * Parts that are in the catalogue and NOT on the bench, and why.
- *
- * LP SolidStart LSL is a rim board. A rim board is the shallow member nailed to
- * the joist ends to close the floor and carry the sheathing edge — LP's own
- * cited guide is titled "OSB & LSL Rim Board". Putting one on a 12 ft floor span
- * asks it to do a job it is not sold for, and a FAILED chip against a product
- * that was never offered for that job is a false accusation dressed up as a
- * test. It keeps its catalogue row and its plate; it comes off the bench.
+ * THE PICKER'S GROUPS, in the order a framer reaches for them. A member is
+ * filed by the first job on this list it is sold for, so a 2×10 is a joist
+ * before it is a beam and a 4×6 is a beam before it is a post.
  */
-const OFF_THE_BENCH: ReadonlyMap<string, string> = new Map([
-  ['lp-lsl-1_35e-1_3_4x9-1_2', 'rim board — not a floor beam'],
-])
+export const ARENA_GROUPS = [
+  'Beams and headers', 'Joists', 'Studs', 'Posts', 'Rim board', 'Plates and track', 'Masonry',
+] as const
 
-/** Why a part is off the bench, or null when it is on it. */
-export function benchExclusion(id: string): string | null {
-  return OFF_THE_BENCH.get(id) ?? null
+export function groupOf(m: MemberSpec): string {
+  if (m.family === 'rim-board') return 'Rim board'
+  if (m.family === 'cmu') return 'Masonry'
+  if (m.family === 'steel-track') return 'Plates and track'
+  if (m.uses.includes('joist')) return 'Joists'
+  if (m.uses.includes('beam') || m.uses.includes('header')) return 'Beams and headers'
+  if (m.uses.includes('post')) return 'Posts'
+  if (m.uses.includes('stud')) return 'Studs'
+  if (m.uses.includes('rim')) return 'Rim board'
+  return 'Plates and track'
 }
 
 /**
- * The whole bench, branded parts first and in catalogue order, because the
- * roster's job is to put the makers' products in front of a framer — not to
- * list every stick the app can draw. Generic rows are not specimens: they are
- * the app's own sizes with no maker's numbers behind them, and a bench with no
- * plate to stand on has nothing to be honest about.
+ * Where a maker's product files itself, when its catalogue row would say
+ * otherwise. LP's own cited guide is titled "OSB & LSL Rim Board": SolidStart
+ * LSL is sold as a rim board, so that is the group it is found under, and its
+ * card says so. It used to be kept off the bench for that reason; on 28 Nov
+ * Mitchell asked for every component in the Arena, so it runs on LP's figures
+ * and the card names it as the rim board it is.
  */
-export function arenaRoster(): ArenaSpecimen[] {
-  return MANUFACTURER_PARTS
-    .filter((p) => !OFF_THE_BENCH.has(p.id))
-    .map(specimenFor)
+const GROUP_OVERRIDE: ReadonlyMap<string, string> = new Map([
+  ['lp-lsl-1_35e-1_3_4x9-1_2', 'Rim board'],
+])
+
+/** Nothing is off the bench any more (28 Nov). Kept so callers still compile. */
+export function benchExclusion(_id: string): string | null {
+  return null
 }
 
-/** The parts that can actually be run today. */
+/** Specimen id for one of the app's own generic sizes. */
+export const genericId = (memberId: string) => `member:${memberId}`
+
+/**
+ * One of the app's own sizes, on the bench. The app carries no rated figures
+ * for its generic members — no Fb, Fv or E of its own — and a figure is never
+ * invented, so a generic member can be picked and loaded but has nothing to
+ * fail against: it holds, and says so.
+ */
+export function genericSpecimen(m: MemberSpec): ArenaSpecimen {
+  return {
+    id: genericId(m.id),
+    manufacturer: '',
+    product: m.name,
+    designation: m.grades[0] ?? '',
+    member: m,
+    label: m.name,
+    basis: 'insufficient',
+    basisNote: 'No rated figures for this member in the app — no limit to fail against, so it holds.',
+    source: { label: 'ThePrints3D member catalogue', url: '' },
+    limits: { fbPsi: null, fvPsi: null, ePsi: null, depthExponent: null },
+    missing: ['Bending stress (Fb)', 'Shear stress (Fv)', 'Modulus of elasticity (E)'],
+    branded: false,
+    group: groupOf(m),
+  }
+}
+
+/**
+ * The whole bench: every maker's part, then every member in the catalogue that
+ * is not already one of theirs. Makers' parts run on the maker's published
+ * figures; the app's own sizes have none and hold. The picker files them by
+ * type and puts the branded ones first in each group.
+ */
+export function arenaRoster(): ArenaSpecimen[] {
+  const branded = MANUFACTURER_PARTS.map(specimenFor)
+  const taken = new Set(MANUFACTURER_PARTS.map((p) => p.memberId))
+  const generic = MEMBERS.filter((m) => !taken.has(m.id)).map(genericSpecimen)
+  return [...branded, ...generic]
+}
+
+/** The parts that can actually be run to a failure today. */
 export function rateableSpecimens(): ArenaSpecimen[] {
   return arenaRoster().filter(isRateable)
 }
