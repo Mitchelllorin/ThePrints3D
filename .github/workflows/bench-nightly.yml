@@ -1,0 +1,60 @@
+name: Bench nightly
+
+# The bench bot. Every night, every branded member on the bench is run to
+# failure across the job grid in the app's own model (scripts/bench-sweep.mjs),
+# and the failure maps and the bench-run count are committed to
+# docs/failure-maps/. Nothing runs on the laptop.
+#
+# Optional secret CLOUDFLARE_API_TOKEN (D1 edit rights on fuse-records): with it,
+# the runs also go to the F.U.S.E. collector's reference_records table as the
+# set theprints3d-bench, replacing last night's. Without it, the maps are the
+# result. Bench runs never go to the records table and are never users.
+
+on:
+  schedule:
+    - cron: '17 9 * * *'   # 09:17 UTC, 01:17 Vancouver
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bench-nightly
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test the bench
+        run: npx vitest run scripts/bench-sweep-core.test.ts src/services/arena
+
+      - name: Sweep every member to failure
+        run: node scripts/bench-sweep.mjs
+
+      - name: Send the runs to the collector (reference set)
+        if: env.CF_TOKEN != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes wrangler@4 d1 execute fuse-records --remote --file=docs/failure-maps/out/theprints3d-bench.sql
+
+      - name: Commit the maps and the count
+        run: |
+          git config user.name "bench-bot"
+          git config user.email "bench-bot@users.noreply.github.com"
+          git add docs/failure-maps/*.json docs/failure-maps/*.md
+          if git diff --cached --quiet; then echo "nothing changed"; exit 0; fi
+          git commit -m "bench: nightly sweep $(date -u +%Y-%m-%d) [skip ci]"
+          git push
