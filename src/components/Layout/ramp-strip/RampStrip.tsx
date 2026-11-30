@@ -445,7 +445,9 @@ export function RampStrip(props: RampStripProps) {
         <button type="button" className="rs-run" onClick={action.go}>
           {action.label}
         </button>
-        {state !== "idle" ? (
+        {/* Only mid-run. Once a run has ended, Run again already resets, and a
+            second reset button beside it was the same action twice. */}
+        {state === "running" || state === "paused" ? (
           <button type="button" className="rs-reset" onClick={onReset} aria-label="Reset" title="Reset">
             ↺
           </button>
