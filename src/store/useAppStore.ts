@@ -34,7 +34,8 @@ import { processDrawing as runProcessor } from '../services/drawingProcessor'
 import { buildFraming } from '../services/constructionEngine'
 import { deriveBuildAreas } from '../services/autoBuildAreas'
 import { roughOpening } from '../services/roughOpening'
-import { getCatalogItem } from '../data/objectCatalog'
+import { getCatalogItem, isWallMountedType } from '../data/objectCatalog'
+import { seatOnNewWalls } from '../services/planPlacement'
 import {
   groupByFloorWithLog,
   floorToElevation,
@@ -153,6 +154,41 @@ import {
  * already exist: the detector ran, produced a reading, and this line was not in
  * it.
  */
+/**
+ * A wall drawn through a door placed before it takes the door: onto its line,
+ * turned to it. See seatOnNewWalls. Runs inside the same set() as the wall, so
+ * one undo takes back both. Only the sheet bound to the overlay has the
+ * transform placement used, so only its walls seat anything.
+ */
+function seatOpeningsOnNewWalls(s: AppState, d: Drawing, userWallsBefore: readonly ParsedWall[]): void {
+  const overlay = s.floorplanOverlay
+  const bound = s.drawings.find((x) => x.id === overlay.drawingId) ?? s.drawings[0]
+  if (!bound || bound.id !== d.id) return
+  const key = (w: ParsedWall) => `${w.x1},${w.y1},${w.x2},${w.y2},${w.level ?? 0}`
+  const before = new Set(userWallsBefore.map(key))
+  const fresh = d.parsedWalls.filter((w) => w.source === 'user' && !before.has(key(w)))
+  if (fresh.length === 0) return
+  const older = d.parsedWalls.filter((w) => w.source === 'user' && before.has(key(w)))
+  const moves = seatOnNewWalls(
+    s.placedObjects,
+    fresh,
+    older,
+    {
+      position: overlay.position,
+      scale: overlay.scale,
+      rotationDeg: overlay.rotationDeg,
+      imageWidth: d.rasterWidth ?? 1400,
+      imageHeight: d.rasterHeight ?? 900,
+    },
+    isWallMountedType,
+  )
+  for (const m of moves) {
+    const o = s.placedObjects.find((x) => x.id === m.id)
+    if (!o) continue
+    o.x = m.x; o.z = m.z; o.rotationY = m.rotationY; o.pxX = m.pxX; o.pxY = m.pxY
+  }
+}
+
 function tracedWallIsACorrection(autoWalls: readonly ParsedWall[]): boolean {
   return autoWalls.length > 0
 }
@@ -507,7 +543,9 @@ interface AppState {
   addUserWalls: (id: string, walls: Drawing['parsedWalls']) => void
   setDrawingType: (id: string, type: DrawingType) => void
   setDrawingScale: (id: string, mmPerPx: number, notation: string) => void
-  addUserTracedWall: (id: string, wall: ParsedWall) => void
+  /** `exact`: the wall's ends are already where they belong (the drawing
+   *  system put them there), so the corner pass must not move them. */
+  addUserTracedWall: (id: string, wall: ParsedWall, opts?: { exact?: boolean }) => void
   addUserTracedWalls: (id: string, walls: ParsedWall[]) => void
   /** Delete a single user-traced wall by its index within the drawing's user walls. */
   deleteUserWall: (id: string, userIndex: number) => void
@@ -1261,6 +1299,7 @@ export const useAppStore = create<AppState>()(
         const detected = d.parsedWalls.filter((w) => w.source !== 'user')
         const mine = d.parsedWalls.filter((w) => w.source === 'user')
         d.parsedWalls = mergeAutoAndUserWalls(detected, [...mine, ...walls])
+        seatOpeningsOnNewWalls(s, d, mine)
       })
     },
 
@@ -1311,7 +1350,7 @@ export const useAppStore = create<AppState>()(
       })
     },
 
-    addUserTracedWall: (id, wall) => {
+    addUserTracedWall: (id, wall, opts) => {
       pushHistory()
       const { cornerInferEnabled, cornerTolerancePx } = useConfigStore.getState()
       // Stamp the wall with the framing type/role chosen for this trace session.
@@ -1332,8 +1371,17 @@ export const useAppStore = create<AppState>()(
             framingType: wall.framingType ?? activeWallType, wallRole: wall.wallRole ?? activeWallRole,
             interiorMaterial: wall.interiorMaterial ?? 'drywall', exteriorMaterial: wall.exteriorMaterial ?? exteriorMaterial },
         ]
-        const userWalls = cornerInferEnabled ? inferCorners(combined, cornerTolerancePx) : combined
+        const mineBefore = d.parsedWalls.filter((w) => w.source === 'user')
+        // WHERE YOU PUT THE END IS WHERE IT STAYS. The corner pass reaches 20
+        // PRINT pixels — about 47 cm at the default scale, and no smaller when
+        // you zoom in to place a corner carefully — and moved the end onto the
+        // nearest square meeting point after you let go, somewhere the rubber
+        // band never showed. A wall from the drawing system is already joined
+        // exactly (each starts on the last one's end; ends catch other ends
+        // within a finger's reach on screen), so it skips the pass.
+        const userWalls = cornerInferEnabled && !opts?.exact ? inferCorners(combined, cornerTolerancePx) : combined
         d.parsedWalls = mergeAutoAndUserWalls(autoWalls, userWalls)
+        seatOpeningsOnNewWalls(s, d, mineBefore)
         if (tracedWallIsACorrection(autoWalls)) {
           s.corrections = appendCorrection(s.corrections, {
             id: `corr-add-${id}-${s.corrections.length}`,
@@ -1367,11 +1415,13 @@ export const useAppStore = create<AppState>()(
         if (!d) return
         const autoWalls = d.parsedWalls.filter((w) => (w.source ?? 'auto') !== 'user')
         const exteriorMaterial = activeWallRole === 'exterior-bearing' ? 'stucco' : 'drywall'
+        const mineBefore = d.parsedWalls.filter((w) => w.source === 'user')
         const userWalls = inferCorners([
           ...d.parsedWalls.filter((w) => w.source === 'user'),
           ...walls.map((w) => ({ ...w, source: 'user' as const, detectionConfidence: 1, framingType: activeWallType, wallRole: activeWallRole, interiorMaterial: 'drywall', exteriorMaterial })),
         ])
         d.parsedWalls = mergeAutoAndUserWalls(autoWalls, userWalls)
+        seatOpeningsOnNewWalls(s, d, mineBefore)
         if (tracedWallIsACorrection(autoWalls)) {
           for (const w of walls) {
             s.corrections = appendCorrection(s.corrections, {

@@ -1168,7 +1168,7 @@ export default function FloorplanOverlay() {
     // New wall is appended last among user walls, so its user-index is the
     // count before the add — captured for the "line it up?" nudge below.
     const newUserIndex = drawing.parsedWalls.filter((w) => w.source === 'user').length
-    addUserTracedWall(drawing.id, wall)
+    addUserTracedWall(drawing.id, wall, { exact: true })
     addTrace({ points: [start, [wall.x2, wall.y2]], timestamp: Date.now() })
     // Off the print? If the wall's midpoint lands outside the plan image and it
     // didn't snap to a print line, gently ask whether that was intended.
@@ -1641,7 +1641,7 @@ export default function FloorplanOverlay() {
     const arc = arcOf(a, b, bulgePx)
     const bayPx = arc ? curveBayMm(arc.r * mmPerPx) / mmPerPx : Infinity
     const walls = arcWalls(a, b, bulgePx, bayPx).map((w) => ({ ...w, thickness: 8, source: 'user', detectionConfidence: 1 } as ParsedWall))
-    if (walls.length === 1) addUserTracedWall(drawing.id, stampWall(walls[0]))
+    if (walls.length === 1) addUserTracedWall(drawing.id, stampWall(walls[0]), { exact: true })
     else commitWalls(walls)
     setLeg({ ...leg, bulge: bulgePx })
     // The run carries on from the arc's end, tangent to it.
