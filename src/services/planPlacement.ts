@@ -306,3 +306,89 @@ export function placementPose(input: PoseInput): Pose {
     snapped, oriented: orient != null,
   }
 }
+
+/**
+ * DOORS FIRST, WALLS AFTER.
+ *
+ * Doors and windows can go down on the print before any wall is drawn — on the
+ * door symbols, while you can still see them. A wall drawn over the top hides
+ * the print underneath, so this is the order that keeps the symbols in view.
+ *
+ * Drawn first, a door has nothing to line up with: it lands where it was
+ * dropped, at whatever angle it had. When a wall is then drawn straight through
+ * it, the door has to come onto that wall — onto its line, turned to run with
+ * it — or it sits a few inches off and crooked, and the hole is framed where the
+ * wall is while the door hangs beside it.
+ *
+ * So, after walls are added: every wall-mounted thing on the same storey that
+ * a NEW wall passes over (within `reachM`, inside the wall's length, and with no
+ * older wall nearer) is moved onto that wall and turned to it. It keeps the
+ * side it faced — the wall gives two angles half a turn apart and the one
+ * nearer the door's own is kept, so a door opening in still opens in.
+ *
+ * Things nowhere near a new wall are not touched, and nothing is moved along
+ * the wall: the door stays where you put it on the print, just on the line.
+ */
+export interface SeatableObject {
+  id: string
+  type: string
+  x: number
+  z: number
+  rotationY: number
+  level?: number
+}
+
+export interface LeveledPlanWall extends PlanWall { level?: number }
+
+/** How close a new wall must pass to take a door: about a wall's width either side. */
+export const SEAT_REACH_M = 0.6
+
+export function seatOnNewWalls(
+  objects: readonly SeatableObject[],
+  newWalls: readonly LeveledPlanWall[],
+  olderWalls: readonly LeveledPlanWall[],
+  transform: PlanTransform,
+  isWallMounted: (type: string) => boolean,
+  reachM = SEAT_REACH_M,
+  /** Everything that is not wall-mounted — a cabinet, a tub, a sofa — is
+   *  TURNED to a new wall it stands within reach of, and not moved: where it
+   *  sits in the room is yours. This gives its half-depth (the reach is
+   *  measured from its back edge, not its middle); null leaves it alone. */
+  halfDepthOf?: (o: SeatableObject) => number | null,
+): Array<{ id: string; x: number; z: number; rotationY: number; pxX?: number; pxY?: number }> {
+  if (newWalls.length === 0) return []
+  const out: Array<{ id: string; x: number; z: number; rotationY: number; pxX?: number; pxY?: number }> = []
+  const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+  for (const o of objects) {
+    const mounted = isWallMounted(o.type)
+    const halfDepth = mounted ? 0 : halfDepthOf?.(o) ?? null
+    if (halfDepth == null) continue
+    const level = o.level ?? 0
+    const onLevel = (w: LeveledPlanWall) => (w.level ?? 0) === level
+    const fresh = toWorldWalls(transform, newWalls.filter(onLevel))
+    let best: { d: number; x: number; z: number; yaw: number } | null = null
+    for (const w of fresh) {
+      const dx = w.bx - w.ax, dz = w.bz - w.az
+      const len2 = dx * dx + dz * dz
+      if (len2 < 1e-9) continue
+      // Inside the wall's own length only. A door past the end of a wall is
+      // not in it, and clamping would drag it to the end.
+      const t = ((o.x - w.ax) * dx + (o.z - w.az) * dz) / len2
+      if (t < 0 || t > 1) continue
+      const px = w.ax + t * dx, pz = w.az + t * dz
+      const d = Math.max(0, Math.hypot(o.x - px, o.z - pz) - halfDepth)
+      if (d < reachM && (!best || d < best.d)) best = { d, x: px, z: pz, yaw: w.yaw }
+    }
+    if (!best) continue
+    // An older wall nearer still keeps it: a new wall teeing in beside a door
+    // must not pull the door out of the wall it is already in.
+    const old = nearestWall(toWorldWalls(transform, olderWalls.filter(onLevel)), o.x, o.z)
+    if (old.wall && Math.max(0, old.dist - halfDepth) < best.d) continue
+    const flip = wrap(best.yaw + Math.PI)
+    const rotationY = Math.abs(wrap(best.yaw - o.rotationY)) <= Math.abs(wrap(flip - o.rotationY)) ? best.yaw : flip
+    if (!mounted) { out.push({ id: o.id, x: o.x, z: o.z, rotationY }); continue }
+    const pixel = worldToPlanPixel(transform, best.x, best.z)
+    out.push({ id: o.id, x: best.x, z: best.z, rotationY, pxX: pixel.px, pxY: pixel.py })
+  }
+  return out
+}
