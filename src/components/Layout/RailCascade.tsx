@@ -207,6 +207,8 @@ export default function RailCascade() {
   const setDrawerOpen = useFloorplanLocalStore((s) => s.setDrawerOpen)
   const placeObjectType = useFloorplanLocalStore((s) => s.placeObjectType)
   const setPlaceObjectType = useFloorplanLocalStore((s) => s.setPlaceObjectType)
+  const keepPlacing = useFloorplanLocalStore((s) => s.keepPlacing)
+  const setKeepPlacing = useFloorplanLocalStore((s) => s.setKeepPlacing)
   const setTraceStroke = useFloorplanLocalStore((s) => s.setTraceStroke)
   const setTraceStart = useFloorplanLocalStore((s) => s.setTraceStart)
   const setHoverPixel = useFloorplanLocalStore((s) => s.setHoverPixel)
@@ -634,6 +636,19 @@ export default function RailCascade() {
 
       {placeOpen && (
         <div className={styles.col}>
+          {/* PLACE MULTIPLE, where the things are picked. It lived only in the
+              plan panel, so placing every door on a print meant reopening this
+              list once per door. On, the picked item stays armed after each
+              drop; tap it again here (or Escape) to put it down. */}
+          <button
+            className={`${styles.row} ${keepPlacing ? styles.rowActive : ''}`}
+            onClick={() => setKeepPlacing(!keepPlacing)}
+            aria-pressed={keepPlacing}
+            title="Stay armed after each drop, to place several in a row"
+          >
+            <span className={styles.rowGlyph} aria-hidden>{keepPlacing ? '☑' : '☐'}</span>
+            <span className={styles.rowLabel}>Place multiple</span>
+          </button>
           {trayItems().map((item) => (
             <button
               key={item.type}
