@@ -11,6 +11,7 @@
  */
 import { useState } from 'react'
 import { useAppStore } from '../../store/useAppStore'
+import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { mepTrayItems } from '../../data/objectCatalog'
 import { TRADE_SPECS, TRADE_LINES, stepStatus, type Trade } from '../../services/mepWorkflow'
 import { getCatalogItem } from '../../data/objectCatalog'
@@ -46,6 +47,8 @@ export default function MepSteps({ trade, level, onPlace, armedType, onDrawRun, 
   const [note, setNote] = useState<string | null>(null)
 
   const tray = mepTrayItems(trade)
+  const keepPlacing = useFloorplanLocalStore((s) => s.keepPlacing)
+  const setKeepPlacing = useFloorplanLocalStore((s) => s.setKeepPlacing)
   const servesTray = tray.filter((i) => spec.serves.types.includes(i.type))
   const sourceTray = tray.filter((i) => spec.source.types.includes(i.type))
   const extraTray = tray.filter((i) => !spec.serves.types.includes(i.type) && !spec.source.types.includes(i.type))
@@ -75,6 +78,12 @@ export default function MepSteps({ trade, level, onPlace, armedType, onDrawRun, 
           {item.short}
         </button>
       ))}
+      {/* Same switch as the Place list: the picked part stays armed after each drop. */}
+      <button className={keepPlacing ? styles.action : styles.secondary}
+        onClick={() => setKeepPlacing(!keepPlacing)} aria-pressed={keepPlacing}
+        title="Stay armed after each drop, to place several in a row">
+        {keepPlacing ? '☑ Place multiple' : '☐ Place multiple'}
+      </button>
     </div>
   )
 

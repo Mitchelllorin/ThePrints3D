@@ -350,12 +350,19 @@ export function seatOnNewWalls(
   transform: PlanTransform,
   isWallMounted: (type: string) => boolean,
   reachM = SEAT_REACH_M,
-): Array<{ id: string; x: number; z: number; rotationY: number; pxX: number; pxY: number }> {
+  /** Everything that is not wall-mounted — a cabinet, a tub, a sofa — is
+   *  TURNED to a new wall it stands within reach of, and not moved: where it
+   *  sits in the room is yours. This gives its half-depth (the reach is
+   *  measured from its back edge, not its middle); null leaves it alone. */
+  halfDepthOf?: (o: SeatableObject) => number | null,
+): Array<{ id: string; x: number; z: number; rotationY: number; pxX?: number; pxY?: number }> {
   if (newWalls.length === 0) return []
-  const out: Array<{ id: string; x: number; z: number; rotationY: number; pxX: number; pxY: number }> = []
+  const out: Array<{ id: string; x: number; z: number; rotationY: number; pxX?: number; pxY?: number }> = []
   const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
   for (const o of objects) {
-    if (!isWallMounted(o.type)) continue
+    const mounted = isWallMounted(o.type)
+    const halfDepth = mounted ? 0 : halfDepthOf?.(o) ?? null
+    if (halfDepth == null) continue
     const level = o.level ?? 0
     const onLevel = (w: LeveledPlanWall) => (w.level ?? 0) === level
     const fresh = toWorldWalls(transform, newWalls.filter(onLevel))
@@ -369,16 +376,17 @@ export function seatOnNewWalls(
       const t = ((o.x - w.ax) * dx + (o.z - w.az) * dz) / len2
       if (t < 0 || t > 1) continue
       const px = w.ax + t * dx, pz = w.az + t * dz
-      const d = Math.hypot(o.x - px, o.z - pz)
+      const d = Math.max(0, Math.hypot(o.x - px, o.z - pz) - halfDepth)
       if (d < reachM && (!best || d < best.d)) best = { d, x: px, z: pz, yaw: w.yaw }
     }
     if (!best) continue
     // An older wall nearer still keeps it: a new wall teeing in beside a door
     // must not pull the door out of the wall it is already in.
     const old = nearestWall(toWorldWalls(transform, olderWalls.filter(onLevel)), o.x, o.z)
-    if (old.wall && old.dist < best.d) continue
+    if (old.wall && Math.max(0, old.dist - halfDepth) < best.d) continue
     const flip = wrap(best.yaw + Math.PI)
     const rotationY = Math.abs(wrap(best.yaw - o.rotationY)) <= Math.abs(wrap(flip - o.rotationY)) ? best.yaw : flip
+    if (!mounted) { out.push({ id: o.id, x: o.x, z: o.z, rotationY }); continue }
     const pixel = worldToPlanPixel(transform, best.x, best.z)
     out.push({ id: o.id, x: best.x, z: best.z, rotationY, pxX: pixel.px, pxY: pixel.py })
   }

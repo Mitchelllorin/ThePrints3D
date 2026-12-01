@@ -161,6 +161,7 @@ import {
  * transform placement used, so only its walls seat anything.
  */
 function seatOpeningsOnNewWalls(s: AppState, d: Drawing, userWallsBefore: readonly ParsedWall[]): void {
+  if (!useFloorplanLocalStore.getState().lineUpWithNewWalls) return
   const overlay = s.floorplanOverlay
   const bound = s.drawings.find((x) => x.id === overlay.drawingId) ?? s.drawings[0]
   if (!bound || bound.id !== d.id) return
@@ -181,11 +182,19 @@ function seatOpeningsOnNewWalls(s: AppState, d: Drawing, userWallsBefore: readon
       imageHeight: d.rasterHeight ?? 900,
     },
     isWallMountedType,
+    undefined,
+    (o) => {
+      const item = getCatalogItem(o.type)
+      if (!item) return null
+      const scaleZ = s.placedObjects.find((x) => x.id === o.id)?.scaleZ ?? 1
+      return ((item.defaultD ?? 0.6) * scaleZ) / 2
+    },
   )
   for (const m of moves) {
     const o = s.placedObjects.find((x) => x.id === m.id)
     if (!o) continue
-    o.x = m.x; o.z = m.z; o.rotationY = m.rotationY; o.pxX = m.pxX; o.pxY = m.pxY
+    o.x = m.x; o.z = m.z; o.rotationY = m.rotationY
+    if (m.pxX != null && m.pxY != null) { o.pxX = m.pxX; o.pxY = m.pxY }
   }
 }
 

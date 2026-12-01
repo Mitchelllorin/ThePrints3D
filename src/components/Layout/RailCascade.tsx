@@ -209,6 +209,8 @@ export default function RailCascade() {
   const setPlaceObjectType = useFloorplanLocalStore((s) => s.setPlaceObjectType)
   const keepPlacing = useFloorplanLocalStore((s) => s.keepPlacing)
   const setKeepPlacing = useFloorplanLocalStore((s) => s.setKeepPlacing)
+  const lineUp = useFloorplanLocalStore((s) => s.lineUpWithNewWalls)
+  const setLineUp = useFloorplanLocalStore((s) => s.setLineUpWithNewWalls)
   const setTraceStroke = useFloorplanLocalStore((s) => s.setTraceStroke)
   const setTraceStart = useFloorplanLocalStore((s) => s.setTraceStart)
   const setHoverPixel = useFloorplanLocalStore((s) => s.setHoverPixel)
@@ -648,6 +650,18 @@ export default function RailCascade() {
           >
             <span className={styles.rowGlyph} aria-hidden>{keepPlacing ? '☑' : '☐'}</span>
             <span className={styles.rowLabel}>Place multiple</span>
+          </button>
+          {/* Place first, draw the walls after: a wall drawn through or beside
+              what is already down lines it up — doors and windows onto the
+              line, the rest turned to it. Off, nothing moves. */}
+          <button
+            className={`${styles.row} ${lineUp ? styles.rowActive : ''}`}
+            onClick={() => setLineUp(!lineUp)}
+            aria-pressed={lineUp}
+            title="A wall drawn later lines up what is already placed"
+          >
+            <span className={styles.rowGlyph} aria-hidden>{lineUp ? '☑' : '☐'}</span>
+            <span className={styles.rowLabel}>Line up with walls</span>
           </button>
           {trayItems().map((item) => (
             <button

@@ -218,6 +218,10 @@ interface FloorplanLocalState {
   /** When on, placement stays armed after each drop so you can place several
    *  (e.g. a row of electrical boxes) without re-selecting from the tray. */
   keepPlacing: boolean
+  /** When on (the default), a wall drawn through or beside things already
+   *  placed lines them up with it: doors, windows and wall devices onto its
+   *  line, everything else turned to it. Off, nothing moves when a wall goes in. */
+  lineUpWithNewWalls: boolean
   /** Live ghost pose while placing: ground point + auto-oriented yaw. The
    *  "Place" button commits the object here (no precise tap needed). */
   placeGhost: { x: number; z: number; rotationY: number } | null
@@ -355,6 +359,7 @@ interface FloorplanLocalState {
   setSelectedWallIndex: (v: number | null) => void
   setPlaceObjectType: (v: string | null) => void
   setKeepPlacing: (v: boolean) => void
+  setLineUpWithNewWalls: (v: boolean) => void
   setPlaceStairCfg: (v: FloorplanLocalState['placeStairCfg']) => void
   setPlaceGhost: (v: { x: number; z: number; rotationY: number } | null) => void
   requestPlaceCommit: () => void
@@ -506,6 +511,7 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   selectedWallIndex: null,
   placeObjectType: null,
   keepPlacing: false,
+  lineUpWithNewWalls: true,
   placeStairCfg: {},
   placeGhost: null,
   placeCommitNonce: 0,
@@ -632,6 +638,7 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
     : { selectedWallIndex: null, activePanel: null }),
   setPlaceObjectType: (v) => set({ placeObjectType: v, placeGhost: null }),
   setKeepPlacing: (v) => set({ keepPlacing: v }),
+  setLineUpWithNewWalls: (v) => set({ lineUpWithNewWalls: v }),
   setPlaceStairCfg: (v) => set((s) => ({ placeStairCfg: { ...s.placeStairCfg, ...v } })),
   setPlaceGhost: (v) => set({ placeGhost: v }),
   requestPlaceCommit: () => set((s) => ({ placeCommitNonce: s.placeCommitNonce + 1 })),

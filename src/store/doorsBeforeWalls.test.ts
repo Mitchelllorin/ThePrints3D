@@ -12,6 +12,7 @@ vi.mock('../services/pdfRasterizer', () => ({
 }))
 
 import { useAppStore } from './useAppStore'
+import { useFloorplanLocalStore } from './useFloorplanLocalStore'
 import { seatOnNewWalls, type PlanTransform } from '../services/planPlacement'
 import { isWallMountedType } from '../data/objectCatalog'
 import type { Drawing, ParsedWall, PlacedObject } from '../types'
@@ -92,8 +93,28 @@ describe('drawing a wall through doors placed first', () => {
     }
     expect(byId.door1.x).toBeCloseTo(-1)
     expect(byId.win1.x).toBeCloseTo(2)
+    // Furniture is turned to the wall, never moved: where it sits is yours.
+    expect(byId.chair.x).toBe(0)
     expect(byId.chair.z).toBe(0.1)
-    expect(byId.chair.rotationY).toBe(0.7)
+    expect(Math.abs(Math.sin(byId.chair.rotationY))).toBeLessThan(1e-9)
+  })
+
+  it('with Line up with walls off, a new wall moves nothing', () => {
+    useFloorplanLocalStore.getState().setLineUpWithNewWalls(false)
+    try {
+      s().addUserTracedWall('d1', { ...acrossWall })
+      const door = s().placedObjects.find((o) => o.id === 'door1')!
+      expect(door.z).toBe(0.25)
+      expect(door.rotationY).toBe(0.4)
+    } finally {
+      useFloorplanLocalStore.getState().setLineUpWithNewWalls(true)
+    }
+  })
+
+  it('a sofa across the room from the new wall is not turned', () => {
+    useAppStore.setState({ placedObjects: [obj('far', 'sofa', 0, 3, 0.7)] })
+    s().addUserTracedWall('d1', { ...acrossWall })
+    expect(s().placedObjects[0].rotationY).toBe(0.7)
   })
 
   it('one undo takes back the wall and the seating together', () => {
