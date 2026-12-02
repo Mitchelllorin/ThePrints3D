@@ -713,12 +713,14 @@
   min-height: 48px;
   padding: 0 8px;
   border-radius: 8px;
-  /* Outlined, no fill: the trace bar sits over the plan you are drawing on. */
+  /* Plain text, no box: the trace bar sits over the plan you are drawing on.
+     Mitchell, 2 Dec 2026: "big huge button outlines with small text". The
+     48px stays as touch area; nothing is drawn round it. */
   background: none;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  border: 0;
   color: #f1f5f9;
   text-shadow: var(--ink-on-model);
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -728,7 +730,7 @@
   flex-shrink: 1;
   min-width: 0;
 }
-.traceBarChip:hover { border-color: #fff; }
+.traceBarChip:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
 .traceBarDot {
   width: 10px;
   height: 10px;
@@ -738,24 +740,28 @@
 }
 .traceBarBtn {
   min-height: 48px;
-  padding: 0 8px;
+  padding: 0 10px;
   border-radius: 8px;
+  /* Text, not a box (see .traceBarChip). The 48px is the touch area only. */
   background: none;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  border: 0;
   color: #f1f5f9;
   text-shadow: var(--ink-on-model);
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;           /* buttons stay; the chip truncates instead */
 }
-.traceBarBtn:hover { border-color: #fff; }
-/* On: the accent outline and accent text — still no filled block. */
+.traceBarBtn:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+.traceBarBtn:focus-visible, .traceBarChip:focus-visible { outline: 2px solid var(--bp-accent, #38bdf8); outline-offset: -2px; }
+/* On: accent text, underlined — shape as well as colour, still no block. */
 .traceBarBuild {
   background: none;
-  border-color: var(--bp-accent, #38bdf8);
   color: var(--bp-accent, #7dd3fc);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
 }
 
 /* One line of instruction in the bar: plain text on the model, its own row. */
@@ -779,8 +785,9 @@
   min-height: 48px;
   background: transparent;
   color: #f1f5f9;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
-  border-radius: 8px;
+  border: 0;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.7);
+  border-radius: 0;
   padding: 0 8px;
   font: inherit;
   font-size: 16px;   /* 16px stops a phone zooming the page on focus */
@@ -793,13 +800,14 @@
   line-height: 1;
 }
 
-/* Square, on: FILLED and ticked; off: a plain outline and an empty box.
-   Shape, not just colour. */
+/* Square, on: ticked, accent and underlined; off: plain text and an empty box.
+   Shape, not just colour, and no filled block. */
 .angleOn {
-  background: var(--bp-accent, #38bdf8);
-  border-color: var(--bp-accent, #38bdf8);
-  color: #04121f;
-  text-shadow: none;
+  background: none;
+  color: var(--bp-accent, #7dd3fc);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
 }
 
 /* Stud packs on the selected wall — one row per pack: distance, size, remove.
