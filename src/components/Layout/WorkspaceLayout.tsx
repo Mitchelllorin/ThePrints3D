@@ -6,6 +6,7 @@ import DetectedWallsPanel from './DetectedWallsPanel'
 import ProjectLibrary from '../Projects/ProjectLibrary'
 import { listPresetDefinitions, presetStair, type PresetDifficulty } from '../../services/presetDrawings'
 import { overlayPixelToWorld } from '../../services/wallFramingPlan'
+import { skipReading } from '../../services/drawingProcessor'
 import type { BuildingType } from '../../onboarding/types'
 import { convertValue, convertLength, type ConverterKind, type ConverterUnit, type LengthFormat } from '../../services/unitConverter'
 import ModelViewer from '../Viewer3D/ModelViewer'
@@ -1982,11 +1983,21 @@ export default function WorkspaceLayout() {
           See .standUpChip. Shown only while there is something read off a plan
           and nothing built from it yet, so it is a step rather than chrome. */}
       {/* Reading a print: same place the next step appears, because it IS the
-          step in progress. A readout, not a control — it takes no pointers. */}
+          step in progress. A readout, except for Skip. */}
       {readingPct !== null && (
-        <div className={styles.readingChip} role="status" aria-live="polite">
-          Reading the print
-          <span className={styles.readingChipPct}>{readingPct}%</span>
+        <div className={styles.readingChip}>
+          <span role="status" aria-live="polite">
+            Reading the print <span className={styles.readingChipPct}>{readingPct}%</span>
+          </span>
+          {/* THE WAY OUT. On a phone a big sheet could sit here for minutes.
+              The print is what you draw on; what is read off it is extra. */}
+          {activeDrawingId && (
+            <button type="button" className={styles.readingSkip}
+              onClick={() => skipReading(activeDrawingId)}
+              aria-label="Skip reading and show the print">
+              Skip
+            </button>
+          )}
         </div>
       )}
 

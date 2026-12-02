@@ -1386,6 +1386,21 @@
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .readingChip { background: rgba(var(--bp-panel-rgb, 15, 23, 42), 0.95); }
 }
+.readingSkip {
+  pointer-events: auto;
+  min-height: 48px;
+  min-width: 48px;
+  margin-right: -12px;
+  padding: 0 12px;
+  background: none;
+  border: none;
+  border-left: 1px solid var(--bp-line, #2c3a4a);
+  color: var(--bp-accent, #2f80ff);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .readingChipPct {
   color: var(--bp-accent, #2f80ff);
   font-weight: 700;

@@ -492,9 +492,14 @@ export default function FloorplanOverlay() {
   const imageWidth = drawing?.rasterWidth ?? 1400
   const imageHeight = drawing?.rasterHeight ?? 900
 
+  /** Height over width of the picture itself, once it has loaded. */
+  const [loadedAspect, setLoadedAspect] = useState<{ url: string; aspect: number } | null>(null)
   const texture = useMemo(() => {
     if (!imageUrl) return null
-    const t = new THREE.TextureLoader().load(imageUrl)
+    const t = new THREE.TextureLoader().load(imageUrl, (tex) => {
+      const im = tex.image as { width?: number; height?: number } | undefined
+      if (im?.width && im?.height) setLoadedAspect({ url: imageUrl, aspect: im.height / im.width })
+    })
     t.colorSpace = THREE.SRGBColorSpace
     t.wrapS = THREE.ClampToEdgeWrapping
     t.wrapT = THREE.ClampToEdgeWrapping
@@ -573,6 +578,24 @@ export default function FloorplanOverlay() {
     if (overlay.scale[0] !== DEFAULT_WIDTH || overlay.scale[1] !== DEFAULT_DEPTH) return
     updateOverlay({ scale: estimatedScale }, false)
   }, [drawing, estimatedScale, overlay.scale, updateOverlay])
+
+  /**
+   * A PRINT IS NEVER STRETCHED. Its sheet's width and depth were stored apart,
+   * and nothing held them to the picture: while a photo was being read it lay
+   * on the last print's shape (or the 1400x900 default), a photo with no
+   * stated scale kept that shape for good, and the scale handles pulled width
+   * and depth separately. A rectangle came up square. The picture's own shape
+   * decides the depth, always; the width is what the scale changes.
+   */
+  const printAspect = drawing?.rasterWidth && drawing?.rasterHeight
+    ? drawing.rasterHeight / drawing.rasterWidth
+    : loadedAspect && loadedAspect.url === imageUrl ? loadedAspect.aspect : null
+  useEffect(() => {
+    if (!printAspect || overlay.locked) return
+    const [w, d] = overlay.scale
+    const want = w * printAspect
+    if (Math.abs(d - want) / want > 0.005) updateOverlay({ scale: [w, want] }, false)
+  }, [printAspect, overlay.scale, overlay.locked, updateOverlay])
 
   const width = overlay.scale[0]
   const depth = overlay.scale[1]
@@ -782,6 +805,13 @@ export default function FloorplanOverlay() {
   }
 
   const applyScale = (dWidth: number, dDepth: number) => {
+    if (printAspect) {
+      // Evenly: whichever way the handle went further sets the size.
+      const dw = Math.abs(dWidth) >= Math.abs(dDepth) / printAspect ? dWidth : dDepth / printAspect
+      const w = Math.max(0.5, snap(width + dw, overlay.snapToGrid, gridSnapM))
+      updateOverlay({ scale: [w, w * printAspect] }, false)
+      return
+    }
     updateOverlay({
       scale: [
         Math.max(0.5, snap(width + dWidth, overlay.snapToGrid, gridSnapM)),

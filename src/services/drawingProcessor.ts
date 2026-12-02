@@ -1,5 +1,5 @@
 import { rasterizeFile } from './pdfRasterizer'
-import { detectWallsOffThread } from './detectOffThread'
+import { detectWallsOffThread, abandonDetection, DetectTimeout } from './detectOffThread'
 import { inferFloorNumber } from './sheetParser'
 import { deriveScaleFromNotation } from './scaleParser'
 import { inferDiscipline, shouldDetectWalls } from './sheetDiscipline'
@@ -29,6 +29,25 @@ import { scaleFromTotalArea, footprintAreaPx } from './scaleInference'
 export type DrawingPatch = Partial<Drawing>
 
 /**
+ * SKIP: SHOW ME THE PRINT. Reading a full sheet on a phone took minutes and
+ * there was no way out — the bar sat at 82 or 92 and nothing answered. What is
+ * read off a print is a suggestion; the print itself is what you draw on. So
+ * the reading can be skipped at any point after the page is rendered: the
+ * print comes up as it is, with nothing detected on it.
+ */
+const skipWaiters = new Map<string, () => void>()
+const skipped = new Set<string>()
+export function skipReading(drawingId: string): void {
+  skipped.add(drawingId)
+  skipWaiters.get(drawingId)?.()
+  abandonDetection()
+}
+/** Let a tap (Skip) and a frame through between the long main-thread steps. */
+const breathe = () => new Promise<void>((r) => setTimeout(r, 0))
+/** The AI model's budget: a stuck model download or session must not hold the print. */
+const AI_TIMEOUT_MS = 45_000
+
+/**
  * Full processing pipeline for a single drawing.
  * Resolves with a patch to apply to the Drawing in the store.
  *
@@ -47,6 +66,9 @@ export async function processDrawing(
    *  in step 5. Mirrors config `defaultStudSize`. */
   defaultStudType: WallType = 'stud-2x4',
 ): Promise<DrawingPatch> {
+  skipped.delete(drawing.id)
+  const skipSignal = new Promise<'skip'>((r) => skipWaiters.set(drawing.id, () => r('skip')))
+  const isSkipped = () => skipped.has(drawing.id)
   try {
     let lastProgress = 0
     const setProgress = (pct: number) => {
@@ -58,6 +80,35 @@ export async function processDrawing(
     // 1. Rasterize. For a multi-page set this also PICKS the sheet — the floor
     //    plan is rarely page 1 — unless the caller has named one.
     const raster = await rasterizeFile(drawing.file, (p) => setProgress(p * 0.8), pageOverride)
+
+    /** The print as it is, nothing read off it: what Skip and a timeout give. */
+    const printOnly = (): DrawingPatch => {
+      setProgress(100)
+      return {
+        status: 'ready',
+        rasterUrl: raster.blobUrl,
+        rasterWidth: raster.width,
+        rasterHeight: raster.height,
+        pageCount: raster.pageCount,
+        currentPage: raster.page,
+        parsedWalls: [],
+        parsedRooms: [],
+        parsedOpenings: [],
+        parsedText: [],
+        parsedSymbols: [],
+        parsedAnnotationCandidates: [],
+        parseProgress: 100,
+        scaleNotation: raster.scaleNotation ?? drawing.scaleNotation,
+        scaleMmPerPx: raster.scaleNotation ? deriveScaleFromNotation(raster.scaleNotation) ?? drawing.scaleMmPerPx : drawing.scaleMmPerPx,
+        scaleConfidence: raster.scaleNotation ? 'parsed' : drawing.scaleMmPerPx !== null ? 'inferred' : 'fallback',
+        floorNumber: inferFloorNumber(drawing.name) ?? drawing.floorNumber,
+      }
+    }
+    // "I'll trace them": nothing read off it would be used — the walls are
+    // yours (modelWalls ignores detected ones on this sheet). The whole search
+    // still ran, minutes on a phone, for an answer thrown away.
+    if (isSkipped() || drawing.manualWalls) return printOnly()
+    await breathe()
     // Cache a grayscale "ink" buffer so tracing can snap to the actual printed
     // line under the stroke — even on lines detection discarded as noise.
     /**
@@ -163,10 +214,15 @@ export async function processDrawing(
      */
     setProgress(82)
     const isRasterPhoto = drawing.file.type.startsWith('image/')
-    const aiWalls = await detectWallsWithAI(detectImage)
+    const aiWalls = await Promise.race([
+      detectWallsWithAI(detectImage),
+      new Promise<null>((r) => setTimeout(() => r(null), AI_TIMEOUT_MS)),
+      skipSignal.then(() => null),
+    ])
+    if (isSkipped()) return printOnly()
     let result = aiWalls
     if (!result) {
-      const { result: detected } = await detectWallsOffThread(detectImage, [
+      const ladder = detectWallsOffThread(detectImage, [
         // Strict: reduces annotation noise (text, dimension lines).
         {
           edgeThreshold: isRasterPhoto ? 30 : 34,
@@ -195,7 +251,19 @@ export async function processDrawing(
           mergeGapPx: 8,
         },
       ])
-      result = detected
+      let raced: Awaited<typeof ladder> | 'skip'
+      try {
+        raced = await Promise.race([ladder, skipSignal])
+      } catch (err) {
+        // Out of time: the print, without suggested walls.
+        if (err instanceof DetectTimeout) {
+          logEvent('drawing.walls.timeout', { drawingId: drawing.id, w: detectImage.width, h: detectImage.height })
+          return printOnly()
+        }
+        throw err
+      }
+      if (raced === 'skip' || isSkipped()) return printOnly()
+      result = raced.result
     }
     /**
      * WHERE DID THE WALLS COME FROM, AND WHERE DID THEY GO?
@@ -250,7 +318,10 @@ export async function processDrawing(
      * cleaned.
      */
     const noiseMetrics = filtered.metrics
+    await breathe()
+    if (isSkipped()) return printOnly()
     const returns = await findWallReturns(detectImage, filtered.walls, isRasterPhoto)
+    if (isSkipped()) return printOnly()
     if (returns.length) filtered.walls = [...filtered.walls, ...returns]
     stageCounts.afterReturns = filtered.walls.length
 
@@ -274,7 +345,8 @@ export async function processDrawing(
     if (shouldOcr(textTokens)) {
       // Started back at step 1, in parallel with detection — this is the
       // collection point, not the beginning of the work.
-      const words = await wordsPromise
+      const words = await Promise.race([wordsPromise, skipSignal.then(() => [] as SizedTextToken[])])
+      if (isSkipped()) return printOnly()
       if (words.length) textTokens = groupIntoLines(words)
     }
 
@@ -413,6 +485,8 @@ export async function processDrawing(
     }
     let walls: ParsedWall[] = corneredWalls.map(classifyWall)
 
+    await breathe()
+    if (isSkipped()) return printOnly()
     // 6. Extract enclosed room regions from the rasterized image
     const rooms = extractRooms(detectImage, {
       scaleMmPerPx: effectiveScale,
@@ -429,6 +503,9 @@ export async function processDrawing(
         .filter((t) => looksLikeRoomName(t.text))
         .map((t) => ({ x: t.x, y: t.y, text: t.text })),
     })
+    setProgress(95)
+    await breathe()
+    if (isSkipped()) return printOnly()
 
     // 7. Detect door/window openings — and REJOIN the walls they interrupt.
     //    In framing this hole is a ROUGH OPENING (R.O.): the studs stop, king
@@ -500,6 +577,8 @@ export async function processDrawing(
      * boundaries estimated from a room's bounding box, so the cheap real fix
      * gets its turn before the estimate does.
      */
+    await breathe()
+    if (isSkipped()) return printOnly()
     const joined = joinDetectedWalls(walls)
     if (joined.joined > 0) {
       /**
@@ -548,6 +627,8 @@ export async function processDrawing(
      * than a reading of the ink, and the user is the one who corrects them.
      * Additive: nothing the detector found is discarded.
      */
+    await breathe()
+    if (isSkipped()) return printOnly()
     const roomsFound = rooms.length
     if (roomsFound > 0) {
       const enclosed = enclosedRegions(walls, detectImage.width, detectImage.height)
@@ -662,5 +743,8 @@ export async function processDrawing(
       errorMessage: err instanceof Error ? err.message : 'Processing failed',
       parseProgress: 0,
     }
+  } finally {
+    skipWaiters.delete(drawing.id)
+    skipped.delete(drawing.id)
   }
 }
