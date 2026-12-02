@@ -18,6 +18,7 @@ import { useCallback } from 'react'
 import { useAppStore } from '../../store/useAppStore'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { readTestUnlock } from '../../services/testUnlock'
+import { readTesterUnlock } from '../../services/testerCodes'
 
 /**
  * NO STORE, NO PAYWALL.
@@ -55,19 +56,23 @@ export const PRO_FREE_FOR_EVERYONE: boolean = false
  * other three reasons, so there is still exactly one Pro rule: a feature is open
  * if it is free for everyone, bought, test-unlocked, or not for sale yet. A
  * normal build compiles the check away with the rest of the test unlock.
+ *
+ * AND A FIFTH, FOR THE TESTERS. `services/testerCodes` is in every build:
+ * a tester's own code, typed once in Settings → Pro, opens Pro on that phone
+ * for good. Same single rule, one more reason it is open.
  */
 
 export function useIsPro(): boolean {
   const owned = useAppStore((s) => s.isPro)
   const live = useAppStore((s) => s.billingLive)
-  return PRO_FREE_FOR_EVERYONE || owned || readTestUnlock() || !live
+  return PRO_FREE_FOR_EVERYONE || owned || readTestUnlock() || readTesterUnlock() || !live
 }
 
 /** Whether to show a way to buy: not owned yet, and there is something to buy. */
 export function useCanBuyPro(): boolean {
   const owned = useAppStore((s) => s.isPro)
   const live = useAppStore((s) => s.billingLive)
-  return !PRO_FREE_FOR_EVERYONE && !owned && !readTestUnlock() && live
+  return !PRO_FREE_FOR_EVERYONE && !owned && !readTestUnlock() && !readTesterUnlock() && live
 }
 
 export function useRequirePro(): (reason: string, action: () => void) => void {
@@ -91,6 +96,6 @@ export function requirePro(reason: string, action: () => void): void {
   // editing, the tape, product placement and the trade layers would have locked
   // for closed testers the moment the Play product went live.
   const { isPro, billingLive } = useAppStore.getState()
-  if (PRO_FREE_FOR_EVERYONE || isPro || readTestUnlock() || !billingLive) action()
+  if (PRO_FREE_FOR_EVERYONE || isPro || readTestUnlock() || readTesterUnlock() || !billingLive) action()
   else useFloorplanLocalStore.getState().openUpgrade(reason)
 }

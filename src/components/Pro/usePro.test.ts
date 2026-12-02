@@ -82,3 +82,21 @@ describe('requirePro', () => {
     expect(local.openUpgrade).toHaveBeenCalledWith('The measuring tape')
   })
 })
+
+describe('tester codes open the gate', () => {
+  it('a phone with an accepted tester code is let through while Pro is for sale', async () => {
+    const { TESTER_CODE_HASHES } = await import('../../services/testerCodes')
+    app.isPro = false
+    app.billingLive = true
+    local.openUpgrade.mockReset()
+    memory.set('theprints3d.tester', [...TESTER_CODE_HASHES][0])
+    const action = vi.fn()
+    requirePro('The measuring tape', action)
+    expect(action).toHaveBeenCalledOnce()
+    memory.delete('theprints3d.tester')
+    const locked = vi.fn()
+    requirePro('The measuring tape', locked)
+    expect(locked).not.toHaveBeenCalled()
+    expect(local.openUpgrade).toHaveBeenCalledOnce()
+  })
+})

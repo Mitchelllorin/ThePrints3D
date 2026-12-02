@@ -11,6 +11,7 @@ import { useAppStore } from '../../store/useAppStore'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { billingAvailable, restorePro } from '../../services/billing'
 import { readTestUnlock, revokeTestUnlock, testUnlockAvailable, tryTestUnlock } from '../../services/testUnlock'
+import { readTesterUnlock, tryTesterCode } from '../../services/testerCodes'
 import { PRO_REASON_GENERAL } from './UpgradeSheet'
 
 export default function ProSection() {
@@ -23,6 +24,9 @@ export default function ProSection() {
   const testUnlock = testUnlockAvailable()
   const testUnlocked = testUnlock && readTestUnlock()
   const [code, setCode] = useState('')
+  // Tester code — see services/testerCodes. In every build.
+  const [testerCode, setTesterCode] = useState('')
+  const [testerOn, setTesterOn] = useState(readTesterUnlock)
 
   const restore = async () => {
     setBusy(true)
@@ -42,12 +46,12 @@ export default function ProSection() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12, color: '#cbd5e1' }}>
       <p style={{ margin: 0, lineHeight: 1.45 }}>
-        {isPro
-          ? 'Unlimited saved jobs, the full cut list and takeoff with export, the measuring tape, trade layers, and clean exports. Yours — one payment, no subscription.'
+        {isPro || testerOn
+          ? 'Unlimited saved jobs, the full cut list and takeoff with export, the measuring tape, trade layers, and clean exports. ' + (testerOn ? 'Yours for good, with thanks for testing.' : 'Yours — one payment, no subscription.')
           : 'Free covers scan, draw, edit, build and explode. Pro adds unlimited saved jobs, the full cut list and takeoff with export, the measuring tape, trade layers, and exports without the watermark.'}
       </p>
 
-      {!isPro && !testUnlocked && (
+      {!isPro && !testUnlocked && !testerOn && (
         <button
           onClick={() => openUpgrade(PRO_REASON_GENERAL)}
           style={{
@@ -69,6 +73,51 @@ export default function ProSection() {
           opacity: busy || !billingAvailable() ? 0.55 : 1,
         }}
       >{busy ? 'Checking…' : 'Restore purchase'}</button>
+
+      {/* TESTER CODE — free Pro for good, for the testers. In every build. */}
+      {!isPro && !testerOn && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (tryTesterCode(testerCode)) {
+              setTesterCode('')
+              setTesterOn(true)
+              setPro(true)
+              setNote('Tester code accepted. Pro is unlocked on this phone for good.')
+            } else {
+              setNote('That tester code is not recognised. Check it and try again.')
+            }
+          }}
+          style={{ display: 'flex', gap: 6, alignItems: 'center' }}
+        >
+          <input
+            value={testerCode}
+            onChange={(e) => setTesterCode(e.target.value)}
+            placeholder="Tester code"
+            aria-label="Tester code"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            style={{
+              flex: 1, minWidth: 0, minHeight: 48, padding: '0 10px',
+              background: 'none',
+              border: '1px solid rgba(148,163,184,0.35)', borderRadius: 8,
+              color: '#e2e8f0', fontSize: 14, letterSpacing: 1,
+            }}
+          />
+          <button
+            type="submit"
+            disabled={testerCode.trim() === ''}
+            style={{
+              minHeight: 48, padding: '0 14px', background: 'none',
+              border: '1px solid rgba(148,163,184,0.35)', borderRadius: 8,
+              color: '#e2e8f0', fontSize: 12, fontWeight: 700,
+              cursor: testerCode.trim() === '' ? 'default' : 'pointer',
+              opacity: testerCode.trim() === '' ? 0.5 : 1,
+            }}
+          >Apply</button>
+        </form>
+      )}
 
       {/* TEST UNLOCK — a code, not a purchase. Only present in a build flagged
           with VITE_TEST_UNLOCK=1 (or the dev server); a store build compiles the

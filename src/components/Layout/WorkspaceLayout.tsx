@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { readTesterUnlock } from '../../services/testerCodes'
 import { useIsPro } from '../Pro/usePro'
 import CameraCapture from '../Upload/CameraCapture'
 import WallCalibrationPanel from '../Drawings/WallCalibrationPanel'
@@ -305,7 +306,7 @@ function SettingsContent() {
           or a new phone. Restore has to be findable without buying anything to
           find it, which is why it sits here rather than only inside the upgrade
           sheet: someone who has already paid should never be shown a price. */}
-      <CollapsibleSection id="pro" title={isPro ? 'Pro — unlocked' : 'Pro'} openId={openId} setOpenId={setOpenId}>
+      <CollapsibleSection id="pro" title={isPro || readTesterUnlock() ? 'Pro — unlocked' : 'Pro'} openId={openId} setOpenId={setOpenId}>
         <ProSection />
       </CollapsibleSection>
 
