@@ -950,15 +950,31 @@ export default function FloorplanPanel() {
               ask for, not something you fall into with an unsteady hand. Lives on
               the trace bar because you decide it mid-run, on the one wall that
               needs it, not in a settings panel. */}
+          {/* TWO CHOICES, BOTH SHOWING (Mitchell, 1 Dec 2026). One button that
+              lit up AND swapped its label left you guessing: was it saying
+              where you are, or where a tap goes? Now the one you are on is
+              filled and ticked, and tapping a choice picks it. */}
           {framingActive && (
-            <button
-              className={`${styles.traceBarBtn} ${squareWalls ? styles.traceBarBuild : ''}`}
-              onClick={() => setSquareWalls(!squareWalls)}
-              title={squareWalls ? 'Walls snap square — tap to draw at any angle' : 'Any angle — tap to snap square again'}
-              aria-pressed={!squareWalls}
-            >
-              {squareWalls ? '⊾ Square' : '∠ Any angle'}
-            </button>
+            <div className={styles.angleSwitch} role="radiogroup" aria-label="Wall angle">
+              <button
+                role="radio"
+                aria-checked={squareWalls}
+                className={`${styles.traceBarBtn} ${squareWalls ? styles.angleOn : ''}`}
+                onClick={() => setSquareWalls(true)}
+                title="Walls snap square"
+              >
+                {squareWalls ? '✓ ' : ''}⊾ Square
+              </button>
+              <button
+                role="radio"
+                aria-checked={!squareWalls}
+                className={`${styles.traceBarBtn} ${!squareWalls ? styles.angleOn : ''}`}
+                onClick={() => setSquareWalls(false)}
+                title="Walls go at the angle you draw"
+              >
+                {!squareWalls ? '✓ ' : ''}∠ Any angle
+              </button>
+            </div>
           )}
           {/* GRAPH PAPER, on or off — the same switch as in Settings. */}
           {framingActive && (

@@ -758,6 +758,20 @@
   color: var(--bp-accent, #7dd3fc);
 }
 
+/* Square | Any angle: both choices always showing; the one you are on is
+   FILLED and ticked, the other is a plain outline. Shape, not just colour. */
+.angleSwitch {
+  display: inline-flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.angleOn {
+  background: var(--bp-accent, #38bdf8);
+  border-color: var(--bp-accent, #38bdf8);
+  color: #04121f;
+  text-shadow: none;
+}
+
 /* Stud packs on the selected wall — one row per pack: distance, size, remove.
    Wraps on a narrow drawer rather than squeezing the input below a thumb. */
 .packList {
