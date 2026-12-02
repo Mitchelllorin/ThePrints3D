@@ -758,6 +758,15 @@
   color: var(--bp-accent, #7dd3fc);
 }
 
+/* One line of instruction in the bar: plain text on the model, its own row. */
+.traceBarHint {
+  flex-basis: 100%;
+  color: #f1f5f9;
+  text-shadow: var(--ink-on-model);
+  font-size: 14px;
+  font-weight: 600;
+}
+
 /* Typing a picked wall's angle, in the bar. */
 .angleForm {
   display: inline-flex;

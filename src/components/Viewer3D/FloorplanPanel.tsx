@@ -44,6 +44,8 @@ const TRACE_LAYERS = TRACE_LAYER_ORDER.map((key) => ({ key, label: LAYER_LABELS[
 
 // ── Metric ⇄ feet/inches helpers for the property card ────────────────────────
 const M_PER_IN = 0.0254
+/** The ✎ Edit button on the drawing bar. Off: tapping a wall picks it. */
+const SHOW_EDIT_BUTTON = false as boolean
 function metresToFtIn(m: number): { ft: number; in: number } {
   const totalIn = m / M_PER_IN
   const ft = Math.floor(totalIn / 12)
@@ -180,6 +182,8 @@ export default function FloorplanPanel() {
   const graphPaper     = useConfigStore((s) => s.graphPaper)
   const drawEditing    = useFloorplanLocalStore((s) => s.drawEditing)
   const wallNudge      = useFloorplanLocalStore((s) => s.wallNudge)
+  const drawStubs      = useFloorplanLocalStore((s) => s.drawStubs)
+  const stubMm         = useFloorplanLocalStore((s) => s.stubMm)
   const nudgeBig       = useFloorplanLocalStore((s) => s.nudgeBig)
   const [angleTyping, setAngleTyping] = useState(false)
   const [angleDraft, setAngleDraft] = useState('')
@@ -975,7 +979,32 @@ export default function FloorplanPanel() {
           </div>
         )
       })()}
-      {tracingActive && showSteps && !wallNudge && (
+      {/* ⊢ STUB: tap a wall, a short wall comes off it square. The bar is just
+          the length to put in, filled for the one set, and Cancel. */}
+      {tracingActive && showSteps && !wallNudge && drawStubs && (() => {
+        const metric = /^(mm|cm|m)$/.test(activeUnit)
+        const sizes: Array<[number, string]> = metric
+          ? [[100, '100 mm'], [150, '150 mm'], [300, '300 mm'], [600, '600 mm']]
+          : [[114.3, '4½″'], [152.4, '6″'], [304.8, '12″'], [609.6, '24″']]
+        return (
+          <div className={styles.traceBar} data-trace-bar role="group" aria-label="Stub length">
+            <span className={styles.traceBarHint}>Tap a wall where the stub goes</span>
+            {sizes.map(([mm, label]) => (
+              <button key={mm} role="radio" aria-checked={Math.abs(stubMm - mm) < 0.5}
+                className={`${styles.traceBarBtn} ${Math.abs(stubMm - mm) < 0.5 ? styles.angleOn : ''}`}
+                onClick={() => useFloorplanLocalStore.getState().setStubMm(mm)}
+                title={`Stubs come out ${label} long`}>
+                {Math.abs(stubMm - mm) < 0.5 ? '✓ ' : ''}{label}
+              </button>
+            ))}
+            <button className={styles.traceBarBtn} onClick={() => useFloorplanLocalStore.getState().setDrawStubs(false)}
+              title="Back to drawing walls">
+              ✕ Cancel
+            </button>
+          </div>
+        )
+      })()}
+      {tracingActive && showSteps && !wallNudge && !drawStubs && (
         <div className={styles.traceBar} data-trace-bar>
           {/* BACK, to the step before. On a plan that is the scale-and-position
               step, with the print free to move, and drawing picks up again when
@@ -1080,7 +1109,10 @@ export default function FloorplanPanel() {
           {/* ✎ EDIT — go back to a wall already drawn: tap it, then drag an end
               to put it on an angle, drag its + to angle part of it, or delete
               it. Tap Edit again to carry on drawing. */}
-          {framingActive && wallCount > 0 && (
+          {/* HIDDEN (1 Dec 2026): a tap on a wall picks it now, so this button
+              only led to the same place — and it cost the bar a row once Stub
+              joined it. Edit itself is unchanged; a tapped wall is the way in. */}
+          {SHOW_EDIT_BUTTON && framingActive && wallCount > 0 && (
             <button
               className={`${styles.traceBarBtn} ${drawEditing ? styles.traceBarBuild : ''}`}
               onClick={() => {
@@ -1092,6 +1124,20 @@ export default function FloorplanPanel() {
               aria-pressed={drawEditing}
             >
               {drawEditing ? '✏ Draw' : '✎ Edit'}
+            </button>
+          )}
+          {/* ⊢ STUB — a short wall square off one you drew: tap where it goes. */}
+          {framingActive && wallCount > 0 && (
+            <button className={styles.traceBarBtn}
+              onClick={() => {
+                const st = useFloorplanLocalStore.getState()
+                // Metric units start on a metric size.
+                if (/^(mm|cm|m)$/.test(activeUnit) && ![100, 150, 300, 600].includes(st.stubMm)) st.setStubMm(150)
+                st.setTraceStart(null)
+                st.setDrawStubs(true)
+              }}
+              title="Put a short wall square off a wall: a door stub, a return">
+              ⊢ Stub
             </button>
           )}
           {/* ▭ ROOMS — tap a room to give it its own ceiling height (a dropped

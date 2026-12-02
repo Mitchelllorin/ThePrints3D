@@ -376,6 +376,9 @@ export default function FloorplanOverlay() {
   const drawEditing = useFloorplanLocalStore((s) => s.drawEditing)
   const squareOn = useFloorplanLocalStore((s) => s.squareWalls)
   const drawRooms = useFloorplanLocalStore((s) => s.drawRooms)
+  const drawStubs = useFloorplanLocalStore((s) => s.drawStubs)
+  /** Where a press began in ⊢ Stub, to tell a tap from a pan. */
+  const stubPress = useRef<{ sx: number; sy: number } | null>(null)
   const drawBalcony = useFloorplanLocalStore((s) => s.drawBalcony)
   const balconies = useAppStore((s) => s.balconies)
   const roomCeilings = useAppStore((s) => s.roomCeilings)
@@ -1016,6 +1019,10 @@ export default function FloorplanOverlay() {
   // Freehand is the exception: it draws WITH the drag, so it starts on press.
   const handleWorkspacePointerDown = (event: ThreeEvent<PointerEvent>) => {
     if (!drawing || (!traceMode && !overlay.calibrationMode)) return
+    if (traceMode && drawStubs) {
+      stubPress.current = event.nativeEvent.isPrimary ? { sx: event.nativeEvent.clientX, sy: event.nativeEvent.clientY } : null
+      return
+    }
     if (traceMode && drawRooms) { roomsDown(event.nativeEvent); return }
     if (traceMode && drawBalcony) { balDown(event.nativeEvent); return }
     if (traceMode && drawEditing) {
@@ -1604,6 +1611,37 @@ export default function FloorplanOverlay() {
     deleteUserWallAt(drawing.id, editPick)
     setEditPick(null)
   }
+  /**
+   * ⊢ STUB (Mitchell, 1 Dec 2026: "easier to draw small sections of walls,
+   * for doorways, door stubs"). A 6 in stub is four pixels on a phone, which no
+   * finger can draw. So: tap a wall where it goes and it comes out square off
+   * that wall, toward the side tapped, at the length set on the bar. It comes
+   * up picked, so the arrows slide it along the wall and its end stretches it.
+   */
+  const placeStub = (pixel: [number, number]) => {
+    const mm = drawing?.scaleMmPerPx
+    if (!drawing || !mm) return
+    const idx = editStorey()
+    const reach = (reachNow() * 1.6) / scaleAt(pixel).pxPerPrintPx
+    const hit = wallNear(idx.map((i) => userWalls[i]), { x: pixel[0], y: pixel[1] }, reach)
+    if (!hit) return
+    const w = userWalls[idx[hit.i]]
+    const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1)
+    if (L < 1e-6) return
+    const nx = -(w.y2 - w.y1) / L, ny = (w.x2 - w.x1) / L
+    const side = (pixel[0] - hit.at.x) * nx + (pixel[1] - hit.at.y) * ny >= 0 ? 1 : -1
+    const lenPx = useFloorplanLocalStore.getState().stubMm / mm
+    const base = {
+      x1: hit.at.x, y1: hit.at.y,
+      x2: hit.at.x + nx * side * lenPx, y2: hit.at.y + ny * side * lenPx,
+      thickness: 8, source: 'user' as const, detectionConfidence: 1,
+    } as ParsedWall
+    // New user walls go in last, so this one's index is the count before.
+    pickOnEdit.current = userWalls.length
+    addUserTracedWall(drawing.id, stampWall(base), { exact: true })
+    useFloorplanLocalStore.getState().setDrawEditing(true)
+  }
+
   // The bar's pad reads the latest of these at tap time.
   const pickFns = useRef({ nudgeWall, editTypedAngle, editDelete })
   pickFns.current = { nudgeWall, editTypedAngle, editDelete }
@@ -2039,6 +2077,8 @@ export default function FloorplanOverlay() {
   const handleWorkspacePointerMove = (event: ThreeEvent<PointerEvent>) => {
     if (!drawing || (!traceMode && !overlay.calibrationMode)) return
     event.stopPropagation()
+    // ⊢ Stub: nothing follows the finger; a tap places, a drag is the view's.
+    if (traceMode && drawStubs) return
     // Two fingers are moving the view: the arrow does not chase either of them.
     if (pinched.current && !(traceMode && (drawRooms || drawBalcony || drawEditing))) {
       if (dragAnchored.current) { setTraceStart(null); dragAnchored.current = false }
@@ -2153,6 +2193,15 @@ export default function FloorplanOverlay() {
 
   const handleWorkspacePointerUp = (event: ThreeEvent<PointerEvent>) => {
     if (!drawing || (!traceMode && !overlay.calibrationMode)) return
+    if (traceMode && drawStubs) {
+      event.stopPropagation()
+      const pr = stubPress.current
+      stubPress.current = null
+      const n = event.nativeEvent
+      if (!pr || pinched.current || Math.hypot(n.clientX - pr.sx, n.clientY - pr.sy) > tapSlopPx(n.pointerType)) return
+      placeStub(screenToPixel(n) ?? toPixel(rayToTracePlane(event) ?? event.point))
+      return
+    }
     if (traceMode && drawBalcony) {
       event.stopPropagation()
       balUp(event.nativeEvent, screenToPixel(event.nativeEvent) ?? toPixel(rayToTracePlane(event) ?? event.point))
