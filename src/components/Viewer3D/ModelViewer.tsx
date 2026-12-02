@@ -615,6 +615,9 @@ function AnnotationForm({ form, onSubmit, onCancel }: AnnotationFormProps) {
  * the wall being drawn shot off to the corner of the screen. Measure from the
  * canvas itself, every time.
  */
+/** A finger, not a mouse: a phone or tablet. */
+const COARSE_POINTER = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
+
 const canvasEvents: typeof r3fEvents = (store) => {
   const base = r3fEvents(store)
   return {
@@ -1059,7 +1062,10 @@ export default function ModelViewer() {
       <Canvas
         events={canvasEvents}
         shadows="percentage"
-        dpr={[1, 2]}
+        /* A phone screen is 2.5–3.5x; drawn at 2x, every frame was four times a
+           laptop's pixels and drawing a wall with a finger went choppy. 1.5x on
+           a touch screen is still sharp at arm's length. */
+        dpr={[1, COARSE_POINTER ? 1.5 : 2]}
         /* DEPTH PRECISION — the "flashy glitches", and the reason they change as
            you orbit.
 

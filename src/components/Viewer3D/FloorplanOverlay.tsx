@@ -929,6 +929,13 @@ export default function FloorplanOverlay() {
   /** The loupe comes up once a press is HELD, not on a quick tap or click. */
   const loupeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const dropLoupeTimer = () => { if (loupeTimer.current) { clearTimeout(loupeTimer.current); loupeTimer.current = null } }
+  /** AIMING WITH THE LOUPE, A FINGER PULLS LIKE A MOUSE. The finger's wide
+   *  reach is for a blind tap; once the loupe shows the point, that reach only
+   *  drags the point onto lines you were aiming beside, and on a busy print it
+   *  hopped from line to line. Set when the loupe comes up, cleared on the next
+   *  press (not on lift), so the corner lands where the loupe showed it. */
+  const fineAim = useRef(false)
+  const showLoupe = () => { fineAim.current = true; setTraceTouchDown(true) }
   const fingers = useRef(new Set<number>())
   const pinched = useRef(false)
   useEffect(() => {
@@ -989,6 +996,7 @@ export default function FloorplanOverlay() {
     dragAnchored.current = false
     pressOnDot.current = false
     touchAiming.current = false
+    fineAim.current = false
     if (pressPixel.current) {
       const pp = pressPixel.current
       const k = scaleAt(pp).pxPerPrintPx
@@ -1011,7 +1019,7 @@ export default function FloorplanOverlay() {
       dropLoupeTimer()
       loupeTimer.current = setTimeout(() => {
         loupeTimer.current = null
-        if (pointerDownScreen.current) setTraceTouchDown(true)
+        if (pointerDownScreen.current) showLoupe()
       }, LOUPE_HOLD_MS)
       // No long-press to finish: the loupe asks you to hold still and aim,
       // and holding still used to end the run under you. Done, the last point
@@ -1245,7 +1253,8 @@ export default function FloorplanOverlay() {
     const { refWalls, belowWalls } = traceRefs()
     const st = useFloorplanLocalStore.getState()
     const from = st.traceStart
-    const tol = reachNow() / scaleAt(pixel).pxPerPrintPx
+    const reach = fineAim.current ? Math.min(reachNow(), DRAW.REACH_MOUSE_PX) : reachNow()
+    const tol = reach / scaleAt(pixel).pxPerPrintPx
     return snapDrawPoint({ x: pixel[0], y: pixel[1] }, {
       from: from ? { x: from[0], y: from[1] } : null,
       prevDir: st.tracePrevDir ? { x: st.tracePrevDir[0], y: st.tracePrevDir[1] } : null,
@@ -1880,7 +1889,7 @@ export default function FloorplanOverlay() {
         // view a left drag does not move the camera, so nothing else wants it.)
         touchAiming.current = true
         dropLoupeTimer()
-        setTraceTouchDown(true)
+        showLoupe()
       }
       if (!traceStart && pressPixel.current && moved > limit && pressOnDot.current) {
         commitTraceOrCalibrationPoint(event, pressPixel.current)
