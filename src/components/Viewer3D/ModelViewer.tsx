@@ -187,6 +187,69 @@ function CameraPresetApplier({ controlsRef }: { controlsRef: React.MutableRefObj
  * under you mid-pull. Reasserting each frame costs one boolean compare and makes
  * our intent the last word.
  */
+/** A mouse button or finger count that does nothing to the camera. */
+const NO_ACTION = -1
+
+/**
+ * TWIST TO TURN (Mitchell, 1 Dec 2026: "two finger drag and rotate").
+ * OrbitControls pans and pinches with two fingers but cannot turn the view by
+ * twisting them. This does: the angle between the fingers turns the camera
+ * about the upright through what it is looking at, so a plan seen from
+ * straight above spins under the fingers and never tilts.
+ */
+function TwistToTurn({ controlsRef, enabled }: {
+  controlsRef: React.MutableRefObject<OrbitControlsImpl | null>
+  enabled: boolean
+}) {
+  const gl = useThree((s) => s.gl)
+  const camera = useThree((s) => s.camera)
+  const on = useRef(enabled)
+  on.current = enabled
+  useEffect(() => {
+    // For the dev drive scripts: read the camera's target and pose.
+    if (import.meta.env.DEV) (window as unknown as { __controls?: unknown }).__controls = controlsRef
+    const el = gl.domElement
+    const pts = new Map<number, { x: number; y: number }>()
+    let last: number | null = null
+    const angle = () => { const [a, b] = [...pts.values()]; return Math.atan2(b.y - a.y, b.x - a.x) }
+    const reset = () => { last = pts.size === 2 ? angle() : null }
+    const down = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); reset()
+    }
+    const move = (e: PointerEvent) => {
+      if (!pts.has(e.pointerId)) return
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (pts.size !== 2 || last === null) return
+      const a = angle()
+      let d = a - last
+      if (d > Math.PI) d -= 2 * Math.PI
+      if (d < -Math.PI) d += 2 * Math.PI
+      last = a
+      const ctrl = controlsRef.current
+      if (!on.current || !ctrl || Math.abs(d) < 1e-4) return
+      const off = camera.position.clone().sub(ctrl.target)
+      // Straight down there is no direction to turn; lean the slightest bit.
+      if (Math.hypot(off.x, off.z) < 1e-6) off.z += 1e-4
+      off.applyAxisAngle(new THREE.Vector3(0, 1, 0), d)
+      camera.position.copy(ctrl.target).add(off)
+      ctrl.update()
+    }
+    const up = (e: PointerEvent) => { if (pts.delete(e.pointerId)) reset() }
+    el.addEventListener('pointerdown', down)
+    el.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+    return () => {
+      el.removeEventListener('pointerdown', down)
+      el.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+    }
+  }, [gl, camera, controlsRef])
+  return null
+}
+
 function OrbitEnabledGuard({ controlsRef, enabled }: {
   controlsRef: React.MutableRefObject<OrbitControlsImpl | null>
   enabled: boolean
@@ -729,7 +792,10 @@ export default function ModelViewer() {
   // To orbit again, drop the selection (Escape, or tap empty space). That is the
   // deliberate boundary between looking and working.
   const editingSelection = editMode && editSelected !== null
-  const orbitEnabled = !overlay.orbitLocked && !placing && !gestureLock && !editingSelection
+  /** Drawing, setting the scale, placing: one finger works on the plan, two
+   *  fingers (and the wheel, the right button) move the view. */
+  const oneFingerWorks = (traceMode && !tracePaused) || overlay.calibrationMode || placing
+  const orbitEnabled = !overlay.orbitLocked && !gestureLock && !editingSelection
 
   /**
    * A LOCK MUST NOT OUTLIVE THE GESTURE THAT RAISED IT.
@@ -789,7 +855,7 @@ export default function ModelViewer() {
    * to the next wall. Pausing (double-tap to look around) gives rotation back.
    */
   const drawingLocked = traceMode && !tracePaused
-  const panEnabled = !placing
+  const panEnabled = true
 
   function handleDragOver(e: React.DragEvent) {
     e.preventDefault()
@@ -1236,10 +1302,18 @@ export default function ModelViewer() {
           screenSpacePanning
           /* Looking straight down, the left button draws, so the paper slides
              on the right OR the middle button (and two fingers on a phone). */
-          mouseButtons={planView
-            ? { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN }
-            : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }}
+          mouseButtons={oneFingerWorks
+            ? { LEFT: NO_ACTION as unknown as THREE.MOUSE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN }
+            : planView
+              ? { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN }
+              : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }}
+          /* One finger is the pencil while drawing; two fingers pan and zoom. */
+          touches={oneFingerWorks
+            ? { ONE: NO_ACTION as unknown as THREE.TOUCH, TWO: THREE.TOUCH.DOLLY_PAN }
+            : { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
         />
+        {/* …and a two-finger twist turns the plan, in every mode. */}
+        <TwistToTurn controlsRef={controlsRef} enabled={orbitEnabled} />
         <OrbitEnabledGuard controlsRef={controlsRef} enabled={orbitEnabled} />
         <CameraPresetApplier controlsRef={controlsRef} />
         <CameraTether controlsRef={controlsRef} />

@@ -543,10 +543,14 @@ export default function FloorplanOverlay() {
       // any trace session (line or freehand), dragging a handle, placing an
       // object, or the guided calibration taps. Zoom +/- still works.
       // Pan/orbit resumes when you leave these modes.
-      orbitLocked: drag !== null
-        || (traceMode && !tracePaused)
-        || overlay.calibrationMode
-        || placeObjectType !== null,
+      //
+      // TWO FINGERS ALWAYS MOVE THE VIEW (Mitchell, 1 Dec 2026). Drawing,
+      // setting the scale and placing used to lock the camera outright, so
+      // pan, pinch and turn went dead and you found out halfway through a
+      // wall. Now those modes only take ONE finger (and the left button) for
+      // themselves — ModelViewer gives the camera two fingers, the wheel and
+      // the right button. Only a handle being dragged still holds it.
+      orbitLocked: drag !== null,
     }, false)
   }, [drag, traceMode, tracePaused, overlay.calibrationMode, placeObjectType, updateOverlay])
 
@@ -1890,6 +1894,12 @@ export default function FloorplanOverlay() {
   const handleWorkspacePointerMove = (event: ThreeEvent<PointerEvent>) => {
     if (!drawing || (!traceMode && !overlay.calibrationMode)) return
     event.stopPropagation()
+    // Two fingers are moving the view: the arrow does not chase either of them.
+    if (pinched.current && !(traceMode && (drawRooms || drawBalcony || drawEditing))) {
+      if (dragAnchored.current) { setTraceStart(null); dragAnchored.current = false }
+      setHoverPixel(null)
+      return
+    }
     if (traceMode && (drawRooms || drawBalcony)) { if (pinched.current) roomPress.current = null; return }
     if (traceMode && drawEditing) {
       if (pinched.current) { editUp(); return }
