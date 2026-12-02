@@ -353,7 +353,12 @@ export default function RailCascade() {
      * tapping the rail item you started from now puts the tool down. It is the
      * same gesture as closing an open drawer, and it costs no chrome.
      */
-    if (traceMode) {
+    /**
+     * …EXCEPT PLACE (Mitchell, 1 Dec 2026: "place things in the drawing UI").
+     * Mid-drawing, Place opens the Place list and drawing carries on: pick a
+     * door, drop it on the print, and the next tap draws a wall again.
+     */
+    if (traceMode && id !== 'place') {
       endTracing()
       if (id === 'build') return
     }
@@ -454,6 +459,8 @@ export default function RailCascade() {
                 // describing where it is and hoping. Until now only two elements in
                 // the whole app could be pointed at.
                 data-tour={`rail-${id}`}
+                // Place works mid-drawing, so it stays lit while the rest dim.
+                data-live-in-drawing={id === 'place' ? '' : undefined}
               >
                 <span className={styles.glyph}>{icon}</span>
                 <span className={styles.iconLabel}>{label}</span>

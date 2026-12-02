@@ -1019,6 +1019,9 @@ export default function FloorplanOverlay() {
   // Freehand is the exception: it draws WITH the drag, so it starts on press.
   const handleWorkspacePointerDown = (event: ThreeEvent<PointerEvent>) => {
     if (!drawing || (!traceMode && !overlay.calibrationMode)) return
+    // Something picked from the Place list mid-drawing: the press is its, not
+    // a wall's. Not stopped, so it reaches the placing catcher behind.
+    if (placeObjectType) return
     if (traceMode && drawStubs) {
       stubPress.current = event.nativeEvent.isPrimary ? { sx: event.nativeEvent.clientX, sy: event.nativeEvent.clientY } : null
       return
@@ -2076,6 +2079,7 @@ export default function FloorplanOverlay() {
 
   const handleWorkspacePointerMove = (event: ThreeEvent<PointerEvent>) => {
     if (!drawing || (!traceMode && !overlay.calibrationMode)) return
+    if (placeObjectType) return
     event.stopPropagation()
     // ⊢ Stub: nothing follows the finger; a tap places, a drag is the view's.
     if (traceMode && drawStubs) return
@@ -2193,6 +2197,7 @@ export default function FloorplanOverlay() {
 
   const handleWorkspacePointerUp = (event: ThreeEvent<PointerEvent>) => {
     if (!drawing || (!traceMode && !overlay.calibrationMode)) return
+    if (placeObjectType) return
     if (traceMode && drawStubs) {
       event.stopPropagation()
       const pr = stubPress.current

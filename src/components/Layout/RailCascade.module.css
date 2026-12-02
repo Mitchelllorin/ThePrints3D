@@ -230,13 +230,16 @@
    (see the note in RailCascade) — but it steps back so the drawing owns the
    screen: dimmed, and lifted back to full strength the moment you reach for it.
    The centre of the workspace is untouched either way, which is what matters. */
-.wrap.tracing .rail {
+/* Dimmed item by item, not the whole rail, so Place — which works mid-drawing —
+   can stay lit (a child cannot be brighter than a dimmed parent). */
+.wrap.tracing .rail > * {
   opacity: 0.34;
   transition: opacity 0.18s ease;
 }
-.wrap.tracing .rail:hover,
-.wrap.tracing .rail:focus-within,
-.wrap.tracing .rail:active {
+.wrap.tracing .rail > [data-live-in-drawing],
+.wrap.tracing .rail:hover > *,
+.wrap.tracing .rail:focus-within > *,
+.wrap.tracing .rail:active > * {
   opacity: 1;
 }
 
