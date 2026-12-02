@@ -331,12 +331,16 @@ export default function FloorplanPanel() {
   const currentScaleMmPerPx = drawing?.scaleMmPerPx ?? DEFAULT_SCALE_MM_PER_PX
   const estimateMm = calibPxDist * currentScaleMmPerPx
   const estimateInUnit = convertLength(estimateMm, 'mm', activeUnit)
+  /** Only a scale READ off the sheet makes an estimate worth showing. A photo
+   *  or an inferred scale gave "~207 ft" on a 60 ft apartment — a made-up
+   *  number in the box you are meant to correct. */
+  const estimateTrusted = drawing?.scaleConfidence === 'parsed' && drawing.scaleMmPerPx != null
 
   // Pre-fill the input with the estimate when both points are set (or the unit
   // changes), so the user can confirm with one tap or type over it to override.
   useEffect(() => {
     if (calibrationA && calibrationB) {
-      setDistanceInput(estimateInUnit > 0 ? estimateInUnit.toFixed(unitPrecision(activeUnit)) : '')
+      setDistanceInput(estimateTrusted && estimateInUnit > 0 ? estimateInUnit.toFixed(unitPrecision(activeUnit)) : '')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [calibrationA, calibrationB, activeUnit])
@@ -1431,10 +1435,12 @@ export default function FloorplanPanel() {
             )}
             {calibrationA && calibrationB && (
               <>
-                <span className={styles.stepText}>Confirm the distance</span>
-                <span className={styles.stepHint}>
-                  We estimate ~{formatLengthFromMm(estimateMm, activeUnit)}. Confirm, or type the real distance.
-                </span>
+                <span className={styles.stepText}>{estimateTrusted ? 'Confirm the distance' : 'Type the distance from A to B'}</span>
+                {estimateTrusted && (
+                  <span className={styles.stepHint}>
+                    The print's scale gives ~{formatLengthFromMm(estimateMm, activeUnit)}. Confirm, or type the real distance.
+                  </span>
+                )}
                 <div className={styles.calibRow}>
                   <input
                     className={styles.numInput}

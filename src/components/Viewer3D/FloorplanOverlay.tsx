@@ -329,6 +329,8 @@ const MOUSE_WAKE_PX = 40
 
 /** How long a press is held before the loupe comes up — a quick tap never flashes it. */
 const LOUPE_HOLD_MS = 160
+/** The print's old move/resize/turn handles in scale setting. Off: see their render. */
+const SHOW_PRINT_HANDLES = false as boolean
 
 export default function FloorplanOverlay() {
   /**
@@ -2640,7 +2642,12 @@ export default function FloorplanOverlay() {
             </mesh>
           </PrintWalkabout>
 
-          {canEdit && (
+          {/* THE OLD MOVE / RESIZE / TURN HANDLES — hidden (Mitchell, 1 Dec
+              2026: "absolutely useless"). They came up while setting the
+              scale, right where point A and B are tapped, and a tap that
+              caught one moved or stretched the print instead. The scale and
+              the print's shape set its size; nothing else needs them. */}
+          {SHOW_PRINT_HANDLES && canEdit && (
             <>
               <mesh
                 position={[0, 0.02, 0]}
