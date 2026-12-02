@@ -554,8 +554,13 @@ export function WallLengths({ walls, toWorld, label, offsetPx, minPx }: {
  * aside and the length and angle read at the finger instead.
  */
 export function WallEditAids({
-  toWorld, worldPerScreenPx, a, b, angleDeg, onTypedAngle, onDelete, live,
+  toWorld, worldPerScreenPx, a, b, angleDeg, onTypedAngle, onDelete, live, showChip = true, showCut = true,
 }: {
+  /** The + on the middle that says a drag there bends the wall. */
+  showCut?: boolean
+  /** The angle / Delete chip on the wall. Off when the bottom bar carries them
+   *  instead: on the wall, it landed on the end you press to stretch it. */
+  showChip?: boolean
   toWorld: (px: PX) => P3
   worldPerScreenPx: number
   a: PX
@@ -589,8 +594,9 @@ export function WallEditAids({
       {[A, B].map((p, i) => (
         <Line key={i} points={ring(p, 9 * k, 20)} color="#facc15" lineWidth={4} />
       ))}
-      {/* The + on the middle: cut here and angle part of the wall. */}
-      {!live && (
+      {/* The + on the middle: cut here and angle part of the wall. Only when
+          a body drag bends it (Square off); Square on, the body slides it. */}
+      {!live && showCut && (
         <>
           <Line points={ring(M, 9 * k, 20)} color="#facc15" lineWidth={2} />
           <Line points={[[M[0] - ux * plus, M[1], M[2] - uz * plus], [M[0] + ux * plus, M[1], M[2] + uz * plus]]} color="#facc15" lineWidth={3} />
@@ -601,7 +607,7 @@ export function WallEditAids({
         <Html position={lift(toWorld(live.at))} center zIndexRange={[10, 10]} style={{ pointerEvents: 'none' }}>
           <div className={styles.length} style={{ transform: 'translate(0, -44px)', whiteSpace: 'nowrap' }}>{live.text}</div>
         </Html>
-      ) : (
+      ) : !showChip ? null : (
         <Html position={M} center zIndexRange={[10, 10]}>
           <div ref={chip} className={styles.ctx} role="group" aria-label="Picked wall" style={CHIP_ROW}>
             {typing ? (

@@ -78,6 +78,16 @@ export const FRAMING_TO_WALLTYPE: Record<string, WallType> = {
 /** A hovered/selected element in edit-everything mode. */
 export interface EditTarget { kind: EditKind; id: string }
 
+/** A drawn wall picked while drawing: what the bottom bar can do to it. */
+export interface WallPick {
+  nudge: (dir: 'up' | 'down' | 'left' | 'right') => void
+  /** Its corner angle at the held end (90 = square), or off the plan's level. */
+  angleDeg: number
+  /** A typed angle; false if it could not be read. */
+  typeAngle: (text: string) => boolean
+  remove: () => void
+}
+
 /**
  * An upper-floor wall that landed close to — but not lined up with — a wall on
  * the storey below. Surfaced as a gentle "line it up?" prompt so the app flags
@@ -113,6 +123,12 @@ interface FloorplanLocalState {
   /** ✎ Edit on the drawing bar: taps pick walls already drawn (to angle, cut
    *  or delete them) instead of drawing new ones. */
   drawEditing: boolean
+  /** While a drawn wall is picked: what the bottom bar works it with — the
+   *  arrows (move the whole wall one step the way the arrow points), its angle
+   *  (read, or typed), and Delete. Null with nothing picked. */
+  wallNudge: WallPick | null
+  /** The nudge step: false = 1 in (10 mm), true = 6 in (100 mm). */
+  nudgeBig: boolean
   /** ▭ Rooms: tap a room to give it its own ceiling height or a bulkhead. */
   drawRooms: boolean
   /** ▱ Balcony: tap two points on an outside wall; tap one to change it. */
@@ -320,6 +336,8 @@ interface FloorplanLocalState {
   setTraceMode: (v: boolean) => void
   setTracePaused: (v: boolean) => void
   setDrawEditing: (v: boolean) => void
+  setWallNudge: (f: WallPick | null) => void
+  setNudgeBig: (v: boolean) => void
   setDrawRooms: (v: boolean) => void
   setDrawBalcony: (v: boolean) => void
   setOffPrintWarn: (v: boolean) => void
@@ -465,6 +483,8 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   traceMode: false,
   tracePaused: false,
   drawEditing: false,
+  wallNudge: null,
+  nudgeBig: false,
   drawRooms: false,
   drawBalcony: false,
   offPrintWarn: false,
@@ -560,6 +580,8 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   setTraceMode: (v) => set(v ? { traceMode: true, tracePaused: false, drawEditing: false, drawRooms: false, drawBalcony: false } : { traceMode: false, tracePaused: false, drawEditing: false, drawRooms: false, drawBalcony: false, traceStart: null, traceStroke: [], pendingWalls: null }),
   setTracePaused: (v) => set({ tracePaused: v }),
   setDrawEditing: (v) => set(v ? { drawEditing: true, drawRooms: false, drawBalcony: false, traceStart: null } : { drawEditing: false }),
+  setWallNudge: (f) => set({ wallNudge: f }),
+  setNudgeBig: (v) => set({ nudgeBig: v }),
   setDrawRooms: (v) => set(v ? { drawRooms: true, drawEditing: false, drawBalcony: false, traceStart: null } : { drawRooms: false }),
   setDrawBalcony: (v) => set(v ? { drawBalcony: true, drawEditing: false, drawRooms: false, traceStart: null } : { drawBalcony: false }),
   setOffPrintWarn: (v) => set({ offPrintWarn: v }),

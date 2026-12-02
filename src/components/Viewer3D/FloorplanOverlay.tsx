@@ -374,6 +374,7 @@ export default function FloorplanOverlay() {
   const splitUserWall = useAppStore((s) => s.splitUserWall)
   const deleteUserWallAt = useAppStore((s) => s.deleteUserWall)
   const drawEditing = useFloorplanLocalStore((s) => s.drawEditing)
+  const squareOn = useFloorplanLocalStore((s) => s.squareWalls)
   const drawRooms = useFloorplanLocalStore((s) => s.drawRooms)
   const drawBalcony = useFloorplanLocalStore((s) => s.drawBalcony)
   const balconies = useAppStore((s) => s.balconies)
@@ -1322,7 +1323,8 @@ export default function FloorplanOverlay() {
   const [editPick, setEditPick] = useState<number | null>(null)
   const [editLive, setEditLive] = useState<{ at: [number, number]; text: string } | null>(null)
   type EditPress = {
-    kind: 'end' | 'cut'
+    /** end: drag an end; cut: bend it where pressed (Square off); move: slide the whole wall (Square on). */
+    kind: 'end' | 'cut' | 'move'
     /** Screen point of the press, to tell a tap from a drag. */
     sx: number; sy: number
     /** The corner being moved (print px). */
@@ -1336,7 +1338,98 @@ export default function FloorplanOverlay() {
   // Edit switched on or off: start with nothing picked. (A picked wall that is
   // gone, by undo or delete, simply is not drawn: every use checks it exists.)
   const [editSeen, setEditSeen] = useState(drawEditing)
-  if (editSeen !== drawEditing) { setEditSeen(drawEditing); setEditPick(null); setEditLive(null) }
+  /** A wall tapped while drawing: Edit comes on with it already picked. */
+  const pickOnEdit = useRef<number | null>(null)
+  if (editSeen !== drawEditing) { setEditSeen(drawEditing); setEditPick(drawEditing ? pickOnEdit.current : null); pickOnEdit.current = null; setEditLive(null) }
+  /** A press in Edit that caught no wall: a tap there goes back to drawing. */
+  const editMiss = useRef<{ sx: number; sy: number } | null>(null)
+
+  /** Where a print pixel lands on screen. */
+  const screenOf = (p: [number, number]): [number, number] => {
+    const { camera, size } = getThree()
+    const v = new THREE.Vector3(...planeLocalToTrace(p)).project(camera)
+    return [(v.x + 1) / 2 * size.width, (1 - v.y) / 2 * size.height]
+  }
+
+  /** Shift a whole wall by `v`, the walls joined at its ends going with them. */
+  const shiftedWall = (walls: readonly ParsedWall[], i: number, v: [number, number]) => {
+    const out = new Map<number, ParsedWall>()
+    const w = walls[i]
+    if (!w) return out
+    const at = (x: number, y: number, ex: number, ey: number) => Math.hypot(x - ex, y - ey) <= 1
+    walls.forEach((o, j) => {
+      const moveA = j === i || at(o.x1, o.y1, w.x1, w.y1) || at(o.x1, o.y1, w.x2, w.y2)
+      const moveB = j === i || at(o.x2, o.y2, w.x1, w.y1) || at(o.x2, o.y2, w.x2, w.y2)
+      if (moveA || moveB) out.set(j, { ...o, x1: moveA ? o.x1 + v[0] : o.x1, y1: moveA ? o.y1 + v[1] : o.y1, x2: moveB ? o.x2 + v[0] : o.x2, y2: moveB ? o.y2 + v[1] : o.y2 })
+    })
+    return out
+  }
+
+  /**
+   * MOVE A WHOLE WALL by `v`, from `from` (a drag's snapshot, or the walls
+   * now), on its own storey only. Square on and moving across, it slides
+   * (slidWall: the walls joined at its ends stretch to stay on it); otherwise
+   * it shifts, those walls' ends going with it.
+   */
+  const moveWallBy = (i: number, v: [number, number], from: ParsedWall[]) => {
+    if (!drawing || !from[i]) return
+    const level = from[i].level ?? 0
+    const idx = from.map((w, j) => ((w.level ?? 0) === level ? j : -1)).filter((j) => j >= 0)
+    const same = idx.map((j) => from[j])
+    const k = idx.indexOf(i)
+    const w = from[i]
+    const len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1) || 1
+    const along = Math.abs((v[0] * (w.x2 - w.x1) + v[1] * (w.y2 - w.y1)) / len)
+    const across = Math.abs((-v[0] * (w.y2 - w.y1) + v[1] * (w.x2 - w.x1)) / len)
+    const changed = useFloorplanLocalStore.getState().squareWalls && across >= along
+      ? slidWall(same, k, { x: v[0], y: v[1] }, 1)
+      : shiftedWall(same, k, v)
+    const cur = useAppStore.getState().drawings.find((d) => d.id === drawing.id)?.parsedWalls.filter((x) => x.source === 'user') ?? []
+    idx.forEach((ui, kk) => {
+      const n = changed.get(kk) ?? from[ui]
+      const c = cur[ui]
+      if (c && (c.x1 !== n.x1 || c.y1 !== n.y1 || c.x2 !== n.x2 || c.y2 !== n.y2)) moveUserWall(drawing.id, ui, { x1: n.x1, y1: n.y1, x2: n.x2, y2: n.y2 })
+    })
+  }
+
+  /** Square on: a move goes straight across the wall or straight along it. */
+  const squareMove = (w: ParsedWall, v: [number, number]): [number, number] => {
+    const len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1)
+    if (len < 1e-6) return v
+    const t: [number, number] = [(w.x2 - w.x1) / len, (w.y2 - w.y1) / len]
+    const n: [number, number] = [-t[1], t[0]]
+    const a = v[0] * t[0] + v[1] * t[1], b = v[0] * n[0] + v[1] * n[1]
+    return Math.abs(b) >= Math.abs(a) ? [n[0] * b, n[1] * b] : [t[0] * a, t[1] * a]
+  }
+
+  /**
+   * THE NUDGE ARROWS (Mitchell, 1 Dec 2026: "move it an inch or two one way or
+   * the other, the whole wall"). One step the way the arrow points on screen,
+   * whatever way the view is turned. Square on, the step goes straight across
+   * the wall or straight along it, whichever the arrow is nearer.
+   */
+  const nudgeWall = (dir: 'up' | 'down' | 'left' | 'right') => {
+    if (!drawing || editPick == null) return
+    const w = userWalls[editPick]
+    const mm = drawing.scaleMmPerPx
+    if (!w || !mm) return
+    const metric = /^(mm|cm|m)$/.test(useConfigStore.getState().activeUnit)
+    const big = useFloorplanLocalStore.getState().nudgeBig
+    const stepPx = (metric ? (big ? 100 : 10) : (big ? 152.4 : 25.4)) / mm
+    const mid: [number, number] = [(w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2]
+    const o = screenOf(mid), ax = screenOf([mid[0] + 10, mid[1]]), ay = screenOf([mid[0], mid[1] + 10])
+    // Screen motion per print pixel, x and y; solve for the print direction.
+    const a = (ax[0] - o[0]) / 10, c = (ax[1] - o[1]) / 10, b = (ay[0] - o[0]) / 10, d = (ay[1] - o[1]) / 10
+    const s = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir]
+    const det = a * d - b * c
+    if (Math.abs(det) < 1e-9) return
+    let u = (d * s[0] - b * s[1]) / det, v = (-c * s[0] + a * s[1]) / det
+    const l = Math.hypot(u, v); u /= l; v /= l
+    let step: [number, number] = [u * stepPx, v * stepPx]
+    if (useFloorplanLocalStore.getState().squareWalls) step = squareMove(w, step)
+    checkpointHistory()
+    moveWallBy(editPick, step, userWalls)
+  }
 
   /** User-wall indices on this storey. */
   const editStorey = () => userWalls.map((w, i) => ((w.level ?? 0) === activeLevel ? i : -1)).filter((i) => i >= 0)
@@ -1362,6 +1455,7 @@ export default function FloorplanOverlay() {
 
   const editDown = (native: PointerEvent, pixel: [number, number]) => {
     editPress.current = null
+    editMiss.current = null
     const k = scaleAt(pixel).pxPerPrintPx
     const reach = (reachNow() * 1.6) / k
     if (editPick != null && userWalls[editPick]) {
@@ -1375,7 +1469,11 @@ export default function FloorplanOverlay() {
       }
       const on = wallNear([w], { x: pixel[0], y: pixel[1] }, reach)
       if (on) {
-        editPress.current = { kind: 'cut', sx: native.clientX, sy: native.clientY, at: [on.at.x, on.at.y], fixed: s0, start: null }
+        // SLIDE IT, OR BEND IT. Square on, the body drags the whole wall
+        // across (Mitchell, 1 Dec 2026: "select it and move it"); Square off,
+        // it bends where pressed, as before.
+        const kind = useFloorplanLocalStore.getState().squareWalls ? 'move' : 'cut'
+        editPress.current = { kind, sx: native.clientX, sy: native.clientY, at: [on.at.x, on.at.y], fixed: s0, start: null }
         return
       }
     }
@@ -1383,6 +1481,7 @@ export default function FloorplanOverlay() {
     const idx = editStorey()
     const hit = wallNear(idx.map((i) => userWalls[i]), { x: pixel[0], y: pixel[1] }, reach)
     setEditPick(hit ? idx[hit.i] : null)
+    if (!hit) editMiss.current = { sx: native.clientX, sy: native.clientY }
   }
 
   const editMoveTo = (native: PointerEvent, pixel: [number, number]) => {
@@ -1407,17 +1506,41 @@ export default function FloorplanOverlay() {
       useFloorplanLocalStore.getState().setGestureLock(true)
     }
     const st = pr.start
+    if (pr.kind === 'move') {
+      // The whole wall follows the finger, from where it was when the drag began.
+      const v: [number, number] = [pixel[0] - pr.at[0], pixel[1] - pr.at[1]]
+      moveWallBy(editPick, v, st)
+      const w0 = st[editPick]
+      const len = Math.hypot(w0.x2 - w0.x1, w0.y2 - w0.y1) || 1
+      const off = Math.abs((-v[0] * (w0.y2 - w0.y1) + v[1] * (w0.x2 - w0.x1)) / len)
+      const mm = drawing.scaleMmPerPx
+      { const { activeUnit, lengthFormat } = useConfigStore.getState(); setEditLive({ at: [pixel[0], pixel[1]], text: mm ? `moved ${formatMeasureMm(off * mm, activeUnit, lengthFormat)}` : '' }) }
+      return
+    }
     const idx = st.map((w, i) => ((w.level ?? 0) === activeLevel ? i : -1)).filter((i) => i >= 0)
     const same = idx.map((i) => st[i])
     const at = { x: pr.at[0], y: pr.at[1] }
     const others = same.filter((w) => !(Math.hypot(w.x1 - at.x, w.y1 - at.y) <= 1 || Math.hypot(w.x2 - at.x, w.y2 - at.y) <= 1))
-    const q = snapDrawPoint({ x: pixel[0], y: pixel[1] }, {
+    let q = snapDrawPoint({ x: pixel[0], y: pixel[1] }, {
       from: { x: pr.fixed[0], y: pr.fixed[1] },
       ends: endsOf(others), lines: segsOf(others),
       tol: reachNow() / scaleAt(pixel).pxPerPrintPx,
       square: useFloorplanLocalStore.getState().squareWalls,
     }).point
-    const changed = pivotedCorner(same, at, q, 1)
+    // LONGER OR SHORTER, NOT TURNED. Square on, an end slides along the wall's
+    // own line, so the wall changes length and keeps its direction (and the
+    // walls at that end stay square to it). Square off, it swings as before.
+    const squareEnd = pr.kind === 'end' && useFloorplanLocalStore.getState().squareWalls
+    if (squareEnd) {
+      const ux = pr.at[0] - pr.fixed[0], uy = pr.at[1] - pr.fixed[1]
+      const L = Math.hypot(ux, uy)
+      if (L > 1e-6) {
+        const minLen = 6 / scaleAt(pixel).pxPerPrintPx
+        const t = Math.max(minLen, ((q.x - pr.fixed[0]) * ux + (q.y - pr.fixed[1]) * uy) / L)
+        q = { x: pr.fixed[0] + (ux / L) * t, y: pr.fixed[1] + (uy / L) * t }
+      }
+    }
+    const changed = squareEnd ? movedCorner(same, at, q, 1) : pivotedCorner(same, at, q, 1)
     const cur = useAppStore.getState().drawings.find((d) => d.id === drawing.id)?.parsedWalls.filter((w) => w.source === 'user') ?? []
     idx.forEach((ui, kk) => {
       const w = changed.get(kk) ?? st[ui]
@@ -1437,11 +1560,18 @@ export default function FloorplanOverlay() {
     { const { activeUnit, lengthFormat } = useConfigStore.getState(); setEditLive({ at: [q.x, q.y], text: `${mm ? formatMeasureMm(len * mm, activeUnit, lengthFormat) : ''} · ${ang}°` }) }
   }
 
-  const editUp = () => {
+  const editUp = (native?: PointerEvent) => {
     const pr = editPress.current
     editPress.current = null
     setEditLive(null)
     if (pr?.start) useFloorplanLocalStore.getState().setGestureLock(false)
+    // A TAP ON NOTHING: done editing, back to drawing. Not a pinch or a pan.
+    const miss = editMiss.current
+    editMiss.current = null
+    if (miss && native && !pinched.current
+      && Math.hypot(native.clientX - miss.sx, native.clientY - miss.sy) <= tapSlopPx(native.pointerType)) {
+      useFloorplanLocalStore.getState().setDrawEditing(false)
+    }
   }
 
   /** A typed angle: the wall keeps its length and swings to it about its held end. */
@@ -1474,6 +1604,21 @@ export default function FloorplanOverlay() {
     deleteUserWallAt(drawing.id, editPick)
     setEditPick(null)
   }
+  // The bar's pad reads the latest of these at tap time.
+  const pickFns = useRef({ nudgeWall, editTypedAngle, editDelete })
+  pickFns.current = { nudgeWall, editTypedAngle, editDelete }
+  const picked = traceMode && drawEditing && editPick != null && !!userWalls[editPick]
+  const pickedAngle = picked ? (() => { const { fixed, moving } = editEnds(editPick!); return editAngleAt(userWalls, editPick!, fixed, moving) })() : null
+  useEffect(() => {
+    const st = useFloorplanLocalStore.getState()
+    st.setWallNudge(picked && pickedAngle != null ? {
+      nudge: (dir) => pickFns.current.nudgeWall(dir),
+      angleDeg: pickedAngle,
+      typeAngle: (t) => pickFns.current.editTypedAngle(t),
+      remove: () => pickFns.current.editDelete(),
+    } : null)
+  }, [picked, pickedAngle])
+  useEffect(() => () => { useFloorplanLocalStore.getState().setWallNudge(null) }, [])
 
   // ─── ▭ ROOMS ───────────────────────────────────────────────────────────
   // Tap inside a room: it fills blue and gets a chip — its ceiling height
@@ -2018,7 +2163,7 @@ export default function FloorplanOverlay() {
       roomsUp(event.nativeEvent, screenToPixel(event.nativeEvent) ?? toPixel(rayToTracePlane(event) ?? event.point))
       return
     }
-    if (traceMode && drawEditing) { event.stopPropagation(); editUp(); return }
+    if (traceMode && drawEditing) { event.stopPropagation(); editUp(event.nativeEvent); return }
     // Freehand commits its stroke on release.
     if (traceMode && traceStyle === 'freehand') {
       event.stopPropagation()
@@ -2066,6 +2211,25 @@ export default function FloorplanOverlay() {
     }
     touchAiming.current = false
     event.stopPropagation()
+    /**
+     * TAP A WALL TO PICK IT (Mitchell, 1 Dec 2026: "you should be able to hit
+     * it, it's selected"). With no run going, a tap on the body of a wall you
+     * drew picks it — Edit comes on with it picked, and the bar shows the
+     * nudge arrows. A tap on a corner dot still starts a wall from there, a
+     * drag still draws, and a tap on nothing still starts a run.
+     */
+    if (traceMode && !traceStart && dragDrawsWalls() && pressPixel.current && !pressOnDot.current) {
+      const p = pressPixel.current
+      const reach = (reachNow() * 1.6) / scaleAt(p).pxPerPrintPx
+      const idx = editStorey()
+      const hit = wallNear(idx.map((i) => userWalls[i]), { x: p[0], y: p[1] }, reach)
+      if (hit) {
+        pickOnEdit.current = idx[hit.i]
+        useFloorplanLocalStore.getState().setDrawEditing(true)
+        setHoverPixel(null)
+        return
+      }
+    }
     // Tap model while a run is active:
     //   single tap  → place a point (each tap drops a corner; the run chains)
     //   double tap  → END the run, so the rubber-band stops trailing the cursor
@@ -3128,6 +3292,8 @@ export default function FloorplanOverlay() {
             onTypedAngle={editTypedAngle}
             onDelete={editDelete}
             live={editLive}
+            showChip={false}
+            showCut={!squareOn}
           />
         )
       })()}

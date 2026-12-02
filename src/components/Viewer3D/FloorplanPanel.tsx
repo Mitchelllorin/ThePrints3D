@@ -179,6 +179,10 @@ export default function FloorplanPanel() {
   const squareWalls    = useFloorplanLocalStore((s) => s.squareWalls)
   const graphPaper     = useConfigStore((s) => s.graphPaper)
   const drawEditing    = useFloorplanLocalStore((s) => s.drawEditing)
+  const wallNudge      = useFloorplanLocalStore((s) => s.wallNudge)
+  const nudgeBig       = useFloorplanLocalStore((s) => s.nudgeBig)
+  const [angleTyping, setAngleTyping] = useState(false)
+  const [angleDraft, setAngleDraft] = useState('')
   const drawRooms      = useFloorplanLocalStore((s) => s.drawRooms)
   const drawBalcony    = useFloorplanLocalStore((s) => s.drawBalcony)
   const wallHeightM    = useConfigStore((s) => s.ceilingHeightM) ?? 2.44
@@ -918,7 +922,60 @@ export default function FloorplanPanel() {
           stays free (tap a corner, drag to orbit): the chip reopens the picker
           (type / level), Done finishes tracing. To end the current wall run,
           double-tap the workspace (stops the trailing rubber-band). */}
-      {tracingActive && showSteps && (
+      {/* A WALL PICKED: the bar is its nudge pad. Each arrow moves the whole
+          wall one step the way it points on screen; the walls joined to it
+          follow. Done puts it down and goes back to drawing. Only this, so the
+          bar stays two rows and off the plan. */}
+      {tracingActive && showSteps && wallNudge && (() => {
+        const metric = /^(mm|cm|m)$/.test(activeUnit)
+        const step = metric ? (nudgeBig ? '100 mm' : '10 mm') : (nudgeBig ? '6″' : '1″')
+        const arrow = (dir: 'left' | 'up' | 'down' | 'right', glyph: string, word: string) => (
+          <button className={`${styles.traceBarBtn} ${styles.nudgeBtn}`} onClick={() => wallNudge.nudge(dir)}
+            aria-label={`Move the wall ${word} ${step}`} title={`Move the wall ${word} ${step}`}>
+            {glyph}
+          </button>
+        )
+        return (
+          <div className={styles.traceBar} data-trace-bar role="group" aria-label="Move the picked wall">
+            {arrow('left', '←', 'left')}
+            {arrow('up', '↑', 'up')}
+            {arrow('down', '↓', 'down')}
+            {arrow('right', '→', 'right')}
+            <button className={styles.traceBarBtn} onClick={() => useFloorplanLocalStore.getState().setNudgeBig(!nudgeBig)}
+              title={`Each tap moves the wall ${step}. Tap for ${metric ? (nudgeBig ? '10 mm' : '100 mm') : (nudgeBig ? '1″' : '6″')}`}>
+              Step {step}
+            </button>
+            {/* Its angle, and Delete — here on the edge, not on the wall, where
+                they sat on the end you press to stretch it. */}
+            {angleTyping ? (
+              <form className={styles.angleForm} onSubmit={(e) => {
+                e.preventDefault()
+                if (wallNudge.typeAngle(angleDraft)) { setAngleTyping(false); setAngleDraft('') }
+              }}>
+                <input className={styles.traceBarInput} autoFocus inputMode="decimal" placeholder={`${wallNudge.angleDeg}°`}
+                  value={angleDraft} onChange={(e) => setAngleDraft(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Escape') { setAngleTyping(false); setAngleDraft('') } }}
+                  aria-label="Wall angle in degrees" />
+                <button type="submit" className={styles.traceBarBtn}>Set</button>
+              </form>
+            ) : (
+              <button className={styles.traceBarBtn} onClick={() => setAngleTyping(true)}
+                aria-label={`Angle ${wallNudge.angleDeg} degrees. Tap to type one`}>
+                ∠ {wallNudge.angleDeg}°
+              </button>
+            )}
+            <button className={styles.traceBarBtn} onClick={() => wallNudge.remove()} title="Delete this wall (Undo brings it back)">
+              Delete
+            </button>
+            <button className={`${styles.traceBarBtn} ${styles.traceBarBuild}`}
+              onClick={() => useFloorplanLocalStore.getState().setDrawEditing(false)}
+              title="Put the wall down and carry on drawing">
+              ✓ Done
+            </button>
+          </div>
+        )
+      })()}
+      {tracingActive && showSteps && !wallNudge && (
         <div className={styles.traceBar} data-trace-bar>
           {/* BACK, to the step before. On a plan that is the scale-and-position
               step, with the print free to move, and drawing picks up again when
