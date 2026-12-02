@@ -1914,7 +1914,14 @@ export default function FloorplanOverlay() {
       const down = pointerDownScreen.current
       const moved = Math.hypot(event.nativeEvent.clientX - down.x, event.nativeEvent.clientY - down.y)
       const limit = event.nativeEvent.pointerType === 'touch' ? TAP_MOVE_TOUCH_PX : TAP_MOVE_PX
-      if (moved > limit && !pressOnDot.current) {
+      // A DRAG IS A WALL, FROM WHERE IT WENT DOWN (Mitchell, 1 Dec 2026). With
+      // no run going, a drag used to draw a wall only if the press caught a
+      // dot; a few pixels off and the same drag just carried a lone dot to
+      // where the finger lifted — no arrow, and the dot in the wrong place.
+      // Now the press is always the wall's start (on the dot when it is near
+      // one: the snap takes it there), and the arrow follows the finger.
+      const startsWall = !traceStart && !dragAnchored.current && !!pressPixel.current
+      if (moved > limit && !pressOnDot.current && !startsWall && !dragAnchored.current) {
         // A SLIDE AIMS, WHATEVER IS PRESSING. The loupe, band and snaps follow
         // the press, and letting go puts the corner where the loupe shows it —
         // a finger, a mouse button held or a touchpad held, the same. (In plan
@@ -1923,8 +1930,8 @@ export default function FloorplanOverlay() {
         dropLoupeTimer()
         showLoupe()
       }
-      if (!traceStart && pressPixel.current && moved > limit && pressOnDot.current) {
-        commitTraceOrCalibrationPoint(event, pressPixel.current)
+      if (startsWall && moved > limit) {
+        commitTraceOrCalibrationPoint(event, pressPixel.current!)
         dragAnchored.current = true
       }
     }
@@ -2027,7 +2034,7 @@ export default function FloorplanOverlay() {
       const limit = event.nativeEvent.pointerType === 'touch' ? TAP_MOVE_TOUCH_PX : TAP_MOVE_PX
       if (moved > limit) {
         // A drag drawing a wall puts it down where the finger let go.
-        if (dragDrawsWalls() && traceStart && pressOnDot.current) {
+        if (dragDrawsWalls() && traceStart && (pressOnDot.current || dragAnchored.current)) {
           event.stopPropagation()
           lastTapRef.current = null
           dragAnchored.current = false

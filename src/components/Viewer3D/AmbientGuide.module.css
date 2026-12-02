@@ -758,13 +758,8 @@
   color: var(--bp-accent, #7dd3fc);
 }
 
-/* Square | Any angle: both choices always showing; the one you are on is
-   FILLED and ticked, the other is a plain outline. Shape, not just colour. */
-.angleSwitch {
-  display: inline-flex;
-  gap: 8px;
-  flex-shrink: 0;
-}
+/* Square, on: FILLED and ticked; off: a plain outline and an empty box.
+   Shape, not just colour. */
 .angleOn {
   background: var(--bp-accent, #38bdf8);
   border-color: var(--bp-accent, #38bdf8);

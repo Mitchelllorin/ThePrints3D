@@ -950,31 +950,22 @@ export default function FloorplanPanel() {
               ask for, not something you fall into with an unsteady hand. Lives on
               the trace bar because you decide it mid-run, on the one wall that
               needs it, not in a settings panel. */}
-          {/* TWO CHOICES, BOTH SHOWING (Mitchell, 1 Dec 2026). One button that
-              lit up AND swapped its label left you guessing: was it saying
-              where you are, or where a tap goes? Now the one you are on is
-              filled and ticked, and tapping a choice picks it. */}
+          {/* A CHECKBOX THAT ALWAYS SAYS "SQUARE" (Mitchell, 1 Dec 2026). The
+              old button lit up AND swapped its label, so you could not tell if
+              it said where you are or where a tap goes. Now the name never
+              changes: ticked and filled, walls snap square; empty and outlined,
+              they go at the angle you draw. One button, so the bar keeps its
+              height (two pushed it a row up into the drawing). */}
           {framingActive && (
-            <div className={styles.angleSwitch} role="radiogroup" aria-label="Wall angle">
-              <button
-                role="radio"
-                aria-checked={squareWalls}
-                className={`${styles.traceBarBtn} ${squareWalls ? styles.angleOn : ''}`}
-                onClick={() => setSquareWalls(true)}
-                title="Walls snap square"
-              >
-                {squareWalls ? '✓ ' : ''}⊾ Square
-              </button>
-              <button
-                role="radio"
-                aria-checked={!squareWalls}
-                className={`${styles.traceBarBtn} ${!squareWalls ? styles.angleOn : ''}`}
-                onClick={() => setSquareWalls(false)}
-                title="Walls go at the angle you draw"
-              >
-                {!squareWalls ? '✓ ' : ''}∠ Any angle
-              </button>
-            </div>
+            <button
+              role="switch"
+              aria-checked={squareWalls}
+              className={`${styles.traceBarBtn} ${squareWalls ? styles.angleOn : ''}`}
+              onClick={() => setSquareWalls(!squareWalls)}
+              title={squareWalls ? 'Square is on: walls snap square' : 'Square is off: walls go at any angle'}
+            >
+              {squareWalls ? '☑' : '☐'} Square
+            </button>
           )}
           {/* GRAPH PAPER, on or off — the same switch as in Settings. */}
           {framingActive && (

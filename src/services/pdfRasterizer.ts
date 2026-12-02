@@ -283,10 +283,25 @@ export async function rasterizeImage(
   onProgress?.(90)
 
   const imageData = ctx.getImageData(0, 0, w, h)
+
+  /**
+   * ONE PICTURE, ONE SIZE. A phone photo is past 3000px, so it is shrunk here
+   * and every wall is drawn in the shrunk picture's pixels — but the print
+   * shown was still the original file, bigger by the same factor. The loupe
+   * drew that bigger picture behind its crosshair, so on a phone the print
+   * in the scope sat off the end of the arrow. Shrunk, the shrunk copy is the
+   * print.
+   */
+  let url = blobUrl
+  if (w !== img.naturalWidth || h !== img.naturalHeight) {
+    const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg'
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, type, 0.92))
+    if (blob) { URL.revokeObjectURL(blobUrl); url = URL.createObjectURL(blob) }
+  }
   onProgress?.(100)
 
   return {
-    blobUrl,
+    blobUrl: url,
     imageData,
     width: w,
     height: h,
