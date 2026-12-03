@@ -673,7 +673,7 @@
 /* Storey chips inside the placement bar — compact, so the row stays slim enough
    to live in the corner. */
 .placeLevels { display: flex; gap: 3px; }
-.placeLevels > button { padding: 2px 7px; font-size: 11px; }
+.placeLevels > button { padding: 0 8px; font-size: 14px; }
 
 /* ── Trace bar — slim floating controls, bottom-LEFT, while actively tracing.
    The Build drawer retracts during active tracing so the workspace is clear;
@@ -699,7 +699,9 @@
   flex-direction: row;
   flex-wrap: wrap-reverse;
   align-items: flex-end;
-  gap: 4px;
+  /* Rows touch (each control already has its 48px target); a small gap
+     between controls in a row. */
+  gap: 0 2px;
   padding: 2px;
   background: none;
   border: none;
@@ -711,15 +713,17 @@
   align-items: center;
   gap: 6px;
   min-height: 48px;
-  padding: 0 8px;
+  padding: 0 10px;
   border-radius: 8px;
-  /* Outlined, no fill: the trace bar sits over the plan you are drawing on. */
+  /* Plain text, no box (Mitchell, 2 Dec 2026: the outlines were huge and the
+     text inside them tiny). Same 48px touch area; the ink outline keeps the
+     words readable over the print. */
   background: none;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  border: none;
   color: #f1f5f9;
   text-shadow: var(--ink-on-model);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
@@ -728,7 +732,7 @@
   flex-shrink: 1;
   min-width: 0;
 }
-.traceBarChip:hover { border-color: #fff; }
+.traceBarChip:hover, .traceBarChip:active { color: #fff; background: rgba(255, 255, 255, 0.1); }
 .traceBarDot {
   width: 10px;
   height: 10px;
@@ -738,24 +742,24 @@
 }
 .traceBarBtn {
   min-height: 48px;
-  padding: 0 8px;
+  padding: 0 10px;
   border-radius: 8px;
   background: none;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  border: none;
   color: #f1f5f9;
   text-shadow: var(--ink-on-model);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;           /* buttons stay; the chip truncates instead */
 }
-.traceBarBtn:hover { border-color: #fff; }
-/* On: the accent outline and accent text — still no filled block. */
+.traceBarBtn:hover, .traceBarBtn:active { color: #fff; background: rgba(255, 255, 255, 0.1); }
+/* On / primary: accent text, bolder — still no box. */
 .traceBarBuild {
   background: none;
-  border-color: var(--bp-accent, #38bdf8);
   color: var(--bp-accent, #7dd3fc);
+  font-weight: 700;
 }
 
 /* One line of instruction in the bar: plain text on the model, its own row. */
@@ -796,10 +800,9 @@
 /* Square, on: FILLED and ticked; off: a plain outline and an empty box.
    Shape, not just colour. */
 .angleOn {
-  background: var(--bp-accent, #38bdf8);
-  border-color: var(--bp-accent, #38bdf8);
-  color: #04121f;
-  text-shadow: none;
+  background: none;
+  color: var(--bp-accent, #7dd3fc);
+  font-weight: 700;
 }
 
 /* Stud packs on the selected wall — one row per pack: distance, size, remove.
@@ -846,30 +849,27 @@
    "you can't see half of it because of that print"). They keep their corner
    and their size; they get a near-opaque dark backing so they read the same
    over white paper, white walls or the dark background. */
+/* 2 Dec 2026: the placing bar comes off its plates too — same plain-text
+   controls as the trace bar, readable size, ink outline for contrast. */
 .placeBar .action,
 .placeBar .secondary {
-  background: var(--hud-plate);
-  border-color: var(--hud-plate-line);
+  background: none;
+  border: none;
   color: #f8fafc;
+  text-shadow: var(--ink-on-model);
+  min-height: 48px;
+  padding: 0 10px;
+  font-size: 15px;
+  font-weight: 600;
 }
 .placeBar .action {
-  background: color-mix(in srgb, var(--bp-accent, #38bdf8) 30%, var(--hud-plate));
-  border-color: var(--bp-accent, #38bdf8);
+  color: var(--bp-accent, #7dd3fc);
+  font-weight: 700;
 }
 .placeBar .action:hover,
 .placeBar .secondary:hover {
-  background: color-mix(in srgb, #ffffff 12%, var(--hud-plate));
+  background: rgba(255, 255, 255, 0.1);
 }
-.placeHint {
-  background: var(--hud-plate);
-  border: 1px solid var(--hud-plate-line);
-  border-radius: 8px;
-}
-.placeHint { padding: 5px 9px; color: #f8fafc; }
+.placeHint { font-size: 14px; color: #f8fafc; padding: 0 2px; flex-basis: 100%; white-space: normal; }
 .measureHudLabel { color: rgba(255, 255, 255, 0.72); }
-@supports (backdrop-filter: blur(1px)) {
-  .placeBar .action, .placeBar .secondary, .placeHint {
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-  }
-}
+
