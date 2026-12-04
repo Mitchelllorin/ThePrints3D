@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import ArenaMark from './ArenaMark'
 import { readTesterUnlock } from '../../services/testerCodes'
 import { useIsPro } from '../Pro/usePro'
 import CameraCapture from '../Upload/CameraCapture'
@@ -16,6 +17,7 @@ import InferencePrompt from '../Viewer3D/InferencePrompt'
 import TopIcons from './TopIcons'
 import EdgeDrawer from './EdgeDrawer'
 import RailCascade from './RailCascade'
+import { FAMILY_ARENA_TOGGLE } from './arenaToggle'
 import TutorialCoach from './TutorialCoach'
 import Logo3DBadge from './Logo3DBadge'
 import AnnotationPanel from '../Annotations/AnnotationPanel'
@@ -1595,6 +1597,21 @@ export default function WorkspaceLayout() {
           above them. Stacked in one flex column that starts under the top
           icons, they cannot overlap by construction. */}
       <div className={styles.rightStack}>
+        {/* THE ARENA — top of the right edge, under the family's shield mark,
+            the same place and the same mark in every app (Mitchell, 3 Dec
+            2026). One tap in; in the Arena it reads Exit in the same spot. The
+            rail cascade still owns opening it, so it asks by event. */}
+        <button
+          className={`${styles.arenaBtn} ${arenaOpen ? styles.arenaBtnOn : ''}`}
+          onClick={() => window.dispatchEvent(new Event(FAMILY_ARENA_TOGGLE))}
+          aria-pressed={arenaOpen}
+          aria-label={arenaOpen ? 'Exit the Arena' : 'Open the Arena'}
+          title={arenaOpen ? 'Exit the Arena' : 'Arena'}
+          data-tour="rail-arena"
+        >
+          {arenaOpen ? <span className={styles.arenaExit} aria-hidden>✕</span> : <ArenaMark />}
+          <span className={styles.arenaLabel} aria-hidden>{arenaOpen ? 'Exit' : 'Arena'}</span>
+        </button>
         {/* EDIT RAIL — what you can do to the selection, as buttons that do the
             thing they are named after. This replaced a 3D gizmo (drei
             TransformControls arrows/rings on the model): the handles were hard to

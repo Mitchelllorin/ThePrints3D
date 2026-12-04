@@ -377,9 +377,8 @@ export function RampStrip(props: RampStripProps) {
             value={part}
             disabled={state === "running"}
             onChange={(e) => (e.target.value === RANDOM ? onShuffle?.() : onPart(e.target.value))}
-            aria-label="Part to break"
+            aria-label="Part to test"
           >
-            {onShuffle && parts.length > 1 ? <option value={RANDOM}>🎲 Random part</option> : null}
             {parts.map((p) => (
               <option key={p.id} value={p.id} disabled={p.disabled}>
                 {p.label}
@@ -389,6 +388,19 @@ export function RampStrip(props: RampStripProps) {
         ) : (
           <span className="rs-spacer" />
         )}
+        {/* Random, beside the picker, the same place in every family app
+            (Mitchell, 3 Dec 2026). It used to be an option hidden inside the
+            dropdown. Battle's line-up has its own, in the list it opens. */}
+        {onShuffle && parts && parts.length > 1 && onPart && !(picked && onPicked) ? (
+          <button
+            type="button"
+            className="rs-chip rs-random"
+            onClick={onShuffle}
+            disabled={state === "running"}
+          >
+            Random
+          </button>
+        ) : null}
         <div className="rs-group" role="group" aria-label="Ramp speed">
           {(["slow", "fast"] as const).map((r) => (
             <button

@@ -269,3 +269,73 @@
 }
 .rs-pick-item i { width: 14px; flex: 0 0 auto; font-style: normal; color: var(--rs-on); }
 .rs-pick-item.is-on { background: rgba(61, 154, 232, 0.16); }
+
+/* ── Family skin, 4 Dec 2026 (Mitchell: "no panel by default"; one look for
+   every Arena). Appended identically to every app's copy of this file; the
+   copies had drifted, so this block is the part that must match. It makes the
+   strip as light as the rules allow: the strip is a group of controls, so it
+   keeps a thin glass, but nothing on it is a filled block. Choices read as
+   text, the one that is on is bright with a bar under it, and Run is an
+   outline in the go colour. Every word carries a dark shadow so it reads over
+   any part of the scene. */
+.rs {
+  background: rgba(8, 12, 18, 0.38);
+  border-top: 0;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.6);
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .rs { background: rgba(8, 12, 18, 0.78); }
+}
+.rs .rs-chip,
+.rs .rs-nudge,
+.rs .rs-reset,
+.rs .pp-open,
+.rs .pp-random,
+.rs .rs-cond {
+  border-color: transparent;
+  background: transparent;
+}
+/* A condition changed from its default keeps the bar under it, not a box. */
+.rs .rs-cond.is-set { border-color: transparent; color: var(--rs-ink); }
+.rs-chip { position: relative; color: var(--rs-dim); }
+.rs-chip.is-on {
+  background: transparent;
+  border-color: transparent;
+  color: var(--rs-ink);
+}
+.rs-chip.is-on::after {
+  content: "";
+  position: absolute;
+  left: 25%;
+  right: 25%;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--rs-on);
+}
+.rs .pp-open { border-bottom: 1px solid rgba(232, 238, 245, 0.28); border-radius: 0; }
+.rs-run {
+  background: transparent;
+  color: var(--rs-go);
+  border-width: 1.5px;
+}
+.rs-state--paused .rs-run {
+  background: transparent;
+  color: var(--rs-warning);
+}
+/* The part dropdown, where an app uses one: text with a line under it. */
+.rs .rs-part {
+  background-color: transparent;
+  border-color: transparent;
+  border-bottom: 1px solid rgba(232, 238, 245, 0.28);
+  border-radius: 0;
+  color: var(--rs-ink);
+}
+.rs .rs-part option { background: #151c25; color: #e8eef5; }
+/* Where the picker shares the top row (a dropdown, not the picker row), it and
+   Random take a line of their own above the modes, so nothing is squeezed into
+   one word or runs into its neighbour at 360px. */
+.rs .rs-top { flex-wrap: wrap; row-gap: 4px; }
+.rs .rs-top > .rs-part { order: -2; flex: 1 1 0; min-width: 0; min-height: 40px; }
+.rs .rs-top > .rs-random { order: -1; flex: 0 0 auto; min-height: 40px; color: var(--rs-ink); }
+.rs .rs-top:has(> .rs-part) > .rs-part { flex-basis: calc(100% - 96px); }
