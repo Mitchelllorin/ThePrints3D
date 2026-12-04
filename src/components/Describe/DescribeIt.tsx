@@ -1,0 +1,237 @@
+/**
+ * DESCRIBE IT — say or type the job, and the General takes it from there.
+ *
+ *   type / say → "Here's what I got" → Confirm → the General asks what is
+ *   still missing, in build order → the model goes up, fully editable.
+ *
+ * Docked on the bottom edge as one strip of translucent glass, never over the
+ * middle of the screen: the model is what the user is looking at. Every item in
+ * the summary is a 48px row that opens the question that edits it. Nothing is
+ * built until the user confirms, and nothing the description did not say is
+ * filled in for them — the General asks.
+ */
+import { useEffect, useRef, useState } from 'react'
+import { parseDescription, type DescribeSpec } from '../../services/describe/parseDescription'
+import {
+  answerQuestion, nextQuestion, questionFor, remainingCount, summarize, toBuild, type DescribeQuestion,
+} from '../../services/describe/describePlan'
+import { listen, voiceAvailable, type Listening } from '../../services/describe/voice'
+import { useAppStore } from '../../store/useAppStore'
+import styles from './DescribeIt.module.css'
+
+type Phase = 'input' | 'summary' | 'ask' | 'edit' | 'done'
+
+interface Props {
+  onClose: () => void
+  /** The shape is not a rectangle: open the drawing tools on the new sheet. */
+  onDrawOutline: () => void
+}
+
+export default function DescribeIt({ onClose, onDrawOutline }: Props) {
+  const [phase, setPhase] = useState<Phase>('input')
+  const [text, setText] = useState('')
+  const [spec, setSpec] = useState<DescribeSpec | null>(null)
+  const [question, setQuestion] = useState<DescribeQuestion | null>(null)
+  const [draft, setDraft] = useState('')
+  const [voiceOk, setVoiceOk] = useState(false)
+  const [listening, setListening] = useState<Listening | null>(null)
+  const [message, setMessage] = useState('')
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    let live = true
+    void voiceAvailable().then((ok) => { if (live) setVoiceOk(ok) })
+    return () => { live = false }
+  }, [])
+
+  useEffect(() => () => { void listening?.stop() }, [listening])
+
+  const read = (t = text) => {
+    if (!t.trim()) return
+    setSpec(parseDescription(t))
+    setPhase('summary')
+  }
+
+  const mic = async () => {
+    if (listening) { await listening.stop(); return }
+    setMessage('')
+    const h = await listen({
+      onText: (t) => setText(t),
+      onDone: (t) => {
+        setListening(null)
+        if (t.trim()) { setText(t); read(t) }
+      },
+      onError: (m) => { setListening(null); setMessage(m) },
+    })
+    setListening(h)
+  }
+
+  const ask = (q: DescribeQuestion | null, mode: 'ask' | 'edit') => {
+    setQuestion(q)
+    setDraft(q?.current ?? q?.suggested ?? '')
+    setPhase(q ? mode : 'summary')
+  }
+
+  const build = (s: DescribeSpec) => {
+    const plan = toBuild(s)
+    const { unplaced } = useAppStore.getState().buildFromDescription(plan)
+    if (plan.drawOutline) { onDrawOutline(); onClose(); return }
+    if (unplaced.length) {
+      setMessage(`No room on the wall for: ${unplaced.join(', ')}. Add ${unplaced.length === 1 ? 'it' : 'them'} from Place.`)
+      setPhase('done')
+      return
+    }
+    onClose()
+  }
+
+  /** Confirm: the General asks what is missing, or builds if nothing is. */
+  const carryOn = (s: DescribeSpec) => {
+    const q = nextQuestion(s)
+    if (q) ask(q, 'ask')
+    else build(s)
+  }
+
+  const answer = (value: string) => {
+    if (!spec || !question) return
+    if (question.kind === 'draw' && value === 'draw') { build(spec); return }
+    const next = answerQuestion(spec, question.id, value)
+    setSpec(next)
+    if (phase === 'edit') { setPhase('summary'); setQuestion(null); return }
+    carryOn(next)
+  }
+
+  // ── Input ──
+  if (phase === 'input') {
+    return (
+      <section className={styles.dock} aria-label="Describe it">
+        <label className={styles.prompt} htmlFor="describe-text">Describe the job</label>
+        <div className={styles.inputRow}>
+          <textarea
+            id="describe-text"
+            ref={inputRef}
+            className={styles.text}
+            rows={2}
+            value={text}
+            placeholder="24 x 30 garage, 9 ft walls, 2x6 at 16, 4/12 gable, overhead door front, man door left"
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); read() } }}
+          />
+          {voiceOk && (
+            <button
+              className={listening ? `${styles.icon} ${styles.iconOn}` : styles.icon}
+              onClick={() => void mic()}
+              aria-label={listening ? 'Stop listening' : 'Say it'}
+              title={listening ? 'Stop listening' : 'Say it'}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <rect x="9" y="3" width="6" height="11" rx="3" />
+                <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+              </svg>
+            </button>
+          )}
+        </div>
+        {listening && <p className={styles.note}>Listening… tap the mic when you are done.</p>}
+        {message && <p className={styles.note}>{message}</p>}
+        <div className={styles.actions}>
+          <button className={styles.textBtn} onClick={onClose}>Cancel</button>
+          <button className={styles.textBtnStrong} onClick={() => read()} disabled={!text.trim()}>Read it</button>
+        </div>
+      </section>
+    )
+  }
+
+  // ── Done, with something to say ──
+  if (phase === 'done') {
+    return (
+      <section className={styles.dock} aria-label="Describe it">
+        <p className={styles.note}>{message}</p>
+        <div className={styles.actions}>
+          <button className={styles.textBtnStrong} onClick={onClose}>OK</button>
+        </div>
+      </section>
+    )
+  }
+
+  if (!spec) return null
+
+  // ── A question from the General (or an edit from the summary) ──
+  if ((phase === 'ask' || phase === 'edit') && question) {
+    const left = remainingCount(spec)
+    return (
+      <section className={styles.dock} aria-label="Describe it">
+        <p className={styles.prompt}>{question.prompt}</p>
+        <p className={styles.because}>{question.because}</p>
+        {question.kind === 'text' ? (
+          <div className={styles.inputRow}>
+            <input
+              className={styles.field}
+              value={draft}
+              autoFocus
+              placeholder={question.suggested || 'e.g. 24 x 30'}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && draft.trim()) answer(draft) }}
+            />
+          </div>
+        ) : (
+          <div className={styles.options}>
+            {question.options?.map((o) => (
+              <button
+                key={o.value}
+                className={o.value === (question.current ?? question.suggested) ? `${styles.option} ${styles.optionOn}` : styles.option}
+                onClick={() => answer(o.value)}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className={styles.actions}>
+          <button className={styles.textBtn} onClick={() => { setPhase('summary'); setQuestion(null) }}>
+            {phase === 'edit' ? 'Cancel' : 'Back to summary'}
+          </button>
+          {phase === 'ask' && <span className={styles.count}>{left} to go</span>}
+          {question.kind === 'text' && (
+            <button className={styles.textBtnStrong} disabled={!draft.trim()} onClick={() => answer(draft)}>
+              {phase === 'edit' ? 'Done' : 'Next'}
+            </button>
+          )}
+        </div>
+      </section>
+    )
+  }
+
+  // ── Here's what I got ──
+  const items = summarize(spec)
+  const missing = items.filter((i) => !i.filled).length
+  return (
+    <section className={styles.dock} aria-label="Describe it">
+      <p className={styles.prompt}>Here's what I got</p>
+      <p className={styles.because}>Tap any item to change it. Items with a ? get asked next.</p>
+      <ul className={styles.items}>
+        {items.map((i) => (
+          <li key={i.key}>
+            <button
+              className={i.filled ? styles.item : `${styles.item} ${styles.itemMissing}`}
+              onClick={() => ask(questionFor(spec, i.key), 'edit')}
+              aria-label={i.filled ? `${i.text}. Change` : `${i.text}. Not given yet`}
+            >
+              {i.filled ? i.text : `${i.text} ?`}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {spec.unclear.length > 0 && (
+        <div className={styles.unclear}>
+          <p className={styles.because}>Didn't catch</p>
+          <p className={styles.unclearList}>{spec.unclear.join(' · ')}</p>
+        </div>
+      )}
+      <div className={styles.actions}>
+        <button className={styles.textBtn} onClick={() => setPhase('input')}>Change text</button>
+        <button className={styles.textBtnStrong} onClick={() => carryOn(spec)}>
+          {missing ? `Confirm · ${missing} to ask` : 'Confirm and build'}
+        </button>
+      </div>
+    </section>
+  )
+}

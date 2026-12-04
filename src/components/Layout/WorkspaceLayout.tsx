@@ -20,6 +20,7 @@ import TutorialCoach from './TutorialCoach'
 import Logo3DBadge from './Logo3DBadge'
 import AnnotationPanel from '../Annotations/AnnotationPanel'
 import AskAI from './AskAI'
+import DescribeIt from '../Describe/DescribeIt'
 import StudioCredit from './StudioCredit'
 import { useSelectionEdit } from '../Viewer3D/selectionEdit'
 import { planViewCamera } from '../../services/builtScene'
@@ -626,6 +627,8 @@ export default function WorkspaceLayout() {
   const [jobsOpen, setJobsOpen] = useState(false)
   /** The tour and the sample plans, folded away until asked for. */
   const [moreWays, setMoreWays] = useState(false)
+  /** Describe it: the job typed or said, read into the General's answers. */
+  const [describeOpen, setDescribeOpen] = useState(false)
   /** Sheets picked and waiting on the one question asked before anything runs:
    *  who finds the walls? Mirrored from the floorplan store so the drop on the
    *  canvas and the camera ask through the same surface as the file picker. */
@@ -1152,7 +1155,7 @@ export default function WorkspaceLayout() {
   // Onboarding card persists until a plan is actually loaded — no dismiss.
   // Not while the import question is up: the start menu's text showed through
   // it and read as one muddle (Mitchell, 18 Nov).
-  const showUploadHint = !hasDrawings && !arenaOpen && !pendingImport
+  const showUploadHint = !hasDrawings && !arenaOpen && !pendingImport && !describeOpen
 
   /**
    * A FILE IS NOT AN ANSWER TO "WHO FINDS THE WALLS?" — SO ASK.
@@ -1436,6 +1439,8 @@ export default function WorkspaceLayout() {
         <button className={styles.specBtn} onClick={() => fileInputRef.current?.click()}>Open a plan</button>
         {/* DRAW IT, WITH A PLAN ALREADY OPEN: the same drawing tool, on the plan. */}
         <button className={styles.specBtn} onClick={drawIt}>✏ Draw walls</button>
+        {/* DESCRIBE IT: a new job from a typed or spoken description. */}
+        <button className={styles.specBtn} onClick={() => { setDrawerOpen('settings', false); setDescribeOpen(true) }}>Describe a new job</button>
         <PresetPanel onLoad={handleLoadPreset} />
         <button className={styles.specBtn} onClick={recalibrate}>
           {calibrationMode ? 'Calibrating…' : 'Recalibrate'}
@@ -1458,6 +1463,8 @@ export default function WorkspaceLayout() {
           mounted only while open so it never leaks over the workspace. */}
       {askDrawerOpen && !traceMode && <AskAI />}
 
+      {describeOpen && <DescribeIt onClose={() => setDescribeOpen(false)} onDrawOutline={drawIt} />}
+
       {/* Onboarding hint — near-invisible, only when no drawings are loaded. The
           grid itself is the drop target, so this is just a whisper + a few chips. */}
       {showUploadHint && (
@@ -1473,6 +1480,8 @@ export default function WorkspaceLayout() {
             ✏ Draw it
             <span className={styles.drawItNote}>tap the corners</span>
           </button>
+          {/* Say or type the job; the General asks for whatever it left out. */}
+          <button className={styles.describeLink} onClick={() => setDescribeOpen(true)}>Describe it</button>
           <div className={styles.uploadHintActions}>
             <button className={styles.uploadHintChip} onClick={() => fileInputRef.current?.click()}>Open a plan</button>
             <button className={styles.uploadHintChip} onClick={() => setScanOpen(true)}>Scan</button>
