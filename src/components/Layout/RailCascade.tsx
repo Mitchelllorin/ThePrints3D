@@ -18,6 +18,7 @@ import { trayItems } from '../../data/objectCatalog'
 import LayersPanel from './LayersPanel'
 import FramingPanel from './FramingPanel'
 import FusePanel from './FusePanel'
+import { FAMILY_ARENA_TOGGLE } from './arenaToggle'
 import ArenaPanel from './ArenaPanel'
 import { useCanBuyPro, useIsPro } from '../Pro/usePro'
 import { sharePicture, type ShareOutcome } from '../../services/sharePicture'
@@ -151,24 +152,6 @@ function BoltIcon() {
   )
 }
 
-/**
- * Arena: a beam on two supports, seen edge on. The bench's mark, drawn for the
- * same reason as the bolt and the studs — the rail is thin monochrome marks.
- */
-function BenchIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor"
-      strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden
-    >
-      <path d="M3 17h18" />
-      <path d="M4 17V8M20 17V8" />
-      <path d="M4 9.2h16" />
-      <path d="M12 3.6l4.2 5.6H7.8z" />
-    </svg>
-  )
-}
-
 type Section = 'build' | 'ask' | 'fuse' | 'arena' | 'settings' | 'place' | 'layers' | 'framing'
 
 const RAIL: { id: Section; icon: ReactNode; label: string }[] = [
@@ -178,10 +161,9 @@ const RAIL: { id: Section; icon: ReactNode; label: string }[] = [
   // today; this says what goes first and when. Both are readings of the same
   // model, so they sit next to each other rather than in Settings.
   { id: 'fuse', icon: <BoltIcon />, label: 'Fuse' },
-  // ARENA — the other half of F.U.S.E.: the years panel ages a wall, the bench
-  // loads a beam to the figures on its own plate. Same engine, same grades; the
-  // specimen and the stressor are what change.
-  { id: 'arena', icon: <BenchIcon />, label: 'Arena' },
+  // ARENA is not on this rail any more (Mitchell, 3 Dec 2026): it opens from
+  // the top of the RIGHT edge under the family's shield mark, the same place in
+  // every app. The cascade below still owns it — see FAMILY_ARENA_TOGGLE.
   { id: 'settings', icon: '⚙', label: 'Settings' },
   { id: 'place', icon: '▦', label: 'Place' },
   // LAYERS — what the model is made of, and what you want to see of it.
@@ -337,6 +319,17 @@ export default function RailCascade() {
     framing: framingOpen,
   }
 
+  // The Arena button lives on the right edge (WorkspaceLayout) but the cascade
+  // still decides what opening it shuts, so the button asks by event and this
+  // runs the same path a rail tap used to. A ref keeps the listener on the
+  // latest selectSection without re-binding it every render.
+  const selectSectionRef = useRef<(id: Section) => void>(() => {})
+  useEffect(() => {
+    const onToggle = () => selectSectionRef.current('arena')
+    window.addEventListener(FAMILY_ARENA_TOGGLE, onToggle)
+    return () => window.removeEventListener(FAMILY_ARENA_TOGGLE, onToggle)
+  }, [])
+
   const closeDrawers = () => {
     setDrawerOpen('build', false)
     setDrawerOpen('ask', false)
@@ -439,6 +432,9 @@ export default function RailCascade() {
    * has to mean. Chrome you cannot see is not restraint if it takes the exit
    * with it.
    */
+  // Keep the listener pointed at this render's selectSection (after render, not during it).
+  useEffect(() => { selectSectionRef.current = selectSection })
+
   return (
     <div className={`${styles.wrap} ${traceMode ? styles.tracing : ''} ${layersOpen || placeOpen || framingOpen || fuseOpen || arenaOpen ? styles.wrapSheet : ''}`}>
       {/* The list scrolls; CLEAR sits outside the scroll port, below it. See the
@@ -448,7 +444,7 @@ export default function RailCascade() {
         <nav ref={railRef} className={`${styles.rail} ${railWrap ? styles.railWrap : ''}`} aria-label="Menus">
           {/* In the Arena the workspace is the show: the rail steps down to the one
               button that leaves it (Mitchell, 9 Nov — menus stayed up over the bench). */}
-          {RAIL.filter((r) => (arenaOpen ? r.id === 'arena' : r.id !== 'framing' || hasDrawings)).map(({ id, icon, label }) => (
+          {RAIL.filter((r) => !arenaOpen && (r.id !== 'framing' || hasDrawings)).map(({ id, icon, label }) => (
             <Fragment key={id}>
               <button
                 className={`${styles.icon} ${active[id] ? styles.active : ''}`}

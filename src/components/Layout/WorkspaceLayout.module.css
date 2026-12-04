@@ -1485,3 +1485,32 @@
   }
   .editRail .editRailLabel { max-width: 58px; font-size: 9px; }
 }
+
+/* The Arena, heading the right edge: the family shield and its name, no plate.
+   48px target; light ink with a dark outline so it reads over the dark grid and
+   the white print alike. */
+.arenaBtn {
+  min-width: 48px;
+  min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: #eaf2ff;
+  cursor: pointer;
+  filter: drop-shadow(0 0 1px rgba(2, 6, 20, 0.95)) drop-shadow(0 0 3px rgba(2, 6, 20, 0.8));
+}
+.arenaBtn:active { transform: translateY(1px); }
+.arenaBtnOn { color: var(--bp-accent, #38bdf8); }
+.arenaExit { font-size: 18px; line-height: 22px; }
+.arenaLabel {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1;
+}
