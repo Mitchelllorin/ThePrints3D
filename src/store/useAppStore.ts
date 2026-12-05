@@ -565,6 +565,8 @@ interface AppState {
   toggleRoomBulkhead: (level: number, at: { x: number; y: number }, roomId: string | null, wall: { x1: number; y1: number; x2: number; y2: number }) => string
   /** The room back to the building height, no bulkheads. */
   clearRoom: (roomId: string) => void
+  /** Drop and depth (metres) of every bulkhead in a room. Undefined keeps the current value. */
+  setRoomBulkheadSize: (roomId: string, size: { dropM?: number; depthM?: number }) => void
   addBalcony: (b: Omit<Balcony, 'id'>) => string
   updateBalcony: (id: string, patch: Partial<Omit<Balcony, 'id'>>) => void
   removeBalcony: (id: string) => void
@@ -1551,6 +1553,17 @@ export const useAppStore = create<AppState>()(
     clearRoom: (roomId) => {
       pushHistory()
       set((s) => { s.roomCeilings = s.roomCeilings.filter((c) => c.id !== roomId) })
+    },
+    setRoomBulkheadSize: (roomId, size) => {
+      pushHistory()
+      set((s) => {
+        const r = s.roomCeilings.find((c) => c.id === roomId)
+        if (!r?.bulkheads) return
+        for (const bh of r.bulkheads) {
+          if (size.dropM !== undefined) bh.dropM = size.dropM
+          if (size.depthM !== undefined) bh.depthM = size.depthM
+        }
+      })
     },
     deleteUserWall: (id, userIndex) => {
       pushHistory()

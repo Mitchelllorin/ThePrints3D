@@ -1668,6 +1668,10 @@ export default function FloorplanOverlay() {
   // stay at the building height. Dragging still pans.
   const [roomPick, setRoomPick] = useState<{ id: string | null; at: [number, number] } | null>(null)
   const [roomBulk, setRoomBulk] = useState(false)
+  // A new bulkhead starts at Settings → Ceilings & bulkheads; the room's chip
+  // then sets its own.
+  const bulkDefaultDropIn = useConfigStore((s) => s.bulkheadDropIn)
+  const bulkDefaultDepthIn = useConfigStore((s) => s.bulkheadDepthIn)
   const roomPress = useRef<{ sx: number; sy: number } | null>(null)
   const [roomsSeen, setRoomsSeen] = useState(drawRooms)
   if (roomsSeen !== drawRooms) { setRoomsSeen(drawRooms); setRoomPick(null); setRoomBulk(false) }
@@ -3329,6 +3333,14 @@ export default function FloorplanOverlay() {
             onTypedHeight={roomTypedHeight}
             onBulkMode={setRoomBulk}
             onReset={pickedRoom ? () => { useAppStore.getState().clearRoom(pickedRoom.id); setRoomPick({ id: null, at: roomPick!.at }); setRoomBulk(false) } : null}
+            bulkSize={pickedRoom?.bulkheads?.length ? {
+              dropIn: Math.round((pickedRoom.bulkheads[0].dropM ?? bulkDefaultDropIn * 0.0254) / 0.0254),
+              depthIn: Math.round((pickedRoom.bulkheads[0].depthM ?? bulkDefaultDepthIn * 0.0254) / 0.0254),
+            } : null}
+            onBulkSize={pickedRoom ? (z) => useAppStore.getState().setRoomBulkheadSize(pickedRoom.id, {
+              dropM: z.dropIn !== undefined ? z.dropIn * 0.0254 : undefined,
+              depthM: z.depthIn !== undefined ? z.depthIn * 0.0254 : undefined,
+            }) : undefined}
           />
         )
       })()}

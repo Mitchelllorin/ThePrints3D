@@ -26,6 +26,7 @@ import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { useAppStore } from '../../store/useAppStore'
 import { MEMBER_KEY } from '../../services/memberColours'
 import { planViewCamera } from '../../services/builtScene'
+import { startCeilingsWorkflow } from './ceilingsWorkflow'
 import styles from './FramingPanel.module.css'
 
 export default function FramingPanel() {
@@ -35,6 +36,12 @@ export default function FramingPanel() {
   const planView = useFloorplanLocalStore((s) => s.planView)
   const setPlanView = useFloorplanLocalStore((s) => s.setPlanView)
   const setCameraPreset = useAppStore((s) => s.setCameraPreset)
+  // Ceilings hang off walls: with none drawn the row says so instead of
+  // opening a mode with nothing to tap.
+  const hasWalls = useAppStore((s) => {
+    const d = s.drawings.find((x) => x.id === s.floorplanOverlay.drawingId) ?? s.drawings[0]
+    return (d?.parsedWalls?.length ?? 0) > 0
+  })
 
   /**
    * NOT PLAN VIEW. The first version of this switched to plan view, and plan
@@ -83,6 +90,22 @@ export default function FramingPanel() {
         <span className={styles.text}>
           <span className={styles.label}>Colour by member</span>
           <span className={styles.note}>Every stick by what it is</span>
+        </span>
+      </button>
+
+      {/* CEILINGS & BULKHEADS — the workflow for framing a room's ceiling and
+          its bulkheads. One tap: plan view, room mode, a one-line instruction. */}
+      <button
+        type="button"
+        className={styles.row}
+        onClick={() => { startCeilingsWorkflow() }}
+        disabled={!hasWalls}
+        aria-disabled={!hasWalls}
+      >
+        <span className={styles.check} aria-hidden>▭</span>
+        <span className={styles.text}>
+          <span className={styles.label}>Ceilings &amp; bulkheads</span>
+          <span className={styles.note}>{hasWalls ? 'Tap a room, set it, Done' : 'Draw the walls first'}</span>
         </span>
       </button>
 

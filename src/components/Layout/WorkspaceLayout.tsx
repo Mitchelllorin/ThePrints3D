@@ -6,6 +6,8 @@ import CameraCapture from '../Upload/CameraCapture'
 import WallCalibrationPanel from '../Drawings/WallCalibrationPanel'
 import DetectedWallsPanel from './DetectedWallsPanel'
 import ProjectLibrary from '../Projects/ProjectLibrary'
+import SaveStatus from './SaveStatus'
+import { startCeilingsWorkflow } from './ceilingsWorkflow'
 import { listPresetDefinitions, presetStair, type PresetDifficulty } from '../../services/presetDrawings'
 import { overlayPixelToWorld } from '../../services/wallFramingPlan'
 import { skipReading } from '../../services/drawingProcessor'
@@ -212,21 +214,167 @@ const BUILD_TYPE_OPTIONS: Array<{ value: BuildingType; label: string }> = [
 function SettingsContent() {
   const ui = useUISettingsStore()
   const setUI = useUISettingsStore((x) => x.set)
-  const resetUI = useUISettingsStore((x) => x.reset)
   const cfg = useConfigStore()
   const setCfg = useConfigStore((x) => x.set)
-  const resetCfg = useConfigStore((x) => x.reset)
   const previewMode = useAppStore((x) => x.previewMode)
   const setPreviewMode = useAppStore((x) => x.setPreviewMode)
   const isPro = useAppStore((x) => x.isPro)   // titles the Pro section
 
   // Single-open accordion, matching the panel tab strip's toggle behaviour.
-  const [openId, setOpenId] = useState<string | null>('appearance')
-
-  const resetAll = () => { resetUI(); resetCfg() }
+  const [openId, setOpenId] = useState<string | null>(null)
+  const hasWalls = useAppStore((x) => {
+    const d = x.drawings.find((dr) => dr.id === x.floorplanOverlay.drawingId) ?? x.drawings[0]
+    return (d?.parsedWalls?.length ?? 0) > 0
+  })
 
   return (
     <div className={styles.settingsBody}>
+      {/* FOUR GROUPS, NOT TWENTY LOOSE ROWS. Decisions about the building come
+          first, then how much the app does for you, then how it looks, then the
+          account. Each setting has one home: the old top-bar Display Settings
+          modal (a second copy of the colours and grid) was never mounted and is
+          gone, and Steel now shows inside Framing only on a steel job. */}
+      <p className={styles.settingsGroup}>This job</p>
+      <CollapsibleSection id="units" title="Units & calibration" openId={openId} setOpenId={setOpenId}>
+        <Select label="Active unit" val={cfg.activeUnit} options={UNIT_OPTIONS} onChange={(v) => setCfg({ activeUnit: v as ActiveUnit })} />
+        <Select label="Format" val={cfg.lengthFormat} options={LENGTH_FORMAT_OPTIONS} onChange={(v) => setCfg({ lengthFormat: v as LengthFormat })} />
+      </CollapsibleSection>
+
+      <CollapsibleSection id="framing" title="Framing" openId={openId} setOpenId={setOpenId}>
+        <Select label="Material" val={cfg.framingMaterial} options={[{ value: 'wood', label: 'Wood' }, { value: 'steel', label: 'Steel (CFS)' }]} onChange={(v) => setCfg({ framingMaterial: v as 'wood' | 'steel' })} />
+        <Select label="Stud spacing" val={String(cfg.studSpacingIn)} options={[{ value: '16', label: '16" OC' }, { value: '24', label: '24" OC' }]} onChange={(v) => setCfg({ studSpacingIn: Number(v) as 16 | 24 })} />
+        <Select label="Wall depth" val={cfg.defaultStudSize} options={[{ value: '2x4', label: '2×4 (3-1/2")' }, { value: '2x6', label: '2×6 (5-1/2")' }]} onChange={(v) => setCfg({ defaultStudSize: v as '2x4' | '2x6' })} />
+        <Select label="Corner" val={cfg.cornerType} options={[{ value: 'three-stud', label: 'Three-stud' }, { value: 'california', label: 'California (2-stud)' }]} onChange={(v) => setCfg({ cornerType: v as 'three-stud' | 'california' })} />
+        {/* STEEL. Its own section used to show on every wood job too: five
+            settings that did nothing unless the material was steel. They show
+            here, under Material, only when it is. */}
+        {cfg.framingMaterial === 'steel' && (
+          <>
+          <Select label="Width" val={cfg.steelWidth} options={STEEL_WIDTH_OPTIONS} onChange={(v) => setCfg({ steelWidth: v as typeof cfg.steelWidth })} />
+          <Select label="Gauge" val={cfg.steelGauge} options={STEEL_GAUGE_OPTIONS} onChange={(v) => setCfg({ steelGauge: v as typeof cfg.steelGauge })} />
+          <Select label="Top track" val={cfg.steelTrackTop} options={STEEL_TRACK_OPTIONS} onChange={(v) => setCfg({ steelTrackTop: v as typeof cfg.steelTrackTop })} />
+          <Select label="Bottom track" val={cfg.steelTrackBottom} options={STEEL_TRACK_OPTIONS} onChange={(v) => setCfg({ steelTrackBottom: v as typeof cfg.steelTrackBottom })} />
+          <Slider label="Deflection gap" val={cfg.steelDeflectionGapMm} min={0} max={40} step={1} unit="mm" onChange={(v) => setCfg({ steelDeflectionGapMm: v })} />
+          </>
+        )}
+      </CollapsibleSection>
+
+      {/* CEILINGS & BULKHEADS. The heights a new room and a new bulkhead start
+          at, and the one button that opens the workflow: plan view, tap a room,
+          set its ceiling, hang a bulkhead along a wall, Done. A room's own
+          height and its bulkheads' size are then set on the room itself. */}
+      <CollapsibleSection id="ceilings" title="Ceilings & bulkheads" openId={openId} setOpenId={setOpenId}>
+        {/* Ceiling height, not "floor height": it is the height walls frame to,
+            and it drives the model (see useSceneConfig). 7ft to 13ft — a
+            residential 8ft default sits near the bottom. */}
+        <Slider label="Ceiling height" val={cfg.ceilingHeightM ?? 2.44} min={1.8} max={6.1} step={0.05} unit="m" onChange={(v) => setCfg({ ceilingHeightM: v })} />
+        <Slider label="New bulkhead drop" val={cfg.bulkheadDropIn} min={4} max={24} step={1} unit={'"'} onChange={(v) => setCfg({ bulkheadDropIn: v })} />
+        <Slider label="New bulkhead depth" val={cfg.bulkheadDepthIn} min={12} max={48} step={1} unit={'"'} onChange={(v) => setCfg({ bulkheadDepthIn: v })} />
+        <button className={styles.specBtn} onClick={() => { startCeilingsWorkflow() }} disabled={!hasWalls}>
+          ▭ Frame a ceiling or bulkhead
+        </button>
+        {!hasWalls && <p className={styles.sectionNote}>Draw or open a plan with walls first. Ceilings hang off the walls of a room.</p>}
+      </CollapsibleSection>
+
+      <CollapsibleSection id="roof" title="Roof" openId={openId} setOpenId={setOpenId}>
+        <Slider label="Eave / soffit overhang" val={cfg.roofOverhangIn} min={0} max={36} step={1} unit={'"'} onChange={(v) => setCfg({ roofOverhangIn: v })} />
+      </CollapsibleSection>
+
+      {/* HEATING DECIDES WHICH TRADE OWNS THE WORK, so it belongs with the
+          build decisions and not buried in an HVAC panel. Only forced air has
+          ducts; baseboard is electrical, in-floor is plumbing. It also has to
+          be answered BEFORE devices are placed — a baseboard under a window
+          displaces the receptacle that would otherwise go there. */}
+      <CollapsibleSection id="heating" title="Heating" openId={openId} setOpenId={setOpenId}>
+        {(Object.keys(HEATING_SYSTEMS) as HeatingType[]).map((key) => (
+          <button
+            key={key}
+            className={`${styles.specBtn} ${ui.heatingType === key ? styles.specBtnOn : ''}`}
+            onClick={() => setUI({ heatingType: key })}
+            aria-pressed={ui.heatingType === key}
+          >
+            {HEATING_SYSTEMS[key].label}
+          </button>
+        ))}
+        <p className={styles.sectionNote}>{HEATING_SYSTEMS[ui.heatingType].note}</p>
+      </CollapsibleSection>
+
+      <CollapsibleSection id="trades" title="Plumbing / Electrical" openId={openId} setOpenId={setOpenId}>
+        <Select label="Pipe length" val={String(cfg.pipeStickLengthFt)} options={[{ value: '10', label: "10 ft" }, { value: '12', label: "12 ft" }]} onChange={(v) => setCfg({ pipeStickLengthFt: Number(v) as 10 | 12 })} />
+      </CollapsibleSection>
+
+      <CollapsibleSection id="build" title="Build & build help" openId={openId} setOpenId={setOpenId}>
+        <Select label="Type" val={cfg.buildType} options={BUILD_TYPE_OPTIONS} onChange={(v) => setCfg({ buildType: v as BuildingType })} />
+        <Toggle label="Auto framing" val={cfg.buildAutoEnableFraming} onChange={(v) => setCfg({ buildAutoEnableFraming: v })} />
+        <Toggle label="Auto shell (slab → fascia)" val={cfg.buildAutoShell} onChange={(v) => setCfg({ buildAutoShell: v })} />
+        <Toggle label="Graph paper when drawing" val={cfg.graphPaper} onChange={(v) => setCfg({ graphPaper: v })} />
+
+        {/* HOW MUCH THE BUILD DOES FOR YOU.
+            These are settings rather than one baked-in behaviour because there is
+            no single right answer: tracing every wall is the point of the app for
+            one person and busywork for the next, and which one you are changes
+            with the job. Defaults are the helpful end; both switches turn off. */}
+        <Toggle
+          label="Presets: trace it yourself"
+          val={ui.presetMode === 'practice'}
+          onChange={(v) => setUI({ presetMode: v ? 'practice' : 'ready' })}
+        />
+        {/* The same question, for the sheet somebody actually opened. Detection
+            on a photo or a marked-up print comes back wrong often enough that
+            the walls in the way are worse than none — and with no way to say so,
+            tracing over them means fighting them on every tap. On, nothing
+            detected is framed and the model is only what you draw. */}
+        <Toggle
+          label="Imports: trace it yourself"
+          val={ui.traceOwnWalls}
+          onChange={(v) => setUI({ traceOwnWalls: v })}
+        />
+        <Toggle
+          label="Carry exterior up a storey"
+          val={ui.autoCarryShellUp}
+          onChange={(v) => setUI({ autoCarryShellUp: v })}
+        />
+      </CollapsibleSection>
+
+      <p className={styles.settingsGroup}>Helpers</p>
+      {/* WALL DETECTION — the dial for "it is picking up everything, not just
+          walls". The panel was written, wired to the store, given six sliders
+          with real hints and reset buttons — and imported by nothing, so the
+          one control that answers the commonest complaint about the detector
+          had no door. Inline here rather than as its own modal: it is a tool
+          you use WHILE looking at the plan it tunes, and a centred dialog
+          covers the very thing you are judging. */}
+      <CollapsibleSection id="detect" title="Wall detection" openId={openId} setOpenId={setOpenId}>
+        <WallCalibrationPanel inline />
+      </CollapsibleSection>
+
+      <CollapsibleSection id="preview" title="Preview" openId={openId} setOpenId={setOpenId}>
+        <Toggle label="Sample room" val={previewMode} onChange={setPreviewMode} />
+      </CollapsibleSection>
+
+      <CollapsibleSection id="explode" title="Explode" openId={openId} setOpenId={setOpenId}>
+        <Slider label="Speed" val={cfg.explodeSpeed} min={0.5} max={12} step={0.5} onChange={(v) => setCfg({ explodeSpeed: v })} />
+        {/* Ceiling raised 3× → 8×. The old top end was not enough separation to
+            read a wall assembly apart at full explode — layers still overlapped
+            at the point they were meant to be most legible. The default is
+            unchanged, so this only adds room at the far end for anyone who
+            wants it. */}
+        <Slider label="Spread" val={cfg.explodeSpread} min={0} max={8} step={0.1} unit="×" onChange={(v) => setCfg({ explodeSpread: v })} />
+        {EXPLODE_SYSTEMS.map((sys) => (
+          <Slider
+            key={sys.key}
+            label={sys.label}
+            val={cfg.explodeSystemMultipliers[sys.key] ?? 1}
+            min={0}
+            max={3}
+            step={0.1}
+            unit="×"
+            onChange={(v) => setCfg({ explodeSystemMultipliers: { ...cfg.explodeSystemMultipliers, [sys.key]: v } })}
+          />
+        ))}
+      </CollapsibleSection>
+
+      <p className={styles.settingsGroup}>Look</p>
       <CollapsibleSection id="appearance" title="Panels & text" openId={openId} setOpenId={setOpenId}>
         <Slider label="Panel opacity" val={Math.round(ui.panelOpacity * 100)} min={0} max={100} step={1} unit="%"
           onChange={(v) => setUI({ topbarOpacity: v / 100, sidebarOpacity: v / 100, panelOpacity: v / 100 })} />
@@ -265,37 +413,22 @@ function SettingsContent() {
         <ColorRow label="Light colour" val={ui.lightColor} onChange={(v) => setUI({ lightColor: v })} />
       </CollapsibleSection>
 
-      <CollapsibleSection id="units" title="Units & calibration" openId={openId} setOpenId={setOpenId}>
-        <Select label="Active unit" val={cfg.activeUnit} options={UNIT_OPTIONS} onChange={(v) => setCfg({ activeUnit: v as ActiveUnit })} />
-        <Select label="Format" val={cfg.lengthFormat} options={LENGTH_FORMAT_OPTIONS} onChange={(v) => setCfg({ lengthFormat: v as LengthFormat })} />
+      <CollapsibleSection id="grid" title="3D grid" openId={openId} setOpenId={setOpenId}>
+        <Toggle label="Visible" val={ui.gridVisible} onChange={(v) => setUI({ gridVisible: v })} />
+        <ColorRow label="Color" val={ui.gridColor} onChange={(v) => setUI({ gridColor: v })} />
+        <Slider label="Opacity" val={Math.round(ui.gridOpacity * 100)} min={0} max={100} step={1} unit="%" onChange={(v) => setUI({ gridOpacity: v / 100 })} />
+        <Slider label="Cell size" val={ui.gridCellSize} min={0.5} max={10} step={0.5} unit="m" onChange={(v) => setUI({ gridCellSize: v })} />
       </CollapsibleSection>
 
-      <CollapsibleSection id="framing" title="Framing" openId={openId} setOpenId={setOpenId}>
-        <Select label="Material" val={cfg.framingMaterial} options={[{ value: 'wood', label: 'Wood' }, { value: 'steel', label: 'Steel (CFS)' }]} onChange={(v) => setCfg({ framingMaterial: v as 'wood' | 'steel' })} />
-        <Select label="Stud spacing" val={String(cfg.studSpacingIn)} options={[{ value: '16', label: '16" OC' }, { value: '24', label: '24" OC' }]} onChange={(v) => setCfg({ studSpacingIn: Number(v) as 16 | 24 })} />
-        <Select label="Wall depth" val={cfg.defaultStudSize} options={[{ value: '2x4', label: '2×4 (3-1/2")' }, { value: '2x6', label: '2×6 (5-1/2")' }]} onChange={(v) => setCfg({ defaultStudSize: v as '2x4' | '2x6' })} />
-        <Select label="Corner" val={cfg.cornerType} options={[{ value: 'three-stud', label: 'Three-stud' }, { value: 'california', label: 'California (2-stud)' }]} onChange={(v) => setCfg({ cornerType: v as 'three-stud' | 'california' })} />
+      <CollapsibleSection id="wordmark" title="3D wordmark" openId={openId} setOpenId={setOpenId}>
+        <Toggle label="Visible" val={ui.logo3DVisible} onChange={(v) => setUI({ logo3DVisible: v })} />
+        <Toggle label="Motion" val={ui.logo3DAnimated} onChange={(v) => setUI({ logo3DAnimated: v })} />
+        <Slider label="Opacity" val={Math.round(ui.logo3DOpacity * 100)} min={0} max={100} step={1} unit="%" onChange={(v) => setUI({ logo3DOpacity: v / 100 })} />
+        <Slider label="Speed" val={ui.logo3DFloatSpeed} min={0} max={5} step={0.1} onChange={(v) => setUI({ logo3DFloatSpeed: v })} />
+        <Slider label="Bounce" val={ui.logo3DFloatHeight} min={0} max={2} step={0.05} unit="m" onChange={(v) => setUI({ logo3DFloatHeight: v })} />
       </CollapsibleSection>
 
-      <CollapsibleSection id="roof" title="Roof" openId={openId} setOpenId={setOpenId}>
-        <Slider label="Eave / soffit overhang" val={cfg.roofOverhangIn} min={0} max={36} step={1} unit={'"'} onChange={(v) => setCfg({ roofOverhangIn: v })} />
-      </CollapsibleSection>
-
-      <CollapsibleSection id="steel" title="Steel" openId={openId} setOpenId={setOpenId}>
-        <Select label="Width" val={cfg.steelWidth} options={STEEL_WIDTH_OPTIONS} onChange={(v) => setCfg({ steelWidth: v as typeof cfg.steelWidth })} />
-        <Select label="Gauge" val={cfg.steelGauge} options={STEEL_GAUGE_OPTIONS} onChange={(v) => setCfg({ steelGauge: v as typeof cfg.steelGauge })} />
-        <Select label="Top track" val={cfg.steelTrackTop} options={STEEL_TRACK_OPTIONS} onChange={(v) => setCfg({ steelTrackTop: v as typeof cfg.steelTrackTop })} />
-        <Select label="Bottom track" val={cfg.steelTrackBottom} options={STEEL_TRACK_OPTIONS} onChange={(v) => setCfg({ steelTrackBottom: v as typeof cfg.steelTrackBottom })} />
-        <Slider label="Deflection gap" val={cfg.steelDeflectionGapMm} min={0} max={40} step={1} unit="mm" onChange={(v) => setCfg({ steelDeflectionGapMm: v })} />
-      </CollapsibleSection>
-
-      {/* WALL DETECTION — the dial for "it is picking up everything, not just
-          walls". The panel was written, wired to the store, given six sliders
-          with real hints and reset buttons — and imported by nothing, so the
-          one control that answers the commonest complaint about the detector
-          had no door. Inline here rather than as its own modal: it is a tool
-          you use WHILE looking at the plan it tunes, and a centred dialog
-          covers the very thing you are judging. */}
+      <p className={styles.settingsGroup}>Account</p>
       {/* PROJECTS — saving a job, which was not possible at all. projectStorage
           persists the drawings INCLUDING the raw file blobs to IndexedDB, and
           ProjectLibrary is a complete save/list/load UI for it — imported by
@@ -313,129 +446,9 @@ function SettingsContent() {
         <ProSection />
       </CollapsibleSection>
 
-      <CollapsibleSection id="detect" title="Wall detection" openId={openId} setOpenId={setOpenId}>
-        <WallCalibrationPanel inline />
-      </CollapsibleSection>
-
-      <CollapsibleSection id="build" title="Build output" openId={openId} setOpenId={setOpenId}>
-        {/* Ceiling height, not "floor height": it is the height walls frame to,
-            and it now actually drives the model (see useSceneConfig). Range is
-            7ft to 13ft — a residential 8ft default sits near the bottom. */}
-        <Slider label="Ceiling height" val={cfg.ceilingHeightM ?? 2.44} min={1.8} max={6.1} step={0.05} unit="m" onChange={(v) => setCfg({ ceilingHeightM: v })} />
-        {/* BULKHEAD HEIGHT AND DEPTH. The soffit the model drew was a fixed box;
-            these are the two numbers that decide whether it clears a duct, a
-            beam, or the head of the door beside it. */}
-        <Slider label="Bulkhead drop" val={cfg.bulkheadDropIn} min={4} max={24} step={1} unit={'"'} onChange={(v) => setCfg({ bulkheadDropIn: v })} />
-        <Slider label="Bulkhead depth" val={cfg.bulkheadDepthIn} min={12} max={48} step={1} unit={'"'} onChange={(v) => setCfg({ bulkheadDepthIn: v })} />
-        <Select label="Type" val={cfg.buildType} options={BUILD_TYPE_OPTIONS} onChange={(v) => setCfg({ buildType: v as BuildingType })} />
-        <Toggle label="Auto framing" val={cfg.buildAutoEnableFraming} onChange={(v) => setCfg({ buildAutoEnableFraming: v })} />
-        <Toggle label="Auto shell (slab → fascia)" val={cfg.buildAutoShell} onChange={(v) => setCfg({ buildAutoShell: v })} />
-        <Toggle label="Graph paper when drawing" val={cfg.graphPaper} onChange={(v) => setCfg({ graphPaper: v })} />
-      </CollapsibleSection>
-
-      <CollapsibleSection id="trades" title="Plumbing / Electrical" openId={openId} setOpenId={setOpenId}>
-        <Select label="Pipe length" val={String(cfg.pipeStickLengthFt)} options={[{ value: '10', label: "10 ft" }, { value: '12', label: "12 ft" }]} onChange={(v) => setCfg({ pipeStickLengthFt: Number(v) as 10 | 12 })} />
-      </CollapsibleSection>
-
-      <CollapsibleSection id="explode" title="Explode" openId={openId} setOpenId={setOpenId}>
-        <Slider label="Speed" val={cfg.explodeSpeed} min={0.5} max={12} step={0.5} onChange={(v) => setCfg({ explodeSpeed: v })} />
-        {/* Ceiling raised 3× → 8×. The old top end was not enough separation to
-            read a wall assembly apart at full explode — layers still overlapped
-            at the point they were meant to be most legible. The default is
-            unchanged, so this only adds room at the far end for anyone who
-            wants it. */}
-        <Slider label="Spread" val={cfg.explodeSpread} min={0} max={8} step={0.1} unit="×" onChange={(v) => setCfg({ explodeSpread: v })} />
-        {EXPLODE_SYSTEMS.map((sys) => (
-          <Slider
-            key={sys.key}
-            label={sys.label}
-            val={cfg.explodeSystemMultipliers[sys.key] ?? 1}
-            min={0}
-            max={3}
-            step={0.1}
-            unit="×"
-            onChange={(v) => setCfg({ explodeSystemMultipliers: { ...cfg.explodeSystemMultipliers, [sys.key]: v } })}
-          />
-        ))}
-      </CollapsibleSection>
-
-      <CollapsibleSection id="preview" title="Preview" openId={openId} setOpenId={setOpenId}>
-        <Toggle label="Sample room" val={previewMode} onChange={setPreviewMode} />
-      </CollapsibleSection>
-
-      {/* HOW MUCH THE BUILD DOES FOR YOU.
-          These are settings rather than one baked-in behaviour because there is
-          no single right answer: tracing every wall is the point of the app for
-          one person and busywork for the next, and which one you are changes
-          with the job. Defaults are the helpful end; both switches turn off. */}
-      <CollapsibleSection id="buildhelp" title="Build help" openId={openId} setOpenId={setOpenId}>
-        <Toggle
-          label="Presets: trace it yourself"
-          val={ui.presetMode === 'practice'}
-          onChange={(v) => setUI({ presetMode: v ? 'practice' : 'ready' })}
-        />
-        {/* The same question, for the sheet somebody actually opened. Detection
-            on a photo or a marked-up print comes back wrong often enough that
-            the walls in the way are worse than none — and with no way to say so,
-            tracing over them means fighting them on every tap. On, nothing
-            detected is framed and the model is only what you draw. */}
-        <Toggle
-          label="Imports: trace it yourself"
-          val={ui.traceOwnWalls}
-          onChange={(v) => setUI({ traceOwnWalls: v })}
-        />
-        <Toggle
-          label="Carry exterior up a storey"
-          val={ui.autoCarryShellUp}
-          onChange={(v) => setUI({ autoCarryShellUp: v })}
-        />
-      </CollapsibleSection>
-
-      {/* HEATING DECIDES WHICH TRADE OWNS THE WORK, so it belongs with the
-          build decisions and not buried in an HVAC panel. Only forced air has
-          ducts; baseboard is electrical, in-floor is plumbing. It also has to
-          be answered BEFORE devices are placed — a baseboard under a window
-          displaces the receptacle that would otherwise go there. */}
-      <CollapsibleSection id="heating" title="Heating" openId={openId} setOpenId={setOpenId}>
-        {(Object.keys(HEATING_SYSTEMS) as HeatingType[]).map((key) => (
-          <button
-            key={key}
-            className={`${styles.specBtn} ${ui.heatingType === key ? styles.specBtnOn : ''}`}
-            onClick={() => setUI({ heatingType: key })}
-            aria-pressed={ui.heatingType === key}
-          >
-            {HEATING_SYSTEMS[key].label}
-          </button>
-        ))}
-        <p className={styles.sectionNote}>{HEATING_SYSTEMS[ui.heatingType].note}</p>
-      </CollapsibleSection>
-
-      <CollapsibleSection id="wordmark" title="3D wordmark" openId={openId} setOpenId={setOpenId}>
-        <Toggle label="Visible" val={ui.logo3DVisible} onChange={(v) => setUI({ logo3DVisible: v })} />
-        <Toggle label="Motion" val={ui.logo3DAnimated} onChange={(v) => setUI({ logo3DAnimated: v })} />
-        <Slider label="Opacity" val={Math.round(ui.logo3DOpacity * 100)} min={0} max={100} step={1} unit="%" onChange={(v) => setUI({ logo3DOpacity: v / 100 })} />
-        <Slider label="Speed" val={ui.logo3DFloatSpeed} min={0} max={5} step={0.1} onChange={(v) => setUI({ logo3DFloatSpeed: v })} />
-        <Slider label="Bounce" val={ui.logo3DFloatHeight} min={0} max={2} step={0.05} unit="m" onChange={(v) => setUI({ logo3DFloatHeight: v })} />
-      </CollapsibleSection>
-
-      <CollapsibleSection id="grid" title="3D grid" openId={openId} setOpenId={setOpenId}>
-        <Toggle label="Visible" val={ui.gridVisible} onChange={(v) => setUI({ gridVisible: v })} />
-        <ColorRow label="Color" val={ui.gridColor} onChange={(v) => setUI({ gridColor: v })} />
-        <Slider label="Opacity" val={Math.round(ui.gridOpacity * 100)} min={0} max={100} step={1} unit="%" onChange={(v) => setUI({ gridOpacity: v / 100 })} />
-        <Slider label="Cell size" val={ui.gridCellSize} min={0.5} max={10} step={0.5} unit="m" onChange={(v) => setUI({ gridCellSize: v })} />
-      </CollapsibleSection>
-
       {/* Sheathing, barrier, cladding and board USED to live here. They are not
           settings — they are decisions about the building, and they belong in the
           Build drawer with Floors, Framing and Roof. See FinishesPanel. */}
-
-      <button className={styles.resetBtn} onClick={resetAll}>Reset to defaults</button>
-
-      {/* The website. Last thing in the drawer on purpose: in the Play build
-          there is no URL bar, so this is the only route out to the site, but it
-          must never sit above the controls people came for. The sibling apps
-          are in the family drawer, from the button beside Settings. */}
-      <StudioCredit />
     </div>
   )
 }
@@ -950,6 +963,7 @@ export default function WorkspaceLayout() {
   // activePanel gate, the same gate every other overlay UI checks.
   const closePanels = useFloorplanLocalStore((s) => s.closeAllPanels)
   const settingsDrawerOpen = useFloorplanLocalStore((s) => s.settingsDrawerOpen)
+  const buildDrawerOpenForHint = useFloorplanLocalStore((s) => s.buildDrawerOpen)
   const askDrawerOpen = useFloorplanLocalStore((s) => s.askDrawerOpen)
   const placeDrawerOpen = useFloorplanLocalStore((s) => s.placeDrawerOpen)
   const arenaOpen = useFloorplanLocalStore((s) => s.arenaOpen)
@@ -1157,7 +1171,10 @@ export default function WorkspaceLayout() {
   // Onboarding card persists until a plan is actually loaded — no dismiss.
   // Not while the import question is up: the start menu's text showed through
   // it and read as one muddle (Mitchell, 18 Nov).
-  const showUploadHint = !hasDrawings && !arenaOpen && !pendingImport && !describeOpen
+  // Not while a drawer is open: the start chips are centred and sat on top of
+  // the drawer's own buttons (the drawer has Start buttons of its own).
+  const anyDrawerOpen = settingsDrawerOpen || buildDrawerOpenForHint || askDrawerOpen
+  const showUploadHint = !hasDrawings && !arenaOpen && !pendingImport && !describeOpen && !anyDrawerOpen
 
   /**
    * A FILE IS NOT AN ANSWER TO "WHO FINDS THE WALLS?" — SO ASK.
@@ -1415,6 +1432,14 @@ export default function WorkspaceLayout() {
       />
       {jobsOpen && <ProjectLibrary onClose={() => setJobsOpen(false)} />}
 
+      {/* A FAILED SAVE SAYS SO. SaveStatus was only ever mounted in AppShell,
+          and AppShell was imported by nothing, so a device out of room looked
+          exactly like a saved job. It lives here now, under the top icons,
+          and renders nothing while the autosave works. */}
+      <div className={styles.saveStatusSlot}>
+        <SaveStatus onOpenJobs={() => setJobsOpen(true)} />
+      </div>
+
       {/* RIGHT drawer — Settings & view. Always mounted so its tab stays on the
           edge; the body retracts off-screen until opened. The Explode control
           folds in here (single home — no separate floating bar). */}
@@ -1434,31 +1459,43 @@ export default function WorkspaceLayout() {
         open={settingsDrawerOpen && !traceMode}
         onToggle={() => setDrawerOpen('settings', !settingsDrawerOpen)}
       >
-        <SettingsContent />
-        <div className={styles.specDivider} />
-        <p className={styles.sectionTitle}>Tools</p>
-        <button className={styles.specBtn} onClick={() => { setDrawerOpen('settings', false); startGuidedTour() }}>🎓 Guided tutorial</button>
+        {/* START SOMETHING first: the jobs you open Settings to begin. They
+            sat under twenty settings sections, past the "last thing in the
+            drawer" credit. */}
+        <p className={styles.settingsGroup}>Start</p>
         <button className={styles.specBtn} onClick={() => fileInputRef.current?.click()}>Open a plan</button>
         {/* DRAW IT, WITH A PLAN ALREADY OPEN: the same drawing tool, on the plan. */}
         <button className={styles.specBtn} onClick={drawIt}>✏ Draw walls</button>
         {/* DESCRIBE IT: a new job from a typed or spoken description. */}
         <button className={styles.specBtn} onClick={() => { setDrawerOpen('settings', false); setDescribeOpen(true) }}>Describe a new job</button>
         <PresetPanel onLoad={handleLoadPreset} />
+        <button className={styles.specBtn} onClick={() => { setDrawerOpen('settings', false); startGuidedTour() }}>🎓 Guided tutorial</button>
+        <div className={styles.specDivider} />
+        <SettingsContent />
+        <div className={styles.specDivider} />
+        <p className={styles.settingsGroup}>Tools</p>
         <button className={styles.specBtn} onClick={recalibrate}>
-          {calibrationMode ? 'Calibrating…' : 'Recalibrate'}
+          {calibrationMode ? 'Calibrating…' : 'Recalibrate the scale'}
         </button>
         <button className={styles.specBtn} onClick={reRunWizard}>Re-run Wizard</button>
-        <p className={styles.sectionTitle}>Annotate &amp; Export</p>
+        <p className={styles.sectionTitle}>Annotate &amp; share</p>
         <button className={styles.specBtn} onClick={() => setAnnotateMode(!annotateMode)}>
           {annotateMode ? 'Stop annotating' : 'Annotate'}
         </button>
-        <button className={styles.specBtn} onClick={sharePng}>Share PNG</button>
-        <button className={styles.specBtn} onClick={() => fileInputRef.current?.click()}>Export</button>
+        {/* One share. "Export" beside it opened the file picker, i.e. Open a
+            plan under another name: a button that did not do what it said. */}
+        <button className={styles.specBtn} onClick={sharePng}>Share picture</button>
         <AnnotationPanel />
         <p className={styles.sectionTitle}>Material takeoff</p>
         <TakeoffContent />
         <p className={styles.sectionTitle}>Unit converter</p>
         <ConverterPanel />
+        <div className={styles.specDivider} />
+        <button className={styles.resetBtn} onClick={() => { useUISettingsStore.getState().reset(); useConfigStore.getState().reset() }}>Reset settings to defaults</button>
+        {/* The website. Last thing in the drawer on purpose: in the Play build
+            there is no URL bar, so this is the only route out to the site, but it
+            must never sit above the controls people came for. */}
+        <StudioCredit />
       </EdgeDrawer>
 
       {/* Ask is panel-less: a floating bottom overlay (AskAI positions itself),

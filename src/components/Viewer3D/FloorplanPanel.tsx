@@ -4,6 +4,7 @@
  * Shows exactly one contextual prompt at a time. No panels, no headers,
  * no dense button grids — just the next action the user needs to take.
  */
+import { showCeilingsFramed } from '../Layout/ceilingsWorkflow'
 import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '../../store/useAppStore'
 import { useUISettingsStore } from '../../store/useUISettingsStore'
@@ -1024,7 +1025,25 @@ export default function FloorplanPanel() {
           </div>
         )
       })()}
-      {tracingActive && showSteps && !wallNudge && !drawStubs && (
+      {/* ▭ CEILINGS & BULKHEADS: its own bar, like Stub. One line says what to
+          do, Walls goes back to drawing, Done stands the walls and shows the
+          ceilings framed. Height and bulkheads are set on the room itself. */}
+      {tracingActive && showSteps && !wallNudge && !drawStubs && drawRooms && (
+        <div className={styles.traceBar} data-trace-bar role="group" aria-label="Ceilings and bulkheads">
+          <span className={styles.traceBarHint}>Tap a room to frame its ceiling</span>
+          <button className={styles.traceBarBtn}
+            onClick={() => useFloorplanLocalStore.getState().setDrawRooms(false)}
+            title="Back to drawing walls">
+            ← Walls
+          </button>
+          <button className={`${styles.traceBarBtn} ${styles.traceBarBuild}`}
+            onClick={() => { cancelTracing(); setPlanView(false); standWalls(); showCeilingsFramed() }}
+            title="Done: stand the walls and show the ceilings framed, roof lifted off">
+            ✓ Done
+          </button>
+        </div>
+      )}
+      {tracingActive && showSteps && !wallNudge && !drawStubs && !drawRooms && (
         <div className={styles.traceBar} data-trace-bar>
           {/* ONE ROW. At 360 wide these used to wrap into four rows and cover the
               bottom third of the plan. The tools scroll sideways in one row (a
@@ -1176,10 +1195,10 @@ export default function FloorplanPanel() {
                 st.setTraceStart(null)
                 st.setDrawRooms(!drawRooms)
               }}
-              title={drawRooms ? 'Back to drawing walls' : 'Tap a room to set its ceiling height or add a bulkhead'}
+              title="Ceilings & bulkheads: tap a room to set its ceiling height or add a bulkhead"
               aria-pressed={drawRooms}
             >
-              {drawRooms ? '✏ Draw' : '▭ Rooms'}
+              ▭ Ceilings
             </button>
           )}
           {/* ▱ BALCONY — tap an outside wall where it starts and where it ends. */}

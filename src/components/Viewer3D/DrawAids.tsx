@@ -88,6 +88,13 @@ const CHIP_ROW: CSSProperties = {
   maxWidth: 'min(340px, calc(100vw - var(--rail-w, 44px) - 24px))',
 }
 
+/** A − value + group in a room chip: kept on one line, plain text over the model. */
+const SIZE_GROUP: CSSProperties = { display: 'inline-flex', alignItems: 'center', whiteSpace: 'nowrap' }
+const SIZE_TEXT: CSSProperties = {
+  padding: '0 4px', color: 'var(--bp-text, #f1f5f9)', textShadow: 'var(--ink-on-model)',
+  fontSize: 14, fontWeight: 700,
+}
+
 const _v = new THREE.Vector3()
 function toScreen(p: P3, camera: THREE.Camera, size: { width: number; height: number }) {
   _v.set(p[0], p[1], p[2]).project(camera)
@@ -639,6 +646,7 @@ export function WallEditAids({
  */
 export function RoomAids({
   toWorld, picked, labels, bulkLines, heightText, bulkMode, onTypedHeight, onBulkMode, onReset,
+  bulkSize, onBulkSize,
 }: {
   toWorld: (px: PX) => P3
   /** The picked room's floor, as print-px rectangles, and where its chip goes. */
@@ -652,6 +660,10 @@ export function RoomAids({
   onTypedHeight: (text: string) => boolean
   onBulkMode: (on: boolean) => void
   onReset: (() => void) | null
+  /** The picked room's bulkhead size, inches, and its unit text; null while
+   *  it has none. Set here, on the room, not in Settings. */
+  bulkSize?: { dropIn: number; depthIn: number } | null
+  onBulkSize?: (size: { dropIn?: number; depthIn?: number }) => void
 }) {
   const chip = useChipClear()
   const [typing, setTyping] = useState(false)
@@ -695,7 +707,21 @@ export function RoomAids({
           <div ref={chip} className={styles.ctx} role="group" aria-label="Picked room" style={CHIP_ROW}>
             {bulkMode ? (
               <>
-                <span style={{ padding: '0 4px' }}>Tap the walls it runs along</span>
+                <span style={SIZE_TEXT}>{bulkSize ? 'Tap a wall to add or remove' : 'Tap the walls it runs along'}</span>
+                {bulkSize && onBulkSize && (
+                  <>
+                    <span style={SIZE_GROUP}>
+                      <Tap className={styles.ctxBtn} onTap={() => onBulkSize({ dropIn: Math.max(4, bulkSize.dropIn - 1) })} aria-label="Bulkhead drop one inch less"><span>−</span></Tap>
+                      <span style={SIZE_TEXT} aria-live="polite">Drop {bulkSize.dropIn}″</span>
+                      <Tap className={styles.ctxBtn} onTap={() => onBulkSize({ dropIn: Math.min(36, bulkSize.dropIn + 1) })} aria-label="Bulkhead drop one inch more"><span>+</span></Tap>
+                    </span>
+                    <span style={SIZE_GROUP}>
+                      <Tap className={styles.ctxBtn} onTap={() => onBulkSize({ depthIn: Math.max(8, bulkSize.depthIn - 2) })} aria-label="Bulkhead depth two inches less"><span>−</span></Tap>
+                      <span style={SIZE_TEXT} aria-live="polite">Depth {bulkSize.depthIn}″</span>
+                      <Tap className={styles.ctxBtn} onTap={() => onBulkSize({ depthIn: Math.min(60, bulkSize.depthIn + 2) })} aria-label="Bulkhead depth two inches more"><span>+</span></Tap>
+                    </span>
+                  </>
+                )}
                 <Tap className={styles.ctxBtn} onTap={() => onBulkMode(false)} aria-label="Done adding bulkheads"><span>Done</span></Tap>
               </>
             ) : typing ? (
