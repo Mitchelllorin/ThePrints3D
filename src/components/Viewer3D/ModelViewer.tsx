@@ -128,6 +128,32 @@ function WebGLContextGuard({ onLost, onRestored }: { onLost: () => void; onResto
   return null
 }
 
+/**
+ * ZOOMING IN ON A BIG PRINT. A five-storey, 90-unit building fitted to one
+ * sheet puts its scale bar a few centimetres long in the model, and the camera
+ * stopped 1 m away (near plane 0.3 m), so the bar could never be zoomed up big
+ * enough to tap its ends. While setting the scale or drawing on the plan the
+ * camera may come in to CLOSE_UP_MIN_DISTANCE, with the near plane pulled in to
+ * match; on the 3D model it goes back to 1 m / 0.3 m, which the thin layered
+ * surfaces need (see the near/far note on the Canvas).
+ */
+const CLOSE_UP_MIN_DISTANCE = 0.05
+function CloseUpNear({ closeUp }: { closeUp: boolean }) {
+  const camera = useThree((s) => s.camera)
+  const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => {
+    const cam = camera as THREE.PerspectiveCamera
+    if (!cam.isPerspectiveCamera) return
+    const near = closeUp ? 0.01 : 0.3
+    if (cam.near !== near) {
+      cam.near = near
+      cam.updateProjectionMatrix()
+      invalidate()
+    }
+  }, [camera, closeUp, invalidate])
+  return null
+}
+
 function CameraRig() {
   const { camera } = useThree()
   const initialized = useRef(false)
@@ -753,6 +779,9 @@ export default function ModelViewer() {
   // Read here too (DrawerRecenter has its own copy) so the idle spin can stand
   // down while the plan is being calibrated.
   const calibratingNow = useAppStore((s) => s.floorplanOverlay.calibrationMode)
+  // Setting the scale and drawing on the plan zoom in far closer than the
+  // model ever needs: see CloseUpNear.
+  const closeUp = calibratingNow || traceMode || planView
   const tracePaused    = useFloorplanLocalStore((s) => s.tracePaused)
   const placeObjectType = useFloorplanLocalStore((s) => s.placeObjectType)
   const [exportOpen, setExportOpen]     = useState(false)
@@ -1178,6 +1207,7 @@ export default function ModelViewer() {
           onRestored={() => setGlLost(false)}
         />
         <CameraRig />
+        <CloseUpNear closeUp={closeUp} />
         <PrintAutoFrame />
         <DrawerRecenter />
         {/* Live workspace background — drives the canvas clear colour. */}
@@ -1296,7 +1326,7 @@ export default function ModelViewer() {
           rotateSpeed={0.6}
           panSpeed={0.7}
           zoomSpeed={0.7}
-          minDistance={1}
+          minDistance={closeUp ? CLOSE_UP_MIN_DISTANCE : 1}
           maxDistance={200}
           enablePan={panEnabled}
           screenSpacePanning

@@ -24,6 +24,7 @@ import { DRAW, arcWalls, bulgeForRadius, arcOf, curveBayMm, endsOf, isDoubleTap,
 import { circleString } from '../../services/drawItPlan'
 import { formatMeasureMm } from '../../services/unitConverter'
 import { useAppStore } from '../../store/useAppStore'
+import ScreenDot from './ScreenDot'
 import { useConfigStore } from '../../store/useConfigStore'
 import { useFloorplanLocalStore, defaultWallTypeForRole, FRAMING_TO_WALLTYPE, type DragState } from '../../store/useFloorplanLocalStore'
 import { inferWallRole, perimeterTest } from '../../services/wallFacing'
@@ -112,7 +113,9 @@ function TraceArrow({ start, end, color = '#38bdf8' }: {
   const dx = end[0] - start[0]
   const dz = end[2] - start[2]
   const len = Math.hypot(dx, dz)
-  if (len < 0.05) return null
+  // No cutoff in metres: on a big building fitted to one sheet, the scale bar
+  // you measure can be a few centimetres in the model, and the arrow vanished.
+  if (len < 1e-5) return null
 
   const theta = Math.atan2(dz, dx)
   const barbLen = Math.min(0.5, len * 0.35)
@@ -3097,10 +3100,7 @@ export default function FloorplanOverlay() {
       ))}
 
       {traceMode && traceStyle === 'line' && traceStart && (
-        <mesh position={planeLocalToTrace(traceStart)}>
-          <sphereGeometry args={[0.09, 16, 16]} />
-          <meshBasicMaterial color={activeLineColor} />
-        </mesh>
+        <ScreenDot position={planeLocalToTrace(traceStart)} radiusPx={6} color={activeLineColor} />
       )}
 
       {/* Placement catcher — a huge inside-out sphere AROUND the scene so the
@@ -3256,14 +3256,13 @@ export default function FloorplanOverlay() {
               </mesh>
             )}
             {([['start', a], ['end', b]] as const).map(([which, p]) => (
-              <mesh
+              <ScreenDot
                 key={which}
                 position={[p[0], 0.1, p[2]]}
+                radiusPx={12}
+                color="#facc15"
                 onPointerDown={(e) => onDragStart(e, { kind: 'wall-end', wallIndex: idx, end: which } as DragState)}
-              >
-                <sphereGeometry args={[0.14, 16, 12]} />
-                <meshBasicMaterial color="#facc15" />
-              </mesh>
+              />
             ))}
           </group>
         )
@@ -3377,16 +3376,10 @@ export default function FloorplanOverlay() {
           just the measuring arrow between them. Amber dots at each tapped point
           (coplanar with the lifted print via planeLocalToTrace). */}
       {overlay.calibrationMode && calibrationA && (
-        <mesh position={planeLocalToTrace(calibrationA)}>
-          <sphereGeometry args={[0.13, 18, 18]} />
-          <meshBasicMaterial color="#f59e0b" />
-        </mesh>
+        <ScreenDot position={planeLocalToTrace(calibrationA)} radiusPx={6} color="#f59e0b" />
       )}
       {overlay.calibrationMode && calibrationB && (
-        <mesh position={planeLocalToTrace(calibrationB)}>
-          <sphereGeometry args={[0.13, 18, 18]} />
-          <meshBasicMaterial color="#f59e0b" />
-        </mesh>
+        <ScreenDot position={planeLocalToTrace(calibrationB)} radiusPx={6} color="#f59e0b" />
       )}
     </>
   )
