@@ -696,17 +696,52 @@
      on "Square". A row keeps them to the bottom band. Every control still
      starts at the same left edge. The explode column is off while tracing
      (WorkspaceLayout hides it in trace mode), so the row may use the width. */
+  /* ONE ROW, never more. Wrapping upward put four rows of 48px controls over
+     the bottom third of a 360×640 plan. The tools scroll sideways in
+     .traceBarScroll; Frame it sits after it, pinned, so it is always on screen. */
   flex-direction: row;
-  flex-wrap: wrap-reverse;
-  align-items: flex-end;
-  /* Rows touch (each control already has its 48px target); a small gap
-     between controls in a row. */
-  gap: 0 2px;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
   padding: 2px;
   background: none;
   border: none;
-  pointer-events: all;
+  /* The bar spans to the right edge so the row can use it, but only its
+     controls take taps: the plan under the empty part stays drawable. */
+  pointer-events: none;
+  right: calc(8px + env(safe-area-inset-right, 0px));
   max-width: calc(100vw - var(--rail-w, 44px) - 16px);
+}
+.traceBar > * { pointer-events: auto; }
+.traceBarScroll {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 0 1 auto;           /* as wide as its buttons, and no wider */
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+.traceBarScroll::-webkit-scrollbar { display: none; }
+/* In the row nothing squashes: it scrolls instead. (The wall-type chip still
+   caps itself at 42vw with an ellipsis for a very long label.) */
+.traceBarScroll > * { flex-shrink: 0; }
+/* The fade says there is more that way; it shows only where there is. */
+.traceBarScroll[data-more='right'] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+.traceBarScroll[data-more='left'] {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+}
+.traceBarScroll[data-more='both'] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
 }
 .traceBarChip {
   display: flex;
