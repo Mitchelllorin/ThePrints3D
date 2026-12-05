@@ -218,6 +218,7 @@ function activeDrywallConfig(): DrywallConfig {
 
 import { DEFAULT_WALL_DETECTION_CONFIG, type WallDetectionConfig } from './wallDetectionConfig'
 import { createDrawnProject, type DrawnProjectSpec } from '../services/drawnProject'
+import { spaceAlongWall, type DescribeBuild, type SheetSide } from '../services/describe/describePlan'
 import { overlayPixelToWorld } from '../services/wallFramingPlan'
 import { planRegisters, planSource, planRuns, TRADE_LINES, type Trade, type PlannedObject } from '../services/mepWorkflow'
 import { createPresetDrawing, type PresetDifficulty } from '../services/presetDrawings'
@@ -705,6 +706,10 @@ interface AppState {
   /** Draw it, for a shed: the drawn project, walls stood, the roof on and the
    *  door hung in the front wall — all one undo step. */
   frameShed: (spec: DrawnProjectSpec, shed: { roof: string; pitch: string; doorWidthM: number }) => void
+  /** Describe it: the drawn project from a description the General has
+   *  finished asking about — framing settings, floor, openings hung, walls
+   *  stood, roof on. One undo step. Returns the openings that did not fit. */
+  buildFromDescription: (build: DescribeBuild) => { placed: number; unplaced: string[] }
   /** Run the General's electrical pass on a storey. Returns how many devices
    *  it placed, so the caller can say so. One undo step. */
   autoPlaceElectrical: (level?: number) => number
@@ -2953,6 +2958,95 @@ export const useAppStore = create<AppState>()(
         get().standWalls()
         get().putRoofOn({ element: shed.roof, pitch: shed.pitch })
       })
+    },
+
+    /**
+     * DESCRIBE IT — the same landing as frameShed, from what the user said.
+     *
+     * Settings first, so the walls are framed at the height, size and spacing
+     * the description gave. Then the drawn project, the openings hung BEFORE
+     * the walls stand (the framer frames round the openings it is handed),
+     * the walls stood and the roof put on. Everything stays editable: these
+     * are the user's own walls and openings, exactly as if drawn by hand.
+     *
+     * A shape that is not a rectangle opens the drawing tools on a blank sheet
+     * instead; the settings still apply, and the General carries on from there.
+     */
+    buildFromDescription: (build) => {
+      const cfg = useConfigStore.getState()
+      const patch: Parameters<typeof cfg.set>[0] = {}
+      if (build.config.ceilingHeightM) patch.ceilingHeightM = build.config.ceilingHeightM
+      if (build.config.studSpacingIn) patch.studSpacingIn = build.config.studSpacingIn
+      if (build.config.defaultStudSize) patch.defaultStudSize = build.config.defaultStudSize
+      if (build.config.framingMaterial) patch.framingMaterial = build.config.framingMaterial
+      if (build.config.steelWidth) patch.steelWidth = build.config.steelWidth
+      cfg.set(patch)
+
+      const unplaced: string[] = []
+      let placed = 0
+      asOneUndo(() => {
+        get().startDrawnProject(build.drawn)
+        if (build.drawOutline) return
+
+        if (build.joistElement) {
+          const el = build.joistElement
+          set((s) => { for (const a of s.floorsAreas) if (a.elementType === '2x10') a.elementType = el })
+        }
+
+        const st = get()
+        const drawing = st.drawings.find((d) => d.id === st.floorplanOverlay.drawingId)
+        if (drawing && build.openings.length) {
+          const mmPerPx = drawing.scaleMmPerPx ?? 10
+          const toWorld = overlayPixelToWorld(st.floorplanOverlay, drawing.rasterWidth ?? 1400, drawing.rasterHeight ?? 900)
+          const horiz = drawing.parsedWalls.filter((w) => Math.abs(w.y2 - w.y1) < 1)
+          const vert = drawing.parsedWalls.filter((w) => Math.abs(w.x2 - w.x1) < 1)
+          const pick = (list: ParsedWall[], key: (w: ParsedWall) => number, max: boolean) =>
+            list.reduce<ParsedWall | null>((a, w) => (!a || (max ? key(w) > key(a) : key(w) < key(a)) ? w : a), null)
+          const wallFor: Record<SheetSide, ParsedWall | null> = {
+            top: pick(horiz, (w) => w.y1, false),
+            bottom: pick(horiz, (w) => w.y1, true),
+            left: pick(vert, (w) => w.x1, false),
+            right: pick(vert, (w) => w.x1, true),
+          }
+          for (const side of ['top', 'bottom', 'left', 'right'] as const) {
+            const here = build.openings.filter((o) => o.side === side)
+            const wall = wallFor[side]
+            if (!here.length) continue
+            if (!wall) { unplaced.push(...here.map((o) => o.label)); continue }
+            // Run every wall the same way — left to right, top to bottom — so a
+            // door's yaw means the same thing on every side.
+            const flip = side === 'top' || side === 'bottom' ? wall.x2 < wall.x1 : wall.y2 < wall.y1
+            const ax = flip ? wall.x2 : wall.x1, ay = flip ? wall.y2 : wall.y1
+            const bx = flip ? wall.x1 : wall.x2, by = flip ? wall.y1 : wall.y2
+            const lenPx = Math.hypot(bx - ax, by - ay)
+            const lenM = (lenPx * mmPerPx) / 1000
+            const { centres, unplaced: miss } = spaceAlongWall(lenM, here.map((o) => o.widthM))
+            for (const i of miss) unplaced.push(here[i].label)
+            const a = toWorld(ax, ay), b = toWorld(bx, by)
+            const yaw = -Math.atan2(b.z - a.z, b.x - a.x)
+            here.forEach((o, i) => {
+              if (!Number.isFinite(centres[i])) return
+              const t = centres[i] / lenM
+              const pxX = ax + (bx - ax) * t, pxY = ay + (by - ay) * t
+              const { x, z } = toWorld(pxX, pxY)
+              const item = getCatalogItem(o.type)
+              const baseW = item?.defaultW ?? 0.9144, baseH = item?.defaultH ?? 2.032
+              st.addPlacedObject({
+                id: `described-${o.type}-${genId()}`,
+                type: o.type, subtype: o.subtype,
+                x, z, rotationY: yaw,
+                scaleX: o.widthM / baseW, scaleY: o.heightM / baseH, scaleZ: 1,
+                label: o.label, pxX, pxY, level: 0,
+                ...(o.type === 'door' ? { swingSide: 'in' as const } : {}),
+              })
+              placed++
+            })
+          }
+        }
+        get().standWalls()
+        if (build.roof) get().putRoofOn(build.roof)
+      })
+      return { placed, unplaced }
     },
 
     standWalls: () => {

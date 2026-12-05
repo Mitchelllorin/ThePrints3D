@@ -44,6 +44,13 @@
          optional Ask AI feature. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- RECORD_AUDIO: Describe it's mic button only, asked for the first time the
+         mic is tapped. Speech goes to the phone's own recogniser through
+         @capacitor-community/speech-recognition (whose manifest also merges this
+         permission and the RecognitionService query); nothing is recorded or
+         stored by the app. The text field works without it. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <!-- No photo/video permissions. Drawings are imported through the system file
          and photo picker (the WebView file input), which needs no storage
          permission. Google Play rejected READ_MEDIA_IMAGES under the Photo and

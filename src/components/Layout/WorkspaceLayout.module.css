@@ -1429,6 +1429,18 @@
   white-space: nowrap;
 }
 .drawItChip:hover { filter: brightness(1.08); }
+/* Describe it, beside Draw it: a text button, not a second big chip. */
+.describeLink {
+  min-height: 48px;
+  padding: 0 12px;
+  background: none;
+  border: none;
+  color: var(--bp-accent, #38bdf8);
+  font-size: 14px;
+  font-weight: 700;
+  text-shadow: var(--ink-on-model);
+  cursor: pointer;
+}
 .drawItNote {
   color: rgba(4, 18, 31, 0.72);
   font-size: 13px;
