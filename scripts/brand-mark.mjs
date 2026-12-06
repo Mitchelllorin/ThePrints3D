@@ -20,6 +20,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { CAP_FIT, DIGIT_ADVANCE, contours } from '../src/brand/flatTop.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const out = (f, s) => { writeFileSync(resolve(root, 'public/brand', f), s); console.log('wrote public/brand/' + f) }
@@ -191,12 +192,75 @@ out('maskable.svg', svg(512, `<rect width="512" height="512" fill="#0f172a"/>\n 
 out('adaptive-foreground.svg', svg(512, `<g ${fit(0.8)}>\n  ${house({ grid: false })}\n  </g>`, false))
 out('adaptive-background.svg', `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><rect width="512" height="512" fill="#0f172a"/></svg>\n`)
 
-// splash — replace the house group, keep the rest of the file (ground, wordmark)
+// ── THE SPLASH WORDMARK ─────────────────────────────────────────────────────
+// Drawn as paths, not <text>: the same typeface the in-app 3D wordmark uses
+// (Helvetiker bold) and the same DRAWN flat-top 3 at the letters' full height
+// (src/brand/flatTop.ts), so the splash cannot fall back to a system font's
+// round 3 or set the 3 smaller than the letters.
+const font = JSON.parse(readFileSync(resolve(root, 'public/fonts/helvetiker_bold.typeface.json'), 'utf8'))
+
+/** One typeface glyph as an SVG path at (x0, baseline), scale k (font units -> px, y flipped). */
+function glyphPath(ch, x0, base, k) {
+  const g = font.glyphs[ch]
+  if (!g?.o) return ''
+  const t = g.o.trim().split(/\s+/)
+  const X = (v) => f(x0 + Number(v) * k), Y = (v) => f(base - Number(v) * k)
+  let d = '', i = 0
+  while (i < t.length) {
+    const c = t[i++]
+    if (c === 'm') d += `M${X(t[i++])} ${Y(t[i++])}`
+    else if (c === 'l') d += `L${X(t[i++])} ${Y(t[i++])}`
+    else if (c === 'q') { const x = t[i++], y = t[i++], cx = t[i++], cy = t[i++]; d += `Q${X(cx)} ${Y(cy)} ${X(x)} ${Y(y)}` }
+    else if (c === 'b') { const x = t[i++], y = t[i++], c1x = t[i++], c1y = t[i++], c2x = t[i++], c2y = t[i++]; d += `C${X(c1x)} ${Y(c1y)} ${X(c2x)} ${Y(c2y)} ${X(x)} ${Y(y)}` }
+  }
+  return d
+}
+
+function wordmark({ cx, base, cap }) {
+  const k = cap / 1013 // Helvetiker bold capitals stand 1013 units
+  const SHEAR = 0.26   // the italic lean, as in the 3D wordmark
+  const GAP = 60 * k
+  const words = [
+    { text: 'The', color: '#2f80ff', shear: 0 },
+    { text: 'Prints', color: '#ffa033', shear: SHEAR },
+    { text: '3D', color: '#2fe070', shear: 0 },
+  ]
+  const adv = (ch) => (ch === '3' ? DIGIT_ADVANCE : font.glyphs[ch].ha) * k
+  const widths = words.map((w) => [...w.text].reduce((a, ch) => a + adv(ch), 0))
+  // a leaning word pushes the next one on by its lean, so nothing touches
+  // (Prints ends in a lowercase s, so the lean that matters is at x-height.)
+  const lean = words.map((w) => w.shear * cap * 0.6)
+  const total = widths.reduce((a, b) => a + b, 0) + GAP * 2 + lean[1]
+  let x = cx - total / 2
+  const parts = []
+  words.forEach((w, wi) => {
+    const shapes = []
+    let gx = x
+    for (const ch of w.text) {
+      if (ch === '3') {
+        const s3 = k * CAP_FIT
+        for (const c of contours('3')) shapes.push(`M${c.map(([px, py]) => `${f(gx + px * s3)} ${f(base - py * s3)}`).join(' L')} Z`)
+      } else shapes.push(glyphPath(ch, gx, base, k))
+      gx += adv(ch)
+    }
+    // shear about the baseline: x' = x - shear * (y - base)
+    const tf = w.shear ? ` transform="matrix(1 0 ${-w.shear} 1 ${f(w.shear * base)} 0)"` : ''
+    parts.push(`<g fill="${w.color}"${tf}>${shapes.map((d) => `<path d="${d}"/>`).join('')}</g>`)
+    x += widths[wi] + GAP + lean[wi]
+  })
+  return `<g aria-label="ThePrints3D">\n    ${parts.join('\n    ')}\n  </g>`
+}
+
+// cap 126 keeps the wordmark ~1030 px wide: a portrait phone's CENTER_CROP
+// shows only the middle ~1230 px of this 2732 square.
+// splash — replace the house group and the wordmark; keep the ground and notes
 const splashPath = resolve(root, 'public/brand/splash.svg')
 const splash = readFileSync(splashPath, 'utf8')
 const start = splash.indexOf('<g transform="translate(1366,1180)')
 const end = splash.indexOf('<!-- wordmark')
 if (start < 0 || end < 0) throw new Error('splash.svg: could not find the house group to replace')
 const splashHouse = `<g transform="translate(1366,1180) scale(1.7) translate(-256,-${ART_CY})">\n  ${DEFS.replace(/id="(\w+)"/g, 'id="s$1"').replace(/url\(#(\w+)\)/g, 'url(#s$1)')}\n  ${house({ gridStroke: '#31507f', gridOpacity: 0.8, mask: false }).replace(/url\(#(\w+)\)/g, 'url(#s$1)')}\n  </g>\n\n  `
-writeFileSync(splashPath, splash.slice(0, start) + splashHouse + splash.slice(end))
-console.log('wrote public/brand/splash.svg (house only; wordmark kept)')
+const splashWord = `<!-- wordmark: The (blue) · Prints (orange, italic) · 3D (green), drawn from
+       Helvetiker bold with the flat-top 3 at full cap height (scripts/brand-mark.mjs) -->\n  ${wordmark({ cx: 1366, base: 1700, cap: 126 })}\n</svg>\n`
+writeFileSync(splashPath, splash.slice(0, start) + splashHouse + splashWord)
+console.log('wrote public/brand/splash.svg')

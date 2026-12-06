@@ -83,8 +83,8 @@ function arcBand(
   return [...out, ...back.reverse()]
 }
 
-/** The prisms each glyph is made of, in the authored 1000-unit frame. */
-function contours(digit: FlatTopDigit): Pt[][] {
+/** The prisms each glyph is made of, in the authored 1000-unit frame (y up). */
+export function contours(digit: FlatTopDigit): Pt[][] {
   switch (digit) {
     case '3': {
       // Flat top bar, then a diagonal leaning left as it descends, then the
