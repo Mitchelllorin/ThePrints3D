@@ -1552,3 +1552,27 @@
   text-transform: uppercase;
   color: var(--bp-accent, #38bdf8);
 }
+
+/* − / + in a settings row: an outlined glyph with a 48px target. */
+.stepBtn {
+  min-width: 48px;
+  min-height: 48px;
+  background: none;
+  border: 0;
+  color: var(--bp-text, #f1f5f9);
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Tall buildings: the floor buttons two to a row, so the column stays clear of
+   the brightness slider below it. Caption and All span the row. */
+.floorBarGrid {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  justify-items: center;
+  gap: 0 2px;
+}
+.floorBarGrid > :nth-child(-n + 2) {
+  grid-column: 1 / -1;
+}

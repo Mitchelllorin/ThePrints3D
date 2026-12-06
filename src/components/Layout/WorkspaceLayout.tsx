@@ -8,6 +8,7 @@ import DetectedWallsPanel from './DetectedWallsPanel'
 import ProjectLibrary from '../Projects/ProjectLibrary'
 import SaveStatus from './SaveStatus'
 import { startCeilingsWorkflow } from './ceilingsWorkflow'
+import BuildingSetup from './BuildingSetup'
 import { listPresetDefinitions, presetStair, type PresetDifficulty } from '../../services/presetDrawings'
 import { overlayPixelToWorld } from '../../services/wallFramingPlan'
 import { skipReading } from '../../services/drawingProcessor'
@@ -235,6 +236,12 @@ function SettingsContent() {
           modal (a second copy of the colours and grid) was never mounted and is
           gone, and Steel now shows inside Framing only on a steel job. */}
       <p className={styles.settingsGroup}>This job</p>
+      {/* NEW BUILDING: a multi-family job set up in one place, with the BC
+          size check live. See BuildingSetup. */}
+      <CollapsibleSection id="building" title="Multi-family building" openId={openId} setOpenId={setOpenId}>
+        <BuildingSetup />
+      </CollapsibleSection>
+
       <CollapsibleSection id="units" title="Units & calibration" openId={openId} setOpenId={setOpenId}>
         <Select label="Active unit" val={cfg.activeUnit} options={UNIT_OPTIONS} onChange={(v) => setCfg({ activeUnit: v as ActiveUnit })} />
         <Select label="Format" val={cfg.lengthFormat} options={LENGTH_FORMAT_OPTIONS} onChange={(v) => setCfg({ lengthFormat: v as LengthFormat })} />
@@ -2005,7 +2012,9 @@ export default function WorkspaceLayout() {
             edge and take turns rather than competing for it. */}
         {hasDrawings && !calibrationMode && !traceMode && availableFloors.length > 1
           && !(editMode && selectionEdit) && (
-          <div className={styles.floorBar}>
+          // More than three floors go two to a row: a 5- or 6-storey column of
+          // 48px buttons ran down into the brightness slider.
+          <div className={`${styles.floorBar} ${availableFloors.length > 3 ? styles.floorBarGrid : ''}`}>
             <span className={styles.editRailCaption}>Floor</span>
             <button
               className={`${styles.floorBtn} ${isolatedFloor === null && ghostedLevels.length === 0 ? styles.floorBtnActive : ''}`}

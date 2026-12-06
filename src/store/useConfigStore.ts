@@ -111,6 +111,16 @@ export interface AppConfig {
    *  kitchen run; deeper for a main duct. */
   bulkheadDepthIn: number
 
+  // ── Multi-family building (BCBC 2024 Part 3) ──────────────────────────────
+  /** Wood storeys above grade (or above the podium). */
+  mfStoreys: number
+  /** A concrete podium (storage garage) under the wood storeys: BCBC 3.2.1.2. */
+  mfPodium: boolean
+  /** Sprinklered throughout: required for wood up to 6 storeys, 3.2.2.51.(1)(a). */
+  mfSprinklered: boolean
+  /** Suites on a typical floor. */
+  mfSuitesPerFloor: number
+
   // ── Framing ─────────────────────────────────────────────────────────────────
   /** Global stud spacing, on-centre (inches). */
   studSpacingIn: 16 | 24
@@ -171,6 +181,10 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   // now adjustable. See buildSpecialFeatures. 
   bulkheadDropIn: 11,
   bulkheadDepthIn: 24,
+  mfStoreys: 5,
+  mfPodium: true,
+  mfSprinklered: true,
+  mfSuitesPerFloor: 16,
   studSpacingIn: 16,
   defaultStudSize: '2x4',
   cornerType: 'three-stud',
