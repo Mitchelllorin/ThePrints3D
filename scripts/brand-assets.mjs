@@ -40,14 +40,27 @@ const TARGETS = [
   ['splash.svg', 'android/app/src/main/res/drawable/splash.png', 2048],
 ]
 
-const browser = await chromium.launch()
+// Android launcher, every density, straight from the same SVGs, so the icon on
+// the phone is the mark and not a picture cut from somewhere else.
+// [density, legacy px, adaptive-layer px]
+const DENSITIES = [['mdpi', 48, 108], ['hdpi', 72, 162], ['xhdpi', 96, 216], ['xxhdpi', 144, 324], ['xxxhdpi', 192, 432]]
+for (const [d, px, layer] of DENSITIES) {
+  const dir = `android/app/src/main/res/mipmap-${d}`
+  TARGETS.push(['icon.svg', `${dir}/ic_launcher.png`, px])
+  TARGETS.push(['icon.svg', `${dir}/ic_launcher_round.png`, px, 'round'])
+  TARGETS.push(['adaptive-foreground.svg', `${dir}/ic_launcher_foreground.png`, layer])
+}
 
-for (const [src, out, size] of TARGETS) {
+// CHROMIUM_PATH lets a machine whose browser build differs from the pinned
+// Playwright point at the one it has.
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {})
+
+for (const [src, out, size, shape] of TARGETS) {
   const svg = readFileSync(brand(src), 'utf8')
   const page = await browser.newPage({ viewport: { width: size, height: size } })
   // Transparent ground so a mark with no tile keeps its alpha.
   await page.setContent(
-    `<style>html,body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>${svg}`,
+    `<style>html,body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px${shape === 'round' ? ';border-radius:50%' : ''}}</style>${svg}`,
   )
   await page.waitForTimeout(120)
   const buf = await page.screenshot({ omitBackground: true })
@@ -59,4 +72,4 @@ for (const [src, out, size] of TARGETS) {
 }
 
 await browser.close()
-console.log('\nDone. Android densities: npm run cap:assets')
+console.log('\nDone.')
