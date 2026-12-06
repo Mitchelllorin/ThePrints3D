@@ -23,7 +23,7 @@ import { isDrawnSheet } from '../../services/drawnProject'
 import { planViewCamera } from '../../services/builtScene'
 import {
   TRACE_LAYER_ORDER, LAYER_COLORS, LAYER_LABELS, LAYER_TRACE_HINT, PRO_TRACE_LAYERS,
-  PLUMBING_PICKER, ELECTRICAL_PICKER, HVAC_PICKER, FLOORS_PICKER, ROOF_PICKER, LEVEL_OPTIONS,
+  PLUMBING_PICKER, ELECTRICAL_PICKER, HVAC_PICKER, FLOORS_PICKER, ROOF_PICKER, LEVEL_OPTIONS, levelOptionsFor,
 } from '../../data/traceLayers'
 import { requirePro, useIsPro } from '../Pro/usePro'
 import { INTERIOR_FINISHES, EXTERIOR_CLADDINGS } from '../../services/constructionCode'
@@ -784,6 +784,9 @@ export default function FloorplanPanel() {
   const framingActive = activeTraceLayer === 'framing'
   // Which storey the next trace lands on — shown wherever you trace so walls
   // never silently build on a level you forgot you were on.
+  // Every storey in use plus the next one up — see levelOptionsFor.
+  const highestLevel = drawing.parsedWalls.reduce((m, w) => Math.max(m, (w.level ?? 0) + Math.max(1, w.spanLevels ?? 1) - 1), 0)
+  const levelOptions = levelOptionsFor(highestLevel, activeLevel)
   const activeLevelLabel = LEVEL_OPTIONS.find((l) => l.value === activeLevel)?.label ?? 'Ground'
   // The storey directly below + how many user walls stand on it — drives the
   // "carry walls up" action so an upper floor can stack plumb on the one below.
@@ -1458,7 +1461,7 @@ export default function FloorplanPanel() {
                 <>
                   <span className={styles.stepHint}>Level — which storey this floor sits on</span>
                   <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
-                    {LEVEL_OPTIONS.map((lv) => (
+                    {levelOptions.map((lv) => (
                       <button key={lv.value} className={activeLevel === lv.value ? styles.action : styles.secondary} onClick={() => setActiveLevel(lv.value)}>{lv.label}</button>
                     ))}
                   </div>
@@ -1686,7 +1689,7 @@ export default function FloorplanPanel() {
             </button>
             <span className={styles.stepHint}>Level</span>
             <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
-              {LEVEL_OPTIONS.map((lv) => (
+              {levelOptions.map((lv) => (
                 <button key={lv.value} className={activeLevel === lv.value ? styles.action : styles.secondary} onClick={() => setActiveLevel(lv.value)}>{lv.label}</button>
               ))}
             </div>
@@ -1899,7 +1902,7 @@ export default function FloorplanPanel() {
               <>
                 <span className={styles.stepHint}>Level</span>
                 <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
-                  {LEVEL_OPTIONS.map((lv) => (
+                  {levelOptions.map((lv) => (
                     <button key={lv.value} className={activeLevel === lv.value ? styles.action : styles.secondary} onClick={() => setActiveLevel(lv.value)}>{lv.label}</button>
                   ))}
                 </div>
@@ -2631,7 +2634,7 @@ export default function FloorplanPanel() {
             </>
           )}
           <div className={styles.placeLevels}>
-            {LEVEL_OPTIONS.map((lv) => (
+            {levelOptions.map((lv) => (
               <button
                 key={lv.value}
                 className={activeLevel === lv.value ? styles.action : styles.secondary}

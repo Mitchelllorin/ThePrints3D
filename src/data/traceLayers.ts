@@ -91,12 +91,35 @@ export const CEILING_TYPES = new Set(['Ceiling joists'])
 export const FLOORS_DEFAULTS = { element: 'I-Joist', size: '16"' }
 
 /** Storey picker — which level a floor (or roof) sits on. */
-export const LEVEL_OPTIONS: Array<{ value: number; label: string }> = [
-  { value: 0, label: 'Ground' },
-  { value: 1, label: '2nd floor' },
-  { value: 2, label: '3rd floor' },
-  { value: 3, label: '4th floor' },
-]
+/** Most storeys the app draws: six wood storeys over a concrete podium is the
+ *  tallest wood-frame building BCBC 2024 3.2.2.51 allows (6 storeys, 18 m). */
+export const MAX_LEVELS = 7
+
+function ordinal(n: number): string {
+  const t = n % 100
+  if (t >= 11 && t <= 13) return `${n}th`
+  return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
+}
+
+/** The label for a storey: 0 is Ground, 1 is 2nd floor, and so on. */
+export function levelLabel(level: number): string {
+  return level === 0 ? 'Ground' : `${ordinal(level + 1)} floor`
+}
+
+/** Every storey the app can draw. */
+export const LEVEL_OPTIONS: Array<{ value: number; label: string }> =
+  Array.from({ length: MAX_LEVELS }, (_, i) => ({ value: i, label: levelLabel(i) }))
+
+/**
+ * The storeys to OFFER: every one in use plus the next one up (at least
+ * Ground and 2nd floor). A house keeps a short row of buttons; a five-storey
+ * building shows all its floors. It used to stop at the 4th floor, so a
+ * 5-storey building could not be drawn at all.
+ */
+export function levelOptionsFor(highestUsed: number, active = 0): Array<{ value: number; label: string }> {
+  const top = Math.min(MAX_LEVELS - 1, Math.max(1, highestUsed + 1, active))
+  return LEVEL_OPTIONS.slice(0, top + 1)
+}
 
 /**
  * Floor-joist cross-section + colour per joist type. `width`/`depth` are the
