@@ -21,6 +21,9 @@ export type DoorStyle = 'single' | 'double' | 'pocket' | 'patio' | 'bypass' | 'b
 export const DOOR_TYPES: { name: string; style: DoorStyle }[] = [
   { name: 'Hinged Single', style: 'single' },
   { name: 'Hinged Double', style: 'double' },
+  // A hinged single with a rating: the door from a suite to the public
+  // corridor (BCBC 3.1.8.12, 3.1.8.13). See services/bcbc/multiFamily.
+  { name: 'Suite Entry (20 min)', style: 'single' },
   { name: 'Patio Slider', style: 'patio' },
   { name: 'Pocket', style: 'pocket' },
   { name: 'Bypass', style: 'bypass' },
@@ -42,6 +45,7 @@ export function doorWidthM(obj: { type: string; scaleX: number }): number {
 export function styleFromSubtype(subtype: string | undefined, widthM: number): DoorStyle | null {
   const s = (subtype ?? '').toLowerCase()
   if (!s) return null
+  if (s.includes('suite')) return 'single'
   if (s.includes('garage')) return 'garage'
   if (s.includes('pocket')) return 'pocket'
   if (s.includes('patio')) return 'patio'
@@ -69,6 +73,12 @@ export function doorStyle(obj: { type: string; subtype?: string; scaleX: number 
 /** The Type name to show for a door, including one decided by width. */
 export function doorTypeName(style: DoorStyle): string {
   return DOOR_TYPES.find((t) => t.style === style)?.name ?? 'Hinged Single'
+}
+
+/** The door from a suite to the public corridor: 20 min rated, self-closing
+ *  (BCBC 2024 3.1.8.12.(1)(a)(i), 3.1.8.13.(1)). */
+export function isSuiteEntry(obj: { type: string; subtype?: string }): boolean {
+  return obj.type === 'door' && (obj.subtype ?? '').toLowerCase().includes('suite')
 }
 
 /** Doors that swing on hinges, and so have a hand and a swing side. */
@@ -110,6 +120,7 @@ export function doorOrderName(obj: { type: string; subtype?: string; scaleX: num
   if (!style) return null
   const inches = Math.round(doorWidthM(obj) / 0.0254)
   const ftIn = `${Math.floor(inches / 12)}'-${inches % 12}"`
+  if (isSuiteEntry(obj)) return `Suite entry door, ${inches}", 20 min rated, self-closing`
   switch (style) {
     case 'pocket': return `Pocket door frame kit + slab, ${inches}"`
     case 'patio': return `Patio slider, ${ftIn}`

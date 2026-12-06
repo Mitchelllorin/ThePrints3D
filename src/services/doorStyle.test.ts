@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import * as THREE from 'three'
-import { doorStyle, doorTypeName, DOOR_TYPES, framedShiftM, doorOrderName } from './doorStyle'
+import { doorStyle, doorTypeName, DOOR_TYPES, framedShiftM, doorOrderName, isSuiteEntry } from './doorStyle'
 import { roughOpening } from './roughOpening'
 import { lvlHeaderFor, buildWallFraming } from './framingGeometry'
 import { SUBTYPES, getCatalogItem, isWallMountedType } from '../data/objectCatalog'
@@ -36,7 +36,17 @@ describe('doorStyle', () => {
 
   it('offers every Type the card lists, and names each style back', () => {
     expect(SUBTYPES.door).toEqual(DOOR_TYPES.map((t) => t.name))
-    for (const t of DOOR_TYPES) expect(doorTypeName(t.style)).toBe(t.name)
+    // Suite Entry is a hinged single with a rating; a single still names back
+    // as Hinged Single, and the card reads the rating off the subtype.
+    for (const t of DOOR_TYPES) if (t.name !== 'Suite Entry (20 min)') expect(doorTypeName(t.style)).toBe(t.name)
+  })
+
+  it('a suite entry door is a hinged single, rated and self-closing on the order', () => {
+    const d = { type: 'door', subtype: 'Suite Entry (20 min)', scaleX: 1 }
+    expect(doorStyle(d)).toBe('single')
+    expect(isSuiteEntry(d)).toBe(true)
+    expect(doorOrderName(d)).toBe('Suite entry door, 36", 20 min rated, self-closing')
+    expect(getCatalogItem('suite-entry-door')?.placesAs).toEqual({ type: 'door', subtype: 'Suite Entry (20 min)' })
   })
 })
 

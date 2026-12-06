@@ -17,7 +17,8 @@ import { roughOpening, tubAlcoveM } from '../../services/roughOpening'
 import { getCatalogItem, trayItems, electricalTrayItems, SUBTYPES } from '../../data/objectCatalog'
 import { stockSizes } from '../../data/objectSizes'
 import { pocketConflictsIn } from '../../services/pocketWall'
-import { doorStyle, doorTypeName, isHinged, isSlider } from '../../services/doorStyle'
+import { doorStyle, doorTypeName, isHinged, isSlider, isSuiteEntry } from '../../services/doorStyle'
+import { SUITE_ENTRY_DOOR } from '../../services/bcbc/multiFamily'
 import { isDrawnSheet } from '../../services/drawnProject'
 import { planViewCamera } from '../../services/builtScene'
 import {
@@ -2375,7 +2376,7 @@ export default function FloorplanPanel() {
             {objSubtypes ? (
               <select
                 className={styles.select}
-                value={selectedDoorStyle ? doorTypeName(selectedDoorStyle) : (selectedObject.subtype ?? objSubtypes[0])}
+                value={isSuiteEntry(selectedObject) ? 'Suite Entry (20 min)' : selectedDoorStyle ? doorTypeName(selectedDoorStyle) : (selectedObject.subtype ?? objSubtypes[0])}
                 onChange={(e) => updatePlacedObject(selectedObject.id, { subtype: e.target.value })}
               >
                 {objSubtypes.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -2384,6 +2385,15 @@ export default function FloorplanPanel() {
               <span className={styles.propVal}>{selectedObject.label}</span>
             )}
           </div>
+          {/* SUITE ENTRY: what the code asks of this door, with the article. */}
+          {isSuiteEntry(selectedObject) && (
+            <div className={styles.propRow} style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+              <span className={styles.propLabel}>BCBC 2024</span>
+              {SUITE_ENTRY_DOOR.rules.map((r) => (
+                <span key={r.ref} style={{ fontSize: 12, lineHeight: 1.35 }}>{r.text} <span style={{ opacity: 0.7 }}>({r.ref})</span></span>
+              ))}
+            </div>
+          )}
           {/* THE HOLE, next to the door. The size above is the unit — the leaf,
               or the window's nominal size — and this is what actually gets
               framed, worked out from the Type. Shown so nobody frames to the
