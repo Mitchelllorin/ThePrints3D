@@ -15,11 +15,15 @@
  * better in one place — change flat3.py and port it again, or the two drift and
  * nobody notices until an icon and a wordmark disagree.
  *
- * UNITS. The authored frame is a 1000-unit em with a 700-unit cap, which is what
- * the wordmark's typeface (Helvetiker bold) is drawn on. A digit built here at
- * `size / 1000` therefore sits in a line of `Text3D` at the same cap height and
- * occupies the same 828-unit advance slot as the typed numeral it replaces,
- * with no hand-tuning to line the two up.
+ * UNITS. The authored frame is a 1000-unit em with a 700-unit cap. The
+ * wordmark's typeface (Helvetiker bold) is NOT drawn on that cap: its capitals
+ * stand 1013 units tall. Built at the authored 700 the 3 came out at 69% of the
+ * D beside it — visibly smaller than every letter in the wordmark. So the glyph
+ * is scaled UNIFORMLY by TYPE_CAP / CAP to stand exactly as tall as the
+ * capitals. The shape is flat3.py's, unchanged; only its size follows the type.
+ * At that scale the stroke (135 -> 195) sits beside Helvetiker bold's 208-unit
+ * stem, and the glyph (560 -> 810 wide) still fits the 828-unit advance slot of
+ * the typed numeral it replaces.
  *
  * Each glyph is a set of overlapping closed prisms, exactly as flat3.py builds
  * it (top bar, stem, bowl, arm), not one unioned outline. Overlap is how the
@@ -37,6 +41,10 @@ export const DIGIT_ADVANCE = 828
 /** Authored frame: 1000-unit em, 700-unit cap, 135-unit stroke. */
 const EM = 1000
 const CAP = 700
+/** Helvetiker bold's cap height, in font units: the height the digit must stand. */
+export const TYPE_CAP = 1013
+/** Uniform scale from the authored frame to the typeface's cap. */
+export const CAP_FIT = TYPE_CAP / CAP
 const T = 135
 /** Glyph width. All three share it, so they set together. */
 const W = 560
@@ -138,7 +146,8 @@ export interface FlatTopOptions {
 }
 
 /**
- * The glyph as extruded prisms, baseline at y=0, starting at x=0, extruded from
+ * The glyph as extruded prisms, standing at the typeface's cap height (see
+ * UNITS above), baseline at y=0, starting at x=0, extruded from
  * z=0 to z=`depth` — the same origin and depth convention `Text3D` uses, so the
  * two can be laid out in one line without offsets.
  */
@@ -146,7 +155,7 @@ export function flatTopDigitGeometries(
   digit: FlatTopDigit,
   { size, depth, bevel = true }: FlatTopOptions,
 ): THREE.BufferGeometry[] {
-  const s = size / EM
+  const s = (size / EM) * CAP_FIT
   const bevelOptions = bevel
     ? {
         bevelEnabled: true,

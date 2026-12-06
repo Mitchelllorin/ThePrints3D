@@ -15,7 +15,7 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import { Text3D, useFont } from '@react-three/drei'
 import * as THREE from 'three'
 import { useUISettingsStore } from '../../store/useUISettingsStore'
-import { DIGIT_ADVANCE, flatTopDigitGeometries, type FlatTopDigit } from '../../brand/flatTop'
+import { DIGIT_ADVANCE, TYPE_CAP, flatTopDigitGeometries, type FlatTopDigit } from '../../brand/flatTop'
 
 const FONT_URL = '/fonts/helvetiker_bold.typeface.json'
 const BASE_SIZE = 0.62
@@ -119,9 +119,15 @@ function Wordmark({ opacity }: { opacity: number }) {
     const widths = WORDS.map((w) => measureWord(data, (w.drawn ?? '') + w.text, BASE_SIZE))
     const total = widths.reduce((a, b) => a + b, 0)
     const gap = BASE_SIZE * 0.12
+    // A sheared word leans its top to the right by shear x cap height, so the
+    // word after it starts that much further on — otherwise the top of the
+    // italic S runs into the full-height 3. The parked yaw also shows the S's
+    // extruded side to the right, so allow a little of the depth as well.
+    const lean = WORDS.map((w) => (w.shear ? w.shear * (TYPE_CAP / 1000) * BASE_SIZE + EXTRUDE * 0.5 : 0))
+    const total2 = total + gap * (WORDS.length - 1) + lean.slice(0, -1).reduce((a, b) => a + b, 0)
     const starts: number[] = []
-    let x = -(total + gap * (WORDS.length - 1)) / 2
-    for (let i = 0; i < widths.length; i++) { starts.push(x); x += widths[i] + gap }
+    let x = -total2 / 2
+    for (let i = 0; i < widths.length; i++) { starts.push(x); x += widths[i] + gap + lean[i] }
     return starts
   }, [font])
 
