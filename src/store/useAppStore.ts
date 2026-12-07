@@ -219,6 +219,10 @@ function activeDrywallConfig(): DrywallConfig {
 import { DEFAULT_WALL_DETECTION_CONFIG, type WallDetectionConfig } from './wallDetectionConfig'
 import { createDrawnProject, shellThicknessMm, type DrawnProjectSpec } from '../services/drawnProject'
 import { planCeilings } from '../services/ceilingPlan'
+import {
+  TYPICAL_OBJECT_FIELDS, TYPICAL_WALL_FIELDS, groupBySize, markPrefix, nextMark,
+  objectShared, objectsLikeThis, sharedPatch, wallShared, wallsLikeThis,
+} from '../services/typical'
 import { spaceAlongWall, type DescribeBuild, type SheetSide } from '../services/describe/describePlan'
 import { overlayPixelToWorld } from '../services/wallFramingPlan'
 import { planRegisters, planSource, planRuns, TRADE_LINES, type Trade, type PlannedObject } from '../services/mepWorkflow'
@@ -730,6 +734,16 @@ interface AppState {
   updatePlacedObject: (id: string, patch: Partial<PlacedObject>) => void
   /** Duplicate a placed object (slightly offset); returns the new object's id. */
   clonePlacedObject: (id: string) => string
+  /** TYP. — make a placed object typical (gives it a mark) or take it out of its
+   *  typical. Returns the mark, or null when taken out. */
+  setObjectTypical: (id: string, on: boolean) => string | null
+  /** Every object like this one joins its typical and takes its size and type.
+   *  Makes it typical first if it is not. One undo. Returns how many joined. */
+  objectsAllLikeThis: (id: string) => number
+  /** TYP. for a wall (by its index among the drawing's user walls). */
+  setWallTypical: (drawingId: string, userIndex: number, on: boolean) => string | null
+  /** Every wall of the same role joins its wall type and takes its framing. */
+  wallsAllLikeThis: (drawingId: string, userIndex: number) => number
   // Trade trace lines
   addPlumbingLines: (lines: TracedLine[]) => void
   addElectricalLines: (lines: TracedLine[]) => void
@@ -782,6 +796,24 @@ interface AppState {
 let _nextId = 1
 function genId() {
   return `drawing-${Date.now()}-${_nextId++}`
+}
+
+/**
+ * TYP. FOR A BATCH OF OPENINGS: the ones in `ids` that share a kind, type and
+ * size become one typical each (D1, W1…), numbered after any marks already in
+ * use. Mutates the draft; call inside set().
+ */
+function markTypicals(objects: PlacedObject[], ids: Set<string>) {
+  const sizeOf = (o: PlacedObject, axis: 'W' | 'H') => {
+    const item = getCatalogItem(o.type)
+    return axis === 'W' ? (item?.defaultW ?? 1) * o.scaleX : (item?.defaultH ?? 1) * o.scaleY
+  }
+  const marks = groupBySize(
+    objects.filter((o) => ids.has(o.id)),
+    (o) => sizeOf(o, 'W'), (o) => sizeOf(o, 'H'),
+    objects.map((o) => o.typId),
+  )
+  for (const o of objects) { const m = marks.get(o.id); if (m) o.typId = m }
 }
 
 /** Infer drawing type from filename heuristics */
@@ -1616,6 +1648,13 @@ export const useAppStore = create<AppState>()(
         const target = userWalls[userIndex]
         if (!target) return
         Object.assign(target, patch)
+        // TYP.: a wall type changes everywhere it is used.
+        const shared = target.typId ? sharedPatch(patch, TYPICAL_WALL_FIELDS) : null
+        if (shared) {
+          for (const dr of s.drawings) for (const w of dr.parsedWalls) {
+            if (w !== target && w.typId === target.typId) Object.assign(w, shared)
+          }
+        }
       })
     },
 
@@ -2866,6 +2905,7 @@ export const useAppStore = create<AppState>()(
       }
 
       let added = 0
+      const addedIds = new Set<string>()
       pushHistory()
       set((st) => {
         // THE ROOF ONLY WHEN ASKED FOR. This used to put it on every time, and
@@ -2910,8 +2950,10 @@ export const useAppStore = create<AppState>()(
             const item = getCatalogItem(op.type)
             const widthM = (op.widthMm ?? 0) / 1000
             const { x, z } = toWorld(op.x, op.y)
+            const newId = genId()
+            addedIds.add(newId)
             st.placedObjects.push({
-              id: genId(),
+              id: newId,
               type: op.type,
               x,
               z,
@@ -2929,6 +2971,8 @@ export const useAppStore = create<AppState>()(
             added++
           }
         }
+        // A busy print: the openings just read off it, sorted into typicals.
+        if (addedIds.size > 1) markTypicals(st.placedObjects, addedIds)
       })
       return added
     },
@@ -3081,6 +3125,8 @@ export const useAppStore = create<AppState>()(
           })
           hung++
         }
+        // The plan's doors and windows, as the schedule a print would give them.
+        set((s) => { markTypicals(s.placedObjects, new Set(s.placedObjects.filter((o) => o.id.startsWith('described-')).map((o) => o.id))) })
 
         get().standWalls()
 
@@ -3408,6 +3454,11 @@ export const useAppStore = create<AppState>()(
       set((s) => {
         const obj = s.placedObjects.find((o) => o.id === id)
         if (obj) Object.assign(obj, patch)
+        // TYP.: change one, change them all — the size and type, never the place.
+        const shared = obj?.typId ? sharedPatch(patch, TYPICAL_OBJECT_FIELDS) : null
+        if (obj && shared) {
+          for (const o of s.placedObjects) if (o !== obj && o.typId === obj.typId) Object.assign(o, shared)
+        }
       })
     },
 
@@ -3422,6 +3473,78 @@ export const useAppStore = create<AppState>()(
         s.placedObjects.push({ ...src, id: newId, x: src.x + 0.4, z: src.z + 0.4, circuitId: undefined })
       })
       return newId
+    },
+
+    setObjectTypical: (id, on) => {
+      const st = get()
+      const obj = st.placedObjects.find((o) => o.id === id)
+      if (!obj) return null
+      if (!on) {
+        if (!obj.typId) return null
+        pushHistory()
+        set((s) => { const o = s.placedObjects.find((x) => x.id === id); if (o) delete o.typId })
+        return null
+      }
+      if (obj.typId) return obj.typId
+      const mark = nextMark(markPrefix('object', obj.type), st.placedObjects.map((o) => o.typId))
+      pushHistory()
+      set((s) => { const o = s.placedObjects.find((x) => x.id === id); if (o) o.typId = mark })
+      return mark
+    },
+
+    objectsAllLikeThis: (id) => {
+      const st = get()
+      const obj = st.placedObjects.find((o) => o.id === id)
+      if (!obj) return 0
+      const like = objectsLikeThis(obj, st.placedObjects)
+      const mark = obj.typId ?? nextMark(markPrefix('object', obj.type), st.placedObjects.map((o) => o.typId))
+      const shared = objectShared(obj)
+      const ids = new Set(like.map((o) => o.id))
+      pushHistory()
+      set((s) => {
+        for (const o of s.placedObjects) {
+          if (o.id === id) { o.typId = mark; continue }
+          if (!ids.has(o.id)) continue
+          Object.assign(o, shared)
+          o.typId = mark
+        }
+      })
+      return like.length
+    },
+
+    setWallTypical: (drawingId, userIndex, on) => {
+      const d = get().drawings.find((x) => x.id === drawingId)
+      const users = d?.parsedWalls.filter((w) => w.source === 'user') ?? []
+      const w = users[userIndex]
+      if (!d || !w) return null
+      if (!on) {
+        if (!w.typId) return null
+        get().updateUserWall(drawingId, userIndex, { typId: undefined })
+        return null
+      }
+      if (w.typId) return w.typId
+      const mark = nextMark('WT', get().drawings.flatMap((x) => x.parsedWalls.map((y) => y.typId)))
+      get().updateUserWall(drawingId, userIndex, { typId: mark })
+      return mark
+    },
+
+    wallsAllLikeThis: (drawingId, userIndex) => {
+      const d = get().drawings.find((x) => x.id === drawingId)
+      const users = d?.parsedWalls.filter((w) => w.source === 'user') ?? []
+      const target = users[userIndex]
+      if (!d || !target) return 0
+      const like = wallsLikeThis(target, users)
+      const mark = target.typId ?? nextMark('WT', get().drawings.flatMap((x) => x.parsedWalls.map((y) => y.typId)))
+      const shared = wallShared(target)
+      pushHistory()
+      set((s) => {
+        const dd = s.drawings.find((x) => x.id === drawingId)
+        if (!dd) return
+        const us = dd.parsedWalls.filter((w) => w.source === 'user')
+        us[userIndex].typId = mark
+        for (const i of like) { Object.assign(us[i], shared); us[i].typId = mark }
+      })
+      return like.length
     },
 
     // ─── Trade trace lines (plumbing / electrical) ────────────────────

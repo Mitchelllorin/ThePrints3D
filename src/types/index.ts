@@ -35,6 +35,9 @@ export type DrawingStatus = 'pending' | 'processing' | 'ready' | 'error'
 export type ScaleConfidence = 'parsed' | 'inferred' | 'fallback'
 
 export interface ParsedWall {
+  /** TYP. — the wall type mark (WT1…). Members keep the same framing, role and
+   *  finishes; see services/typical. */
+  typId?: string
   /** True when this wall was inferred from a room's boundary rather than read
    *  off the ink — see `wallsFromRooms`. An estimate the user can correct, not
    *  a measurement, and worth telling apart from a wall the detector saw. */
@@ -170,6 +173,9 @@ export interface PlacedObject {
    *  LH in, LH out, RH in, RH out — and it is what the plan arc is drawn from,
    *  so the print shows the door actually ordered. */
   swingSide?: 'in' | 'out'
+  /** TYP. — the mark of the typical this belongs to (D1, W2, T1). Members keep
+   *  the same size and type; see services/typical. */
+  typId?: string
   /** X-ray this object — render it see-through (same as the wall flag), so you
    *  can see past/into it without deleting it. Toggled from the object panel. */
   transparent?: boolean

@@ -35,6 +35,7 @@ import { markToured } from '../../onboarding/firstRun'
 import { sharePicture } from '../../services/sharePicture'
 import { solveStair, stairIssues, stairShapeFromSubtype } from '../../services/stairs'
 import { getCatalogItem } from '../../data/objectCatalog'
+import { objectsLikeThis, wallsLikeThis } from '../../services/typical'
 import { useAppStore } from '../../store/useAppStore'
 import { useUISettingsStore } from '../../store/useUISettingsStore'
 import { HEATING_SYSTEMS, type HeatingType } from '../../services/tradeRules'
@@ -961,6 +962,36 @@ export default function WorkspaceLayout() {
       set: (patch: Parameters<typeof updatePlacedObject>[1]) => updatePlacedObject(o.id, patch),
     }
   }, [editSelected, placedObjects, updatePlacedObject])
+  /** TYP. for the selection: its mark, how many share it, how many more are like it. */
+  const typDrawing = useAppStore((st) => st.drawings.find((d) => d.id === st.floorplanOverlay.drawingId) ?? st.drawings[0])
+  const typEdit = useMemo(() => {
+    const app = useAppStore.getState
+    if (editSelected?.kind === 'object') {
+      const o = placedObjects.find((x) => x.id === editSelected.id)
+      if (!o || o.type === 'stairs') return null
+      return {
+        mark: o.typId ?? null,
+        count: o.typId ? placedObjects.filter((x) => x.typId === o.typId).length : 1,
+        like: objectsLikeThis(o, placedObjects).length,
+        toggle: () => { app().setObjectTypical(o.id, !o.typId) },
+        all: () => { app().objectsAllLikeThis(o.id) },
+      }
+    }
+    if (editSelected?.kind === 'wall' && typDrawing) {
+      const users = typDrawing.parsedWalls.filter((w) => w.source === 'user')
+      const i = Number(editSelected.id)
+      const w = users[i]
+      if (!w) return null
+      return {
+        mark: w.typId ?? null,
+        count: w.typId ? users.filter((x) => x.typId === w.typId).length : 1,
+        like: wallsLikeThis(w, users).length,
+        toggle: () => { app().setWallTypical(typDrawing.id, i, !w.typId) },
+        all: () => { app().wallsAllLikeThis(typDrawing.id, i) },
+      }
+    }
+    return null
+  }, [editSelected, placedObjects, typDrawing])
   // Move step, in the active unit. Mirrors the wall D-pad's 1/6/12 so a step
   // means the same thing wherever you nudge from.
   const [editStep, setEditStep] = useState(1)
@@ -1839,6 +1870,34 @@ export default function WorkspaceLayout() {
                     if (id) setEditSelected({ kind: 'object', id })
                   }}
                 >⧉</button>
+              </div>
+            )}
+            {/* TYP. — this one stands for every one like it. Tap TYP to give it
+                a mark (D1, W1, WT1); "All" pulls every door, window or wall of
+                the same type into the mark and gives them this one's size and
+                framing. After that, change one and the rest follow. */}
+            {typEdit && (
+              <div className={styles.editRailGroup}>
+                <span className={styles.editRailCaption}>
+                  {typEdit.mark ? `${typEdit.mark} · ${typEdit.count}` : 'Typical'}
+                </span>
+                <div className={styles.editRailPair}>
+                  <button
+                    className={`${styles.editRailBtn} ${typEdit.mark ? styles.editRailBtnOn : ''}`}
+                    aria-pressed={!!typEdit.mark}
+                    aria-label={typEdit.mark ? `Typical ${typEdit.mark}: tap to take this one out` : `Make this ${selectionEdit.label.toLowerCase()} typical`}
+                    title={typEdit.mark ? `${typEdit.mark}: change one and the rest follow. Tap to take this one out.` : 'Typical: give it a mark, like D1 on a door schedule'}
+                    onClick={typEdit.toggle}
+                  ><span style={{ fontSize: 11, fontWeight: 700 }}>TYP</span></button>
+                  {typEdit.like > 0 && (
+                    <button
+                      className={styles.editRailBtn}
+                      aria-label={`Make all ${typEdit.like} like this ${selectionEdit.label.toLowerCase()} the same`}
+                      title={`Make the other ${typEdit.like} like this match it, and join ${typEdit.mark ?? 'its typical'}`}
+                      onClick={typEdit.all}
+                    ><span style={{ fontSize: 11, fontWeight: 700 }}>All {typEdit.like}</span></button>
+                  )}
+                </div>
               </div>
             )}
             {selectionEdit.verbs.includes('stretch') && (

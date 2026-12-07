@@ -18,6 +18,7 @@
 // kept separate for exactly this reason.
 
 import type { ParsedWall, TracedLine } from '../types'
+import { feetInches, schedule } from './typical'
 import { generateRoofPlanes, summarizeRoof } from './roofPlanes'
 import { pitchToRatio, joistProfile, ocToM } from '../data/traceLayers'
 import { roughOpening } from './roughOpening'
@@ -61,6 +62,8 @@ export interface TakeoffObject {
   /** The door leaf / window unit height in metres. */
   heightM?: number
   subtype?: string
+  /** The typical mark it belongs to (D1, W2), if any. */
+  typId?: string
 }
 
 export interface TakeoffInput {
@@ -1074,6 +1077,20 @@ function floorBeamsSection(floors: TracedLine[], walls: ParsedWall[], mm: number
   return { title: 'Floor beams', items }
 }
 
+/** Door and window schedule by typical mark: "D1 · 2'-8" x 6'-8" door, hinged" x 9. */
+export function scheduleSection(objects: readonly TakeoffObject[]): TakeoffSection | null {
+  const rows = schedule(objects)
+  if (rows.length === 0) return null
+  return {
+    title: 'Schedule (typicals)',
+    items: rows.map((r) => {
+      const size = r.widthM && r.heightM ? ` ${feetInches(r.widthM)} x ${feetInches(r.heightM)}` : ''
+      const what = r.type.replace(/-/g, ' ') + (r.subtype ? `, ${r.subtype.replace(/-/g, ' ')}` : '')
+      return { key: `typ:${r.mark}`, label: `${r.mark} ·${size} ${what}`, quantity: r.count, unit: 'ea' }
+    }),
+  }
+}
+
 export function computeTakeoff(input: TakeoffInput): TakeoffSection[] {
   const { scaleMmPerPx: mm, wallHeightM } = input
   const sections: TakeoffSection[] = []
@@ -1136,6 +1153,10 @@ export function computeTakeoff(input: TakeoffInput): TakeoffSection[] {
 
   const openings = openingsSection(input.placedObjects)
   if (openings) sections.push(openings)
+
+  // The schedule: one line per typical mark, the way a print lists them.
+  const sched = scheduleSection(input.placedObjects)
+  if (sched) sections.push(sched)
 
   const floor = areaSection('Floors', input.floors, mm, (f) => SHEETED_FLOOR_TYPES.has(f.elementType))
   if (floor) sections.push(floor)
