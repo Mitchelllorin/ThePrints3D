@@ -41,6 +41,7 @@ import FinishesPanel from '../Layout/FinishesPanel'
 import MepSteps from './MepSteps'
 import type { Trade } from '../../services/mepWorkflow'
 import OpeningPositionRow from './OpeningPositionRow'
+import { checkCalibration, MAX_SHEET_MM, MIN_SHEET_MM } from '../../services/calibrationCheck'
 
 // ── Discipline layer tabs (Framing/Plumbing/Electrical wired; HVAC placeholder)
 const TRACE_LAYERS = TRACE_LAYER_ORDER.map((key) => ({ key, label: LAYER_LABELS[key], color: LAYER_COLORS[key] }))
@@ -188,6 +189,11 @@ export default function FloorplanPanel() {
   const drawStubs      = useFloorplanLocalStore((s) => s.drawStubs)
   const stubMm         = useFloorplanLocalStore((s) => s.stubMm)
   const nudgeBig       = useFloorplanLocalStore((s) => s.nudgeBig)
+  /** Why the last Apply was refused (A and B too close, a sheet miles wide). */
+  const [calibRefusal, setCalibRefusal] = useState<{ message: string; points: string } | null>(null)
+  // Only for the points it was about: new points, and it no longer applies.
+  const calibPointsKey = `${calibrationA?.join(',')}|${calibrationB?.join(',')}`
+  const calibError = calibRefusal && calibRefusal.points === calibPointsKey ? calibRefusal.message : null
   const [angleTyping, setAngleTyping] = useState(false)
   const [angleDraft, setAngleDraft] = useState('')
   const drawRooms      = useFloorplanLocalStore((s) => s.drawRooms)
@@ -366,6 +372,12 @@ export default function FloorplanPanel() {
    *  or an inferred scale gave "~207 ft" on a 60 ft apartment — a made-up
    *  number in the box you are meant to correct. */
   const estimateTrusted = drawing?.scaleConfidence === 'parsed' && drawing.scaleMmPerPx != null
+  /** The scale already on the drawing is one a sheet can have (not miles wide). */
+  const detectedScaleSane = !!drawing && drawing.scaleMmPerPx != null && (() => {
+    const longPx = Math.max(drawing.rasterWidth ?? 0, drawing.rasterHeight ?? 0)
+    const sheetMm = longPx * drawing.scaleMmPerPx
+    return longPx > 0 && sheetMm >= MIN_SHEET_MM && sheetMm <= MAX_SHEET_MM
+  })()
 
   // Pre-fill the input with the estimate when both points are set (or the unit
   // changes), so the user can confirm with one tap or type over it to override.
@@ -457,8 +469,15 @@ export default function FloorplanPanel() {
     // the estimate and printed on the input label. One source of truth.
     const realMm = convertLength(realDist, activeUnit, 'mm')
     const pxDist = Math.hypot(calibrationB[0] - calibrationA[0], calibrationB[1] - calibrationA[1])
-    if (pxDist < 1) return
-    const mmPerPx = realMm / pxDist
+    // A slipped tap puts B on top of A, and the scale comes out hundreds of
+    // times too big. Refuse it here, and stay in Set scale: never carry a bad
+    // scale on into tracing.
+    const check = checkCalibration({
+      pxDist, realMm, rasterWidth: drawing.rasterWidth, rasterHeight: drawing.rasterHeight,
+      fmt: (mm) => formatLengthFromMm(mm, activeUnit),
+    })
+    if (!check.ok) { setCalibRefusal({ message: check.message, points: calibPointsKey }); return }
+    const mmPerPx = check.mmPerPx
     const ratio   = Math.round((25.4 / 72) * (1 / mmPerPx))
     setDrawingScale(drawing.id, mmPerPx, ratio > 0 ? `1:${ratio}` : 'custom')
     markCalibrationHandled(drawing.id)
@@ -1620,10 +1639,17 @@ export default function FloorplanPanel() {
                     Apply
                   </button>
                 </div>
+                {calibError
+                  ? <span className={styles.warnText} role="alert">{calibError}</span>
+                  : <span className={styles.stepHint}>Wrong spot? Tap the print to start again.</span>}
                 <span className={styles.stepHint}>Change units in Settings → Units &amp; calibration</span>
               </>
             )}
-            {pendingTrace && drawing.scaleMmPerPx !== null && (
+            {/* Only before any point is down. Once A and B are in, this sat right
+                under Apply, and a finger that missed Apply went straight to
+                tracing on the old guessed scale: huge walls. And only for a
+                guessed scale a sheet can actually have. */}
+            {pendingTrace && !calibrationA && detectedScaleSane && (
               <button className={styles.secondary} onClick={beginTracing}>
                 Skip — keep detected scale
               </button>

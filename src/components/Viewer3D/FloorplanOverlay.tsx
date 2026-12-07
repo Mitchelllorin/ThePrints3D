@@ -2080,6 +2080,12 @@ export default function FloorplanOverlay() {
       return
     }
 
+    // A tap on or next to A is a slipped finger or a tap that registered
+    // twice, not point B: a B there would make the scale hundreds of times too
+    // big. Keep waiting for B.
+    const onA = DRAW.DOUBLE_TAP_PX / scaleAt(pixel).pxPerPrintPx
+    if (Math.hypot(pixel[0] - calibrationA[0], pixel[1] - calibrationA[1]) < onA) return
+
     setCalibrationB(pixel)
     updateOverlay({ guidedStep: 3 }, false)
   }
