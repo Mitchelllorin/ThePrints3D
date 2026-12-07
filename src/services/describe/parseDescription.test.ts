@@ -331,9 +331,27 @@ describe("missing pieces and junk", () => {
     expect(s.unclear).toEqual(['banana trampoline'])
   })
 
-  it('a second storey is reported, a description builds one', () => {
-    const s = p('two storey house 30 by 40')
-    expect(s.unclear.join(' ')).toMatch(/2 storey/)
+  it('a house: storeys, bedrooms, baths and its garage', () => {
+    const s = p('make a two-story three bedroom house with the garage')
+    expect(s.storeys).toBe(2)
+    expect(s.bedrooms).toBe(3)
+    expect(s.buildingType).toBe('house')
+    expect(s.garage).toEqual({ cars: undefined, side: undefined })
+    expect(s.unclear).toEqual([])
+    const r = p('3 bed 2.5 bath ranch with a double garage on the right')
+    expect(r).toMatchObject({ storeys: 1, bedrooms: 3, bathrooms: 2.5, garage: { cars: 2, side: 'right' } })
+  })
+
+  it('a garage on its own is still the building', () => {
+    const s = p('24 x 30 garage, 9 ft walls')
+    expect(s.buildingType).toBe('garage')
+    expect(s.garage).toBeUndefined()
+  })
+
+  it('more than two storeys is reported, not dropped', () => {
+    const s = p('three storey house 30 by 40')
+    expect(s.storeys).toBeUndefined()
+    expect(s.unclear.join(' ')).toMatch(/3 storey/)
   })
 
   it('a long messy speech run with metric and steel', () => {

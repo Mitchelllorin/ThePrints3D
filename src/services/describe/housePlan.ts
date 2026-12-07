@@ -1,0 +1,417 @@
+/**
+ * DESCRIBE IT — A HOUSE, NOT A BOX.
+ *
+ * "Two storey, three bedroom house with a garage" used to come out as one
+ * storey of four outside walls and a roof: no rooms, no doors, no windows,
+ * because the words only ever reached a footprint. A framer hearing that
+ * sentence already knows most of the house — a garage door on the front, a
+ * door from the garage into a mudroom, the stairs by the entry, the bedrooms
+ * and the bath upstairs over the kitchen plumbing, an egress window in every
+ * bedroom. This module is that knowledge, written down.
+ *
+ * It lays out a plain, buildable starting plan from a short program (storeys,
+ * bedrooms, garage) using ordinary residential sizes, and returns walls,
+ * doors, windows and the stairs as data. It never builds anything itself, and
+ * the user confirms the layout before it goes up; everything it places is an
+ * ordinary wall or opening they can move or delete.
+ *
+ * THE PLAN (front of the house at the top of the sheet, y = 0):
+ *
+ *   Every storey is two rows of rooms either side of a 4 ft hall that runs
+ *   across the house: the double-loaded hall every builder's plan book has.
+ *   Each room touches the hall, so each gets a door, and each touches an
+ *   outside wall, so each gets a window.
+ *
+ *   Two storeys
+ *     main  front: stairs | foyer (front door) | living
+ *           back:  mudroom/laundry (door to garage) | powder | kitchen/dining
+ *     upper front: stairwell | bedrooms
+ *           back:  bath (over the powder room) | bedrooms | primary + ensuite
+ *
+ *   One storey (ranch)
+ *     living side  front: living (front door)   back: laundry | kitchen/dining
+ *     bedroom side front: bedrooms              back: bath | bedrooms | primary
+ *
+ *   The garage is a wing on one side, flush with the front, one storey, with a
+ *   firewall where it meets the house.
+ *
+ * Coordinates are millimetres with the MAIN box's outside top-left corner at
+ * the origin. Walls are centrelines; openings sit on a wall centreline.
+ *
+ * Pure: no React, no store.
+ */
+import type { FootprintBox } from '../footprint'
+
+const FT = 304.8
+const IN = 25.4
+
+export type GarageSide = 'left' | 'right'
+
+export interface HouseProgram {
+  storeys: 1 | 2
+  bedrooms: number
+  /** 0 is no garage. */
+  garageCars: 0 | 1 | 2 | 3
+  /** As you stand facing the front of the house. */
+  garageSide: GarageSide
+  /** Main house box, outside to outside. Left out, it is sized from the bedrooms. */
+  footprint?: { widthMm: number; depthMm: number }
+  /** Outside wall thickness, so inside walls end on the shell's centreline. */
+  shellThicknessMm: number
+}
+
+export interface PlanWall {
+  x1: number; y1: number; x2: number; y2: number
+  level: number
+  /** interior: a partition. firewall: house to garage. upper-shell: the outside walls of a storey above the first. */
+  kind: 'interior' | 'firewall' | 'upper-shell'
+}
+
+export interface PlanOpening {
+  type: 'door' | 'window' | 'stairs'
+  subtype: string
+  label: string
+  /** Centre, on the wall's centreline. For stairs, the centre of the flight. */
+  x: number
+  y: number
+  /** Which way the wall runs: 'x' along the front/back, 'y' along a side. */
+  along: 'x' | 'y'
+  widthMm: number
+  heightMm: number
+  level: number
+  /** Window sill above the floor, metres. */
+  sillM?: number
+  /** An outside door swings in; a garage door rolls up. */
+  exterior?: boolean
+  /** Stairs only: the length of the run. */
+  runMm?: number
+}
+
+export interface PlanRoom {
+  name: string
+  level: number
+  x1: number; y1: number; x2: number; y2: number
+}
+
+export interface HouseLayout {
+  /** The main house box, outside to outside. */
+  widthMm: number
+  depthMm: number
+  /** The garage wing, in DrawnProjectSpec terms. */
+  garage?: FootprintBox & { attach: NonNullable<FootprintBox['attach']> }
+  /** Where the garage sits in the plan's coordinates (for its roof and slab). */
+  garageRect?: { x1: number; y1: number; x2: number; y2: number }
+  walls: PlanWall[]
+  openings: PlanOpening[]
+  rooms: PlanRoom[]
+  /** True when the footprint given was too small for rooms either side of a hall. */
+  shellOnly: boolean
+  /** Plain lines for "Here's what I got". */
+  summary: string[]
+}
+
+// ─── Standard sizes ──────────────────────────────────────────────────────────
+
+const HALL = 4 * FT
+const STAIR_W = 4 * FT
+/** A secondary bedroom narrower than this is a closet with a window. */
+const BED_MIN = 11 * FT
+const PRIMARY_MIN = 13 * FT
+const BATH_W = 8 * FT
+const ENSUITE_W = 7 * FT
+
+/** 3068 entry, 2868 interior, 2468 bath — what the lumberyard stocks. */
+const DOOR = {
+  entry: { w: 36 * IN, h: 80 * IN },
+  interior: { w: 30 * IN, h: 80 * IN },
+  bath: { w: 28 * IN, h: 80 * IN },
+  /** 20-minute rated door, house to garage. */
+  garage: { w: 32 * IN, h: 80 * IN },
+  patio: { w: 72 * IN, h: 80 * IN },
+}
+/** An egress-size bedroom window, and the smaller one for a bath. */
+const WIN = {
+  bedroom: { w: 36 * IN, h: 48 * IN, sill: 0.61 },
+  living: { w: 48 * IN, h: 60 * IN, sill: 0.46 },
+  kitchen: { w: 36 * IN, h: 36 * IN, sill: 1.07 },
+  bath: { w: 24 * IN, h: 36 * IN, sill: 1.22 },
+  stair: { w: 24 * IN, h: 36 * IN, sill: 0.91 },
+}
+const GARAGE: Record<1 | 2 | 3, { w: number; d: number; doors: number[] }> = {
+  1: { w: 12 * FT, d: 22 * FT, doors: [9 * FT] },
+  2: { w: 22 * FT, d: 22 * FT, doors: [16 * FT] },
+  3: { w: 32 * FT, d: 22 * FT, doors: [16 * FT, 9 * FT] },
+}
+
+const roundUp = (mm: number, stepFt = 2) => Math.ceil(mm / (stepFt * FT) - 1e-6) * stepFt * FT
+
+/**
+ * Finished area for a bedroom count, square feet — a plain plan-book figure:
+ * 1 bed ≈ 1050, 2 ≈ 1500, 3 ≈ 1950, 4 ≈ 2400.
+ */
+export function targetAreaSqft(bedrooms: number): number {
+  return 600 + 450 * Math.max(1, bedrooms)
+}
+
+// ─── The bedroom rows ────────────────────────────────────────────────────────
+
+interface Wing {
+  /** Secondary bedrooms in the front row, then the back row. */
+  front: number
+  back: number
+  ensuite: boolean
+}
+
+/** How the bedrooms split between the rows of a wing `widthMm` wide, or null if they will not fit. */
+function fitWing(widthMm: number, bedrooms: number, stairW: number): Wing | null {
+  const secondaries = Math.max(0, bedrooms - 1)
+  const ensuite = bedrooms >= 3
+  let front = secondaries
+  while (front > 0 && front * BED_MIN + stairW > widthMm + 1) front--
+  const back = secondaries - front
+  const backNeed = BATH_W + back * BED_MIN + PRIMARY_MIN + (ensuite ? ENSUITE_W : 0)
+  if (backNeed > widthMm + 1) return null
+  return { front, back, ensuite }
+}
+
+function wingWidthNeeded(bedrooms: number, stairW: number): number {
+  for (let w = 16 * FT; w < 120 * FT; w += 2 * FT) if (fitWing(w, bedrooms, stairW)) return w
+  return 120 * FT
+}
+
+// ─── Layout ──────────────────────────────────────────────────────────────────
+
+export function planHouse(program: HouseProgram): HouseLayout {
+  const beds = Math.min(6, Math.max(1, Math.round(program.bedrooms)))
+  const two = program.storeys === 2
+  const t = program.shellThicknessMm
+  const PUBLIC_W = two ? 0 : 24 * FT   // the ranch's living side
+
+  // ── Size the box. ──
+  let W: number, D: number
+  if (program.footprint) {
+    W = program.footprint.widthMm
+    D = program.footprint.depthMm
+  } else {
+    D = two ? 28 * FT : beds <= 2 ? 28 * FT : 32 * FT
+    const perStorey = (targetAreaSqft(beds) / (two ? 2 : 1)) * FT * FT
+    W = roundUp(perStorey / D)
+    const wingNeed = wingWidthNeeded(beds, two ? STAIR_W : 0)
+    W = Math.max(W, PUBLIC_W + wingNeed, two ? 26 * FT : 0, 24 * FT)
+  }
+  const rowD = (D - HALL) / 2
+  const wingW = W - PUBLIC_W
+  const wing = rowD >= 9 * FT ? fitWing(wingW, beds, two ? STAIR_W : 0) : null
+  const shellOnly = !wing || (two && W < 26 * FT)
+
+  const walls: PlanWall[] = []
+  const openings: PlanOpening[] = []
+  const rooms: PlanRoom[] = []
+
+  // Inside walls stop on the shell's centreline, not its outside face.
+  const cx = (x: number) => (x <= 1 ? t / 2 : x >= W - 1 ? W - t / 2 : x)
+  const cy = (y: number) => (y <= 1 ? t / 2 : y >= D - 1 ? D - t / 2 : y)
+  const wallX = (x: number, y1: number, y2: number, level: number, kind: PlanWall['kind'] = 'interior') =>
+    walls.push({ x1: cx(x), y1: cy(y1), x2: cx(x), y2: cy(y2), level, kind })
+  const wallY = (y: number, x1: number, x2: number, level: number, kind: PlanWall['kind'] = 'interior') =>
+    walls.push({ x1: cx(x1), y1: cy(y), x2: cx(x2), y2: cy(y), level, kind })
+  const room = (name: string, level: number, x1: number, y1: number, x2: number, y2: number) =>
+    rooms.push({ name, level, x1, y1, x2, y2 })
+
+  const door = (label: string, size: { w: number; h: number }, x: number, y: number, along: 'x' | 'y', level: number, subtype = 'Hinged Single', exterior = false) =>
+    openings.push({ type: 'door', subtype, label, x: along === 'x' ? x : cx(x), y: along === 'x' ? cy(y) : y, along, widthMm: size.w, heightMm: size.h, level, exterior })
+  const win = (label: string, size: { w: number; h: number; sill: number }, x: number, y: number, along: 'x' | 'y', level: number) =>
+    openings.push({ type: 'window', subtype: 'Single-hung', label, x: along === 'x' ? x : cx(x), y: along === 'x' ? cy(y) : y, along, widthMm: size.w, heightMm: size.h, level, sillM: size.sill })
+  /** Windows spread evenly along a stretch of outside wall. */
+  const windows = (label: string, size: { w: number; h: number; sill: number }, n: number, a: number, b: number, at: number, along: 'x' | 'y', level: number) => {
+    for (let i = 0; i < n; i++) {
+      const c = a + ((i + 1) * (b - a)) / (n + 1)
+      if (along === 'x') win(label, size, c, at, 'x', level)
+      else win(label, size, at, c, 'y', level)
+    }
+  }
+  /** A door near the corner of a room, the way they are hung: 4" of trim, then the leaf. */
+  const nearCorner = (from: number, size: { w: number }, dir: 1 | -1 = 1) => from + dir * (4 * IN + size.w / 2 + 2 * IN)
+
+  // ── The bedroom wing: two rows either side of the hall, x0 → x1. ──
+  const bedroomWing = (x0: number, x1: number, level: number, stairCell: boolean) => {
+    if (!wing) return
+    const hy0 = rowD, hy1 = rowD + HALL
+    const stairW = stairCell ? STAIR_W : 0
+    // Front row
+    const fStart = x0 + stairW
+    const fEach = wing.front ? (x1 - fStart) / wing.front : 0
+    let bedNo = 2
+    for (let i = 0; i < wing.front; i++) {
+      const a = fStart + i * fEach, b = a + fEach
+      const name = `Bedroom ${bedNo++}`
+      room(name, level, a, 0, b, hy0)
+      if (i > 0) wallX(a, 0, hy0, level)
+      door(name, DOOR.interior, nearCorner(a, DOOR.interior), hy0, 'x', level)
+      windows(name, WIN.bedroom, b - a >= 14 * FT ? 2 : 1, a, b, 0, 'x', level)
+    }
+    if (wing.front === 0 && x1 > fStart) room('Den', level, fStart, 0, x1, hy0)
+    if (stairCell) {
+      room('Stair', level, x0, 0, x0 + STAIR_W, hy0)
+      if (level > 0) win('Stair', WIN.stair, x0 + STAIR_W / 2, 0, 'x', level)
+      if (wing.front > 0) wallX(fStart, 0, hy0, level)
+    }
+    // The front row's back wall; the stairwell stays open to the hall.
+    wallY(hy0, fStart, x1, level)
+    if (x0 > 1) wallX(x0, 0, hy0, level)
+
+    // Back row: bath, any spare bedrooms, then the primary at the far end.
+    const bathB = x0 + BATH_W
+    room('Bath', level, x0, hy1, bathB, D)
+    door('Bath', DOOR.bath, nearCorner(x0, DOOR.bath), hy1, 'x', level)
+    win('Bath', WIN.bath, (x0 + bathB) / 2, D, 'x', level)
+    wallX(bathB, hy1, D, level)
+    let x = bathB
+    for (let i = 0; i < wing.back; i++) {
+      const name = `Bedroom ${bedNo++}`
+      room(name, level, x, hy1, x + BED_MIN, D)
+      door(name, DOOR.interior, nearCorner(x, DOOR.interior), hy1, 'x', level)
+      win(name, WIN.bedroom, x + BED_MIN / 2, D, 'x', level)
+      wallX(x + BED_MIN, hy1, D, level)
+      x += BED_MIN
+    }
+    const primEnd = wing.ensuite ? x1 - ENSUITE_W : x1
+    room('Primary bedroom', level, x, hy1, primEnd, D)
+    door('Primary bedroom', DOOR.interior, nearCorner(x, DOOR.interior), hy1, 'x', level)
+    windows('Primary bedroom', WIN.bedroom, primEnd - x >= 16 * FT ? 2 : 1, x, primEnd, D, 'x', level)
+    if (wing.ensuite) {
+      room('Ensuite', level, primEnd, hy1, x1, D)
+      wallX(primEnd, hy1, D, level)
+      door('Ensuite', DOOR.bath, primEnd, nearCorner(hy1, DOOR.bath), 'y', level)
+      win('Ensuite', WIN.bath, (primEnd + x1) / 2, D, 'x', level)
+    }
+    wallY(hy1, x0, x1, level)
+    if (x0 > 1) wallX(x0, hy1, D, level)
+  }
+
+  const garageCars = program.garageCars
+  const hasGarage = garageCars > 0
+  const gd = garageCars > 0 ? GARAGE[garageCars as 1 | 2 | 3] : null
+
+  if (!shellOnly) {
+    const hy0 = rowD, hy1 = rowD + HALL
+    if (two) {
+      // ── Main floor ──
+      const foyerA = STAIR_W, foyerB = 10 * FT
+      room('Stair', 0, 0, 0, STAIR_W, hy0)
+      openings.push({
+        type: 'stairs', subtype: 'Straight', label: 'Stairs',
+        x: STAIR_W / 2 + t / 4, y: hy0 / 2 + HALL / 2, along: 'y',
+        widthMm: 36 * IN, heightMm: 0, level: 0, runMm: Math.min(hy0, 12 * FT),
+      })
+      room('Foyer', 0, foyerA, 0, foyerB, hy0)
+      door('Front door', DOOR.entry, (foyerA + foyerB) / 2, 0, 'x', 0, 'Hinged Single', true)
+      room('Living', 0, foyerB, 0, W, hy0)
+      wallX(foyerB, 0, hy0 - 4 * FT, 0)
+      windows('Living', WIN.living, W - foyerB >= 16 * FT ? 2 : 1, foyerB, W, 0, 'x', 0)
+      win('Living', WIN.living, W, hy0 / 2, 'y', 0)
+      // Back: mudroom, powder, kitchen
+      const mudB = 5 * FT, powB = 10 * FT
+      room(hasGarage ? 'Mudroom / laundry' : 'Laundry', 0, 0, hy1, mudB, D)
+      room('Powder room', 0, mudB, hy1, powB, D)
+      room('Kitchen / dining', 0, powB, hy1, W, D)
+      wallY(hy1, 0, powB, 0)
+      wallX(mudB, hy1, D, 0)
+      wallX(powB, hy1, D, 0)
+      door('Laundry', DOOR.bath, mudB / 2, hy1, 'x', 0)
+      door('Powder room', DOOR.bath, (mudB + powB) / 2, hy1, 'x', 0)
+      win('Powder room', WIN.bath, (mudB + powB) / 2, D, 'x', 0)
+      const kA = powB
+      win('Kitchen', WIN.kitchen, kA + 4 * FT, D, 'x', 0)
+      door('Patio door', DOOR.patio, Math.max(kA + 8 * FT + DOOR.patio.w / 2, W - 4 * FT - DOOR.patio.w / 2), D, 'x', 0, 'Patio Slider', true)
+      win('Dining', WIN.living, W, hy1 + (D - hy1) / 2, 'y', 0)
+      // Door out of the mudroom: into the garage, or outside.
+      door(hasGarage ? 'Door to garage' : 'Side door', hasGarage ? DOOR.garage : DOOR.entry, 0, hy1 + (D - hy1) / 2, 'y', 0, 'Hinged Single', !hasGarage)
+      // ── Upper floor ──
+      bedroomWing(0, W, 1, true)
+    } else {
+      // ── Ranch: the living side ──
+      const a = PUBLIC_W
+      room('Living', 0, 0, 0, a, hy0)
+      door('Front door', DOOR.entry, a - 4 * FT, 0, 'x', 0, 'Hinged Single', true)
+      windows('Living', WIN.living, 2, 0, a - 7 * FT, 0, 'x', 0)
+      const lauB = 6 * FT
+      room(hasGarage ? 'Mudroom / laundry' : 'Laundry', 0, 0, hy1, lauB, D)
+      room('Kitchen / dining', 0, lauB, hy1, a, D)
+      wallY(hy1, 0, lauB, 0)
+      wallX(lauB, hy1, D, 0)
+      door('Laundry', DOOR.interior, lauB / 2, hy1, 'x', 0)
+      win('Kitchen', WIN.kitchen, lauB + 4 * FT, D, 'x', 0)
+      door('Patio door', DOOR.patio, a - 2 * FT - DOOR.patio.w / 2, D, 'x', 0, 'Patio Slider', true)
+      door(hasGarage ? 'Door to garage' : 'Side door', hasGarage ? DOOR.garage : DOOR.entry, 0, hy1 + (D - hy1) / 2, 'y', 0, 'Hinged Single', !hasGarage)
+      if (!hasGarage) win('Living', WIN.living, 0, hy0 / 2, 'y', 0)
+      // ── The bedroom side ──
+      bedroomWing(a, W, 0, false)
+    }
+  } else {
+    // Too small for rooms: still a front door, so the shell is a house.
+    door('Front door', DOOR.entry, W / 2, 0, 'x', 0, 'Hinged Single', true)
+  }
+
+  // ── The storey above: its own outside walls, stacked plumb on the ones below. ──
+  if (two) {
+    const c = [
+      { x: t / 2, y: t / 2 }, { x: W - t / 2, y: t / 2 },
+      { x: W - t / 2, y: D - t / 2 }, { x: t / 2, y: D - t / 2 },
+    ]
+    for (let i = 0; i < 4; i++) {
+      const p = c[i], q = c[(i + 1) % 4]
+      walls.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, level: 1, kind: 'upper-shell' })
+    }
+  }
+
+  // ── The garage, built on the sheet's left; mirrored below if it goes the other way. ──
+  let garage: HouseLayout['garage']
+  let garageRect: HouseLayout['garageRect']
+  if (gd) {
+    const gw = gd.w, gDepth = Math.min(gd.d, D)
+    garage = { widthMm: gw, depthMm: gDepth, attach: { side: 'left', offsetMm: 0 } }
+    garageRect = { x1: -gw, y1: 0, x2: 0, y2: gDepth }
+    room('Garage', 0, -gw, 0, 0, gDepth)
+    // The union of the boxes has no wall where they meet; the house needs one.
+    walls.push({ x1: t / 2, y1: t / 2, x2: t / 2, y2: gDepth >= D - 1 ? D - t / 2 : gDepth - t / 2, level: 0, kind: 'firewall' })
+    // Overhead doors on the front, spread across it.
+    const total = gd.doors.reduce((s, w) => s + w, 0)
+    const gap = (gw - total) / (gd.doors.length + 1)
+    let x = -gw
+    for (const w of gd.doors) {
+      x += gap
+      openings.push({ type: 'door', subtype: 'Garage', label: 'Overhead door', x: x + w / 2, y: t / 2, along: 'x', widthMm: w, heightMm: 7 * FT, level: 0, exterior: true })
+      x += w
+    }
+    // A man door out the far side.
+    openings.push({ type: 'door', subtype: 'Hinged Single', label: 'Garage side door', x: -gw + t / 2, y: gDepth - 5 * FT, along: 'y', widthMm: DOOR.entry.w, heightMm: DOOR.entry.h, level: 0, exterior: true })
+  }
+
+  // ── Garage on the other side: mirror the whole plan across the house. ──
+  // Sheet left is the right as you face the front (the front is the top of the
+  // sheet, so facing it you look down the page).
+  const mirror = hasGarage && program.garageSide === 'left'
+  if (mirror) {
+    const mx = (x: number) => W - x
+    for (const w of walls) { w.x1 = mx(w.x1); w.x2 = mx(w.x2) }
+    for (const o of openings) o.x = mx(o.x)
+    for (const r of rooms) { const a = mx(r.x2), b = mx(r.x1); r.x1 = a; r.x2 = b }
+    if (garage) garage.attach.side = 'right'
+    if (garageRect) garageRect = { ...garageRect, x1: W, x2: W + (garageRect.x2 - garageRect.x1) }
+  }
+
+  const ftTxt = (mm: number) => `${Math.round(mm / FT)}`
+  const summary: string[] = []
+  const areaSqft = Math.round(((W * D) / (FT * FT)) * (two ? 2 : 1) / 10) * 10
+  summary.push(`${two ? 'Two' : 'One'} storey, ${beds} bed, ${ftTxt(W)} x ${ftTxt(D)} (about ${areaSqft.toLocaleString('en-US')} sq ft)`)
+  if (shellOnly) {
+    summary.push('Too small for rooms off a hall: outside walls and a front door only')
+  } else {
+    const baths = (two ? 0.5 : 0) + 1 + (wing?.ensuite ? 1 : 0)
+    summary.push(`${baths} bath, ${openings.filter((o) => o.type === 'door').length} doors, ${openings.filter((o) => o.type === 'window').length} windows${two ? ', stairs' : ''}`)
+  }
+  if (gd) summary.push(`${garageCars}-car garage on the ${program.garageSide}, ${ftTxt(gd.w)} x ${ftTxt(Math.min(gd.d, D))}`)
+
+  return { widthMm: W, depthMm: D, garage, garageRect, walls, openings, rooms, shellOnly, summary }
+}

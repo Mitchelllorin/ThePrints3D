@@ -38,6 +38,8 @@ import { inferCorners } from './wallTraceReducer'
 export const DRAWN_MM_PER_PX = 10
 /** Blank paper around the building, in millimetres — room for dimensions. */
 const MARGIN_MM = 1219.2   // 4 ft
+/** The same margin, for anyone placing things on a drawn sheet in millimetres. */
+export const DRAWN_MARGIN_MM = MARGIN_MM
 
 const MM_PER_FT = 304.8
 const MM_PER_IN = 25.4

@@ -217,7 +217,7 @@ function activeDrywallConfig(): DrywallConfig {
 }
 
 import { DEFAULT_WALL_DETECTION_CONFIG, type WallDetectionConfig } from './wallDetectionConfig'
-import { createDrawnProject, type DrawnProjectSpec } from '../services/drawnProject'
+import { createDrawnProject, shellThicknessMm, type DrawnProjectSpec } from '../services/drawnProject'
 import { spaceAlongWall, type DescribeBuild, type SheetSide } from '../services/describe/describePlan'
 import { overlayPixelToWorld } from '../services/wallFramingPlan'
 import { planRegisters, planSource, planRuns, TRADE_LINES, type Trade, type PlannedObject } from '../services/mepWorkflow'
@@ -2986,6 +2986,122 @@ export const useAppStore = create<AppState>()(
      * instead; the settings still apply, and the General carries on from there.
      */
     buildFromDescription: (build) => {
+      /**
+       * A described HOUSE: the plan from services/describe/housePlan, hung on
+       * the drawn project. Inside walls, the firewall and the storey above go
+       * in as the user's own walls; the garage gets a slab and the storey above
+       * a deck; the doors, windows and stairs are hung BEFORE the walls stand
+       * (the framer frames round the openings it is handed); then a roof on the
+       * house and one on the garage, each at its own height. Returns how many
+       * things it hung.
+       */
+      const hangHousePlan = (b: DescribeBuild): number => {
+        const house = b.house!
+        const plan = house.plan
+        const st = get()
+        const drawing = st.drawings.find((d) => d.id === st.floorplanOverlay.drawingId)
+        if (!drawing) return 0
+        const mmPerPx = drawing.scaleMmPerPx ?? 10
+        const px = (mm: number, axis: 'x' | 'y') => (mm + house.originMm[axis]) / mmPerPx
+        const shellT = shellThicknessMm(b.drawn.wallTypeKey) / mmPerPx
+        const partitionT = shellThicknessMm('wood-2x4') / mmPerPx
+        const topLevel = house.storeys - 1
+        const stamp = Date.now()
+
+        set((s) => {
+          const d = s.drawings.find((x) => x.id === drawing.id)
+          if (!d) return
+          for (const w of plan.walls) {
+            const inside = w.kind === 'interior'
+            d.parsedWalls.push({
+              x1: px(w.x1, 'x'), y1: px(w.y1, 'y'), x2: px(w.x2, 'x'), y2: px(w.y2, 'y'),
+              thickness: inside ? partitionT : shellT,
+              source: 'user',
+              framingType: inside ? 'wood-2x4' : b.drawn.wallTypeKey,
+              wallRole: w.kind === 'upper-shell' ? 'exterior-bearing' : 'interior-bearing',
+              level: w.level,
+            } as ParsedWall)
+          }
+          // The drawn project lays one floor kind under every box; a garage is a slab.
+          if (plan.garageRect) {
+            const g = plan.garageRect
+            const gx1 = px(g.x1, 'x'), gy1 = px(g.y1, 'y'), gx2 = px(g.x2, 'x'), gy2 = px(g.y2, 'y')
+            const near = (a: number, c: number) => Math.abs(a - c) < 2
+            for (const a of s.floorsAreas) {
+              if ((a.level ?? 0) === 0 && near(a.x1, gx1) && near(a.y1, gy1) && near(a.x2, gx2) && near(a.y2, gy2)) {
+                a.elementType = 'Concrete Slab'; a.size = '4in'; a.material = 'Concrete'
+              }
+            }
+          }
+          // The deck the storey above stands on: the house box only, not the garage.
+          if (house.storeys === 2) {
+            s.floorsAreas.push({
+              id: `floor-described-${stamp}-1`,
+              x1: px(0, 'x'), y1: px(0, 'y'), x2: px(plan.widthMm, 'x'), y2: px(plan.depthMm, 'y'),
+              elementType: b.joistElement ?? '2x10', size: b.joistElement ?? '2x10', material: 'Wood', level: 1,
+            } as TracedLine)
+            // Let the scene know there are two storeys.
+            if (s.wizardInputs) s.wizardInputs.set1BuildingBasics = s.wizardInputs.set1BuildingBasics.replace(/\b1 floor\b/, '2 floors')
+          }
+        })
+
+        const toWorld = overlayPixelToWorld(st.floorplanOverlay, drawing.rasterWidth ?? 1400, drawing.rasterHeight ?? 900)
+        let hung = 0
+        for (const o of plan.openings) {
+          const pxX = px(o.x, 'x'), pxY = px(o.y, 'y')
+          const { x, z } = toWorld(pxX, pxY)
+          const a = toWorld(pxX, pxY)
+          const e = o.along === 'x' ? toWorld(pxX + 10, pxY) : toWorld(pxX, pxY + 10)
+          const yaw = -Math.atan2(e.z - a.z, e.x - a.x)
+          const item = getCatalogItem(o.type)
+          const baseW = item?.defaultW ?? 0.9144, baseH = item?.defaultH ?? 2.032, baseD = item?.defaultD ?? 0.12
+          if (o.type === 'stairs') {
+            get().addPlacedObject({
+              id: `described-stairs-${genId()}`, type: 'stairs', label: o.label,
+              x, z, rotationY: 0,
+              scaleX: o.widthMm / 1000 / baseW, scaleY: 1, scaleZ: (o.runMm ?? 3600) / 1000 / baseD,
+              pxX, pxY, level: o.level,
+            })
+            hung++
+            continue
+          }
+          get().addPlacedObject({
+            id: `described-${o.type}-${genId()}`,
+            type: o.type, subtype: o.subtype,
+            x, z, rotationY: yaw,
+            scaleX: o.widthMm / 1000 / baseW, scaleY: o.heightMm / 1000 / baseH, scaleZ: 1,
+            label: o.label, pxX, pxY, level: o.level,
+            ...(o.sillM !== undefined ? { sillM: o.sillM } : {}),
+            ...(o.type === 'door' && o.subtype !== 'Garage' && o.exterior ? { swingSide: 'in' as const } : {}),
+          })
+          hung++
+        }
+
+        get().standWalls()
+
+        // Roofs: the house's on its top storey, the garage's on the ground floor.
+        if (b.roof) {
+          const roof = b.roof
+          set((s) => {
+            s.roofAreas = s.roofAreas.filter((r) => !r.id.startsWith('auto-'))
+            s.roofAreas.push({
+              id: `roof-described-${stamp}-house`,
+              x1: px(0, 'x'), y1: px(0, 'y'), x2: px(plan.widthMm, 'x'), y2: px(plan.depthMm, 'y'),
+              elementType: roof.element, size: roof.pitch, material: '', level: topLevel,
+            } as TracedLine)
+            if (plan.garageRect) {
+              const g = plan.garageRect
+              s.roofAreas.push({
+                id: `roof-described-${stamp}-garage`,
+                x1: px(g.x1, 'x'), y1: px(g.y1, 'y'), x2: px(g.x2, 'x'), y2: px(g.y2, 'y'),
+                elementType: roof.element, size: roof.pitch, material: '', level: 0,
+              } as TracedLine)
+            }
+          })
+        }
+        return hung
+      }
+
       const cfg = useConfigStore.getState()
       const patch: Parameters<typeof cfg.set>[0] = {}
       if (build.config.ceilingHeightM) patch.ceilingHeightM = build.config.ceilingHeightM
@@ -3000,6 +3116,7 @@ export const useAppStore = create<AppState>()(
       asOneUndo(() => {
         get().startDrawnProject(build.drawn)
         if (build.drawOutline) return
+        if (build.house) { placed = hangHousePlan(build); return }
 
         if (build.joistElement) {
           const el = build.joistElement
