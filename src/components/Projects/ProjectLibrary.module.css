@@ -247,3 +247,33 @@
 .inlineBody .list { padding: 0; }
 .inlineBody .current,
 .inlineBody .error { margin-left: 0; margin-right: 0; }
+
+/* Open a plan / load a file / save a copy: light, outlined, 48px each.
+   Wraps on a 360px screen rather than squeezing. */
+.fileRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 20px 4px;
+}
+.fileBtn {
+  flex: 1 1 140px;
+  min-height: 48px;
+  padding: 8px 12px;
+  background: transparent;
+  color: #e2e8f0;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fileBtn:hover { border-color: #38bdf8; color: #fff; }
+.fileBtn:disabled { opacity: 0.45; cursor: not-allowed; }
+.fileBtnArmed { border-color: #fbbf24; color: #fbbf24; }
+.fileNote {
+  margin: 6px 20px 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #cbd5e1;
+}

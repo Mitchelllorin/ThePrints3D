@@ -28,6 +28,7 @@ import {
   type SerializableDrawing,
 } from './projectStorage'
 import type { Drawing } from '../types'
+import { jobFileName, jobFromFileText, jobToFileText } from './jobFile'
 
 const DEBOUNCE_MS = 1200
 
@@ -307,3 +308,29 @@ export async function removeJob(id: string): Promise<void> {
 }
 
 export { listProjects as listJobs }
+
+/**
+ * SAVE A COPY OF THE OPEN JOB TO A FILE (Files, Drive, a text). Saves it
+ * first, so the copy is what is on screen. Null when nothing is open yet.
+ */
+export async function exportCurrentJob(): Promise<{ text: string; fileName: string } | null> {
+  await flushJob()
+  if (!currentId) return null
+  const p = await loadProject(currentId)
+  if (!p) return null
+  return { text: await jobToFileText(p), fileName: jobFileName(p.name) }
+}
+
+/**
+ * LOAD A JOB FROM A FILE. It comes in as a job of its own (a new id, so it
+ * never writes over one on the phone) and opens on the workspace; the job
+ * that was open is saved first.
+ */
+export async function importJobFile(text: string): Promise<{ ok: true; id: string; name: string } | { ok: false; message: string }> {
+  const r = jobFromFileText(text, newProjectId())
+  if (!r.ok) return r
+  await saveProject(r.project)
+  const opened = await openJob(r.project.id)
+  if (!opened) return { ok: false, message: 'That job was read, but it could not be opened.' }
+  return { ok: true, id: r.project.id, name: r.project.name }
+}

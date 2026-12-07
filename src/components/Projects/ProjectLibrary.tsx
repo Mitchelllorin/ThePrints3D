@@ -3,7 +3,9 @@ import { useIsPro } from '../Pro/usePro'
 import type { SavedProject } from '../../services/projectStorage'
 import {
   currentJobId,
+  exportCurrentJob,
   flushJob,
+  importJobFile,
   listJobs,
   newJob,
   onJobSaved,
@@ -14,6 +16,7 @@ import {
   renameJob,
 } from '../../services/currentJob'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
+import { saveJobFile } from '../../services/jobFile'
 import styles from './ProjectLibrary.module.css'
 
 /** How many saved jobs the free tier keeps. One is enough to show that the app
@@ -42,7 +45,12 @@ function ago(t: number, now: number): string {
  *
  * `inline` drops the modal shell so the list can live in a drawer section.
  */
-export default function ProjectLibrary({ onClose, inline }: { onClose?: () => void; inline?: boolean }) {
+export default function ProjectLibrary({ onClose, inline, onOpenPlan }: {
+  onClose?: () => void
+  inline?: boolean
+  /** Open a plan (PDF / photo): the other thing "Open" can mean. */
+  onOpenPlan?: () => void
+}) {
   const [projects, setProjects] = useState<SavedProject[]>([])
   const [busy, setBusy] = useState(false)
   const [openId, setOpenId] = useState<string | null>(currentJobId())
@@ -60,6 +68,11 @@ export default function ProjectLibrary({ onClose, inline }: { onClose?: () => vo
     return state?.status === 'error' ? state.message : null
   })
   const disarmTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  /** What the last save-to-file or load-from-file did, in plain words. */
+  const [fileNote, setFileNote] = useState<string | null>(null)
+  /** Free, with a job already kept: loading a file replaces it, so ask once. */
+  const [armedLoad, setArmedLoad] = useState(false)
   const isPro = useIsPro()   // the one Pro rule — see Pro/usePro
   const openUpgrade = useFloorplanLocalStore((s) => s.openUpgrade)
 
@@ -141,6 +154,46 @@ export default function ProjectLibrary({ onClose, inline }: { onClose?: () => vo
     })
   }
 
+  /** SAVE A COPY TO A FILE: the phone's share sheet (Files, Drive, a text). */
+  const saveCopy = () => {
+    setFileNote(null)
+    void run(async () => {
+      const out = await exportCurrentJob()
+      if (!out) { setFileNote('Nothing to save yet. Open a plan or draw something first.'); return }
+      const r = await saveJobFile(out.text, out.fileName)
+      setFileNote(
+        r === 'shared' ? `Saved a copy: ${out.fileName}. Load it here any time with Load a saved file.`
+          : r === 'downloaded' ? `Saved a copy to Downloads: ${out.fileName}.`
+            : r === 'cancelled' ? null
+              : 'Saving a copy failed. The job is still saved on this phone.',
+      )
+    })
+  }
+
+  /** LOAD A SAVED FILE. On free, with a job kept already, the first tap says
+   *  it replaces that job; the second picks the file. */
+  const freeReplaces = !isPro && projects.length >= FREE_PROJECT_LIMIT
+  const loadFile = () => {
+    setFileNote(null)
+    if (freeReplaces && !armedLoad) { setArmedLoad(true); return }
+    setArmedLoad(false)
+    fileInput.current?.click()
+  }
+  const onFilePicked = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    const replacing = freeReplaces ? openId : null
+    void run(async () => {
+      const r = await importJobFile(await file.text())
+      if (!r.ok) { setFileNote(r.message); return }
+      // Free keeps one job: the loaded one takes the place of the one that was open.
+      if (replacing && replacing !== r.id) await removeJob(replacing)
+      setFileNote(`Loaded ${r.name}.`)
+      onClose?.()
+    })
+  }
+
   const beginRename = (p: SavedProject) => {
     setRenaming(p.id)
     setDraftName(p.name)
@@ -168,9 +221,45 @@ export default function ProjectLibrary({ onClose, inline }: { onClose?: () => vo
     <div className={inline ? styles.inlineWrap : styles.overlay} onClick={inline ? undefined : onClose}>
       <div className={inline ? styles.inlineBody : styles.modal} onClick={(e) => e.stopPropagation()}>
         <div className={styles.header} style={inline ? { display: 'none' } : undefined}>
-          <h2 className={styles.title}>Save &amp; load</h2>
+          <h2 className={styles.title}>Save &amp; open</h2>
           <button className={styles.closeBtn} onClick={onClose} aria-label="Close">×</button>
         </div>
+
+        {/* OPEN AND SAVE, IN ONE PLACE. Open on the top bar used to open a plan
+            only, and saved jobs lived behind Save with no way to keep one as a
+            file or bring one back. */}
+        <div className={styles.fileRow}>
+          {onOpenPlan && (
+            <button className={styles.fileBtn} onClick={() => { onClose?.(); onOpenPlan() }} disabled={busy}>
+              Open a plan (PDF or photo)
+            </button>
+          )}
+          <button
+            className={`${styles.fileBtn} ${armedLoad ? styles.fileBtnArmed : ''}`}
+            onClick={loadFile}
+            disabled={busy}
+            data-testid="load-job-file-btn"
+          >
+            {armedLoad ? 'Load it: replaces this job' : 'Load a saved file'}
+          </button>
+          <button className={styles.fileBtn} onClick={saveCopy} disabled={busy || !openId} data-testid="save-job-file-btn">
+            Save a copy to a file
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".json,application/json"
+            style={{ display: 'none' }}
+            onChange={onFilePicked}
+            data-testid="load-job-file-input"
+          />
+        </div>
+        {armedLoad && (
+          <p className={styles.fileNote}>
+            Free keeps one job, so the file takes the place of the job open now. Save a copy of it first if you want to keep it. Tap again to pick the file.
+          </p>
+        )}
+        {fileNote && <p className={styles.fileNote} role="status">{fileNote}</p>}
 
         <button
           className={styles.saveBtn}

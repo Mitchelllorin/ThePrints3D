@@ -1468,10 +1468,10 @@ export default function WorkspaceLayout() {
       <TopIcons
         onUndo={smartUndo}
         canUndo={canUndo}
-        onOpenPlan={() => fileInputRef.current?.click()}
+        onOpenPlan={() => setJobsOpen(true)}
         onOpenJobs={() => setJobsOpen(true)}
       />
-      {jobsOpen && <ProjectLibrary onClose={() => setJobsOpen(false)} />}
+      {jobsOpen && <ProjectLibrary onClose={() => setJobsOpen(false)} onOpenPlan={() => fileInputRef.current?.click()} />}
 
       {/* A FAILED SAVE SAYS SO. SaveStatus was only ever mounted in AppShell,
           and AppShell was imported by nothing, so a device out of room looked

@@ -79,7 +79,7 @@ function IconBtn({ label, glyph, showLabel, active, disabled, onClick }: BtnProp
 
 interface Props {
   onUndo: () => void
-  /** Opens the file picker — the way to the NEXT plan, with one already open. */
+  /** Opens Save & open: a plan (PDF / photo), a saved file, or a saved job. */
   onOpenPlan: () => void
   /** Save & load jobs. On the top bar because a job list you cannot find is a
    *  job list that does not exist (Mitchell, 18 Nov: it has to be right there in
