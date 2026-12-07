@@ -87,7 +87,7 @@ export const FLOORS_PICKER = {
 }
 
 /** Floor-element names that build a CEILING (joists + drywall at wall-top), not a floor. */
-export const CEILING_TYPES = new Set(['Ceiling joists'])
+export const CEILING_TYPES = new Set(['Ceiling joists', 'Ceiling board'])
 export const FLOORS_DEFAULTS = { element: 'I-Joist', size: '16"' }
 
 /** Storey picker — which level a floor (or roof) sits on. */

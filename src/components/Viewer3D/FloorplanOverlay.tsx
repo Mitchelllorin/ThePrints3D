@@ -42,7 +42,7 @@ import {
   snapPointToWalls,
 } from '../../services/wallTraceReducer'
 import { ensureInkBuffer, getInkBuffer, snapSegmentToInk } from '../../services/inkRaster'
-import { getCatalogItem, ELECTRICAL_TRAY_ORDER, OUTLET_TYPES, isWallMountedType, deviceMountHeightM } from '../../data/objectCatalog'
+import { getCatalogItem, ELECTRICAL_TRAY_ORDER, OUTLET_TYPES, isWallMountedType, deviceMountHeightM, CEILING_DEVICES } from '../../data/objectCatalog'
 import { roomEdgeWalls } from '../../services/planPlacement'
 import { useSceneConfig } from '../../store/useSceneConfig'
 import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
@@ -2080,6 +2080,12 @@ export default function FloorplanOverlay() {
       return
     }
 
+    // A tap on or next to A is a slipped finger or a tap that registered
+    // twice, not point B: a B there would make the scale hundreds of times too
+    // big. Keep waiting for B.
+    const onA = DRAW.DOUBLE_TAP_PX / scaleAt(pixel).pxPerPrintPx
+    if (Math.hypot(pixel[0] - calibrationA[0], pixel[1] - calibrationA[1]) < onA) return
+
     setCalibrationB(pixel)
     updateOverlay({ guidedStep: 3 }, false)
   }
@@ -2691,6 +2697,15 @@ export default function FloorplanOverlay() {
       // pass. Spread last so it only ever adds stair fields.
       ...(placeObjectType === 'stairs' ? placeStairCfg : {}),
     })
+    // A LIGHT NEEDS A CEILING. Placed anyway — where it goes is still right —
+    // but with nothing over it to hang from, the workspace says so and offers
+    // to put the ceiling on.
+    if (CEILING_DEVICES.has(placingType)) {
+      const covered = floorsAreas.some((a) => CEILING_TYPES.has(a.elementType) && (a.level ?? 0) === activeLevel
+        && opx >= Math.min(a.x1, a.x2) && opx <= Math.max(a.x1, a.x2)
+        && opy >= Math.min(a.y1, a.y2) && opy <= Math.max(a.y1, a.y2))
+      useFloorplanLocalStore.getState().setCeilingNotice(covered ? null : activeLevel)
+    }
     setPlaceObjectType(null)
     hideGhost()
     // Don't auto-open the editor on placement — on a phone the card covers the

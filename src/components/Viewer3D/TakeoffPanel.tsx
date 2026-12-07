@@ -62,6 +62,7 @@ export default function TakeoffContent() {
           widthM: (item?.defaultW ?? 1) * o.scaleX,
           heightM: (item?.defaultH ?? 1) * o.scaleY,
           subtype: o.subtype,
+          typId: o.typId,
         }
       }),
       roofOverhangM: roofOverhangIn * 0.0254,

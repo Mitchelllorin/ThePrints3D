@@ -84,6 +84,22 @@ export interface DescribeSpec {
   openings: DescribedOpening[]
   /** "garage", "shop", "house"… — a name for the project and a hint for suggested answers. */
   buildingType?: string
+  /** A house: how many storeys (a description builds one or two). */
+  storeys?: 1 | 2
+  /** A house: bedrooms, which size and lay out the plan. */
+  bedrooms?: number
+  /** A house: bathrooms as said ("2.5 bath"). Shown back; the plan sets the real count. */
+  bathrooms?: number
+  /**
+   * A house's attached garage. `cars` is undefined when a garage was named
+   * without a size ("with a garage") — the General asks. 0 is no garage.
+   */
+  garage?: { cars?: 0 | 1 | 2 | 3; side?: 'left' | 'right' }
+  /**
+   * A house: lay out rooms, doors and windows from framing practice, or just
+   * stand the outside walls. Only ever set by the user answering.
+   */
+  layout?: 'rooms' | 'shell'
   /** Words that carry meaning we could not place. Shown, never guessed at. */
   unclear: string[]
 }
@@ -528,14 +544,41 @@ export function parseDescription(raw: string): DescribeSpec {
     spec.shape = spec.shape ?? m[0]
   })
 
-  // ── 10. Storeys: a description builds one. Say so rather than drop a storey. ──
-  r.take(/\b(?:1|one|single)\s+(?:stor(?:e)?y|level)\b|\bbungalow\b|\branch(?:er)?\b/, () => true)
-  r.take(/\b(\d)\s+stor(?:e)?(?:y|ies|ys)\b|\btwo\s+stor(?:e)?y\b/, (m) => { note(`${m[0]} (one storey from a description; add the next storey after)`) })
+  // ── 10. A house: storeys, bedrooms, baths, its garage. ──
+  r.take(/\b(?:1|single)\s+(?:stor(?:e)?(?:y|ies|ys)|level)\b|\bbungalow\b|\branch(?:er)?\b/, (m) => {
+    spec.storeys = 1
+    if (/bungalow|ranch/.test(m[0])) spec.buildingType = spec.buildingType ?? 'house'
+  })
+  r.take(/\b(\d)\s+(?:stor(?:e)?(?:y|ies|ys)|levels?)\b/, (m) => {
+    const n = +m[1]
+    if (n === 1 || n === 2) { spec.storeys = n; return }
+    note(`${m[0]} (two storeys at most from a description; add more after)`)
+  })
+  r.take(/\b(\d)\s*(?:bed(?:room)?s?|br|bdrms?)\b/, (m) => {
+    const n = +m[1]
+    if (n < 1 || n > 6) { note(m[0]); return }
+    spec.bedrooms = n
+  })
+  r.take(/\b(\d(?:\.5)?)\s*(?:bath(?:room)?s?|ba)\b/, (m) => { spec.bathrooms = +m[1] })
+  // "garage" is the building on its own ("24 x 30 garage"), but a house WITH a
+  // garage is a house: read it as the house's attached garage.
+  if (/\b(?:house|home|cabin|cottage|bungalow|ranch(?:er)?)\b/.test(text) || spec.bedrooms !== undefined) {
+    const CARS: Record<string, 1 | 2 | 3> = { single: 1, one: 1, double: 2, two: 2, triple: 3, three: 3 }
+    r.take(/\b(?:(?:with|and|plus)\s+)?(?:an?\s+|the\s+)?(?:(attached|detached)\s+)?(?:(\d)\s*car\s+|(single|double|triple)\s+(?:car\s+)?)?(?:attached\s+)?garage\b(?:\s+(?:on\s+)?(?:the\s+)?(left|right)(?:\s+(?:hand\s+)?side)?)?/, (m) => {
+      const cars = m[2] ? +m[2] : m[3] ? CARS[m[3]] : undefined
+      if (cars !== undefined && (cars < 1 || cars > 3)) { note(m[0]); return }
+      spec.garage = { cars: cars as 1 | 2 | 3 | undefined, side: m[4] as 'left' | 'right' | undefined }
+      if (m[1] === 'detached') note('detached (laid out attached; move it after)')
+    })
+    r.take(/\bno\s+garage\b/, () => { spec.garage = { cars: 0 } })
+  }
 
   // ── 11. What it is. A name, and a hint for the suggested answers. ──
   r.take(/\b(pole\s+barn|garage|shop|workshop|shed|house|home|cabin|barn|addition|studio|bunkie|carport|outbuilding|cottage|office|warehouse)\b/, (m) => {
     spec.buildingType = spec.buildingType ?? m[1]
   })
+  // Bedrooms with no building named is a house.
+  if (!spec.buildingType && spec.bedrooms !== undefined) spec.buildingType = 'house'
 
   for (const run of r.leftovers()) {
     // "a cupola and red metal siding" is two things not caught, not one.

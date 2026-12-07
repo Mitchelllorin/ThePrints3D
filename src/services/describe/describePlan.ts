@@ -15,7 +15,8 @@
  * Also here: the compact "Here's what I got" lines, and the conversion of a
  * finished spec into what the store builds from. Pure — no React, no store.
  */
-import type { DrawnProjectSpec, FloorChoice } from '../drawnProject'
+import { DRAWN_MARGIN_MM, type DrawnProjectSpec, type FloorChoice } from '../drawnProject'
+import { planHouse, type HouseLayout } from './housePlan'
 import {
   parseDescription,
   type DescribeSpec,
@@ -30,7 +31,7 @@ import {
 const MM_PER_FT = 304.8
 const MM_PER_IN = 25.4
 
-export type StepId = 'footprint' | 'walls' | 'framing' | 'floor' | 'roof' | 'openings'
+export type StepId = 'house' | 'footprint' | 'walls' | 'framing' | 'floor' | 'roof' | 'layout' | 'openings'
 
 /** One line of the summary. Tapping it opens `questionFor(spec, key)`. */
 export interface SummaryItem {
@@ -152,6 +153,24 @@ function roofComplete(spec: DescribeSpec): boolean {
 export function summarize(spec: DescribeSpec): SummaryItem[] {
   const metric = looksMetric(spec)
   const items: SummaryItem[] = []
+  const house = isHouse(spec)
+  if (house) {
+    items.push({ key: 'storeys', step: 'house', text: spec.storeys ? `${spec.storeys === 2 ? 'Two' : 'One'} storey` : 'Storeys', filled: !!spec.storeys })
+    items.push({
+      key: 'bedrooms', step: 'house',
+      text: spec.bedrooms ? `${spec.bedrooms} bedroom${spec.bedrooms > 1 ? 's' : ''}${spec.bathrooms ? `, ${spec.bathrooms} bath asked` : ''}` : 'Bedrooms',
+      filled: !!spec.bedrooms,
+    })
+    const g = spec.garage
+    items.push({
+      key: 'garage', step: 'house',
+      text: !g ? 'Garage' : g.cars === 0 ? 'No garage' : g.cars ? `${g.cars}-car garage` : 'Garage (size?)',
+      filled: !!g && g.cars !== undefined,
+    })
+    if (g?.cars) {
+      items.push({ key: 'garage-side', step: 'house', text: g.side ? `Garage on the ${g.side}` : 'Garage side', filled: !!g.side })
+    }
+  }
   if (spec.shape) {
     items.push({ key: 'footprint', step: 'footprint', text: `Footprint: ${spec.shape} (draw it)`, filled: false })
   } else {
@@ -176,6 +195,15 @@ export function summarize(spec: DescribeSpec): SummaryItem[] {
     ? `${ROOF_LABEL[spec.roofType]}${spec.roofType !== 'flat' && spec.pitch !== undefined ? ` ${spec.pitch}/12` : ''}`
     : spec.pitch !== undefined ? `Roof ${spec.pitch}/12` : 'Roof'
   items.push({ key: 'roof', step: 'roof', text: roof, filled: roofComplete(spec) })
+  if (house) {
+    items.push({
+      key: 'layout', step: 'layout',
+      text: spec.layout === 'rooms' ? 'Rooms, doors and windows laid out' : spec.layout === 'shell' ? 'Outside walls only' : 'Rooms, doors and windows',
+      filled: !!spec.layout,
+    })
+    // The layout hangs every door and window; ones named as well would double up.
+    if (spec.layout === 'rooms') return items
+  }
   spec.openings.forEach((o, i) => {
     items.push({ key: `opening-${i}`, step: 'openings', text: openingText(o), filled: !!o.wall && o.wall !== 'side' && o.count > 0 })
   })
@@ -185,6 +213,31 @@ export function summarize(spec: DescribeSpec): SummaryItem[] {
 /** "Footprint 24 x 30 · Walls 9' · 2x6 @ 16 · Gable 4/12 · Overhead front · Man door left" */
 export function summaryLine(spec: DescribeSpec): string {
   return summarize(spec).filter((i) => i.filled).map((i) => i.text).join(' · ')
+}
+
+// ─── A house ─────────────────────────────────────────────────────────────────
+
+const HOUSE = /house|home|cabin|cottage|bungalow|ranch/
+
+/**
+ * A house gets the house questions: storeys, bedrooms, garage, layout. Not an
+ * L or any other drawn shape: the plan is laid out in a rectangle.
+ */
+export function isHouse(spec: DescribeSpec): boolean {
+  if (spec.shape) return false
+  return HOUSE.test(spec.buildingType ?? '') || spec.bedrooms !== undefined || spec.storeys === 2
+}
+
+/** The plan the layout step would lay out, from what is known so far. */
+export function housePlanFor(spec: DescribeSpec): HouseLayout {
+  return planHouse({
+    storeys: spec.storeys ?? 1,
+    bedrooms: spec.bedrooms ?? 3,
+    garageCars: spec.garage?.cars ?? 0,
+    garageSide: spec.garage?.side ?? 'left',
+    footprint: spec.footprint,
+    shellThicknessMm: (spec.material === 'steel' ? 3.625 : spec.studSize === '2x4' ? 3.5 : spec.studSize === '2x8' ? 7.25 : 5.5) * MM_PER_IN,
+  })
 }
 
 // ─── Questions ───────────────────────────────────────────────────────────────
@@ -208,6 +261,63 @@ const WALL_OPTIONS: DescribeOption[] = [
 /** The question that fills — or edits — one item. */
 export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion | null {
   const metric = looksMetric(spec)
+  if (key === 'storeys') {
+    return {
+      id: 'storeys', step: 'house', kind: 'choice',
+      prompt: 'One storey or two?',
+      because: 'Two storeys puts the bedrooms upstairs, over a main floor with the kitchen and living room.',
+      options: [{ value: '1', label: 'One storey' }, { value: '2', label: 'Two storey' }],
+      suggested: '1',
+      current: spec.storeys ? String(spec.storeys) : undefined,
+    }
+  }
+  if (key === 'bedrooms') {
+    return {
+      id: 'bedrooms', step: 'house', kind: 'choice',
+      prompt: 'How many bedrooms?',
+      because: 'Sets the size of the house and how the rooms are laid out.',
+      options: ['1', '2', '3', '4', '5'].map((v) => ({ value: v, label: v })),
+      suggested: '3',
+      current: spec.bedrooms ? String(spec.bedrooms) : undefined,
+    }
+  }
+  if (key === 'garage') {
+    return {
+      id: 'garage', step: 'house', kind: 'choice',
+      prompt: 'How big a garage?',
+      because: 'An attached garage goes on one side, flush with the front, with a door into the mudroom.',
+      options: [
+        { value: '1', label: '1-car' }, { value: '2', label: '2-car' },
+        { value: '3', label: '3-car' }, { value: '0', label: 'No garage' },
+      ],
+      suggested: '2',
+      current: spec.garage?.cars !== undefined ? String(spec.garage.cars) : undefined,
+    }
+  }
+  if (key === 'garage-side') {
+    return {
+      id: 'garage-side', step: 'house', kind: 'choice',
+      prompt: 'Which side is the garage on?',
+      because: 'Left and right as you face the front of the house.',
+      options: [{ value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }],
+      suggested: 'left',
+      current: spec.garage?.side,
+    }
+  }
+  if (key === 'layout') {
+    const plan = housePlanFor(spec)
+    return {
+      id: 'layout', step: 'layout', kind: 'choice',
+      prompt: 'Lay out the rooms, doors and windows?',
+      because: `${plan.summary.join('. ')}. Laid out the way a plan book does it; move or delete any of it after.`,
+      options: [
+        { value: 'rooms', label: 'Lay them out' },
+        { value: 'shell', label: 'Outside walls only' },
+      ],
+      suggested: 'rooms',
+      current: spec.layout,
+    }
+  }
   if (key === 'footprint') {
     if (spec.shape) {
       return {
@@ -221,8 +331,13 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
     return {
       id: 'footprint', step: 'footprint', kind: 'text',
       prompt: 'How big is it, outside to outside? Front wall first.',
-      because: 'Sets the walls and the slab. For example 24 x 30, or 7.2 x 9 m.',
-      suggested: '',
+      because: isHouse(spec)
+        ? `The house itself, not the garage. Suggested from ${spec.bedrooms ?? 3} bedrooms on ${spec.storeys === 2 ? 'two storeys' : 'one storey'}.`
+        : 'Sets the walls and the slab. For example 24 x 30, or 7.2 x 9 m.',
+      suggested: isHouse(spec) && !spec.footprint ? (() => {
+        const plan = housePlanFor(spec)
+        return footprintText({ widthMm: plan.widthMm, depthMm: plan.depthMm }, false)
+      })() : '',
       current: spec.footprint ? footprintText(spec.footprint, metric) : undefined,
     }
   }
@@ -299,7 +414,7 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
         prompt: 'What pitch?',
         because: 'Sets the rafter length and how high the ridge sits.',
         options: ['3', '4', '6', '8', '12'].map((p) => ({ value: p, label: `${p}/12` })),
-        suggested: '4',
+        suggested: isHouse(spec) ? '6' : '4',
       }
     }
     return {
@@ -409,6 +524,15 @@ export function answerQuestion(spec: DescribeSpec, id: string, value: string): D
     case 'floor': next.floor = v as FloorType; if (v !== 'joists') delete next.joistSize; return next
     case 'roof': next.roofType = v as RoofType; return next
     case 'roof-pitch': { const p = +v; if (p > 0 && p <= 24) next.pitch = p; return next }
+    case 'storeys': next.storeys = v === '2' ? 2 : 1; return next
+    case 'bedrooms': { const n = +v; if (n >= 1 && n <= 6) next.bedrooms = n; return next }
+    case 'garage': {
+      const n = +v
+      if (n >= 0 && n <= 3) next.garage = { ...next.garage, cars: n as 0 | 1 | 2 | 3 }
+      return next
+    }
+    case 'garage-side': next.garage = { ...next.garage, side: v === 'right' ? 'right' : 'left' }; return next
+    case 'layout': next.layout = v === 'shell' ? 'shell' : 'rooms'; return next
   }
   const cm = /^opening-count-(\d+)$/.exec(id)
   if (cm) { const n = +v; if (n > 0 && next.openings[+cm[1]]) next.openings[+cm[1]].count = n; return next }
@@ -462,6 +586,12 @@ export interface DescribeBuild {
   openings: OpeningToPlace[]
   /** The shape is not a rectangle: open the drawing tools instead of standing walls. */
   drawOutline: boolean
+  /**
+   * A house: the laid-out plan (walls, doors, windows, stairs, the storey above,
+   * the garage) and where the plan's origin lands on the sheet, in millimetres.
+   * The store hangs these in place of `openings`.
+   */
+  house?: { plan: HouseLayout; originMm: { x: number; y: number }; storeys: 1 | 2 }
 }
 
 const STANDARD: Record<OpeningKind, { type: 'door' | 'window'; subtype: string; w: number; h: number }> = {
@@ -496,6 +626,7 @@ function titleCase(s: string): string {
  * General to raise after the build, exactly as on a drawn project.
  */
 export function toBuild(spec: DescribeSpec): DescribeBuild {
+  if (isHouse(spec)) return toHouseBuild(spec)
   const FT = MM_PER_FT
   const fp = spec.footprint ?? { widthMm: 24 * FT, depthMm: 30 * FT }
   const drawOutline = !!spec.shape || !spec.footprint
@@ -541,6 +672,55 @@ export function toBuild(spec: DescribeSpec): DescribeBuild {
     }
   }
   return { drawn, config, joistElement, roof, openings, drawOutline }
+}
+
+function buildConfig(spec: DescribeSpec): DescribeBuild['config'] {
+  const config: DescribeBuild['config'] = {}
+  if (spec.wallHeightMm) config.ceilingHeightM = spec.wallHeightMm / 1000
+  if (spec.studSpacingIn) config.studSpacingIn = spec.studSpacingIn
+  if (spec.material) config.framingMaterial = spec.material
+  if (spec.studSize === '2x4' || spec.studSize === '2x6') config.defaultStudSize = spec.studSize
+  if (spec.steelWidth) config.steelWidth = spec.steelWidth
+  return config
+}
+
+/**
+ * A house: the plan laid out, the garage as a wing, the storey above as walls
+ * of its own. "Outside walls only" keeps the storeys, the garage and its doors
+ * and the front door, and leaves the inside for the user to draw.
+ */
+function toHouseBuild(spec: DescribeSpec): DescribeBuild {
+  const full = housePlanFor(spec)
+  const rooms = spec.layout !== 'shell'
+  const plan: HouseLayout = rooms ? full : {
+    ...full,
+    walls: full.walls.filter((w) => w.kind !== 'interior'),
+    openings: full.openings.filter((o) => o.subtype === 'Garage' || o.label === 'Front door' || o.label === 'Garage side door'),
+    rooms: [],
+  }
+  const floorMap: Record<FloorType, FloorChoice> = { slab: 'slab', joists: 'joists', 'i-joist': 'joists', skids: 'skids', none: 'none' }
+  const storeys = spec.storeys ?? 1
+  const metric = looksMetric(spec)
+  const name = `${titleCase(spec.buildingType && HOUSE.test(spec.buildingType) ? spec.buildingType : 'house')} ${footprintText({ widthMm: full.widthMm, depthMm: full.depthMm }, metric)}`
+  const drawn: DrawnProjectSpec = {
+    widthMm: full.widthMm, depthMm: full.depthMm,
+    wings: full.garage ? [full.garage] : undefined,
+    wallTypeKey: wallTypeKey(spec),
+    floor: spec.floor ? floorMap[spec.floor] : 'joists',
+    name,
+  }
+  // The sheet puts a plain margin round the whole footprint, garage included,
+  // so the main box's corner moves over by the garage when it is on the left.
+  const leftGarage = full.garageRect && full.garageRect.x1 < 0 ? -full.garageRect.x1 : 0
+  const joistElement = spec.floor === 'i-joist' ? 'I-Joist'
+    : spec.floor === 'joists' && spec.joistSize && spec.joistSize !== '2x10' ? spec.joistSize
+      : undefined
+  const roofType = spec.roofType ?? 'gable'
+  const roof = { element: ROOF_ELEMENT[roofType], pitch: `${roofType === 'flat' ? 0 : spec.pitch ?? 6}:12` }
+  return {
+    drawn, config: buildConfig(spec), joistElement, roof, openings: [], drawOutline: false,
+    house: { plan, originMm: { x: DRAWN_MARGIN_MM + leftGarage, y: DRAWN_MARGIN_MM }, storeys },
+  }
 }
 
 /**

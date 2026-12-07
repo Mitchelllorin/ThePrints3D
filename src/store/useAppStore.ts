@@ -217,7 +217,12 @@ function activeDrywallConfig(): DrywallConfig {
 }
 
 import { DEFAULT_WALL_DETECTION_CONFIG, type WallDetectionConfig } from './wallDetectionConfig'
-import { createDrawnProject, type DrawnProjectSpec } from '../services/drawnProject'
+import { createDrawnProject, shellThicknessMm, type DrawnProjectSpec } from '../services/drawnProject'
+import { planCeilings } from '../services/ceilingPlan'
+import {
+  TYPICAL_OBJECT_FIELDS, TYPICAL_WALL_FIELDS, groupBySize, markPrefix, nextMark,
+  objectShared, objectsLikeThis, sharedPatch, wallShared, wallsLikeThis,
+} from '../services/typical'
 import { spaceAlongWall, type DescribeBuild, type SheetSide } from '../services/describe/describePlan'
 import { overlayPixelToWorld } from '../services/wallFramingPlan'
 import { planRegisters, planSource, planRuns, TRADE_LINES, type Trade, type PlannedObject } from '../services/mepWorkflow'
@@ -705,6 +710,10 @@ interface AppState {
   /** Put the roof on over the walls as they stand. Returns how many roof areas
    *  it added — 0 if there was already a roof. One undo step. */
   putRoofOn: (roof?: { element?: string; pitch?: string }) => number
+  /** Put the ceiling on (services/ceilingPlan) with the ceiling settings, or
+   *  replace the one it put on before. Board under every floor above, joists or
+   *  truss chords under the roof. One undo step. Returns what it put on. */
+  putCeilingOn: () => import('../services/ceilingPlan').CeilingReport[]
   /** Draw it, for a shed: the drawn project, walls stood, the roof on and the
    *  door hung in the front wall — all one undo step. */
   frameShed: (spec: DrawnProjectSpec, shed: { roof: string; pitch: string; doorWidthM: number }) => void
@@ -725,6 +734,16 @@ interface AppState {
   updatePlacedObject: (id: string, patch: Partial<PlacedObject>) => void
   /** Duplicate a placed object (slightly offset); returns the new object's id. */
   clonePlacedObject: (id: string) => string
+  /** TYP. — make a placed object typical (gives it a mark) or take it out of its
+   *  typical. Returns the mark, or null when taken out. */
+  setObjectTypical: (id: string, on: boolean) => string | null
+  /** Every object like this one joins its typical and takes its size and type.
+   *  Makes it typical first if it is not. One undo. Returns how many joined. */
+  objectsAllLikeThis: (id: string) => number
+  /** TYP. for a wall (by its index among the drawing's user walls). */
+  setWallTypical: (drawingId: string, userIndex: number, on: boolean) => string | null
+  /** Every wall of the same role joins its wall type and takes its framing. */
+  wallsAllLikeThis: (drawingId: string, userIndex: number) => number
   // Trade trace lines
   addPlumbingLines: (lines: TracedLine[]) => void
   addElectricalLines: (lines: TracedLine[]) => void
@@ -777,6 +796,24 @@ interface AppState {
 let _nextId = 1
 function genId() {
   return `drawing-${Date.now()}-${_nextId++}`
+}
+
+/**
+ * TYP. FOR A BATCH OF OPENINGS: the ones in `ids` that share a kind, type and
+ * size become one typical each (D1, W1…), numbered after any marks already in
+ * use. Mutates the draft; call inside set().
+ */
+function markTypicals(objects: PlacedObject[], ids: Set<string>) {
+  const sizeOf = (o: PlacedObject, axis: 'W' | 'H') => {
+    const item = getCatalogItem(o.type)
+    return axis === 'W' ? (item?.defaultW ?? 1) * o.scaleX : (item?.defaultH ?? 1) * o.scaleY
+  }
+  const marks = groupBySize(
+    objects.filter((o) => ids.has(o.id)),
+    (o) => sizeOf(o, 'W'), (o) => sizeOf(o, 'H'),
+    objects.map((o) => o.typId),
+  )
+  for (const o of objects) { const m = marks.get(o.id); if (m) o.typId = m }
 }
 
 /** Infer drawing type from filename heuristics */
@@ -1611,6 +1648,13 @@ export const useAppStore = create<AppState>()(
         const target = userWalls[userIndex]
         if (!target) return
         Object.assign(target, patch)
+        // TYP.: a wall type changes everywhere it is used.
+        const shared = target.typId ? sharedPatch(patch, TYPICAL_WALL_FIELDS) : null
+        if (shared) {
+          for (const dr of s.drawings) for (const w of dr.parsedWalls) {
+            if (w !== target && w.typId === target.typId) Object.assign(w, shared)
+          }
+        }
       })
     },
 
@@ -2861,6 +2905,7 @@ export const useAppStore = create<AppState>()(
       }
 
       let added = 0
+      const addedIds = new Set<string>()
       pushHistory()
       set((st) => {
         // THE ROOF ONLY WHEN ASKED FOR. This used to put it on every time, and
@@ -2905,8 +2950,10 @@ export const useAppStore = create<AppState>()(
             const item = getCatalogItem(op.type)
             const widthM = (op.widthMm ?? 0) / 1000
             const { x, z } = toWorld(op.x, op.y)
+            const newId = genId()
+            addedIds.add(newId)
             st.placedObjects.push({
-              id: genId(),
+              id: newId,
               type: op.type,
               x,
               z,
@@ -2924,6 +2971,8 @@ export const useAppStore = create<AppState>()(
             added++
           }
         }
+        // A busy print: the openings just read off it, sorted into typicals.
+        if (addedIds.size > 1) markTypicals(st.placedObjects, addedIds)
       })
       return added
     },
@@ -2986,6 +3035,126 @@ export const useAppStore = create<AppState>()(
      * instead; the settings still apply, and the General carries on from there.
      */
     buildFromDescription: (build) => {
+      /**
+       * A described HOUSE: the plan from services/describe/housePlan, hung on
+       * the drawn project. Inside walls, the firewall and the storey above go
+       * in as the user's own walls; the garage gets a slab and the storey above
+       * a deck; the doors, windows and stairs are hung BEFORE the walls stand
+       * (the framer frames round the openings it is handed); then a roof on the
+       * house and one on the garage, each at its own height. Returns how many
+       * things it hung.
+       */
+      const hangHousePlan = (b: DescribeBuild): number => {
+        const house = b.house!
+        const plan = house.plan
+        const st = get()
+        const drawing = st.drawings.find((d) => d.id === st.floorplanOverlay.drawingId)
+        if (!drawing) return 0
+        const mmPerPx = drawing.scaleMmPerPx ?? 10
+        const px = (mm: number, axis: 'x' | 'y') => (mm + house.originMm[axis]) / mmPerPx
+        const shellT = shellThicknessMm(b.drawn.wallTypeKey) / mmPerPx
+        const partitionT = shellThicknessMm('wood-2x4') / mmPerPx
+        const topLevel = house.storeys - 1
+        const stamp = Date.now()
+
+        set((s) => {
+          const d = s.drawings.find((x) => x.id === drawing.id)
+          if (!d) return
+          for (const w of plan.walls) {
+            const inside = w.kind === 'interior'
+            d.parsedWalls.push({
+              x1: px(w.x1, 'x'), y1: px(w.y1, 'y'), x2: px(w.x2, 'x'), y2: px(w.y2, 'y'),
+              thickness: inside ? partitionT : shellT,
+              source: 'user',
+              framingType: inside ? 'wood-2x4' : b.drawn.wallTypeKey,
+              wallRole: w.kind === 'upper-shell' ? 'exterior-bearing' : 'interior-bearing',
+              level: w.level,
+            } as ParsedWall)
+          }
+          // The drawn project lays one floor kind under every box; a garage is a slab.
+          if (plan.garageRect) {
+            const g = plan.garageRect
+            const gx1 = px(g.x1, 'x'), gy1 = px(g.y1, 'y'), gx2 = px(g.x2, 'x'), gy2 = px(g.y2, 'y')
+            const near = (a: number, c: number) => Math.abs(a - c) < 2
+            for (const a of s.floorsAreas) {
+              if ((a.level ?? 0) === 0 && near(a.x1, gx1) && near(a.y1, gy1) && near(a.x2, gx2) && near(a.y2, gy2)) {
+                a.elementType = 'Concrete Slab'; a.size = '4in'; a.material = 'Concrete'
+              }
+            }
+          }
+          // The deck the storey above stands on: the house box only, not the garage.
+          if (house.storeys === 2) {
+            s.floorsAreas.push({
+              id: `floor-described-${stamp}-1`,
+              x1: px(0, 'x'), y1: px(0, 'y'), x2: px(plan.widthMm, 'x'), y2: px(plan.depthMm, 'y'),
+              elementType: b.joistElement ?? '2x10', size: b.joistElement ?? '2x10', material: 'Wood', level: 1,
+            } as TracedLine)
+            // Let the scene know there are two storeys.
+            if (s.wizardInputs) s.wizardInputs.set1BuildingBasics = s.wizardInputs.set1BuildingBasics.replace(/\b1 floor\b/, '2 floors')
+          }
+        })
+
+        const toWorld = overlayPixelToWorld(st.floorplanOverlay, drawing.rasterWidth ?? 1400, drawing.rasterHeight ?? 900)
+        let hung = 0
+        for (const o of plan.openings) {
+          const pxX = px(o.x, 'x'), pxY = px(o.y, 'y')
+          const { x, z } = toWorld(pxX, pxY)
+          const a = toWorld(pxX, pxY)
+          const e = o.along === 'x' ? toWorld(pxX + 10, pxY) : toWorld(pxX, pxY + 10)
+          const yaw = -Math.atan2(e.z - a.z, e.x - a.x)
+          const item = getCatalogItem(o.type)
+          const baseW = item?.defaultW ?? 0.9144, baseH = item?.defaultH ?? 2.032, baseD = item?.defaultD ?? 0.12
+          if (o.type === 'stairs') {
+            get().addPlacedObject({
+              id: `described-stairs-${genId()}`, type: 'stairs', label: o.label,
+              x, z, rotationY: 0,
+              scaleX: o.widthMm / 1000 / baseW, scaleY: 1, scaleZ: (o.runMm ?? 3600) / 1000 / baseD,
+              pxX, pxY, level: o.level,
+            })
+            hung++
+            continue
+          }
+          get().addPlacedObject({
+            id: `described-${o.type}-${genId()}`,
+            type: o.type, subtype: o.subtype,
+            x, z, rotationY: yaw,
+            scaleX: o.widthMm / 1000 / baseW, scaleY: o.heightMm / 1000 / baseH, scaleZ: 1,
+            label: o.label, pxX, pxY, level: o.level,
+            ...(o.sillM !== undefined ? { sillM: o.sillM } : {}),
+            ...(o.type === 'door' && o.subtype !== 'Garage' && o.exterior ? { swingSide: 'in' as const } : {}),
+          })
+          hung++
+        }
+        // The plan's doors and windows, as the schedule a print would give them.
+        set((s) => { markTypicals(s.placedObjects, new Set(s.placedObjects.filter((o) => o.id.startsWith('described-')).map((o) => o.id))) })
+
+        get().standWalls()
+
+        // Roofs: the house's on its top storey, the garage's on the ground floor.
+        if (b.roof) {
+          const roof = b.roof
+          set((s) => {
+            s.roofAreas = s.roofAreas.filter((r) => !r.id.startsWith('auto-'))
+            s.roofAreas.push({
+              id: `roof-described-${stamp}-house`,
+              x1: px(0, 'x'), y1: px(0, 'y'), x2: px(plan.widthMm, 'x'), y2: px(plan.depthMm, 'y'),
+              elementType: roof.element, size: roof.pitch, material: '', level: topLevel,
+            } as TracedLine)
+            if (plan.garageRect) {
+              const g = plan.garageRect
+              s.roofAreas.push({
+                id: `roof-described-${stamp}-garage`,
+                x1: px(g.x1, 'x'), y1: px(g.y1, 'y'), x2: px(g.x2, 'x'), y2: px(g.y2, 'y'),
+                elementType: roof.element, size: roof.pitch, material: '', level: 0,
+              } as TracedLine)
+            }
+          })
+        }
+        // The ceiling: board under the upstairs floor, joists under the roofs.
+        get().putCeilingOn()
+        return hung
+      }
+
       const cfg = useConfigStore.getState()
       const patch: Parameters<typeof cfg.set>[0] = {}
       if (build.config.ceilingHeightM) patch.ceilingHeightM = build.config.ceilingHeightM
@@ -3000,6 +3169,7 @@ export const useAppStore = create<AppState>()(
       asOneUndo(() => {
         get().startDrawnProject(build.drawn)
         if (build.drawOutline) return
+        if (build.house) { placed = hangHousePlan(build); return }
 
         if (build.joistElement) {
           const el = build.joistElement
@@ -3124,6 +3294,33 @@ export const useAppStore = create<AppState>()(
       pushHistory()
       set((st) => { st.roofAreas = [...st.roofAreas, ...shell.roofs] })
       return shell.roofs.length
+    },
+
+    putCeilingOn: () => {
+      const s = get()
+      const drawing = s.drawings.find((d) => d.id === s.floorplanOverlay.drawingId) ?? s.drawings[0]
+      if (!drawing) return []
+      const cfg = useConfigStore.getState()
+      const walls = s.drawings.flatMap((d) => d.parsedWalls)
+      // Hand-pulled ceilings stay; only the ones this step put on are replaced.
+      const mine = (a: TracedLine) => a.id.startsWith('ceiling-')
+      const floors = s.floorsAreas.filter((a) => !mine(a))
+      const plan = planCeilings({
+        floors,
+        walls,
+        mmPerPx: drawing.scaleMmPerPx ?? 10,
+        settings: { member: cfg.ceilingMember, spacingIn: cfg.ceilingSpacingIn },
+        roofIsTruss: s.roofAreas.some((r) => /truss/i.test(r.elementType)),
+        makeId: (i) => `ceiling-${genId()}-${i}`,
+      })
+      // A storey that already has a ceiling pulled by hand keeps it.
+      const handLevels = new Set(floors.filter((a) => CEILING_TYPES.has(a.elementType)).map((a) => a.level ?? 0))
+      const keep = plan.areas.map((a, i) => ({ a, r: plan.reports[i] })).filter(({ a }) => !handLevels.has(a.level ?? 0))
+      pushHistory()
+      set((st) => {
+        st.floorsAreas = [...st.floorsAreas.filter((a) => !mine(a)), ...keep.map(({ a }) => a)]
+      })
+      return keep.map(({ r }) => r)
     },
 
     /**
@@ -3257,6 +3454,11 @@ export const useAppStore = create<AppState>()(
       set((s) => {
         const obj = s.placedObjects.find((o) => o.id === id)
         if (obj) Object.assign(obj, patch)
+        // TYP.: change one, change them all — the size and type, never the place.
+        const shared = obj?.typId ? sharedPatch(patch, TYPICAL_OBJECT_FIELDS) : null
+        if (obj && shared) {
+          for (const o of s.placedObjects) if (o !== obj && o.typId === obj.typId) Object.assign(o, shared)
+        }
       })
     },
 
@@ -3271,6 +3473,78 @@ export const useAppStore = create<AppState>()(
         s.placedObjects.push({ ...src, id: newId, x: src.x + 0.4, z: src.z + 0.4, circuitId: undefined })
       })
       return newId
+    },
+
+    setObjectTypical: (id, on) => {
+      const st = get()
+      const obj = st.placedObjects.find((o) => o.id === id)
+      if (!obj) return null
+      if (!on) {
+        if (!obj.typId) return null
+        pushHistory()
+        set((s) => { const o = s.placedObjects.find((x) => x.id === id); if (o) delete o.typId })
+        return null
+      }
+      if (obj.typId) return obj.typId
+      const mark = nextMark(markPrefix('object', obj.type), st.placedObjects.map((o) => o.typId))
+      pushHistory()
+      set((s) => { const o = s.placedObjects.find((x) => x.id === id); if (o) o.typId = mark })
+      return mark
+    },
+
+    objectsAllLikeThis: (id) => {
+      const st = get()
+      const obj = st.placedObjects.find((o) => o.id === id)
+      if (!obj) return 0
+      const like = objectsLikeThis(obj, st.placedObjects)
+      const mark = obj.typId ?? nextMark(markPrefix('object', obj.type), st.placedObjects.map((o) => o.typId))
+      const shared = objectShared(obj)
+      const ids = new Set(like.map((o) => o.id))
+      pushHistory()
+      set((s) => {
+        for (const o of s.placedObjects) {
+          if (o.id === id) { o.typId = mark; continue }
+          if (!ids.has(o.id)) continue
+          Object.assign(o, shared)
+          o.typId = mark
+        }
+      })
+      return like.length
+    },
+
+    setWallTypical: (drawingId, userIndex, on) => {
+      const d = get().drawings.find((x) => x.id === drawingId)
+      const users = d?.parsedWalls.filter((w) => w.source === 'user') ?? []
+      const w = users[userIndex]
+      if (!d || !w) return null
+      if (!on) {
+        if (!w.typId) return null
+        get().updateUserWall(drawingId, userIndex, { typId: undefined })
+        return null
+      }
+      if (w.typId) return w.typId
+      const mark = nextMark('WT', get().drawings.flatMap((x) => x.parsedWalls.map((y) => y.typId)))
+      get().updateUserWall(drawingId, userIndex, { typId: mark })
+      return mark
+    },
+
+    wallsAllLikeThis: (drawingId, userIndex) => {
+      const d = get().drawings.find((x) => x.id === drawingId)
+      const users = d?.parsedWalls.filter((w) => w.source === 'user') ?? []
+      const target = users[userIndex]
+      if (!d || !target) return 0
+      const like = wallsLikeThis(target, users)
+      const mark = target.typId ?? nextMark('WT', get().drawings.flatMap((x) => x.parsedWalls.map((y) => y.typId)))
+      const shared = wallShared(target)
+      pushHistory()
+      set((s) => {
+        const dd = s.drawings.find((x) => x.id === drawingId)
+        if (!dd) return
+        const us = dd.parsedWalls.filter((w) => w.source === 'user')
+        us[userIndex].typId = mark
+        for (const i of like) { Object.assign(us[i], shared); us[i].typId = mark }
+      })
+      return like.length
     },
 
     // ─── Trade trace lines (plumbing / electrical) ────────────────────
