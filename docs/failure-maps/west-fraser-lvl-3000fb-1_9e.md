@@ -1,7 +1,7 @@
 # LVL 3000Fb 1.9E
 
 Bench runs in the app's model, on the maker's own figures (Canadian edition — NBC / CSA O86 specified strengths.). Not users, not user runs.
-Generated 2026-12-06 from commit `78e601b`. Source: [West Fraser LVL User's Guide, Canadian edition (2026-07-14 v1.1)](https://www.westfraser.com/sites/default/files/2026-09/LVL-UsersGuide-CANADA-2026-v1.1-WEB.pdf).
+Generated 2026-12-07 from commit `e3d3700`. Source: [West Fraser LVL User's Guide, Canadian edition (2026-07-14 v1.1)](https://www.westfraser.com/sites/default/files/2026-09/LVL-UsersGuide-CANADA-2026-v1.1-WEB.pdf).
 
 ## Sim vs the maker
 
