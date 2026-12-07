@@ -1612,3 +1612,22 @@
   font-weight: 600;
   text-shadow: inherit;
 }
+
+/* "Scale set: this sheet is about 96' x 72'." Under the top bar, clear of
+   the bottom where the trace tools and the next-step chip live. Plain text on
+   the model, like every readout. */
+.scaleNotice {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(env(safe-area-inset-top, 0px) + 104px);
+  z-index: var(--z-hud);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 8px;
+  width: max-content;
+  max-width: calc(100vw - 150px);
+  text-shadow: var(--ink-on-model, 0 1px 2px #000, 0 0 6px #000);
+}

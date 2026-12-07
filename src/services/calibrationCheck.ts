@@ -59,3 +59,17 @@ export function checkCalibration(input: {
   }
   return { ok: true, mmPerPx }
 }
+
+/**
+ * The sheet's size under a scale, rough, for the "does that look right?" line
+ * shown the moment a scale is set: 96' x 72', or 29 m x 22 m. A wrong scale is
+ * plain at a glance (a house plan 900 ft across), where a wall length is not.
+ */
+export function sheetSizeText(widthMm: number, heightMm: number, unit: string): string {
+  if (unit === 'mm' || unit === 'cm' || unit === 'm') {
+    const m = (mm: number) => (mm < 10_000 ? (mm / 1000).toFixed(1) : String(Math.round(mm / 1000)))
+    return `${m(widthMm)} m x ${m(heightMm)} m`
+  }
+  const ft = (mm: number) => Math.round(mm / 304.8)
+  return `${ft(widthMm)}' x ${ft(heightMm)}'`
+}

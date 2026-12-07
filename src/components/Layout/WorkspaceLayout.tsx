@@ -36,6 +36,7 @@ import { sharePicture } from '../../services/sharePicture'
 import { solveStair, stairIssues, stairShapeFromSubtype } from '../../services/stairs'
 import { getCatalogItem } from '../../data/objectCatalog'
 import { objectsLikeThis, wallsLikeThis } from '../../services/typical'
+import { sheetSizeText } from '../../services/calibrationCheck'
 import { useAppStore } from '../../store/useAppStore'
 import { useUISettingsStore } from '../../store/useUISettingsStore'
 import { HEATING_SYSTEMS, type HeatingType } from '../../services/tradeRules'
@@ -819,6 +820,9 @@ export default function WorkspaceLayout() {
   const putRoofOn = useCallback(() => { useAppStore.getState().putRoofOn() }, [])
   /** A ceiling light went in with no ceiling over it (see FloorplanOverlay). */
   const ceilingNotice = useFloorplanLocalStore((st) => st.ceilingNotice)
+  const scaleNotice = useFloorplanLocalStore((st) => st.scaleNotice)
+  const setScaleNotice = useFloorplanLocalStore((st) => st.setScaleNotice)
+  const unitForScale = useConfigStore((st) => st.activeUnit)
   const setCeilingNotice = useFloorplanLocalStore((st) => st.setCeilingNotice)
 
   /**
@@ -2136,6 +2140,30 @@ export default function WorkspaceLayout() {
         </div>
       )}
 
+      {/* THE SCALE, CHECKED BY EYE. One slipped tap used to give a wrong scale
+          that only showed later, as huge walls, with the way back buried in
+          Settings. Now the sheet's size under the new scale is said straight
+          away, with Redo right beside it. Walls already drawn re-measure when
+          the scale is redone: they are kept in print pixels. */}
+      {scaleNotice && !calibrationMode && (
+        <div className={styles.scaleNotice} role="status">
+          <span className={styles.ceilingNoticeText}>
+            Scale set: this sheet is about {sheetSizeText(scaleNotice.widthMm, scaleNotice.heightMm, unitForScale)}. Look right?
+          </span>
+          <button
+            className={styles.ceilingNoticeBtn}
+            onClick={() => {
+              const fp = useFloorplanLocalStore.getState()
+              const wasTracing = fp.traceMode
+              setScaleNotice(null)
+              recalibrate()
+              if (wasTracing) fp.setPendingTraceAfterCalibration(true)
+              fp.setDrawerOpen('build', true)
+            }}
+          >Redo scale</button>
+          <button className={styles.ceilingNoticeBtn} onClick={() => setScaleNotice(null)}>Looks right</button>
+        </div>
+      )}
       {ceilingNotice !== null && (
         <div className={styles.ceilingNotice} style={nextStep ? { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 76px)' } : undefined} role="status">
           <span className={styles.ceilingNoticeText}>

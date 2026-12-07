@@ -480,6 +480,13 @@ export default function FloorplanPanel() {
     const mmPerPx = check.mmPerPx
     const ratio   = Math.round((25.4 / 72) * (1 / mmPerPx))
     setDrawingScale(drawing.id, mmPerPx, ratio > 0 ? `1:${ratio}` : 'custom')
+    // Say what the scale makes of the sheet, over the model, with a one-tap
+    // redo: a wrong scale shows at a glance instead of in huge walls later.
+    if (drawing.rasterWidth && drawing.rasterHeight) {
+      useFloorplanLocalStore.getState().setScaleNotice({
+        drawingId: drawing.id, widthMm: drawing.rasterWidth * mmPerPx, heightMm: drawing.rasterHeight * mmPerPx,
+      })
+    }
     markCalibrationHandled(drawing.id)
     // The print is resized by setDrawingScale itself, from the new scale.
     updateOverlay({ calibrationMode: false }, false)
@@ -1648,8 +1655,9 @@ export default function FloorplanPanel() {
             {/* Only before any point is down. Once A and B are in, this sat right
                 under Apply, and a finger that missed Apply went straight to
                 tracing on the old guessed scale: huge walls. And only for a
-                guessed scale a sheet can actually have. */}
-            {pendingTrace && !calibrationA && detectedScaleSane && (
+                guessed scale a sheet can actually have, never on a redo: there
+                the scale on the drawing is the one being redone. */}
+            {pendingTrace && !calibrationA && detectedScaleSane && drawing.scaleConfidence !== 'parsed' && (
               <button className={styles.secondary} onClick={beginTracing}>
                 Skip — keep detected scale
               </button>

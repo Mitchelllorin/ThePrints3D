@@ -28,3 +28,11 @@ describe('checkCalibration', () => {
     if (!r.ok) expect(r.reason).toBe('too-small')
   })
 })
+
+import { sheetSizeText } from './calibrationCheck'
+describe('sheetSizeText', () => {
+  it('reads in feet or metres', () => {
+    expect(sheetSizeText(96 * 304.8, 72 * 304.8, 'ft-in')).toBe(`96' x 72'`)
+    expect(sheetSizeText(29000, 8400, 'm')).toBe('29 m x 8.4 m')
+  })
+})

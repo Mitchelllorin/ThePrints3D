@@ -304,6 +304,9 @@ interface FloorplanLocalState {
   /** A ceiling light just went in on this storey with no ceiling over it —
    *  the workspace says so and offers to put the ceiling on. Null: nothing to say. */
   ceilingNotice: number | null
+  /** Just set the scale: the sheet's size under it, for "does that look right?". */
+  scaleNotice: { drawingId: string; widthMm: number; heightMm: number } | null
+  setScaleNotice: (v: { drawingId: string; widthMm: number; heightMm: number } | null) => void
   setCeilingNotice: (level: number | null) => void
   markCutListSeen: () => void
   /** Sheets picked and waiting on the one question asked before anything runs:
@@ -583,6 +586,8 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   setArenaOpen: (open) => set({ arenaOpen: open }),
   cutListSeen: false,
   ceilingNotice: null,
+  scaleNotice: null,
+  setScaleNotice: (v) => set({ scaleNotice: v }),
   setCeilingNotice: (level) => set({ ceilingNotice: level }),
   markCutListSeen: () => set({ cutListSeen: true }),
   pendingImport: null,
