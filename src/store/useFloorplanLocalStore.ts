@@ -301,6 +301,10 @@ interface FloorplanLocalState {
   /** The cut list has been opened once, so the step chain stops pointing at it.
    *  Session-scoped on purpose: a new session walks the same route. */
   cutListSeen: boolean
+  /** A ceiling light just went in on this storey with no ceiling over it —
+   *  the workspace says so and offers to put the ceiling on. Null: nothing to say. */
+  ceilingNotice: number | null
+  setCeilingNotice: (level: number | null) => void
   markCutListSeen: () => void
   /** Sheets picked and waiting on the one question asked before anything runs:
    *  find the walls, or leave the print to trace. Held here rather than in the
@@ -578,6 +582,8 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   arenaOpen: false,
   setArenaOpen: (open) => set({ arenaOpen: open }),
   cutListSeen: false,
+  ceilingNotice: null,
+  setCeilingNotice: (level) => set({ ceilingNotice: level }),
   markCutListSeen: () => set({ cutListSeen: true }),
   pendingImport: null,
   setPendingImport: (files) => set({ pendingImport: files }),

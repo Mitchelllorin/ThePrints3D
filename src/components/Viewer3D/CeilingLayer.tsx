@@ -13,7 +13,8 @@ import { useNameplateSource } from './nameplateRegistry'
 import { useSceneConfig } from '../../store/useSceneConfig'
 import { useConfigStore } from '../../store/useConfigStore'
 import { isSteelJob } from '../../services/suspendedCeiling'
-import { buildCeiling, FLOOR_ASSEMBLY_H, CEILING_JOIST_DEPTH } from '../../services/framingGeometry'
+import { buildCeiling, FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
+import { ceilingMember } from '../../data/ceilingMembers'
 import { CEILING_TYPES, ocToM } from '../../data/traceLayers'
 import type { TracedLine } from '../../types'
 
@@ -29,22 +30,30 @@ interface CeilingMeshProps {
   imageWidth: number; imageHeight: number; overlayW: number; overlayD: number; rotRad: number
   storeyHeight: number
   wallHeight: number
+  boardT: number
 }
 
-function CeilingMesh({ area, pixelToWorld, imageWidth, imageHeight, overlayW, overlayD, rotRad, storeyHeight, wallHeight }: CeilingMeshProps) {
+function CeilingMesh({ area, pixelToWorld, imageWidth, imageHeight, overlayW, overlayD, rotRad, storeyHeight, wallHeight, boardT }: CeilingMeshProps) {
   const lenX = (Math.abs(area.x2 - area.x1) / imageWidth) * overlayW
   const lenZ = (Math.abs(area.y2 - area.y1) / imageHeight) * overlayD
   const centre = pixelToWorld((area.x1 + area.x2) / 2, (area.y1 + area.y2) / 2)
+  // The member the ceiling was put on with; a hand-pulled one from before
+  // members existed carries none and is the 2x8 it always was.
+  const member = ceilingMember(area.elementType === 'Ceiling board' ? (area.material || 'board') : area.material)
+  const depth = member.depth
   const ceiling = useMemo(() => {
-    const c = buildCeiling({ lenX, lenZ, ocM: ocToM(area.size) })
+    const c = buildCeiling({
+      lenX, lenZ, ocM: ocToM(area.size), boardT,
+      joist: { width: member.width, depth: member.depth, color: member.color, info: `Ceiling joist · ${member.short}` },
+    })
     c.userData.level = area.level ?? 0  // so the shared explode lifts it floor-by-floor
     return c
-  }, [lenX, lenZ, area.size, area.level])
+  }, [lenX, lenZ, area.size, area.level, member, boardT])
   // Its plate floats beside it with every other plate. Picking a floor area
   // opens the SUBFLOOR's plate; the ceiling above it stays at the dial.
   useNameplateSource(`ceiling:${area.id ?? area.level ?? 0}`, lenX < 0.1 || lenZ < 0.1 ? null : {
     object: ceiling,
-    title: 'Ceiling',
+    title: member.kind === 'board' ? 'Ceiling board' : `Ceiling · ${member.short}`,
     figure: null,
     fields: null,
     selected: false,
@@ -54,7 +63,7 @@ function CeilingMesh({ area, pixelToWorld, imageWidth, imageHeight, overlayW, ov
   if (lenX < 0.1 || lenZ < 0.1) return null
   // Joist bottoms rest on this storey's wall top plate.
   const wallTop = (area.level ?? 0) * storeyHeight + wallHeight
-  const y = wallTop + CEILING_JOIST_DEPTH / 2
+  const y = wallTop + depth / 2
   return (
     <>
       <primitive object={ceiling} position={[centre.x, y, centre.z]} rotation={[0, rotRad, 0]} />
@@ -69,6 +78,7 @@ export default function CeilingLayer() {
   const visibleLayers = useAppStore((s) => s.visibleLayers)
   const wizardInputs = useAppStore((s) => s.wizardInputs)
   const framingMaterial = useConfigStore((s) => s.framingMaterial)
+  const boardT = useConfigStore((s) => s.ceilingBoard) === '5/8' ? 0.0159 : 0.0127
 
   const groupRef = useRef<THREE.Group>(null)
   useExplodeChildren(groupRef, 'framing')
@@ -110,6 +120,7 @@ export default function CeilingLayer() {
           rotRad={rotRad}
           storeyHeight={storeyHeight}
           wallHeight={wallHeight}
+          boardT={boardT}
         />
       ))}
     </group>

@@ -1526,11 +1526,18 @@ export const CEILING_JOIST_DEPTH = CEILING_JOIST.depth
  * No hangers — ceiling joists bear on the wall top plate. The caller seats the
  * group so the joist BOTTOMS rest on the wall top and the drywall faces the room.
  */
-export function buildCeiling(opts: { lenX: number; lenZ: number; ocM: number; opacity?: number }): THREE.Group {
+export function buildCeiling(opts: {
+  lenX: number; lenZ: number; ocM: number; opacity?: number
+  /** The joist section; left out, the old 2x8. Zero depth is board only. */
+  joist?: { width: number; depth: number; color: string; info?: string }
+  /** Board thickness, metres; 1/2" if left out. */
+  boardT?: number
+}): THREE.Group {
   const { lenX, lenZ, ocM, opacity = 1 } = opts
   const g = new THREE.Group()
   if (lenX < 0.1 || lenZ < 0.1) return g
-  const { width, depth, color } = CEILING_JOIST
+  const { width, depth, color } = opts.joist ?? CEILING_JOIST
+  const boardT = opts.boardT ?? CEILING_GYP_T
   const oc = Math.max(0.2, ocM)
   const joistMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(color), roughness: 0.75, metalness: 0, transparent: opacity < 1, opacity,
@@ -1540,8 +1547,21 @@ export function buildCeiling(opts: { lenX: number; lenZ: number; ocM: number; op
     m.position.set(x, 0, z)
     m.castShadow = true; m.receiveShadow = true
     m.userData.layer = 'ceiling'
-    m.userData.info = 'Ceiling joist'
+    m.userData.info = opts.joist?.info ?? 'Ceiling joist'
     g.add(m)
+  }
+  if (depth <= 0) {
+    // Board only: hung on the floor joists above, or on the truss bottom chords.
+    const board = new THREE.Mesh(
+      new THREE.BoxGeometry(lenX, boardT, lenZ),
+      new THREE.MeshStandardMaterial({ color: new THREE.Color('#ece9e4'), roughness: 0.95, metalness: 0, transparent: opacity < 1, opacity }),
+    )
+    board.position.set(0, -boardT / 2, 0)
+    board.receiveShadow = true
+    board.userData.layer = 'ceiling'
+    board.userData.info = `Ceiling drywall · ${boardT > 0.014 ? '5/8' : '1/2'}"`
+    g.add(board)
+    return g
   }
   const spanAlongX = lenX <= lenZ
   const spanLen = spanAlongX ? lenX : lenZ
@@ -1559,13 +1579,13 @@ export function buildCeiling(opts: { lenX: number; lenZ: number; ocM: number; op
     else            addJoist(runLen, width, 0, e)
   }
   const board = new THREE.Mesh(
-    new THREE.BoxGeometry(lenX, CEILING_GYP_T, lenZ),
+    new THREE.BoxGeometry(lenX, boardT, lenZ),
     new THREE.MeshStandardMaterial({ color: new THREE.Color('#ece9e4'), roughness: 0.95, metalness: 0, transparent: opacity < 1, opacity }),
   )
-  board.position.set(0, -depth / 2 - CEILING_GYP_T / 2, 0)
+  board.position.set(0, -depth / 2 - boardT / 2, 0)
   board.castShadow = true; board.receiveShadow = true
   board.userData.layer = 'ceiling'
-  board.userData.info = 'Ceiling drywall · 1/2"'
+  board.userData.info = `Ceiling drywall · ${boardT > 0.014 ? '5/8' : '1/2'}"`
   g.add(board)
   return g
 }

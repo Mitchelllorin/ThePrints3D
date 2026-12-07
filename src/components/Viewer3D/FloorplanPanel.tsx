@@ -35,6 +35,7 @@ import {
 import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
 import { WALL_TYPES } from '../../data/members'
 import styles from './AmbientGuide.module.css'
+import CeilingStep from './CeilingStep'
 import EdgeDrawer from '../Layout/EdgeDrawer'
 import FinishesPanel from '../Layout/FinishesPanel'
 import MepSteps from './MepSteps'
@@ -1672,6 +1673,9 @@ export default function FloorplanPanel() {
             </div>
           </div>
         )}
+
+        {/* ── Ceiling: what it is framed with, checked against the span ── */}
+        {!traceMode && !pickerOpen && <CeilingStep />}
 
         {/* ── Active tracing ── */}
         {traceMode && !pickerOpen && (

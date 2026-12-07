@@ -384,3 +384,21 @@ describe('computeTakeoff — stairs', () => {
     expect(item(s, 'Stairs', '__treads')!.quantity).toBe(4)
   })
 })
+
+describe('computeTakeoff — the ceiling', () => {
+  const wall = (x1: number, y1: number, x2: number, y2: number): ParsedWall =>
+    ({ x1, y1, x2, y2, thickness: 1, source: 'user', wallRole: 'exterior-bearing' } as ParsedWall)
+  const walls = [wall(0, 0, 100, 0), wall(100, 0, 100, 60), wall(100, 60, 0, 60), wall(0, 60, 0, 0)]
+
+  it('orders the ceiling joists, and boards the ceiling once, not on top of the floor', () => {
+    const floor = floorLine({ elementType: 'Concrete Slab', size: '4in', material: 'Concrete' })
+    const ceiling = floorLine({ id: 'c', elementType: 'Ceiling joists', size: '16"', material: '2x10' })
+    const sections = computeTakeoff({ ...baseInput, walls, floors: [floor, ceiling] })
+    const joists = sections.find((s) => s.title === 'Ceiling')
+    expect(joists?.items).toHaveLength(1)
+    expect(joists!.items[0].label).toBe("Ceiling joists, 2x10 x 20'")   // 6 m span → 19.7 ft → 20'
+    const board = sections.find((s) => s.title === 'Board & sheathing')!.items.find((i) => i.key === '__ceiling')!
+    // 10 m x 6 m = 645.8 sq ft → 21 sheets. Counting the slab as well was 41.
+    expect(board.quantity).toBe(21)
+  })
+})

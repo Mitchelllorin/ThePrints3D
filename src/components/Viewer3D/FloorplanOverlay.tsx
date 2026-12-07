@@ -42,7 +42,7 @@ import {
   snapPointToWalls,
 } from '../../services/wallTraceReducer'
 import { ensureInkBuffer, getInkBuffer, snapSegmentToInk } from '../../services/inkRaster'
-import { getCatalogItem, ELECTRICAL_TRAY_ORDER, OUTLET_TYPES, isWallMountedType, deviceMountHeightM } from '../../data/objectCatalog'
+import { getCatalogItem, ELECTRICAL_TRAY_ORDER, OUTLET_TYPES, isWallMountedType, deviceMountHeightM, CEILING_DEVICES } from '../../data/objectCatalog'
 import { roomEdgeWalls } from '../../services/planPlacement'
 import { useSceneConfig } from '../../store/useSceneConfig'
 import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
@@ -2691,6 +2691,15 @@ export default function FloorplanOverlay() {
       // pass. Spread last so it only ever adds stair fields.
       ...(placeObjectType === 'stairs' ? placeStairCfg : {}),
     })
+    // A LIGHT NEEDS A CEILING. Placed anyway — where it goes is still right —
+    // but with nothing over it to hang from, the workspace says so and offers
+    // to put the ceiling on.
+    if (CEILING_DEVICES.has(placingType)) {
+      const covered = floorsAreas.some((a) => CEILING_TYPES.has(a.elementType) && (a.level ?? 0) === activeLevel
+        && opx >= Math.min(a.x1, a.x2) && opx <= Math.max(a.x1, a.x2)
+        && opy >= Math.min(a.y1, a.y2) && opy <= Math.max(a.y1, a.y2))
+      useFloorplanLocalStore.getState().setCeilingNotice(covered ? null : activeLevel)
+    }
     setPlaceObjectType(null)
     hideGhost()
     // Don't auto-open the editor on placement — on a phone the card covers the

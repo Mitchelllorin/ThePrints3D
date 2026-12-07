@@ -218,6 +218,7 @@ function activeDrywallConfig(): DrywallConfig {
 
 import { DEFAULT_WALL_DETECTION_CONFIG, type WallDetectionConfig } from './wallDetectionConfig'
 import { createDrawnProject, shellThicknessMm, type DrawnProjectSpec } from '../services/drawnProject'
+import { planCeilings } from '../services/ceilingPlan'
 import { spaceAlongWall, type DescribeBuild, type SheetSide } from '../services/describe/describePlan'
 import { overlayPixelToWorld } from '../services/wallFramingPlan'
 import { planRegisters, planSource, planRuns, TRADE_LINES, type Trade, type PlannedObject } from '../services/mepWorkflow'
@@ -705,6 +706,10 @@ interface AppState {
   /** Put the roof on over the walls as they stand. Returns how many roof areas
    *  it added — 0 if there was already a roof. One undo step. */
   putRoofOn: (roof?: { element?: string; pitch?: string }) => number
+  /** Put the ceiling on (services/ceilingPlan) with the ceiling settings, or
+   *  replace the one it put on before. Board under every floor above, joists or
+   *  truss chords under the roof. One undo step. Returns what it put on. */
+  putCeilingOn: () => import('../services/ceilingPlan').CeilingReport[]
   /** Draw it, for a shed: the drawn project, walls stood, the roof on and the
    *  door hung in the front wall — all one undo step. */
   frameShed: (spec: DrawnProjectSpec, shed: { roof: string; pitch: string; doorWidthM: number }) => void
@@ -3099,6 +3104,8 @@ export const useAppStore = create<AppState>()(
             }
           })
         }
+        // The ceiling: board under the upstairs floor, joists under the roofs.
+        get().putCeilingOn()
         return hung
       }
 
@@ -3241,6 +3248,33 @@ export const useAppStore = create<AppState>()(
       pushHistory()
       set((st) => { st.roofAreas = [...st.roofAreas, ...shell.roofs] })
       return shell.roofs.length
+    },
+
+    putCeilingOn: () => {
+      const s = get()
+      const drawing = s.drawings.find((d) => d.id === s.floorplanOverlay.drawingId) ?? s.drawings[0]
+      if (!drawing) return []
+      const cfg = useConfigStore.getState()
+      const walls = s.drawings.flatMap((d) => d.parsedWalls)
+      // Hand-pulled ceilings stay; only the ones this step put on are replaced.
+      const mine = (a: TracedLine) => a.id.startsWith('ceiling-')
+      const floors = s.floorsAreas.filter((a) => !mine(a))
+      const plan = planCeilings({
+        floors,
+        walls,
+        mmPerPx: drawing.scaleMmPerPx ?? 10,
+        settings: { member: cfg.ceilingMember, spacingIn: cfg.ceilingSpacingIn },
+        roofIsTruss: s.roofAreas.some((r) => /truss/i.test(r.elementType)),
+        makeId: (i) => `ceiling-${genId()}-${i}`,
+      })
+      // A storey that already has a ceiling pulled by hand keeps it.
+      const handLevels = new Set(floors.filter((a) => CEILING_TYPES.has(a.elementType)).map((a) => a.level ?? 0))
+      const keep = plan.areas.map((a, i) => ({ a, r: plan.reports[i] })).filter(({ a }) => !handLevels.has(a.level ?? 0))
+      pushHistory()
+      set((st) => {
+        st.floorsAreas = [...st.floorsAreas.filter((a) => !mine(a)), ...keep.map(({ a }) => a)]
+      })
+      return keep.map(({ r }) => r)
     },
 
     /**

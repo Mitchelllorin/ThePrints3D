@@ -816,6 +816,9 @@ export default function WorkspaceLayout() {
 
   const standThemUp = useCallback(() => { useAppStore.getState().standWalls() }, [])
   const putRoofOn = useCallback(() => { useAppStore.getState().putRoofOn() }, [])
+  /** A ceiling light went in with no ceiling over it (see FloorplanOverlay). */
+  const ceilingNotice = useFloorplanLocalStore((st) => st.ceilingNotice)
+  const setCeilingNotice = useFloorplanLocalStore((st) => st.setCeilingNotice)
 
   /**
    * ONE STEP AT A TIME, ALL THE WAY TO THE CUT LIST.
@@ -2074,6 +2077,18 @@ export default function WorkspaceLayout() {
         </div>
       )}
 
+      {ceilingNotice !== null && (
+        <div className={styles.ceilingNotice} style={nextStep ? { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 76px)' } : undefined} role="status">
+          <span className={styles.ceilingNoticeText}>
+            No ceiling over that light{ceilingNotice > 0 ? ` on floor ${ceilingNotice + 1}` : ''} yet.
+          </span>
+          <button
+            className={styles.ceilingNoticeBtn}
+            onClick={() => { useAppStore.getState().putCeilingOn(); setCeilingNotice(null) }}
+          >Add ceiling</button>
+          <button className={styles.ceilingNoticeBtn} onClick={() => setCeilingNotice(null)}>Not now</button>
+        </div>
+      )}
       {nextStep && (
         <button className={styles.standUpChip} onClick={nextStep.run}>
           {nextStep.label}

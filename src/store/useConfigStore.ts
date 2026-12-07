@@ -136,6 +136,14 @@ export interface AppConfig {
    */
   cutWastePct: CutWastePct | null
 
+  // ── Ceiling ─────────────────────────────────────────────────────────────────
+  /** Ceiling joist member, or 'auto' to pick the lightest that spans (data/ceilingMembers). */
+  ceilingMember: import('../data/ceilingMembers').CeilingMemberSetting
+  /** Ceiling joist spacing, on-centre (inches). */
+  ceilingSpacingIn: import('../data/ceilingMembers').CeilingSpacing
+  /** Ceiling board thickness: 1/2" standard, 5/8" for fire rating or 24" OC. */
+  ceilingBoard: '1/2' | '5/8'
+
   // ── Steel framing ───────────────────────────────────────────────────────────
   /** Framing material — wood dimensional lumber or cold-formed steel. */
   framingMaterial: 'wood' | 'steel'
@@ -189,6 +197,9 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   defaultStudSize: '2x4',
   cornerType: 'three-stud',
   cutWastePct: null,
+  ceilingMember: 'auto',
+  ceilingSpacingIn: 16,
+  ceilingBoard: '1/2',
   framingMaterial: 'wood',
   steelWidth: '3-5/8',
   steelGauge: '25',

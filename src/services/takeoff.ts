@@ -23,6 +23,7 @@ import { pitchToRatio, joistProfile, ocToM } from '../data/traceLayers'
 import { roughOpening } from './roughOpening'
 import { solveStair, stairShapeFromSubtype } from './stairs'
 import { planFloorSupports } from './floorSupports'
+import { CEILING_BOARD, CEILING_JOISTS, ceilingJoistTakeoff } from './ceilingPlan'
 
 const MM_PER_FT = 304.8
 const MM_PER_M = 1000
@@ -471,6 +472,30 @@ const WALL_R_VALUE: Record<string, string> = {
   'wood-2x8': 'R-25',
   'steel-6': 'R-19',
 }
+/**
+ * CEILING AREAS, BOARDED AND UNDER THE ROOF.
+ *
+ * Once ceilings are put on (Build → Ceiling) they are measured directly: every
+ * ceiling is boarded, and the ones not under a floor above are the ones that
+ * look up at the attic and get insulated. Before that, the old estimate: the
+ * top storey's floor area. Ceiling areas are never counted as floor, which is
+ * how a ceiling pulled over the top storey used to be ordered twice.
+ */
+function ceilingAreasSqFt(floors: readonly TracedLine[], mmPerPx: number): { boardSqFt: number; atticSqFt: number } {
+  const ceilings = floors.filter((f) => f.elementType === CEILING_JOISTS || f.elementType === CEILING_BOARD)
+  if (ceilings.length > 0) {
+    const boardSqFt = ceilings.reduce((n, f) => n + rectSqFt(f, mmPerPx), 0)
+    const atticSqFt = ceilings
+      .filter((f) => f.elementType === CEILING_JOISTS || f.material === 'truss')
+      .reduce((n, f) => n + rectSqFt(f, mmPerPx), 0)
+    return { boardSqFt, atticSqFt }
+  }
+  const structural = floors.filter((f) => f.elementType !== 'Ceiling joists')
+  const topLevel = structural.reduce((n, f) => Math.max(n, f.level ?? 0), 0)
+  const top = structural.filter((f) => (f.level ?? 0) === topLevel).reduce((n, f) => n + rectSqFt(f, mmPerPx), 0)
+  return { boardSqFt: top, atticSqFt: top }
+}
+
 /** A ceiling in a vented attic (IRC climate zones 4–8 territory). */
 const CEILING_R_VALUE = 'R-49'
 /** Wrap, siding and roofing are bought over the area with a lap. */
@@ -521,12 +546,8 @@ function envelopeSection(
   // the fastener schedule are the same wall rather than two close readings of it.
   const grossSqFt = exteriorWallSqFt(walls, mmPerPx, wallHeightM)
 
-  // The ceiling is the area of the TOP storey — every storey under it has a
-  // floor above it, so only the highest one is under the roof.
-  const topLevel = floors.reduce((n, f) => Math.max(n, f.level ?? 0), 0)
-  const ceilingSqFt = floors
-    .filter((f) => (f.level ?? 0) === topLevel)
-    .reduce((n, f) => n + rectSqFt(f, mmPerPx), 0)
+  // Only a ceiling under the roof is insulated; one under a floor above is not.
+  const ceilingSqFt = ceilingAreasSqFt(floors, mmPerPx).atticSqFt
 
   const ins = bucket()
   for (const w of ext) {
@@ -1084,12 +1105,8 @@ export function computeTakeoff(input: TakeoffInput): TakeoffSection[] {
   // sheets of 4x8 board plus the tape and mud for the seams, which is the single
   // largest domestic order on the job after the framing.
   //
-  // The ceiling is the area of the TOP storey: every storey under it has a floor
-  // above it, so only the highest one looks up at the roof.
-  const topLevel = input.floors.reduce((n, f) => Math.max(n, f.level ?? 0), 0)
-  const ceilingSqFt = input.floors
-    .filter((f) => (f.level ?? 0) === topLevel)
-    .reduce((n, f) => n + rectSqFt(f, mm), 0)
+  // Every ceiling is boarded — under the roof and under a floor above alike.
+  const ceilingSqFt = ceilingAreasSqFt(input.floors, mm).boardSqFt
 
   // BOARD IS ITS OWN SECTION. It is not part of the cut list, and the panel
   // drops the estimated Walls section the moment the framing is counted (see
@@ -1125,6 +1142,20 @@ export function computeTakeoff(input: TakeoffInput): TakeoffSection[] {
 
   const beams = floorBeamsSection(input.floors, input.walls, mm)
   if (beams) sections.push(beams)
+
+  // The ceiling joists, by member and length — see ceilingPlan.
+  const ceilingJoists = ceilingJoistTakeoff(input.floors, input.walls, mm)
+  if (ceilingJoists.length > 0) {
+    sections.push({
+      title: 'Ceiling',
+      items: ceilingJoists.map((j) => ({
+        key: `__ceiling-joist-${j.label}-${j.lengthFt}`,
+        label: `${j.label} x ${j.lengthFt}'`,
+        quantity: j.count,
+        unit: 'ea',
+      })),
+    })
+  }
 
   const roof = roofTakeoff(input.roof, mm, input.roofOverhangM ?? DEFAULT_ROOF_OVERHANG_M)
   if (roof.section) sections.push(roof.section)
