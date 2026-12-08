@@ -100,6 +100,14 @@ export interface DescribeSpec {
    * stand the outside walls. Only ever set by the user answering.
    */
   layout?: 'rooms' | 'shell'
+  /** Multi-family: wood storeys (1–6), said as "four storey apartment". */
+  aptStoreys?: number
+  /** Multi-family: a concrete podium / parkade under the wood storeys. */
+  podium?: boolean
+  /** Multi-family: suites on each storey ("8 suites a floor"). */
+  suitesPerFloor?: number
+  /** Multi-family: suites in all ("32 units"), when said instead of per floor. */
+  suitesTotal?: number
   /** Words that carry meaning we could not place. Shown, never guessed at. */
   unclear: string[]
 }
@@ -352,6 +360,25 @@ export function parseDescription(raw: string): DescribeSpec {
   // "gable end" names a wall that depends on which way the ridge runs; reading
   // it as "the roof is a gable" would be a guess about something else entirely.
   r.take(/\b(?:on\s+)?(?:the\s+)?gable\s+ends?\b/, (m) => { note(m[0].replace(/^(on\s+)?(the\s+)?/, '')); })
+
+  // ── 0b. A multi-family building: before the house rules, which stop at two
+  // storeys, and before openings, so "suite entry doors" is not read as one. ──
+  const APT_RE = /\b(?:apartments?|condos?|condominiums?|multi\s*-?\s*family|multi\s*-?\s*res(?:idential)?|rental\s+building|walk\s*-?\s*up|mid\s*-?\s*rise|(?:four|six|eight)plex|suites?|units?\s+(?:a|per)\s+(?:floor|storey|level)|podium|parkade)\b/
+  if (APT_RE.test(text)) {
+    spec.buildingType = spec.buildingType ?? 'apartment'
+    r.take(/\b(?:apartments?|condos?|condominiums?|multi\s*-?\s*family|multi\s*-?\s*res(?:idential)?|rental\s+building|walk\s*-?\s*up|mid\s*-?\s*rise)(?:\s+(?:building|block))?\b/, () => { spec.buildingType = 'apartment' })
+    r.take(/\b(\d{1,2})\s*-?\s*(?:stor(?:e)?(?:y|ies|ys)|levels?|floors?)\b(?!\s+(?:of|on)\b)/, (m) => {
+      const n = +m[1]
+      if (n < 1 || n > 7) { note(`${m[0]} (six wood storeys at most)`); return }
+      spec.aptStoreys = n
+    })
+    r.take(/\b(?:no|without\s+an?)\s+(?:concrete\s+)?(?:podium|parkade|underground\s+parking)\b/, () => { spec.podium = false })
+    r.take(/\b(?:(?:on|over|above)\s+)?(?:an?\s+|the\s+)?(?:concrete\s+)?(?:podium|parkade|underground\s+parking|parking\s+garage|concrete\s+base)\b/, () => { spec.podium = true })
+    r.take(/\b(\d{1,2})\s+(?:suites?|units?|apartments?|doors?)\s+(?:a|per|each|on\s+each|every)\s+(?:floor|storey|story|level)\b/, (m) => { spec.suitesPerFloor = +m[1] })
+    r.take(/\b(\d{1,3})\s+(?:suites?|units?)\b/, (m) => { spec.suitesTotal = +m[1] })
+    // "wood frame" on a mid-rise is the default; take it so it is not unclear.
+    r.take(/\b(?:wood\s*-?\s*frame(?:d)?|stick\s*-?\s*built)\b/, () => {})
+  }
 
   // ── 1. Openings: count, size, kind, wall. Before anything that reads sizes. ──
   const SIZE_PAIR = String.raw`(${N})\s*${U}\s*(?:x|by)\s*(${N})\s*${U}`

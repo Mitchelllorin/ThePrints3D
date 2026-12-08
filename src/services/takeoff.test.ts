@@ -402,3 +402,18 @@ describe('computeTakeoff — the ceiling', () => {
     expect(board.quantity).toBe(21)
   })
 })
+
+describe('computeTakeoff — concrete and masonry walls', () => {
+  const wall = (over: Partial<ParsedWall>): ParsedWall => ({ x1: 0, y1: 0, x2: 100, y2: 0, thickness: 2, source: 'user', ...over } as ParsedWall)
+  it('orders a podium wall by the yard, not as studs', () => {
+    const sections = computeTakeoff({ ...baseInput, walls: [wall({ framingType: 'concrete' })] })
+    expect(sections.find((s) => s.title === 'Walls')).toBeUndefined()
+    const m = sections.find((s) => s.title === 'Concrete & masonry walls')!
+    // 10 m = 32.8 ft long, 2.7 m = 8.86 ft high, 8" thick: 7.2 cu yd, +5%.
+    expect(m.items.find((i) => i.key === '__castYd')!.quantity).toBeCloseTo(7.5, 0)
+  })
+  it('names a fire separation on the framing line', () => {
+    const sections = computeTakeoff({ ...baseInput, walls: [wall({ framingType: 'wood-2x6', fireSeparation: '1 h fire separation (BCBC 3.3.4.2)' })] })
+    expect(sections.find((s) => s.title === 'Walls')!.items[0].label).toBe('wood-2x6, fire separation')
+  })
+})

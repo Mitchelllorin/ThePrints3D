@@ -1101,17 +1101,35 @@ export function computeTakeoff(input: TakeoffInput): TakeoffSection[] {
   let studs = 0
   if (input.walls.length > 0) {
     const lin = bucket()
+    // Block and cast concrete have no studs, plates or board: their own lines.
+    let castFt = 0, cmuFt = 0
     for (const w of input.walls) {
       const ft = lineFt(w, mm)
+      if (w.framingType === 'concrete') { castFt += ft; continue }
+      if (w.framingType === 'cmu') { cmuFt += ft; continue }
       totalFt += ft
       studs += Math.floor((ft * 12) / STUD_OC_IN) + 1
-      const label = w.framingType || w.wallRole || 'Wall framing'
+      const label = (w.framingType || w.wallRole || 'Wall framing') + (w.fireSeparation ? ', fire separation' : '')
       lin.add(label, ft)
     }
     const items = lin.items('ft')
     items.push({ key: '__studs', label: `Studs (~${STUD_OC_IN}" OC)`, quantity: studs, unit: 'ea' })
     items.push({ key: '__plates', label: 'Plate stock (top+bottom)', quantity: round1(totalFt * 2), unit: 'ft' })
-    sections.push({ title: 'Walls', items })
+    if (totalFt > 0) sections.push({ title: 'Walls', items })
+    if (castFt > 0 || cmuFt > 0) {
+      const m: TakeoffItem[] = []
+      if (castFt > 0) {
+        // 8" thick, full storey height; ready-mix is ordered by the cubic yard.
+        const cuYd = (castFt * wallHeightFt * (8 / 12)) / 27
+        m.push({ key: '__castFt', label: 'Cast concrete walls, 8"', quantity: round1(castFt), unit: 'ft' })
+        m.push({ key: '__castYd', label: 'Concrete for walls (+5%)', quantity: round1(cuYd * 1.05), unit: 'cu yd' })
+      }
+      if (cmuFt > 0) {
+        // An 8x8x16 block lays up 0.89 sq ft of wall.
+        m.push({ key: '__cmu', label: 'CMU block 8x8x16 (+5%)', quantity: Math.ceil((cmuFt * wallHeightFt / 0.889) * 1.05), unit: 'ea' })
+      }
+      sections.push({ title: 'Concrete & masonry walls', items: m })
+    }
   }
 
   // THE CEILING IS BOARD TOO, AND IT WAS IN NO ORDER.

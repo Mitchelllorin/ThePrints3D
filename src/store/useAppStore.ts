@@ -3155,6 +3155,123 @@ export const useAppStore = create<AppState>()(
         return hung
       }
 
+      /**
+       * A described MULTI-FAMILY building (services/describe/apartmentPlan):
+       * the drawn project is the ground storey's shell (cast concrete over a
+       * podium); this adds every storey above it, the corridor and suite walls
+       * as rated fire separations, the stair cores, the floors (a suspended
+       * slab on the podium, I-joists above), the suite entry doors, windows,
+       * stairs and elevators; then stands the walls and puts the roof on.
+       */
+      const hangApartmentPlan = (b: DescribeBuild): number => {
+        const apt = b.apartment!
+        const plan = apt.plan
+        const st = get()
+        const drawing = st.drawings.find((d) => d.id === st.floorplanOverlay.drawingId)
+        if (!drawing) return 0
+        const mmPerPx = drawing.scaleMmPerPx ?? 10
+        const px = (mm: number, axis: 'x' | 'y') => (mm + apt.originMm[axis]) / mmPerPx
+        const stamp = Date.now()
+        const T = (key: string) => shellThicknessMm(key) / mmPerPx
+        const FRAMING: Record<string, { framing: string; role: string; rated?: string }> = {
+          podium: { framing: 'concrete', role: 'interior-bearing', rated: '2 h podium (BCBC 3.2.1.2)' },
+          shell: { framing: apt.woodWallTypeKey, role: 'exterior-bearing' },
+          'suite-separation': { framing: 'wood-2x6', role: 'interior-bearing', rated: '1 h fire separation (BCBC 3.3.4.2)' },
+          corridor: { framing: 'wood-2x6', role: 'interior-bearing', rated: '1 h corridor separation (BCBC 3.3.4.2)' },
+          partition: { framing: 'wood-2x4', role: 'interior-non-bearing' },
+        }
+        set((s) => {
+          const d = s.drawings.find((x) => x.id === drawing.id)
+          if (!d) return
+          // The ground storey's shell came from the drawn project; over a podium it is rated too.
+          if (plan.firstWoodLevel > 0) for (const w of d.parsedWalls) if (w.source === 'user' && (w.level ?? 0) === 0) w.fireSeparation = '2 h podium (BCBC 3.2.1.2)'
+          for (const w of plan.walls) {
+            const f = FRAMING[w.kind]
+            d.parsedWalls.push({
+              x1: px(w.x1, 'x'), y1: px(w.y1, 'y'), x2: px(w.x2, 'x'), y2: px(w.y2, 'y'),
+              thickness: T(f.framing),
+              source: 'user',
+              framingType: f.framing,
+              wallRole: f.role,
+              roleByHand: true,
+              level: w.level,
+              ...(f.framing === 'concrete' ? { exteriorMaterial: 'castConcrete', interiorMaterial: 'castConcrete' } : {}),
+              ...(f.rated ? { fireSeparation: f.rated } : {}),
+            } as ParsedWall)
+          }
+          // Floors: the drawn slab at grade stays; every level above gets its own.
+          for (const fl of plan.floors) {
+            if (fl.level === 0) continue
+            const slab = fl.kind === 'suspended-slab'
+            s.floorsAreas.push({
+              id: `floor-described-${stamp}-${fl.level}`,
+              x1: px(fl.x1, 'x'), y1: px(fl.y1, 'y'), x2: px(fl.x2, 'x'), y2: px(fl.y2, 'y'),
+              elementType: slab ? 'Concrete Slab' : 'I-Joist',
+              size: slab ? '8in' : 'I-Joist',
+              material: slab ? 'Concrete' : 'Wood',
+              level: fl.level,
+            } as TracedLine)
+          }
+          if (s.wizardInputs) s.wizardInputs.set1BuildingBasics = s.wizardInputs.set1BuildingBasics.replace(/\b1 floor\b/, `${plan.levels} floors`)
+        })
+        // A multi-family job, with the numbers the Multi-family section checks.
+        useConfigStore.getState().set({
+          buildType: 'residential-multi',
+          mfStoreys: plan.levels - plan.firstWoodLevel,
+          mfPodium: plan.firstWoodLevel > 0,
+          mfSuitesPerFloor: Math.round(plan.totalSuites / (plan.levels - plan.firstWoodLevel)),
+        })
+
+        const toWorld = overlayPixelToWorld(st.floorplanOverlay, drawing.rasterWidth ?? 1400, drawing.rasterHeight ?? 900)
+        let hung = 0
+        for (const o of plan.openings) {
+          const pxX = px(o.x, 'x'), pxY = px(o.y, 'y')
+          const a = toWorld(pxX, pxY)
+          const e = o.along === 'x' ? toWorld(pxX + 10, pxY) : toWorld(pxX, pxY + 10)
+          const yaw = -Math.atan2(e.z - a.z, e.x - a.x)
+          const item = getCatalogItem(o.type)
+          const baseW = item?.defaultW ?? 0.9144, baseH = item?.defaultH ?? 2.032, baseD = item?.defaultD ?? 0.12
+          if (o.type === 'stairs' || o.type === 'elevator') {
+            get().addPlacedObject({
+              id: `described-${o.type}-${genId()}`, type: o.type, label: o.label,
+              x: a.x, z: a.z, rotationY: 0,
+              scaleX: o.type === 'stairs' ? o.widthMm / 1000 / baseW : 1, scaleY: 1,
+              scaleZ: o.type === 'stairs' ? (o.runMm ?? 3600) / 1000 / baseD : 1,
+              pxX, pxY, level: o.level,
+            })
+            hung++
+            continue
+          }
+          get().addPlacedObject({
+            id: `described-${o.type}-${genId()}`,
+            type: o.type, subtype: o.subtype,
+            x: a.x, z: a.z, rotationY: yaw,
+            scaleX: o.widthMm / 1000 / baseW, scaleY: o.heightMm / 1000 / baseH, scaleZ: 1,
+            label: o.label, pxX, pxY, level: o.level,
+            ...(o.sillM !== undefined ? { sillM: o.sillM } : {}),
+            ...(o.type === 'door' && o.subtype !== 'Garage' && o.exterior ? { swingSide: 'in' as const } : {}),
+          })
+          hung++
+        }
+        set((s) => { markTypicals(s.placedObjects, new Set(s.placedObjects.filter((o) => o.id.startsWith('described-')).map((o) => o.id))) })
+
+        get().standWalls()
+
+        if (b.roof) {
+          const roof = b.roof
+          set((s) => {
+            s.roofAreas = s.roofAreas.filter((r) => !r.id.startsWith('auto-'))
+            s.roofAreas.push({
+              id: `roof-described-${stamp}-apt`,
+              x1: px(0, 'x'), y1: px(0, 'y'), x2: px(plan.widthMm, 'x'), y2: px(plan.depthMm, 'y'),
+              elementType: roof.element, size: roof.pitch, material: '', level: plan.levels - 1,
+            } as TracedLine)
+          })
+        }
+        get().putCeilingOn()
+        return hung
+      }
+
       const cfg = useConfigStore.getState()
       const patch: Parameters<typeof cfg.set>[0] = {}
       if (build.config.ceilingHeightM) patch.ceilingHeightM = build.config.ceilingHeightM
@@ -3170,6 +3287,7 @@ export const useAppStore = create<AppState>()(
         get().startDrawnProject(build.drawn)
         if (build.drawOutline) return
         if (build.house) { placed = hangHousePlan(build); return }
+        if (build.apartment) { placed = hangApartmentPlan(build); return }
 
         if (build.joistElement) {
           const el = build.joistElement
@@ -3247,7 +3365,7 @@ export const useAppStore = create<AppState>()(
               const here = mine.filter((w) => (w.level ?? 0) === lv)
               const outside = perimeterTest(here)
               for (const w of here) {
-                if (w.roleByHand || w.framingType === 'cmu') continue
+                if (w.roleByHand || w.framingType === 'cmu' || w.framingType === 'concrete') continue
                 const role = outside(w) ? 'exterior-bearing' : 'interior-bearing'
                 if (role === w.wallRole) continue
                 w.wallRole = role

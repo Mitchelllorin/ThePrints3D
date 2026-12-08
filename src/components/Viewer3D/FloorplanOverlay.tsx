@@ -1174,7 +1174,7 @@ export default function FloorplanOverlay() {
     // Stud size follows the role unless it too was picked by hand, so an
     // inferred interior wall gets 2x4 rather than the exterior 2x8.
     const framingType = wallTypeChosen ? activeWallType : defaultWallTypeForRole(roleForWall)
-    const isMasonry = framingType === 'cmu'
+    const isMasonry = framingType === 'cmu' || framingType === 'concrete'
     return {
       ...base,
       framingType,

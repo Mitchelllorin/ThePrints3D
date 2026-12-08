@@ -29,7 +29,8 @@ const STUD_SPACING_M = 0.4064 // 16" on-centre
 /** Block face size on the wall (~16") — texture tile size. */
 export const BLOCK_TILE_M = 0.4
 
-export type MasonryKind = 'brick' | 'cmu' | 'stone'
+/** cast: cast-in-place concrete, formed in 4x8 panels with tie holes. */
+export type MasonryKind = 'brick' | 'cmu' | 'stone' | 'cast'
 
 // Per-kind running-bond texture with per-unit colour variation + thin mortar so
 // it reads like real masonry, not a flat cartoon. One tile ≈ 0.8m × 0.4m.
@@ -42,6 +43,27 @@ function masonryTexture(kind: MasonryKind): THREE.Texture | null {
   const W = 512, H = 256
   const c = document.createElement('canvas'); c.width = W; c.height = H
   const ctx = c.getContext('2d'); if (!ctx) return null
+  if (kind === 'cast') {
+    // Form panels, not units: smooth grey, faint panel seams, a grid of tie holes.
+    ctx.fillStyle = '#a7a59f'
+    ctx.fillRect(0, 0, W, H)
+    for (let i = 0; i < 400; i++) {
+      const g = 150 + Math.round((Math.random() * 2 - 1) * 14)
+      ctx.fillStyle = `rgba(${g},${g},${g - 4},0.35)`
+      ctx.fillRect(Math.random() * W, Math.random() * H, 2 + Math.random() * 6, 2 + Math.random() * 6)
+    }
+    ctx.strokeStyle = 'rgba(90,90,86,0.45)'
+    ctx.lineWidth = 2
+    ctx.strokeRect(1, 1, W - 2, H - 2)
+    ctx.fillStyle = 'rgba(70,70,66,0.8)'
+    for (const fx of [0.125, 0.375, 0.625, 0.875]) for (const fy of [0.25, 0.75]) {
+      ctx.beginPath(); ctx.arc(fx * W, fy * H, 3, 0, Math.PI * 2); ctx.fill()
+    }
+    const tex = new THREE.CanvasTexture(c)
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+    _masonryTex[kind] = tex
+    return tex
+  }
   // Unit grid, base colour, colour jitter, mortar colour + joint width by kind.
   const cfg = kind === 'brick'
     ? { cols: 4, rows: 6, base: [0x9c, 0x4a, 0x38], jit: 20, mortar: '#cabfa8', gap: 5 }
@@ -68,7 +90,7 @@ function masonryTexture(kind: MasonryKind): THREE.Texture | null {
 /** Back-compat: the default masonry texture (CMU). */
 export function blockTexture(): THREE.Texture | null { return masonryTexture('cmu') }
 
-const MASONRY_BASE: Record<MasonryKind, string> = { brick: '#8a4636', cmu: '#8f8b82', stone: '#8a867c' }
+const MASONRY_BASE: Record<MasonryKind, string> = { brick: '#8a4636', cmu: '#8f8b82', stone: '#8a867c', cast: '#b4b2ac' }
 const TILE_W_M = 0.8, TILE_H_M = 0.4
 
 /** Masonry-faced material (brick/CMU/stone) tiled to a wall face's size. */
@@ -81,7 +103,9 @@ export function blockMaterial(faceLengthM: number, faceHeightM: number, opacity 
   if (tex) {
     const t = tex.clone(); t.needsUpdate = true
     t.wrapS = t.wrapT = THREE.RepeatWrapping
-    t.repeat.set(Math.max(1, faceLengthM / TILE_W_M), Math.max(1, faceHeightM / TILE_H_M))
+    // A form panel is 8 ft x 4 ft; a block tile 0.8 m x 0.4 m.
+    const tw = kind === 'cast' ? 2.44 : TILE_W_M, th = kind === 'cast' ? 1.22 : TILE_H_M
+    t.repeat.set(Math.max(1, faceLengthM / tw), Math.max(1, faceHeightM / th))
     m.map = t
   }
   return m
