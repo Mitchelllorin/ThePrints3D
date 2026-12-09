@@ -44,6 +44,14 @@ describe('like this', () => {
     expect(wallsLikeThis(walls[1], walls)).toEqual([3])
     expect(wallsLikeThis(walls[0], walls)).toEqual([2])
   })
+  it('keeps a rated suite wall apart from a plain partition', () => {
+    const walls = [
+      { wallRole: 'interior-bearing', framingType: 'wood-2x6', fireSeparation: '1 h' },
+      { wallRole: 'interior-non-bearing', framingType: 'wood-2x4' },
+      { wallRole: 'interior-bearing', framingType: 'wood-2x6', fireSeparation: '1 h' },
+    ] as never[]
+    expect(wallsLikeThis(walls[0], walls)).toEqual([2])
+  })
 })
 
 describe('grouping a busy print', () => {

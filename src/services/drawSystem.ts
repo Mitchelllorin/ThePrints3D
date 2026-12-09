@@ -17,6 +17,10 @@
  *     it lines up with, so the last wall of a room comes out square to the first.
  *   - THE START CLOSES THE SHAPE. Near the first point of a run, the point is
  *     the first point, and the caller finishes the run there.
+ *   - IT NOTICES REPEATS. Two walls in a row the same length (or a run going
+ *     A, B, A) and the next wall holds to the length that comes next; a
+ *     direction already used in the run holds too, so the next angled wall can
+ *     go parallel to an earlier one. Prints repeat: the app should see it.
  *
  * Every snap says what it did (`kind`, the held angle, a guide line) so the
  * caller can draw it: you see why the point went where it went.
@@ -93,6 +97,8 @@ export type SnapKind =
   | 'align'
   /** Free angle, whole degrees. */
   | 'free'
+  /** Held to the length the run is repeating (same as the last two walls). */
+  | 'repeat'
   /** No anchor yet and nothing near: on the grid. */
   | 'grid'
   | 'none'
@@ -117,6 +123,12 @@ export interface DrawSnapOpts {
   square?: boolean
   /** A length step along the wall (and a grid for a first point). */
   grid?: number
+  /** A length the run is repeating: the wall holds to it within reach. See
+   *  repeatsOf. */
+  repeatLen?: number | null
+  /** Directions (degrees) already used in this run: held, so the next wall
+   *  can go parallel to one. See repeatsOf. */
+  runDirs?: readonly number[]
 }
 
 export interface DrawSnap {
@@ -124,8 +136,9 @@ export interface DrawSnap {
   kind: SnapKind
   /** The direction the wall was held to, in degrees (atan2 of y over x). */
   heldDeg?: number
-  /** Held by the plan's axes, or by the turn off the wall before. */
-  heldBy?: 'axis' | 'turn'
+  /** Held by the plan's axes, the turn off the wall before, or parallel to a
+   *  wall earlier in the run. */
+  heldBy?: 'axis' | 'turn' | 'parallel'
   /** A guide along the held direction, through the start and past the point. */
   guide?: Seg
   /** The corner this point lined up with, and the point: draw it dotted. */
@@ -186,8 +199,8 @@ function rayHit(o: Pt, d: Pt, s: Seg): number | null {
 }
 
 /** The angles a wall can be held to, and how loosely. */
-function heldAngles(prevDir: Pt | null | undefined, square: boolean) {
-  const out: Array<{ deg: number; tol: number; by: 'axis' | 'turn' }> = []
+function heldAngles(prevDir: Pt | null | undefined, square: boolean, runDirs: readonly number[] = []) {
+  const out: Array<{ deg: number; tol: number; by: 'axis' | 'turn' | 'parallel' }> = []
   const sq = square ? DRAW.SQUARE_TOL_DEG : DRAW.FREE_MAGNET_DEG
   const dg = square ? DRAW.DIAG_TOL_DEG : DRAW.FREE_MAGNET_DEG
   if (prevDir && Math.hypot(prevDir.x, prevDir.y) > 1e-9) {
@@ -198,6 +211,15 @@ function heldAngles(prevDir: Pt | null | undefined, square: boolean) {
   }
   for (const k of [0, 90, 180, -90]) out.push({ deg: k, tol: sq, by: 'axis' })
   for (const k of [45, 135, -45, -135]) out.push({ deg: k, tol: dg, by: 'axis' })
+  // Parallel to a wall earlier in the run, either way along it — only the
+  // directions nothing above already holds, so a square room is unchanged.
+  for (const r of runDirs) {
+    for (const k of [0, 180]) {
+      const deg = norm(r + k)
+      if (out.some((c) => angDiff(c.deg, deg) < 1)) continue
+      out.push({ deg, tol: dg, by: 'parallel' })
+    }
+  }
   return out
 }
 
@@ -265,7 +287,7 @@ export function snapDrawPoint(p: Pt, o: DrawSnapOpts): DrawSnap {
 
   // 4. Held: the nearest angle within its own tolerance. On a tie the turn off
   // the last wall wins — that is the corner you are making.
-  let held: { deg: number; by: 'axis' | 'turn' } | null = null
+  let held: { deg: number; by: 'axis' | 'turn' | 'parallel' } | null = null
   let hd = Infinity
   // SHORT WALLS GO SQUARE TOO. An angle tolerance alone never holds a short
   // wall: on a 1' wall in the loupe a finger a few pixels off square is ten
@@ -273,7 +295,7 @@ export function snapDrawPoint(p: Pt, o: DrawSnapOpts): DrawSnap {
   // (and straight on) also hold when the point is within reach of the square
   // line, however short the wall. Only in Square mode, and never the 45s.
   const sideReach = tol * DRAW.SQUARE_SIDE_REACH
-  for (const c of heldAngles(o.prevDir, square)) {
+  for (const c of heldAngles(o.prevDir, square, o.runDirs)) {
     const d = angDiff(raw, c.deg)
     const near = square && c.tol === DRAW.SQUARE_TOL_DEG && d < 45 && len * Math.sin(d * DEG) <= sideReach
     if ((d <= c.tol || near) && d < hd - 1e-9) { hd = d; held = c }
@@ -328,6 +350,15 @@ export function snapDrawPoint(p: Pt, o: DrawSnapOpts): DrawSnap {
         point: q, kind: 'align', closes: false, cornerDeg: corner(q),
         heldDeg: held.deg, heldBy: held.by, guide: guideFor(alignT), alignGuide: { a: { ...alignE }, b: q },
       }
+    }
+  }
+
+  // The length the run is repeating, within reach of it.
+  if (o.repeatLen && o.repeatLen > 0 && Math.abs(t - o.repeatLen) <= tol) {
+    const q = at(o.repeatLen)
+    return {
+      point: q, kind: 'repeat', closes: false, cornerDeg: corner(q),
+      ...(held ? { heldDeg: held.deg, heldBy: held.by, guide: guideFor(o.repeatLen) } : {}),
     }
   }
 
@@ -586,4 +617,49 @@ export function arrivingDir(walls: readonly WallLike[], skip: number, at: Pt, to
     return { x: (at.x - far.x) / L, y: (at.y - far.y) / L }
   }
   return null
+}
+
+/**
+ * WHAT THE RUN IS REPEATING. Walks back from `from` through the walls that
+ * chain into it (end to start, newest first) and reads the pattern:
+ *
+ *   - the last two walls the same length: the next is offered at that length;
+ *   - otherwise A, B, A (the last wall the same as the one two before it): the
+ *     next is offered at B;
+ *   - every direction the run has used, for parallel.
+ *
+ * "The same" is within `tol` or 1% of the length, whichever is larger, so a
+ * traced wall a hair off still counts. Walls are in the caller's units.
+ */
+export function repeatsOf(
+  walls: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }>,
+  from: Pt | null | undefined,
+  tol: number,
+  max = 12,
+): { repeatLen: number | null; runDirs: number[] } {
+  const chain: Array<{ len: number; deg: number }> = []
+  if (from) {
+    let at = from
+    const used = new Set<number>()
+    for (let k = 0; k < max; k++) {
+      let found = -1
+      for (let i = walls.length - 1; i >= 0; i--) {
+        if (used.has(i)) continue
+        const w = walls[i]
+        if (Math.hypot(w.x2 - at.x, w.y2 - at.y) <= tol * 0.25) { found = i; break }
+      }
+      if (found < 0) break
+      used.add(found)
+      const w = walls[found]
+      const len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1)
+      if (len < 1e-9) break
+      chain.push({ len, deg: Math.atan2(w.y2 - w.y1, w.x2 - w.x1) / DEG })
+      at = { x: w.x1, y: w.y1 }
+    }
+  }
+  const same = (a: number, b: number) => Math.abs(a - b) <= Math.max(tol, 0.01 * Math.max(a, b))
+  let repeatLen: number | null = null
+  if (chain.length >= 2 && same(chain[0].len, chain[1].len)) repeatLen = chain[0].len
+  else if (chain.length >= 3 && same(chain[0].len, chain[2].len)) repeatLen = chain[1].len
+  return { repeatLen, runDirs: chain.map((c) => c.deg) }
 }

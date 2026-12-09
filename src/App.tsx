@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { INCOMING_JOB_OPENED } from './services/incomingJob'
 import CSSVarInjector from './components/Settings/CSSVarInjector'
 import LaunchScreen from './components/Launch/LaunchScreen'
 import WorkspaceLayout from './components/Layout/WorkspaceLayout'
@@ -9,6 +10,12 @@ function App() {
   // only in-app route to the legal links and the sibling apps, so it should not
   // quietly disappear forever after one tap.
   const [launched, setLaunched] = useState(false)
+  // A job file someone sent was tapped: go straight to it, past the front door.
+  useEffect(() => {
+    const open = () => setLaunched(true)
+    window.addEventListener(INCOMING_JOB_OPENED, open)
+    return () => window.removeEventListener(INCOMING_JOB_OPENED, open)
+  }, [])
 
   return (
     <>

@@ -1,0 +1,13 @@
+/* Plain text over whatever is under it, no plate (CLAUDE.md: no panel by default). */
+.note {
+  flex: 0 0 auto;
+  padding: 6px 14px;
+  color: #f8fafc;
+  font-size: 14px;
+  line-height: 1.4;
+  text-shadow: 0 0 3px #000, 0 1px 2px #000, 0 0 8px rgba(0, 0, 0, 0.85);
+}
+
+.bad {
+  color: #fecaca;
+}

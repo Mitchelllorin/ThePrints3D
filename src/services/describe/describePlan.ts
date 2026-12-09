@@ -17,6 +17,7 @@
  */
 import { DRAWN_MARGIN_MM, type DrawnProjectSpec, type FloorChoice } from '../drawnProject'
 import { planHouse, type HouseLayout } from './housePlan'
+import { planApartment, type ApartmentLayout } from './apartmentPlan'
 import {
   parseDescription,
   type DescribeSpec,
@@ -31,7 +32,7 @@ import {
 const MM_PER_FT = 304.8
 const MM_PER_IN = 25.4
 
-export type StepId = 'house' | 'footprint' | 'walls' | 'framing' | 'floor' | 'roof' | 'layout' | 'openings'
+export type StepId = 'building' | 'house' | 'footprint' | 'walls' | 'framing' | 'floor' | 'roof' | 'layout' | 'openings'
 
 /** One line of the summary. Tapping it opens `questionFor(spec, key)`. */
 export interface SummaryItem {
@@ -153,6 +154,7 @@ function roofComplete(spec: DescribeSpec): boolean {
 export function summarize(spec: DescribeSpec): SummaryItem[] {
   const metric = looksMetric(spec)
   const items: SummaryItem[] = []
+  if (isApartment(spec)) return summarizeApartment(spec)
   const house = isHouse(spec)
   if (house) {
     items.push({ key: 'storeys', step: 'house', text: spec.storeys ? `${spec.storeys === 2 ? 'Two' : 'One'} storey` : 'Storeys', filled: !!spec.storeys })
@@ -210,9 +212,65 @@ export function summarize(spec: DescribeSpec): SummaryItem[] {
   return items
 }
 
+/**
+ * A multi-family building's items. The footprint comes from the suites and the
+ * floors from the podium, so neither is asked; what is asked is the building.
+ */
+function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
+  const metric = looksMetric(spec)
+  const per = suitesPerFloorOf(spec)
+  const items: SummaryItem[] = [
+    { key: 'apt-storeys', step: 'building', text: spec.aptStoreys ? `${spec.aptStoreys} wood storey${spec.aptStoreys > 1 ? 's' : ''}` : 'Storeys', filled: !!spec.aptStoreys },
+    { key: 'podium', step: 'building', text: spec.podium === undefined ? 'Podium' : spec.podium ? 'Over a concrete podium' : 'No podium', filled: spec.podium !== undefined },
+    { key: 'suites', step: 'building', text: per ? `${per} suites a floor` : 'Suites a floor', filled: !!per },
+  ]
+  items.push({
+    key: 'walls', step: 'walls',
+    text: spec.wallHeightMm ? `Walls ${lengthText(spec.wallHeightMm, metric)}` : 'Wall height',
+    filled: !!spec.wallHeightMm,
+  })
+  items.push({ key: 'framing', step: 'framing', text: framingText(spec) ?? 'Framing', filled: framingComplete(spec) })
+  const roof = spec.roofType
+    ? `${ROOF_LABEL[spec.roofType]}${spec.roofType !== 'flat' && spec.pitch !== undefined ? ` ${spec.pitch}/12` : ''}`
+    : 'Roof'
+  items.push({ key: 'roof', step: 'roof', text: roof, filled: roofComplete(spec) })
+  items.push({
+    key: 'layout', step: 'layout',
+    text: spec.layout === 'rooms' ? 'Suites laid out' : spec.layout === 'shell' ? 'Suites left open' : 'Suite layout',
+    filled: !!spec.layout,
+  })
+  return items
+}
+
 /** "Footprint 24 x 30 · Walls 9' · 2x6 @ 16 · Gable 4/12 · Overhead front · Man door left" */
 export function summaryLine(spec: DescribeSpec): string {
   return summarize(spec).filter((i) => i.filled).map((i) => i.text).join(' · ')
+}
+
+// ─── A multi-family building ─────────────────────────────────────────────────
+
+/** Apartments, condos, a podium, suites: the multi-family questions. */
+export function isApartment(spec: DescribeSpec): boolean {
+  if (spec.shape) return false
+  return spec.buildingType === 'apartment' || spec.aptStoreys !== undefined || spec.podium !== undefined
+    || spec.suitesPerFloor !== undefined || spec.suitesTotal !== undefined
+}
+
+/** Suites a floor, from what was said: per floor, or a total over the storeys. */
+export function suitesPerFloorOf(spec: DescribeSpec): number | undefined {
+  if (spec.suitesPerFloor) return spec.suitesPerFloor
+  if (spec.suitesTotal && spec.aptStoreys) return Math.max(2, Math.round(spec.suitesTotal / spec.aptStoreys))
+  return undefined
+}
+
+export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
+  return planApartment({
+    woodStoreys: spec.aptStoreys ?? 4,
+    podium: spec.podium ?? true,
+    suitesPerFloor: suitesPerFloorOf(spec) ?? 8,
+    suiteRooms: spec.layout !== 'shell',
+    shellThicknessMm: (spec.studSize === '2x4' ? 3.5 : spec.studSize === '2x8' ? 7.25 : 5.5) * MM_PER_IN,
+  })
 }
 
 // ─── A house ─────────────────────────────────────────────────────────────────
@@ -224,7 +282,7 @@ const HOUSE = /house|home|cabin|cottage|bungalow|ranch/
  * L or any other drawn shape: the plan is laid out in a rectangle.
  */
 export function isHouse(spec: DescribeSpec): boolean {
-  if (spec.shape) return false
+  if (spec.shape || isApartment(spec)) return false
   return HOUSE.test(spec.buildingType ?? '') || spec.bedrooms !== undefined || spec.storeys === 2
 }
 
@@ -261,6 +319,47 @@ const WALL_OPTIONS: DescribeOption[] = [
 /** The question that fills — or edits — one item. */
 export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion | null {
   const metric = looksMetric(spec)
+  if (key === 'apt-storeys') {
+    return {
+      id: 'apt-storeys', step: 'building', kind: 'choice',
+      prompt: 'How many wood storeys?',
+      because: 'BCBC 2024 allows wood frame up to six storeys (3.2.2.51), over a concrete podium or on grade.',
+      options: ['1', '2', '3', '4', '5', '6'].map((v) => ({ value: v, label: v })),
+      suggested: '4',
+      current: spec.aptStoreys ? String(spec.aptStoreys) : undefined,
+    }
+  }
+  if (key === 'podium') {
+    return {
+      id: 'podium', step: 'building', kind: 'choice',
+      prompt: 'A concrete podium (parkade) under the wood storeys?',
+      because: 'Cast concrete walls and a suspended slab at grade; the wood storeys stand on it. BCBC 3.2.1.2 treats it as its own building.',
+      options: [{ value: 'yes', label: 'Concrete podium' }, { value: 'no', label: 'Wood to grade' }],
+      suggested: 'yes',
+      current: spec.podium === undefined ? undefined : spec.podium ? 'yes' : 'no',
+    }
+  }
+  if (key === 'suites') {
+    return {
+      id: 'suites', step: 'building', kind: 'choice',
+      prompt: 'How many suites on each floor?',
+      because: 'Half on each side of a corridor down the middle, 24 x 28 each; the building is sized from them.',
+      options: ['4', '6', '8', '10', '12', '16'].map((v) => ({ value: v, label: v })),
+      suggested: '8',
+      current: suitesPerFloorOf(spec) ? String(suitesPerFloorOf(spec)) : undefined,
+    }
+  }
+  if (key === 'layout' && isApartment(spec)) {
+    const plan = apartmentPlanFor(spec)
+    return {
+      id: 'layout', step: 'layout', kind: 'choice',
+      prompt: 'Lay out a bedroom and a bath in each suite?',
+      because: `${plan.summary.join('. ')}. Move or delete any of it after.`,
+      options: [{ value: 'rooms', label: 'Lay them out' }, { value: 'shell', label: 'Leave suites open' }],
+      suggested: 'rooms',
+      current: spec.layout,
+    }
+  }
   if (key === 'storeys') {
     return {
       id: 'storeys', step: 'house', kind: 'choice',
@@ -425,7 +524,8 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
         { value: 'gable', label: 'Gable' }, { value: 'hip', label: 'Hip' },
         { value: 'shed', label: 'Shed' }, { value: 'flat', label: 'Flat' },
       ],
-      suggested: 'gable',
+      // A wood mid-rise is almost always a low-slope roof on trusses or joists.
+      suggested: isApartment(spec) ? 'flat' : 'gable',
       current: spec.roofType,
     }
   }
@@ -533,6 +633,9 @@ export function answerQuestion(spec: DescribeSpec, id: string, value: string): D
     }
     case 'garage-side': next.garage = { ...next.garage, side: v === 'right' ? 'right' : 'left' }; return next
     case 'layout': next.layout = v === 'shell' ? 'shell' : 'rooms'; return next
+    case 'apt-storeys': { const n = +v; if (n >= 1 && n <= 6) { next.aptStoreys = n; next.buildingType = next.buildingType ?? 'apartment' } return next }
+    case 'podium': next.podium = v === 'yes'; return next
+    case 'suites': { const n = +v; if (n >= 2 && n <= 40) { next.suitesPerFloor = n; delete next.suitesTotal } return next }
   }
   const cm = /^opening-count-(\d+)$/.exec(id)
   if (cm) { const n = +v; if (n > 0 && next.openings[+cm[1]]) next.openings[+cm[1]].count = n; return next }
@@ -592,6 +695,8 @@ export interface DescribeBuild {
    * The store hangs these in place of `openings`.
    */
   house?: { plan: HouseLayout; originMm: { x: number; y: number }; storeys: 1 | 2 }
+  /** A multi-family building, hung the same way: plan plus where its origin lands. */
+  apartment?: { plan: ApartmentLayout; originMm: { x: number; y: number }; woodWallTypeKey: string }
 }
 
 const STANDARD: Record<OpeningKind, { type: 'door' | 'window'; subtype: string; w: number; h: number }> = {
@@ -626,6 +731,7 @@ function titleCase(s: string): string {
  * General to raise after the build, exactly as on a drawn project.
  */
 export function toBuild(spec: DescribeSpec): DescribeBuild {
+  if (isApartment(spec)) return toApartmentBuild(spec)
   if (isHouse(spec)) return toHouseBuild(spec)
   const FT = MM_PER_FT
   const fp = spec.footprint ?? { widthMm: 24 * FT, depthMm: 30 * FT }
@@ -720,6 +826,31 @@ function toHouseBuild(spec: DescribeSpec): DescribeBuild {
   return {
     drawn, config: buildConfig(spec), joistElement, roof, openings: [], drawOutline: false,
     house: { plan, originMm: { x: DRAWN_MARGIN_MM + leftGarage, y: DRAWN_MARGIN_MM }, storeys },
+  }
+}
+
+/**
+ * A multi-family building. The drawn project is the ground storey's outside
+ * walls: cast concrete over a podium, the wood wall type otherwise. Its floor
+ * is a slab; the storeys above, their floors and everything inside come from
+ * the plan.
+ */
+function toApartmentBuild(spec: DescribeSpec): DescribeBuild {
+  const plan = apartmentPlanFor(spec)
+  const metric = looksMetric(spec)
+  const wood = wallTypeKey(spec)
+  const name = `Apartment ${footprintText({ widthMm: plan.widthMm, depthMm: plan.depthMm }, metric)}`
+  const drawn: DrawnProjectSpec = {
+    widthMm: plan.widthMm, depthMm: plan.depthMm,
+    wallTypeKey: spec.podium === false ? wood : 'concrete',
+    floor: 'slab',
+    name,
+  }
+  const roofType = spec.roofType ?? 'flat'
+  const roof = { element: ROOF_ELEMENT[roofType], pitch: `${roofType === 'flat' ? 0 : spec.pitch ?? 4}:12` }
+  return {
+    drawn, config: buildConfig(spec), roof, openings: [], drawOutline: false,
+    apartment: { plan, originMm: { x: DRAWN_MARGIN_MM, y: DRAWN_MARGIN_MM }, woodWallTypeKey: wood },
   }
 }
 

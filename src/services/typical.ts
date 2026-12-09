@@ -74,7 +74,7 @@ export function nextMark(prefix: string, taken: Iterable<string | undefined>): s
  * The others that are "like this": same kind of thing, same type. A door is
  * like another door of the same type (a hinged door is not a garage door); a
  * window like another of the same type; a wall like another of the same role
- * (exterior with exterior, partition with partition). Anything already
+ * (exterior with exterior, partition with partition), framing and fire rating. Anything already
  * carrying a mark is left alone: a door someone tagged D2 is a different door
  * on purpose, and "all like this" must not resize it.
  */
@@ -94,6 +94,9 @@ export function wallsLikeThis(target: ParsedWall, all: readonly ParsedWall[]): n
   all.forEach((w, i) => {
     if (w === target) return
     if (isExteriorRole(w.wallRole) !== isExteriorRole(target.wallRole)) return
+    // Same wall type: a 2x4 partition is not like a rated 2x6 suite wall.
+    if ((w.framingType ?? '') !== (target.framingType ?? '')) return
+    if ((w.fireSeparation ?? '') !== (target.fireSeparation ?? '')) return
     if (w.typId) return
     out.push(i)
   })

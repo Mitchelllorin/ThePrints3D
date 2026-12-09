@@ -7,6 +7,7 @@ import WallCalibrationPanel from '../Drawings/WallCalibrationPanel'
 import DetectedWallsPanel from './DetectedWallsPanel'
 import ProjectLibrary from '../Projects/ProjectLibrary'
 import SaveStatus from './SaveStatus'
+import IncomingJobNote from './IncomingJobNote'
 import { startCeilingsWorkflow } from './ceilingsWorkflow'
 import BuildingSetup from './BuildingSetup'
 import { listPresetDefinitions, presetStair, type PresetDifficulty } from '../../services/presetDrawings'
@@ -996,6 +997,12 @@ export default function WorkspaceLayout() {
     }
     return null
   }, [editSelected, placedObjects, typDrawing])
+  /** The fire separation the selected wall is, if any (multi-family layouts set it). */
+  const wallRating = useMemo(() => {
+    if (editSelected?.kind !== 'wall' || !typDrawing) return null
+    const w = typDrawing.parsedWalls.filter((x) => x.source === 'user')[Number(editSelected.id)]
+    return w?.fireSeparation ?? null
+  }, [editSelected, typDrawing])
   // Move step, in the active unit. Mirrors the wall D-pad's 1/6/12 so a step
   // means the same thing wherever you nudge from.
   const [editStep, setEditStep] = useState(1)
@@ -1483,6 +1490,8 @@ export default function WorkspaceLayout() {
           and renders nothing while the autosave works. */}
       <div className={styles.saveStatusSlot}>
         <SaveStatus onOpenJobs={() => setJobsOpen(true)} />
+        {/* A job file someone sent, opened from Messages, Files or an email. */}
+        <IncomingJobNote />
       </div>
 
       {/* RIGHT drawer — Settings & view. Always mounted so its tab stays on the
@@ -1761,6 +1770,10 @@ export default function WorkspaceLayout() {
         {editMode && selectionEdit && !traceMode && !calibrationMode && !detectedWallsOpen && (
           <div className={styles.editRail}>
             <span className={styles.editRailLabel}>{selectionEdit.label}</span>
+            {/* A fire separation says so: "1 h rated", the code clause on hold. */}
+            {wallRating && (
+              <span className={styles.editRailCaption} title={wallRating}>{wallRating.match(/^\d+\s*h/)?.[0] ?? 'Rated'} rated</span>
+            )}
             {detectedWallsEntry}
 
             {selectionEdit.verbs.includes('move') && (

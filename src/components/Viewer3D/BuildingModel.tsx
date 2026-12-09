@@ -232,8 +232,8 @@ function buildRealWalls(
     // Two-material wall body: interior finish on one broad face, exterior
     // cladding on the other. Materials come from the wall's chosen presets,
     // inheriting the wall layer's opacity.
-    const masonryKind = (key: string): 'brick' | 'cmu' | 'stone' =>
-      key === 'brick' || key === 'exposedBrick' ? 'brick' : key === 'stone' ? 'stone' : 'cmu'
+    const masonryKind = (key: string): 'brick' | 'cmu' | 'stone' | 'cast' =>
+      key === 'brick' || key === 'exposedBrick' ? 'brick' : key === 'stone' ? 'stone' : key === 'castConcrete' ? 'cast' : 'cmu'
     const finishMaterial = (key: string) => {
       // Masonry finishes get the tiled block/mortar texture sized to this face.
       if (MASONRY_FINISHES.has(key)) return blockMaterial(len, floorHeight, wallMat.opacity, masonryKind(key))
@@ -250,9 +250,9 @@ function buildRealWalls(
     // block/mortar texture on BOTH faces (not via finish-key lookup, so it can't
     // fall back to a flat/blank material), matching the ghost. Everything else
     // uses its chosen interior/exterior finish presets.
-    const masonryWall = seg.w.wallType === 'masonry-thick' || seg.w.framingType === 'cmu'
+    const masonryWall = seg.w.wallType === 'masonry-thick' || seg.w.framingType === 'cmu' || seg.w.framingType === 'concrete'
     const extKey = seg.w.exteriorMaterial ?? (seg.w.wallRole === 'exterior-bearing' ? 'stucco' : 'drywall')
-    const mKind = masonryKind(seg.w.exteriorMaterial ?? 'concrete')
+    const mKind = seg.w.framingType === 'concrete' ? 'cast' : masonryKind(seg.w.exteriorMaterial ?? 'concrete')
     const bodyMats: THREE.MeshStandardMaterial[] = masonryWall
       ? [blockMaterial(len, floorHeight, wallMat.opacity, mKind), blockMaterial(len, floorHeight, wallMat.opacity, mKind)]
       : [

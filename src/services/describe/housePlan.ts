@@ -68,7 +68,7 @@ export interface PlanWall {
 }
 
 export interface PlanOpening {
-  type: 'door' | 'window' | 'stairs'
+  type: 'door' | 'window' | 'stairs' | 'elevator'
   subtype: string
   label: string
   /** Centre, on the wall's centreline. For stairs, the centre of the flight. */

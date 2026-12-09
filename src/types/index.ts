@@ -64,6 +64,12 @@ export interface ParsedWall {
   isReturn?: boolean
   /** Structural classification (filled by wallTypeClassifier, may be 'unknown' before scale calibration) */
   wallType?: import('../services/wallTypeClassifier').WallType
+  /**
+   * A fire separation this wall is, as the code names it: "1 h suite
+   * separation (BCBC 3.3.4.2)". Set on the walls a multi-family layout lays
+   * out between suites, round the corridor and round the exit stairs.
+   */
+  fireSeparation?: string
   /** Estimated structural framing thickness in mm */
   framingMm?: number
   /** Measured finished thickness in mm */
