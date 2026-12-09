@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import styles from './FeedbackButton.module.css'
+import { APP_COMMIT, versionLabel } from '../../services/appVersion'
 
 const FEEDBACK_EMAIL = 'info@theprints3d.com'
 
@@ -12,7 +13,7 @@ export default function FeedbackButton() {
   const [open, setOpen] = useState(false)
 
   const sendFeedback = (kind: 'bug' | 'idea' | 'praise') => {
-    const v = (import.meta.env.VITE_APP_VERSION as string | undefined) ?? 'dev'
+    const v = `${versionLabel().replace(/^Version /, '')}${APP_COMMIT ? ` (${APP_COMMIT})` : ''}`
     const body = encodeURIComponent(
       `[Type] ${kind}
 

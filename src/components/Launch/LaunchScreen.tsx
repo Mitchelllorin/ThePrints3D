@@ -17,6 +17,7 @@ import StudioCredit from '../Layout/StudioCredit'
 import PrivacyPolicy from '../Legal/PrivacyPolicy'
 import family from '../../data/family.json'
 import styles from './LaunchScreen.module.css'
+import { versionLabel } from '../../services/appVersion'
 
 /** The four main apps. One without a site yet links to its entry on the hub. */
 const MAIN_APPS = ['CircuiTry3D', 'ThePrints3D', 'AutoMotive3D', 'ElectriMotive3D']
@@ -58,6 +59,9 @@ export default function LaunchScreen({ onLaunch }: { onLaunch: () => void }) {
         </p>
 
         <StudioCredit />
+
+        {/* Which build this is, so you can tell an update has landed. */}
+        <p className={styles.version}>{versionLabel()}</p>
 
         {/* The family line, the same on every family landing page: the hub a
             touch bigger on top, then the other three main apps below. */}

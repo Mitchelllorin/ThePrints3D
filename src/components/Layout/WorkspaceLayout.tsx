@@ -28,6 +28,7 @@ import AnnotationPanel from '../Annotations/AnnotationPanel'
 import AskAI from './AskAI'
 import DescribeIt from '../Describe/DescribeIt'
 import StudioCredit from './StudioCredit'
+import { versionLabel } from '../../services/appVersion'
 import { useSelectionEdit } from '../Viewer3D/selectionEdit'
 import { planViewCamera } from '../../services/builtScene'
 import UpgradeSheet from '../Pro/UpgradeSheet'
@@ -1550,6 +1551,8 @@ export default function WorkspaceLayout() {
             there is no URL bar, so this is the only route out to the site, but it
             must never sit above the controls people came for. */}
         <StudioCredit />
+        {/* Which build this is: the same number the Play Store shows. */}
+        <p className={styles.appVersion}>{versionLabel()}</p>
       </EdgeDrawer>
 
       {/* Ask is panel-less: a floating bottom overlay (AskAI positions itself),
