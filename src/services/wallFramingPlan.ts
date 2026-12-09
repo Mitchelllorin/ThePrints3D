@@ -71,7 +71,7 @@ export interface PlannedWall {
   cz: number
   angle: number
   isMasonry: boolean
-  masonryKind: 'brick' | 'stone' | 'cmu'
+  masonryKind: 'brick' | 'stone' | 'cmu' | 'cast'
   /** Everything buildWallFraming needs except the look (opacity, colour). */
   opts: WallFramingOpts
   /** Openings as fractions of the traced line, for anything that wants them raw. */
@@ -331,7 +331,7 @@ export function planWalls(input: WallPlanInput): PlannedWall[] {
       // half a thickness earlier at a corner.
       centerM: startOff + o.t * rawLen, widthM: o.widthM, type: o.type, sillM: o.sillM, heightM: o.heightM, pocket: o.pocket,
     }))
-    const isMasonry = wall.wallType === 'masonry-thick' || wall.framingType === 'cmu'
+    const isMasonry = wall.wallType === 'masonry-thick' || wall.framingType === 'cmu' || wall.framingType === 'concrete'
     const ex = wall.exteriorMaterial
     return {
       index: i,
@@ -343,7 +343,7 @@ export function planWalls(input: WallPlanInput): PlannedWall[] {
       cz: (az + bz) / 2,
       angle: Math.atan2(bz - az, bx - ax),
       isMasonry,
-      masonryKind: ex === 'brick' || ex === 'exposedBrick' ? 'brick' : ex === 'stone' ? 'stone' : 'cmu',
+      masonryKind: wall.framingType === 'concrete' ? 'cast' : ex === 'brick' || ex === 'exposedBrick' ? 'brick' : ex === 'stone' ? 'stone' : 'cmu',
       openings: openings[i],
       opts: {
         length,

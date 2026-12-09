@@ -18,6 +18,7 @@ export const WALL_THICKNESS_M: Record<string, number> = {
   'steel-6': 0.1524,    // 6"
   'steel-8': 0.2032,    // 8" heavy-gauge (structural / truss-like exterior, roofs, ceilings)
   'cmu': 0.1905,        // 8" standard block
+  'concrete': 0.2032,   // 8" cast-in-place (podium walls)
 }
 
 /** Fallback thickness when a wall has no (or an unknown) framing type. */
@@ -342,7 +343,7 @@ export function wrbLayer(kind: WrbKind = 'housewrap'): EnvelopeLayer | null {
  * housewrap, and masonry is its own assembly rather than a sheathed stud wall.
  */
 export function wallTakesEnvelope(wallRole?: string, framingType?: string): boolean {
-  if (framingType === 'cmu') return false
+  if (framingType === 'cmu' || framingType === 'concrete') return false
   return wallRole === 'exterior-bearing'
 }
 
@@ -366,7 +367,7 @@ export function wallTakesEnvelope(wallRole?: string, framingType?: string): bool
  * wall interior by hand and it stays interior.
  */
 export function wallMayTakeEnvelope(wall: { wallRole?: string; framingType?: string }): boolean {
-  if (wall.framingType === 'cmu') return false
+  if (wall.framingType === 'cmu' || wall.framingType === 'concrete') return false
   if (!wall.wallRole) return true          // undecided — let geometry answer
   return wallTakesEnvelope(wall.wallRole, wall.framingType)
 }

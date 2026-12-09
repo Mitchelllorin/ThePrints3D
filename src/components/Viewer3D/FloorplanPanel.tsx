@@ -36,6 +36,7 @@ import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
 import { WALL_TYPES } from '../../data/members'
 import styles from './AmbientGuide.module.css'
 import CeilingStep from './CeilingStep'
+import BuildingSetup from '../Layout/BuildingSetup'
 import EdgeDrawer from '../Layout/EdgeDrawer'
 import FinishesPanel from '../Layout/FinishesPanel'
 import MepSteps from './MepSteps'
@@ -184,6 +185,7 @@ export default function FloorplanPanel() {
   const setActiveWallRole = useFloorplanLocalStore((s) => s.setActiveWallRole)
   const squareWalls    = useFloorplanLocalStore((s) => s.squareWalls)
   const graphPaper     = useConfigStore((s) => s.graphPaper)
+  const isMultiFamily  = useConfigStore((s) => s.buildType === 'residential-multi')
   const drawEditing    = useFloorplanLocalStore((s) => s.drawEditing)
   const wallNudge      = useFloorplanLocalStore((s) => s.wallNudge)
   const drawStubs      = useFloorplanLocalStore((s) => s.drawStubs)
@@ -1706,6 +1708,18 @@ export default function FloorplanPanel() {
               <button className={styles.action} onClick={() => { useAppStore.getState().putRoofOn() }}>Add roof</button>
             </div>
           </div>
+        )}
+
+        {/* ── Multi-family: storeys, podium, suites and the BC size check, here in
+            Build where the building is, not only folded away in Settings.
+            Shown on a multi-family job (Describe it sets it, or Settings). ── */}
+        {!traceMode && !pickerOpen && isMultiFamily && (
+          <details className={styles.step}>
+            <summary className={styles.stepLabel} style={{ cursor: 'pointer', minHeight: 48, display: 'flex', alignItems: 'center' }}>
+              Multi-family building
+            </summary>
+            <BuildingSetup />
+          </details>
         )}
 
         {/* ── Ceiling: what it is framed with, checked against the span ── */}

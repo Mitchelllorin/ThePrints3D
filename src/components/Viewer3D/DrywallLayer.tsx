@@ -52,7 +52,7 @@ function WallBoard({ wall, pixelToWorld, scaleMmPerPx, wallHeight, orientation, 
   const thicknessM = renderWallThicknessM(wall, scaleMmPerPx)
 
   // Masonry walls are solid — no drywall boarding.
-  const isMasonry = wall.wallType === 'masonry-thick' || wall.framingType === 'cmu'
+  const isMasonry = wall.wallType === 'masonry-thick' || (wall.framingType === 'cmu' || wall.framingType === 'concrete')
 
   const board = useMemo(() => {
     if (isMasonry) return new THREE.Group()
