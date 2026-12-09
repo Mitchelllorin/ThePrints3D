@@ -18,6 +18,9 @@ export const JOB_FILE_KIND = 'theprints3d-job'
 export const JOB_FILE_VERSION = 1
 export const JOB_FILE_EXT = '.prints3d.json'
 
+/** Where a phone without the app gets it: a shared job file links here. */
+export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.theprints3d.app'
+
 interface PackedBlob { __blob: true; type: string; base64: string }
 
 function isPacked(v: unknown): v is PackedBlob {
@@ -121,7 +124,11 @@ export async function saveJobFile(text: string, fileName: string): Promise<SaveF
       const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem')
       const { Share } = await import('@capacitor/share')
       const { uri } = await Filesystem.writeFile({ path: fileName, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 })
-      await Share.share({ title: fileName, files: [uri] })
+      await Share.share({
+        title: fileName,
+        text: `A ThePrints3D job. Open this file with ThePrints3D to see it in 3D. Get the app free: ${PLAY_STORE_URL}`,
+        files: [uri],
+      })
       return 'shared'
     } catch (e) {
       if (isCancel(e)) return 'cancelled'

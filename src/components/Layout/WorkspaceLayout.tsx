@@ -7,6 +7,7 @@ import WallCalibrationPanel from '../Drawings/WallCalibrationPanel'
 import DetectedWallsPanel from './DetectedWallsPanel'
 import ProjectLibrary from '../Projects/ProjectLibrary'
 import SaveStatus from './SaveStatus'
+import IncomingJobNote from './IncomingJobNote'
 import { startCeilingsWorkflow } from './ceilingsWorkflow'
 import BuildingSetup from './BuildingSetup'
 import { listPresetDefinitions, presetStair, type PresetDifficulty } from '../../services/presetDrawings'
@@ -1489,6 +1490,8 @@ export default function WorkspaceLayout() {
           and renders nothing while the autosave works. */}
       <div className={styles.saveStatusSlot}>
         <SaveStatus onOpenJobs={() => setJobsOpen(true)} />
+        {/* A job file someone sent, opened from Messages, Files or an email. */}
+        <IncomingJobNote />
       </div>
 
       {/* RIGHT drawer — Settings & view. Always mounted so its tab stays on the
