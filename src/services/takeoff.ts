@@ -25,6 +25,7 @@ import { roughOpening } from './roughOpening'
 import { solveStair, stairShapeFromSubtype } from './stairs'
 import { planFloorSupports } from './floorSupports'
 import { CEILING_BOARD, CEILING_JOISTS, ceilingJoistTakeoff } from './ceilingPlan'
+import { isPartyWall } from './fireRating'
 
 const MM_PER_FT = 304.8
 const MM_PER_M = 1000
@@ -1109,7 +1110,7 @@ export function computeTakeoff(input: TakeoffInput): TakeoffSection[] {
       if (w.framingType === 'cmu') { cmuFt += ft; continue }
       totalFt += ft
       studs += Math.floor((ft * 12) / STUD_OC_IN) + 1
-      const label = (w.framingType || w.wallRole || 'Wall framing') + (w.fireSeparation ? ', fire separation' : '')
+      const label = (w.framingType || w.wallRole || 'Wall framing') + (w.fireSeparation ? (isPartyWall(w.framingType, w.fireSeparation) ? ', party wall' : ', fire separation') : '')
       lin.add(label, ft)
     }
     const items = lin.items('ft')

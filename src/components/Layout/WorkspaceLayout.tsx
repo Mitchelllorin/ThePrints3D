@@ -12,6 +12,7 @@ import { startCeilingsWorkflow } from './ceilingsWorkflow'
 import BuildingSetup from './BuildingSetup'
 import { listPresetDefinitions, presetStair, type PresetDifficulty } from '../../services/presetDrawings'
 import { overlayPixelToWorld } from '../../services/wallFramingPlan'
+import { isPartyWall, nextRating, shortRating } from '../../services/fireRating'
 import { skipReading } from '../../services/drawingProcessor'
 import type { BuildingType } from '../../onboarding/types'
 import { convertValue, convertLength, type ConverterKind, type ConverterUnit, type LengthFormat } from '../../services/unitConverter'
@@ -1000,8 +1001,17 @@ export default function WorkspaceLayout() {
   /** The fire separation the selected wall is, if any (multi-family layouts set it). */
   const wallRating = useMemo(() => {
     if (editSelected?.kind !== 'wall' || !typDrawing) return null
-    const w = typDrawing.parsedWalls.filter((x) => x.source === 'user')[Number(editSelected.id)]
-    return w?.fireSeparation ?? null
+    const i = Number(editSelected.id)
+    const w = typDrawing.parsedWalls.filter((x) => x.source === 'user')[i]
+    if (!w) return null
+    const rating = w.fireSeparation ?? null
+    return {
+      rating,
+      short: shortRating(rating),
+      party: isPartyWall(w.framingType, rating),
+      // Tap to step the rating: not rated, 45 min, 1 h, 2 h, not rated.
+      cycle: () => { app().updateUserWall(typDrawing.id, i, { fireSeparation: nextRating(rating) }) },
+    }
   }, [editSelected, typDrawing])
   // Move step, in the active unit. Mirrors the wall D-pad's 1/6/12 so a step
   // means the same thing wherever you nudge from.
@@ -1770,9 +1780,18 @@ export default function WorkspaceLayout() {
         {editMode && selectionEdit && !traceMode && !calibrationMode && !detectedWallsOpen && (
           <div className={styles.editRail}>
             <span className={styles.editRailLabel}>{selectionEdit.label}</span>
-            {/* A fire separation says so: "1 h rated", the code clause on hold. */}
+            {/* The wall's fire separation, as plain text you can tap to change:
+                not rated, 45 min, 1 h, 2 h. A rated suite wall reads "Party wall". */}
             {wallRating && (
-              <span className={styles.editRailCaption} title={wallRating}>{wallRating.match(/^\d+\s*h/)?.[0] ?? 'Rated'} rated</span>
+              <button
+                className={styles.editRailRating}
+                onClick={wallRating.cycle}
+                title={wallRating.rating ? `${wallRating.rating}. Tap to change.` : 'Not fire rated. Tap to rate.'}
+                aria-label={wallRating.rating ? `Fire rating ${wallRating.short}. Change` : 'Not fire rated. Add a rating'}
+              >
+                {wallRating.party && <span className={styles.editRailCaption}>Party wall</span>}
+                <span>{wallRating.short ? `${wallRating.short} rated` : 'Not rated'}</span>
+              </button>
             )}
             {detectedWallsEntry}
 

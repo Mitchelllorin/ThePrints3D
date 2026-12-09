@@ -1631,3 +1631,27 @@
   max-width: calc(100vw - 150px);
   text-shadow: var(--ink-on-model, 0 1px 2px #000, 0 0 6px #000);
 }
+
+/* The wall's fire rating: plain text over the plan, tap to change. No plate,
+   just the shadow, and a 48px touch area. */
+.editRail .editRailRating {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 2px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  background: none;
+  border: none;
+  color: #f1f5f9;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.98), 0 0 6px rgba(0, 0, 0, 0.85);
+  cursor: pointer;
+}
+.editRail .editRailRating:active { color: #7dd3fc; }

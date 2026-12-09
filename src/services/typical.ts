@@ -21,7 +21,7 @@ export const TYPICAL_OBJECT_FIELDS = ['subtype', 'scaleX', 'scaleY', 'scaleZ', '
 /** What makes two walls the same wall type. Not where it runs or what is in it. */
 export const TYPICAL_WALL_FIELDS = [
   'framingType', 'wallType', 'wallRole', 'roleByHand', 'sizeByHand',
-  'interiorMaterial', 'exteriorMaterial', 'boardKind',
+  'interiorMaterial', 'exteriorMaterial', 'boardKind', 'fireSeparation',
 ] as const
 
 type ObjField = typeof TYPICAL_OBJECT_FIELDS[number]
