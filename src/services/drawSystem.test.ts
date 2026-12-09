@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   arcOf, arcPoints, arcWalls, bulgeForRadius, bulgeThrough, clearOf, cornerAngleDeg, curveBayMm,
   DRAW, isDoubleTap, pointAtCornerAngle, snapDrawPoint, endsOf, segsOf,
-  pivotedCorner, wallNear, splitWall, arrivingDir,
+  pivotedCorner, wallNear, splitWall, arrivingDir, stretchedWall,
 } from './drawSystem'
 
 const deg = (a: { x: number; y: number }, b: { x: number; y: number }) => (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI
@@ -281,5 +281,57 @@ describe('short walls go square', () => {
   it('Any angle leaves a short wall where it is put', () => {
     const s = snapDrawPoint({ x: 120, y: 104 }, { from, tol: 10, square: false })
     expect(s.point.y).toBeCloseTo(104, 0)
+  })
+})
+
+describe('a wall longer or shorter at one end', () => {
+  // A 100 × 60 room: bottom, right, top, left.
+  const room = () => [
+    { x1: 0, y1: 0, x2: 100, y2: 0 },
+    { x1: 100, y1: 0, x2: 100, y2: 60 },
+    { x1: 100, y1: 60, x2: 0, y2: 60 },
+    { x1: 0, y1: 60, x2: 0, y2: 0 },
+  ]
+  const apply = <W,>(walls: W[], m: Map<number, W>) => walls.map((w, i) => m.get(i) ?? w)
+
+  it('a free end goes out along the wall and the other end stays', () => {
+    const m = stretchedWall([{ x1: 0, y1: 0, x2: 100, y2: 0 }], 0, 1, 2.5, 1)
+    expect(m.get(0)).toEqual({ x1: 0, y1: 0, x2: 102.5, y2: 0 })
+    const back = stretchedWall([{ x1: 0, y1: 0, x2: 100, y2: 0 }], 0, 0, -10, 1)
+    expect(back.get(0)).toEqual({ x1: 10, y1: 0, x2: 100, y2: 0 })
+  })
+
+  it('works on a wall at an angle', () => {
+    const m = stretchedWall([{ x1: 0, y1: 0, x2: 30, y2: 40 }], 0, 1, 5, 1)
+    const w = m.get(0)!
+    expect(w.x2).toBeCloseTo(33, 9)
+    expect(w.y2).toBeCloseTo(44, 9)
+  })
+
+  it('the room grows and stays square: the wall at that corner slides', () => {
+    const walls = apply(room(), stretchedWall(room(), 0, 1, 4, 1))
+    expect(walls[0]).toEqual({ x1: 0, y1: 0, x2: 104, y2: 0 })
+    expect(walls[1]).toEqual({ x1: 104, y1: 0, x2: 104, y2: 60 })
+    expect(walls[2]).toEqual({ x1: 104, y1: 60, x2: 0, y2: 60 })
+    expect(walls[3]).toEqual({ x1: 0, y1: 60, x2: 0, y2: 0 })
+  })
+
+  it('shrinks the same way, from the other end', () => {
+    const walls = apply(room(), stretchedWall(room(), 0, 0, -4, 1))
+    expect(walls[0]).toEqual({ x1: 4, y1: 0, x2: 100, y2: 0 })
+    expect(walls[3]).toEqual({ x1: 4, y1: 60, x2: 4, y2: 0 })
+    expect(walls[2]).toEqual({ x1: 100, y1: 60, x2: 4, y2: 60 })
+    expect(walls[1]).toEqual({ x1: 100, y1: 0, x2: 100, y2: 60 })
+  })
+
+  it('a wall carrying on straight takes the new corner', () => {
+    const run = [{ x1: 0, y1: 0, x2: 50, y2: 0 }, { x1: 50, y1: 0, x2: 120, y2: 0 }]
+    const walls = apply(run, stretchedWall(run, 0, 1, 3, 1))
+    expect(walls[0]).toEqual({ x1: 0, y1: 0, x2: 53, y2: 0 })
+    expect(walls[1]).toEqual({ x1: 53, y1: 0, x2: 120, y2: 0 })
+  })
+
+  it('will not shrink a wall to nothing', () => {
+    expect(stretchedWall([{ x1: 0, y1: 0, x2: 10, y2: 0 }], 0, 1, -9.5, 1).size).toBe(0)
   })
 })

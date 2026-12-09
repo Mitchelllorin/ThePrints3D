@@ -20,7 +20,7 @@ import { TraceAids, Loupe, BendHandle, GraphPaper, WallLengths, WallEditAids, Ro
 import { balconyShape, onBalcony, BALCONY_SPEC } from '../../services/balconies'
 import { isSteelJob } from '../../services/suspendedCeiling'
 import { roomAt, regionHas, bulkheadLayout, roomWalls } from '../../services/roomRegions'
-import { DRAW, arcWalls, bulgeForRadius, arcOf, curveBayMm, endsOf, isDoubleTap, movedCorner, pointAtCornerAngle, segsOf, pivotedCorner, wallNear, arrivingDir, cornerAngleDeg, tapSlopPx, slidWall, snapDrawPoint, reachNow, notePointer, repeatsOf, type DrawSnap } from '../../services/drawSystem'
+import { DRAW, arcWalls, bulgeForRadius, arcOf, curveBayMm, endsOf, isDoubleTap, movedCorner, pointAtCornerAngle, segsOf, pivotedCorner, wallNear, arrivingDir, cornerAngleDeg, tapSlopPx, slidWall, stretchedWall, snapDrawPoint, reachNow, notePointer, repeatsOf, type DrawSnap } from '../../services/drawSystem'
 import { circleString } from '../../services/drawItPlan'
 import { formatMeasureMm } from '../../services/unitConverter'
 import { useAppStore } from '../../store/useAppStore'
@@ -292,10 +292,10 @@ function RubberBandPreview({
         const segs = draw.segments()
         if (traceStart && tracePreviewPoints) segs.push([traceStart[0], traceStart[1], p[0], p[1]])
         return (
-          <Loupe at={planeLocalToTrace(p)} pixel={p} rasterUrl={draw.raster()}
+          <Loupe at={planeLocalToTrace(p)} pixel={p} finger={hoverPixel} toWorld={planeLocalToTrace}
+            rasterUrl={draw.raster()}
             pxPerPrintPx={scaleAt.pxPerPrintPx} segments={segs}
             heading={traceStart && tracePreviewPoints ? [p[0] - traceStart[0], p[1] - traceStart[1]] : null}
-            headingFrom={traceStart && tracePreviewPoints ? tracePreviewPoints.start : null}
             snapped={!!tracePreviewPoints?.snap && tracePreviewPoints.snap.kind !== 'free' && tracePreviewPoints.snap.kind !== 'none'} />
         )
       })()}
@@ -414,6 +414,8 @@ export default function FloorplanOverlay() {
 
   const gridSnapM = useConfigStore((s) => s.gridSnapM)
   const wallTraceStyle = useConfigStore((s) => s.wallTraceStyle)
+  const activeUnitNow = useConfigStore((s) => s.activeUnit)
+  const lengthFormatNow = useConfigStore((s) => s.lengthFormat)
 
   const traceMode = useFloorplanLocalStore((s) => s.traceMode)
   const tracePaused = useFloorplanLocalStore((s) => s.tracePaused)
@@ -809,6 +811,11 @@ export default function FloorplanOverlay() {
   const userWalls = useMemo(
     () => (drawing ? drawing.parsedWalls.filter((w) => w.source === 'user') : []),
     [drawing],
+  )
+  /** User-wall indices on the storey being drawn, for the numbers on the walls. */
+  const levelWallIdx = useMemo(
+    () => userWalls.map((w, i) => ((w.level ?? 0) === activeLevel ? i : -1)).filter((i) => i >= 0),
+    [userWalls, activeLevel],
   )
 
   // ─── drag handlers ─────────────────────────────────────────────────────
@@ -1364,6 +1371,8 @@ export default function FloorplanOverlay() {
   const [editSeen, setEditSeen] = useState(drawEditing)
   /** A wall tapped while drawing: Edit comes on with it already picked. */
   const pickOnEdit = useRef<number | null>(null)
+  /** The picked wall's number is a field (✎ Edit, held or Length tapped): its index. */
+  const [lengthTyping, setLengthTyping] = useState<number | null>(null)
   if (editSeen !== drawEditing) { setEditSeen(drawEditing); setEditPick(drawEditing ? pickOnEdit.current : null); pickOnEdit.current = null; setEditLive(null) }
   /** A press in Edit that caught no wall: a tap there goes back to drawing. */
   const editMiss = useRef<{ sx: number; sy: number } | null>(null)
@@ -1628,6 +1637,45 @@ export default function FloorplanOverlay() {
     deleteUserWallAt(drawing.id, editPick)
     setEditPick(null)
   }
+
+  /**
+   * LONGER OR SHORTER AT ONE END (Mitchell, 9 Dec 2026: "a button just to grow
+   * it an inch in one direction, or an inch in the other"). `by` print pixels
+   * at `end`; the corner there comes with it and stays square (stretchedWall).
+   * Never shorter than an inch.
+   */
+  const stretchPickedBy = (end: 0 | 1, by: number): boolean => {
+    const mm = drawing?.scaleMmPerPx
+    if (!drawing || !mm || editPick == null || !userWalls[editPick]) return false
+    const idx = editStorey()
+    const k = idx.indexOf(editPick)
+    if (k < 0) return false
+    const changed = stretchedWall(idx.map((i) => userWalls[i]), k, end, by, 1, 25.4 / mm)
+    if (!changed.size) return false
+    checkpointHistory()
+    for (const [kk, w] of changed) moveUserWall(drawing.id, idx[kk], { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 })
+    return true
+  }
+  /** One nudge step (1″ or 6″, 10 or 100 mm) longer (+1) or shorter (−1) at an end. */
+  const stretchPicked = (end: 0 | 1, sign: 1 | -1) => {
+    const mm = drawing?.scaleMmPerPx
+    if (!mm) return
+    const metric = /^(mm|cm|m)$/.test(useConfigStore.getState().activeUnit)
+    const big = useFloorplanLocalStore.getState().nudgeBig
+    stretchPickedBy(end, (sign * (metric ? (big ? 100 : 10) : (big ? 152.4 : 25.4))) / mm)
+  }
+  /** A typed length: the wall's held end stays, its other end goes to it. */
+  const editTypedLength = (text: string): boolean => {
+    const mm = parseSizeMm(text)
+    const scale = drawing?.scaleMmPerPx
+    if (!scale || mm == null || !(mm > 0) || editPick == null || !userWalls[editPick]) return false
+    const w = userWalls[editPick]
+    const { moving } = editEnds(editPick)
+    const end: 0 | 1 = moving[0] === w.x1 && moving[1] === w.y1 ? 0 : 1
+    const by = mm / scale - Math.hypot(w.x2 - w.x1, w.y2 - w.y1)
+    if (Math.abs(by) < 1e-6) return true
+    return stretchPickedBy(end, by)
+  }
   /**
    * ⊢ STUB (Mitchell, 1 Dec 2026: "easier to draw small sections of walls,
    * for doorways, door stubs"). A 6 in stub is four pixels on a phone, which no
@@ -1660,10 +1708,28 @@ export default function FloorplanOverlay() {
   }
 
   // The bar's pad reads the latest of these at tap time.
-  const pickFns = useRef({ nudgeWall, editTypedAngle, editDelete })
-  pickFns.current = { nudgeWall, editTypedAngle, editDelete }
+  const pickFns = useRef({ nudgeWall, editTypedAngle, editDelete, stretchPicked })
+  pickFns.current = { nudgeWall, editTypedAngle, editDelete, stretchPicked }
   const picked = traceMode && drawEditing && editPick != null && !!userWalls[editPick]
   const pickedAngle = picked ? (() => { const { fixed, moving } = editEnds(editPick!); return editAngleAt(userWalls, editPick!, fixed, moving) })() : null
+  const pickedWall = picked ? userWalls[editPick!] : null
+  const pickedLengthText = pickedWall && drawing?.scaleMmPerPx
+    ? formatMeasureMm(Math.hypot(pickedWall.x2 - pickedWall.x1, pickedWall.y2 - pickedWall.y1) * drawing.scaleMmPerPx, activeUnitNow, lengthFormatNow)
+    : ''
+  /* Which end is which ON SCREEN: the bar's end buttons are laid out the way
+     the wall lies in front of you — its left end's on the left, or its top
+     end's first when it stands up the screen. */
+  const pickedEnds = (() => {
+    if (!pickedWall) return null
+    try {
+      const a = screenOf([pickedWall.x1, pickedWall.y1]), b = screenOf([pickedWall.x2, pickedWall.y2])
+      const across = Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1])
+      const first: 0 | 1 = across ? (a[0] <= b[0] ? 0 : 1) : (a[1] <= b[1] ? 0 : 1)
+      return { first, across }
+    } catch { return { first: 0 as const, across: true } }
+  })()
+  const pickedFirst = pickedEnds?.first ?? 0
+  const pickedAcross = pickedEnds?.across ?? true
   useEffect(() => {
     const st = useFloorplanLocalStore.getState()
     st.setWallNudge(picked && pickedAngle != null ? {
@@ -1671,8 +1737,12 @@ export default function FloorplanOverlay() {
       angleDeg: pickedAngle,
       typeAngle: (t) => pickFns.current.editTypedAngle(t),
       remove: () => pickFns.current.editDelete(),
+      lengthText: pickedLengthText,
+      ends: { first: pickedFirst, across: pickedAcross },
+      stretch: (end, sign) => pickFns.current.stretchPicked(end, sign),
+      typeLength: () => setLengthTyping(editPick),
     } : null)
-  }, [picked, pickedAngle])
+  }, [picked, pickedAngle, pickedLengthText, pickedFirst, pickedAcross, editPick])
   useEffect(() => () => { useFloorplanLocalStore.getState().setWallNudge(null) }, [])
 
   // ─── ▭ ROOMS ───────────────────────────────────────────────────────────
@@ -2827,7 +2897,7 @@ export default function FloorplanOverlay() {
       {/* Every wall's length while you draw, like the Draw it sheet. */}
       {drawing?.scaleMmPerPx && planView && traceMode && activeTraceLayer === 'framing' && (
         <WallLengths
-          walls={userWalls.filter((w) => (w.level ?? 0) === activeLevel)}
+          walls={levelWallIdx.map((i) => userWalls[i])}
           toWorld={planeLocalToTrace}
           offsetPx={600 / drawing.scaleMmPerPx}
           minPx={609.6 / drawing.scaleMmPerPx}
@@ -2835,6 +2905,18 @@ export default function FloorplanOverlay() {
             const { activeUnit, lengthFormat } = useConfigStore.getState()
             return formatMeasureMm(lenPx * drawing.scaleMmPerPx!, activeUnit, lengthFormat)
           }}
+          live={drawEditing ? {
+            typing: lengthTyping != null && lengthTyping === editPick ? levelWallIdx.indexOf(lengthTyping) : null,
+            // A tap picks that wall; on the wall already picked, it types.
+            onTap: (k) => { const i = levelWallIdx[k]; setLengthTyping(i === editPick ? i : null); setEditPick(i) },
+            onHold: (k) => { setEditPick(levelWallIdx[k]); setLengthTyping(levelWallIdx[k]) },
+            onTyped: (_k, text) => {
+              const ok = editTypedLength(text)
+              if (ok) setLengthTyping(null)
+              return ok
+            },
+            onCancel: () => setLengthTyping(null),
+          } : null}
         />
       )}
       {/* Tap-catcher — deliberately OUTSIDE the `overlay.visible && texture`

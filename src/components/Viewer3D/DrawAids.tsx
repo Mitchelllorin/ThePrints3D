@@ -288,49 +288,46 @@ function el(node: HTMLElement, x: number, y: number) {
  * covers the point, the loupe does not. A mouse has its own crosshair and gets
  * none.
  *
- * IT LEADS. With a wall being drawn it sits AHEAD of the finger, along the way
- * the wall is going, and its view looks a little ahead too, so what you are
- * heading for is in it. It used to sit above the finger whatever the wall was
- * doing, which on a wall running sideways put it off to one side of the way
- * you were going (Mitchell: disorienting, and hard to trace with). With no
- * wall yet, or no room ahead on screen, it goes to the side, then behind,
- * then above.
+ * IT IS THE SCREEN, MAGNIFIED. What is in the loupe is turned exactly as you
+ * see it: the print's own pixels are carried through the camera to the screen
+ * before they are drawn, so a turned sheet or a turned view turns the loupe
+ * with it. It used to draw the print square to the sheet, so with the sheet
+ * turned a quarter the line in the loupe ran across the way your finger was
+ * going (Mitchell: "no matter which orientation the sheet is in I want that
+ * scope to be following the direction of my finger").
+ *
+ * IT LEADS. It sits ahead of the finger along the way the finger is going, and
+ * its view looks a little ahead too, so what you are heading for is in it.
+ * Where there is no room ahead on screen it leans a little, then goes behind,
+ * still on the line you are pulling along; to the side only as a last resort.
  */
 export function Loupe({
-  at, pixel, rasterUrl, pxPerPrintPx, segments, snapped, heading, headingFrom,
+  at, pixel, finger, toWorld, rasterUrl, pxPerPrintPx, segments, snapped, heading,
 }: {
   at: P3
   /** The point, in print pixels. */
   pixel: PX
+  /** Where the finger is, in print pixels, before any snap: its movement on
+   *  screen is the way the loupe leads. */
+  finger?: PX | null
+  /** Print pixels to the overlay's space — the same mapping `at` came from. */
+  toWorld: (pixel: PX) => P3
   rasterUrl: string | null
-  /** Screen pixels per print pixel here. */
+  /** Screen pixels per print pixel here. Only a fallback now: the screen
+   *  frame below is measured through the camera. */
   pxPerPrintPx: number
   /** Walls to draw in the loupe, print pixels. The last one is the wall being drawn. */
   segments: Array<[number, number, number, number]>
   snapped: boolean
   /** The way the wall is going (print pixels, any length), or null for none.
-   *  Steers what the loupe looks at. */
+   *  Leads the loupe until the finger itself has moved. */
   heading?: PX | null
-  /** Where the wall starts, in the world: with `at` it gives the way the wall
-   *  goes ON SCREEN, which is what places the loupe — the plan can be turned
-   *  or tilted, so the print's own direction is not the screen's. */
-  headingFrom?: P3 | null
 }) {
   const { camera, size } = useThree()
   /** Holds the loupe in the overlay's own space, so points can go to world. */
   const groupRef = useRef<THREE.Group | null>(null)
   const SIZE = 112
   const ZOOM = 2.5
-  // A heading only once the wall has some length on screen: the first few
-  // pixels of a drag point anywhere, so until then it sits above as before.
-  const hx = heading?.[0], hy = heading?.[1]
-  const dir = useMemo<PX | null>(() => {
-    if (hx == null || hy == null) return null
-    const n = Math.hypot(hx, hy)
-    if (n * pxPerPrintPx < 12) return null
-    // Rounded, so a finger's tremble does not redraw the loupe every frame.
-    return [Math.round((hx / n) * 50) / 50, Math.round((hy / n) * 50) / 50]
-  }, [hx, hy, pxPerPrintPx])
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [loaded, setLoaded] = useState<{ url: string; img: HTMLImageElement } | null>(null)
   const img = loaded && loaded.url === rasterUrl ? loaded.img : null
@@ -340,57 +337,102 @@ export function Loupe({
     im.onload = () => setLoaded({ url: rasterUrl, img: im })
     im.src = rasterUrl
   }, [rasterUrl])
-  useEffect(() => {
-    const c = canvasRef.current
-    const g = c?.getContext('2d')
-    if (!c || !g) return
-    const dpr = Math.min(2, window.devicePixelRatio || 1)
-    if (c.width !== SIZE * dpr) { c.width = SIZE * dpr; c.height = SIZE * dpr }
-    g.setTransform(dpr, 0, 0, dpr, 0, 0)
-    g.clearRect(0, 0, SIZE, SIZE)
-    g.save()
-    g.beginPath(); g.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 2, 0, Math.PI * 2); g.clip()
-    g.fillStyle = '#e8edf3'
-    g.fillRect(0, 0, SIZE, SIZE)
-    const s = Math.max(0.05, pxPerPrintPx * ZOOM)        // loupe px per print px
-    // Look a little ahead: the point sits back from the centre, so more of the
-    // loupe is the way you are going.
-    const look = dir ? (SIZE * 0.22) / s : 0
-    const cx0 = pixel[0] + (dir ? dir[0] * look : 0)
-    const cy0 = pixel[1] + (dir ? dir[1] * look : 0)
-    const X = (x: number) => SIZE / 2 + (x - cx0) * s
-    const Y = (y: number) => SIZE / 2 + (y - cy0) * s
-    if (img) g.drawImage(img, X(0), Y(0), img.naturalWidth * s, img.naturalHeight * s)
-    segments.forEach(([x1, y1, x2, y2], i) => {
-      const live = i === segments.length - 1
-      g.strokeStyle = live ? '#0ea5e9' : '#1e3a8a'
-      g.lineWidth = live ? 3 : 2.5
-      g.beginPath(); g.moveTo(X(x1), Y(y1)); g.lineTo(X(x2), Y(y2)); g.stroke()
-    })
-    // The crosshair: the exact point.
-    const px = X(pixel[0]), py = Y(pixel[1])
-    g.strokeStyle = snapped ? '#16a34a' : '#dc2626'
-    g.lineWidth = 1.5
-    g.beginPath()
-    g.moveTo(px - 14, py); g.lineTo(px - 4, py)
-    g.moveTo(px + 4, py); g.lineTo(px + 14, py)
-    g.moveTo(px, py - 14); g.lineTo(px, py - 4)
-    g.moveTo(px, py + 4); g.lineTo(px, py + 14)
-    g.stroke()
-    g.restore()
-    g.strokeStyle = 'rgba(255,255,255,0.9)'
-    g.lineWidth = 2
-    g.beginPath(); g.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 2, 0, Math.PI * 2); g.stroke()
-    g.strokeStyle = 'rgba(0,0,0,0.6)'
-    g.lineWidth = 1
-    g.beginPath(); g.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 0.5, 0, Math.PI * 2); g.stroke()
-  }, [img, pixel, pxPerPrintPx, segments, snapped, dir])
-  // ON SCREEN, ALWAYS. Ahead of the finger along the wall; where that would
-  // leave the screen, beside the wall (the upper side first), then behind;
-  // with no wall yet, above, then beside, then below. Never off an edge.
+  /** The way the finger is going on screen, read each time it has travelled
+   *  far enough to mean it — a tremble is not a change of direction. */
+  const motion = useRef<{ from: [number, number] | null; dir: PX | null }>({ from: null, dir: null })
   const [shift, setShift] = useState<[number, number]>([0, -DRAW.LOUPE_LIFT_PX])
   useLayoutEffect(() => {
-    const host = canvasRef.current?.parentElement
+    const c = canvasRef.current
+    const ctx = c?.getContext('2d')
+    if (!c || !ctx) return
+
+    // THE SCREEN FRAME AT THE POINT: where one print pixel across and one down
+    // land on screen. Small enough a patch that the camera is straight there.
+    const grp = groupRef.current
+    grp?.updateWorldMatrix(true, false)
+    const v = new THREE.Vector3()
+    const screenOf = (p: PX): [number, number] => {
+      v.set(...toWorld(p))
+      // The group sits at the overlay's origin; its parent takes points to the world.
+      if (grp?.parent) grp.parent.localToWorld(v)
+      v.project(camera)
+      return [(v.x + 1) / 2 * size.width, (1 - v.y) / 2 * size.height]
+    }
+    const k = Math.max(0.5, 24 / Math.max(0.01, pxPerPrintPx))
+    const s0 = screenOf(pixel)
+    const sx = screenOf([pixel[0] + k, pixel[1]])
+    const sy = screenOf([pixel[0], pixel[1] + k])
+    let J = [(sx[0] - s0[0]) / k, (sx[1] - s0[1]) / k, (sy[0] - s0[0]) / k, (sy[1] - s0[1]) / k]
+    if (!J.every(Number.isFinite) || Math.abs(J[0] * J[3] - J[1] * J[2]) < 1e-8) {
+      J = [pxPerPrintPx, 0, 0, pxPerPrintPx]
+    }
+
+    // THE WAY YOU ARE GOING, ON SCREEN. The finger's own travel first; until it
+    // has moved, the way the wall runs; with neither, nothing (it sits above).
+    const m = motion.current
+    if (finger) {
+      const f = screenOf(finger)
+      if (!m.from) m.from = f
+      else {
+        const dx = f[0] - m.from[0], dy = f[1] - m.from[1], n = Math.hypot(dx, dy)
+        if (n >= 20) { m.dir = [Math.round((dx / n) * 50) / 50, Math.round((dy / n) * 50) / 50]; m.from = f }
+      }
+    }
+    let sdir: PX | null = m.dir
+    if (!sdir && heading) {
+      const hx = J[0] * heading[0] + J[2] * heading[1], hy = J[1] * heading[0] + J[3] * heading[1]
+      const n = Math.hypot(hx, hy)
+      if (n >= 12) sdir = [Math.round((hx / n) * 50) / 50, Math.round((hy / n) * 50) / 50]
+    }
+
+    // DRAW. The point sits back from the centre, against the way you are going,
+    // so more of the loupe is what is ahead.
+    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    if (c.width !== SIZE * dpr) { c.width = SIZE * dpr; c.height = SIZE * dpr }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.clearRect(0, 0, SIZE, SIZE)
+    ctx.save()
+    ctx.beginPath(); ctx.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 2, 0, Math.PI * 2); ctx.clip()
+    ctx.fillStyle = '#e8edf3'
+    ctx.fillRect(0, 0, SIZE, SIZE)
+    const back = SIZE * 0.22
+    const ox = SIZE / 2 - (sdir ? sdir[0] * back : 0)
+    const oy = SIZE / 2 - (sdir ? sdir[1] * back : 0)
+    const a = ZOOM * J[0], b = ZOOM * J[1], cc = ZOOM * J[2], d = ZOOM * J[3]
+    const e = ox - (a * pixel[0] + cc * pixel[1]), f = oy - (b * pixel[0] + d * pixel[1])
+    if (img) {
+      ctx.setTransform(dpr * a, dpr * b, dpr * cc, dpr * d, dpr * e, dpr * f)
+      ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight)
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    }
+    const L = (x: number, y: number): [number, number] => [a * x + cc * y + e, b * x + d * y + f]
+    segments.forEach(([x1, y1, x2, y2], i) => {
+      const live = i === segments.length - 1
+      ctx.strokeStyle = live ? '#0ea5e9' : '#1e3a8a'
+      ctx.lineWidth = live ? 3 : 2.5
+      ctx.beginPath(); ctx.moveTo(...L(x1, y1)); ctx.lineTo(...L(x2, y2)); ctx.stroke()
+    })
+    // The crosshair: the exact point, square to the screen.
+    ctx.strokeStyle = snapped ? '#16a34a' : '#dc2626'
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.moveTo(ox - 14, oy); ctx.lineTo(ox - 4, oy)
+    ctx.moveTo(ox + 4, oy); ctx.lineTo(ox + 14, oy)
+    ctx.moveTo(ox, oy - 14); ctx.lineTo(ox, oy - 4)
+    ctx.moveTo(ox, oy + 4); ctx.lineTo(ox, oy + 14)
+    ctx.stroke()
+    ctx.restore()
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'
+    ctx.lineWidth = 2
+    ctx.beginPath(); ctx.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 2, 0, Math.PI * 2); ctx.stroke()
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)'
+    ctx.lineWidth = 1
+    ctx.beginPath(); ctx.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 0.5, 0, Math.PI * 2); ctx.stroke()
+
+    // PLACE. ON SCREEN, ALWAYS, and on the line you are pulling along: ahead;
+    // leaning off ahead a little (the upper side first, where a hand is not);
+    // behind; and only then to the side. With no way yet: above, beside, below.
+    const host = c.parentElement
     if (!host) return
     const r = host.getBoundingClientRect()
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2
@@ -402,43 +444,25 @@ export function Loupe({
     // Kept to the screen, and still clear of the finger: the point must never
     // be under the loupe.
     const clear = ([dx, dy]: [number, number]) => Math.hypot(dx, dy) >= half + 24
-    // The way the wall goes on screen: both ends projected through the camera.
-    let sdir: PX | null = null
-    const g = groupRef.current
-    if (dir && headingFrom && g) {
-      g.updateWorldMatrix(true, false)
-      // `at` and `headingFrom` are in the overlay's space; the group sits at its
-      // origin there, so its parent's matrix takes them to the world.
-      const toWorld = (v: P3) => (g.parent ? g.parent.localToWorld(new THREE.Vector3(...v)) : new THREE.Vector3(...v))
-      const a = toWorld(headingFrom).project(camera)
-      const b = toWorld(at).project(camera)
-      const sx = (b.x - a.x) * size.width / 2, sy = -(b.y - a.y) * size.height / 2
-      const n = Math.hypot(sx, sy)
-      if (n >= 12) sdir = [sx / n, sy / n]
-    }
-    // Ahead first; then leaning off ahead a little more each time (the upper
-    // side first, where a hand is not), so on a narrow phone a sideways wall
-    // still gets its loupe ahead-and-up rather than straight up; then beside,
-    // then behind. With no wall yet: above, beside, below.
     const cands: Array<[number, number]> = []
     if (sdir) {
-      const d = sdir
+      const dd = sdir
       const turn = (deg: number): [number, number] => {
-        const r = (deg * Math.PI) / 180, c = Math.cos(r), sn = Math.sin(r)
-        return [(d[0] * c - d[1] * sn) * lift, (d[0] * sn + d[1] * c) * lift]
+        const t = (deg * Math.PI) / 180, co = Math.cos(t), sn = Math.sin(t)
+        return [(dd[0] * co - dd[1] * sn) * lift, (dd[0] * sn + dd[1] * co) * lift]
       }
-      cands.push(turn(0))
-      for (const k of [30, 45, 60, 90]) {
-        const pair = [turn(k), turn(-k)].sort((p1, p2) => p1[1] - p2[1])
-        cands.push(...pair)
+      const both = (base: number, ks: number[]) => {
+        for (const kk of ks) cands.push(...[turn(base + kk), turn(base - kk)].sort((p1, p2) => p1[1] - p2[1]))
       }
-      cands.push(turn(180))
+      cands.push(turn(0)); both(0, [20, 40])
+      cands.push(turn(180)); both(180, [20, 40])
+      both(0, [65, 90])
     }
     cands.push([0, -lift], [lift, 0], [-lift, 0], [0, lift])
     const placed = cands.map(clamp)
     const [dx, dy] = placed.find(clear) ?? placed[0]
-    setShift((s0) => (s0[0] === dx && s0[1] === dy ? s0 : [dx, dy]))
-  }, [pixel, at, dir, headingFrom, camera, size])
+    setShift((s1) => (s1[0] === dx && s1[1] === dy ? s1 : [dx, dy]))
+  }, [img, pixel, finger, toWorld, pxPerPrintPx, segments, snapped, heading, camera, size])
   return (
     <group ref={groupRef}>
     <Html position={at} center zIndexRange={[10, 10]} style={{ pointerEvents: 'none' }}>
@@ -593,8 +617,14 @@ export function GraphPaper({ y, metric }: { y: number; metric: boolean }) {
  * EVERY WALL'S LENGTH, the way the Draw it sheet showed them: plain text beside
  * each wall, off the line, while you draw. Curve facets and stubs are left
  * bare, or a circle would wear a ring of numbers. Taps go through to the paper.
+ *
+ * IN ✎ EDIT THE NUMBERS TAKE A PRESS (Mitchell, 9 Dec 2026: "long press on the
+ * name plate and physically enter the number"). A tap on one picks its wall;
+ * holding it picks the wall and turns the number into a field: type the length,
+ * Set, and the wall is that long. Drawing, they stay out of the way so a tap
+ * there still puts a corner down.
  */
-export function WallLengths({ walls, toWorld, label, offsetPx, minPx }: {
+export function WallLengths({ walls, toWorld, label, offsetPx, minPx, live }: {
   walls: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number; bend?: boolean }>
   toWorld: (px: PX) => P3
   label: (lenPx: number) => string
@@ -602,25 +632,129 @@ export function WallLengths({ walls, toWorld, label, offsetPx, minPx }: {
   offsetPx: number
   /** Walls shorter than this, in sheet pixels, get no number. */
   minPx: number
+  /** ✎ Edit: the numbers answer a tap and a hold. Indices are into `walls`. */
+  live?: {
+    /** The wall whose number is a field just now, if any. */
+    typing: number | null
+    onTap: (i: number) => void
+    onHold: (i: number) => void
+    /** A typed length; false if it could not be read or used. */
+    onTyped: (i: number, text: string) => boolean
+    onCancel: () => void
+  } | null
 }) {
-  const shown = walls.filter((w) => !w.bend && Math.hypot(w.x2 - w.x1, w.y2 - w.y1) >= minPx).slice(0, 300)
+  // While one is a field it is the only number: the rest would sit on it. It
+  // shows however short its wall is.
+  const typing = live?.typing ?? null
+  const shown = walls
+    .map((w, i) => ({ w, i }))
+    .filter(({ w, i }) => (typing != null
+      ? i === typing
+      : !w.bend && Math.hypot(w.x2 - w.x1, w.y2 - w.y1) >= minPx))
+    .slice(0, 300)
   return (
     <>
-      {shown.map((w, i) => {
+      {shown.map(({ w, i }) => {
         const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1)
         const nx = -(w.y2 - w.y1) / L, ny = (w.x2 - w.x1) / L
         const m = toWorld([(w.x1 + w.x2) / 2 + nx * offsetPx, (w.y1 + w.y2) / 2 + ny * offsetPx])
+        const text = label(L)
         return (
-          <Html key={`${i}:${w.x1},${w.y1}`} position={[m[0], m[1] + 0.05, m[2]]} center zIndexRange={[5, 5]}
-            style={{ pointerEvents: 'none' }}>
-            <span style={{
-              color: '#e2e8f0', textShadow: 'var(--ink-on-model)', fontSize: 12, fontWeight: 600,
-              whiteSpace: 'nowrap', userSelect: 'none',
-            }}>{label(L)}</span>
+          <Html key={`${i}:${w.x1},${w.y1}`} position={[m[0], m[1] + 0.05, m[2]]} center
+            zIndexRange={live?.typing === i ? [12, 12] : [5, 5]}
+            style={{ pointerEvents: live ? 'auto' : 'none' }}>
+            {live && live.typing === i ? (
+              <LengthField text={text} onTyped={(t) => live.onTyped(i, t)} onCancel={live.onCancel} />
+            ) : live ? (
+              <HoldLabel text={text} onTap={() => live.onTap(i)} onHold={() => live.onHold(i)} />
+            ) : (
+              <span style={NAMEPLATE}>{text}</span>
+            )}
           </Html>
         )
       })}
     </>
+  )
+}
+
+const NAMEPLATE: CSSProperties = {
+  color: '#e2e8f0', textShadow: 'var(--ink-on-model)', fontSize: 12, fontWeight: 600,
+  whiteSpace: 'nowrap', userSelect: 'none',
+}
+
+/**
+ * A wall's number that answers a tap and a hold. Native listeners, stopped on
+ * the spot: the press must not reach the plan under it (where it would pick a
+ * different wall, or drop out of Edit), and React's own handlers would only
+ * hear it after that.
+ */
+function HoldLabel({ text, onTap, onHold }: { text: string; onTap: () => void; onHold: () => void }) {
+  const fns = useRef({ onTap, onHold })
+  useEffect(() => { fns.current = { onTap, onHold } })
+  const ref = useCallback((el: HTMLButtonElement | null) => {
+    if (!el) return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let from: [number, number] | null = null
+    const stop = () => { if (timer) { clearTimeout(timer); timer = null } }
+    el.addEventListener('pointerdown', (e) => {
+      e.stopPropagation()
+      stop()
+      from = [e.clientX, e.clientY]
+      timer = setTimeout(() => { timer = null; from = null; fns.current.onHold() }, 450)
+    })
+    el.addEventListener('pointermove', (e) => {
+      e.stopPropagation()
+      // A finger that slides off is panning, not pressing.
+      if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 12) { stop(); from = null }
+    })
+    el.addEventListener('pointerup', (e) => {
+      e.stopPropagation()
+      const tap = !!timer && !!from
+      stop(); from = null
+      if (tap) fns.current.onTap()
+    })
+    el.addEventListener('pointercancel', () => { stop(); from = null })
+    el.addEventListener('click', (e) => e.stopPropagation())
+    el.addEventListener('dblclick', (e) => e.stopPropagation())
+    // A held finger must not raise the phone's own copy menu.
+    el.addEventListener('contextmenu', (e) => e.preventDefault())
+  }, [])
+  return (
+    <button type="button" ref={ref} data-wall-length
+      aria-label={`Wall ${text}. Tap to pick it; hold to type its length`}
+      title="Hold to type the length"
+      style={{
+        ...NAMEPLATE, minWidth: 48, minHeight: 48, padding: '0 6px', background: 'none', border: 0,
+        cursor: 'pointer', touchAction: 'none', WebkitTouchCallout: 'none',
+      }}>
+      {text}
+    </button>
+  )
+}
+
+/** The number as a field: type a length, Set. Escape, or tapping away, leaves it. */
+function LengthField({ text, onTyped, onCancel }: { text: string; onTyped: (t: string) => boolean; onCancel: () => void }) {
+  const stop = useStopRef()
+  const box = useRef<HTMLDivElement | null>(null)
+  const [draft, setDraft] = useState('')
+  const [bad, setBad] = useState(false)
+  const submit = () => { if (!onTyped(draft)) setBad(true) }
+  return (
+    <div ref={(el) => { box.current = el; stop(el) }} className={styles.chip}>
+      <form className={styles.form} onSubmit={(e) => { e.preventDefault(); submit() }}>
+        <input
+          className={`${styles.input} ${bad ? styles.bad : ''}`}
+          autoFocus
+          inputMode="decimal"
+          placeholder={text}
+          onChange={(e) => { setDraft(e.target.value); setBad(false) }}
+          onKeyDown={(e) => { if (e.key === 'Escape') onCancel() }}
+          onBlur={(e) => { if (!box.current?.contains(e.relatedTarget as Node | null)) onCancel() }}
+          aria-label="Wall length — feet and inches, e.g. 12 6"
+        />
+        <button type="submit" className={styles.go}>Set</button>
+      </form>
+    </div>
   )
 }
 

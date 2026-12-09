@@ -87,6 +87,15 @@ export interface WallPick {
   /** A typed angle; false if it could not be read. */
   typeAngle: (text: string) => boolean
   remove: () => void
+  /** Its length as it reads, e.g. 12′ 4″. */
+  lengthText: string
+  /** Its ends as they sit on screen: `first` is the end to the left (or at the
+   *  top, when the wall stands up the screen — `across` false). */
+  ends: { first: 0 | 1; across: boolean }
+  /** One step longer (+1) or shorter (−1) at an end; the corner comes too. */
+  stretch: (end: 0 | 1, sign: 1 | -1) => void
+  /** Turn the wall's number on the plan into a field, to type its length. */
+  typeLength: () => void
 }
 
 /**

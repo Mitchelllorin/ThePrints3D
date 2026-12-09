@@ -20,7 +20,6 @@ import { Html, Line } from '@react-three/drei'
 import styles from './WallDimension.module.css'
 import Tap from './Tap'
 import { freeArea, placeClear, regionOf } from './hudPlace'
-import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 
 type P3 = [number, number, number]
 
@@ -122,8 +121,9 @@ export default function WallDimension({
     ]
     const box = { w: el.offsetWidth || 90, h: el.offsetHeight || 48 }
     const o = placeClear({ x: ax, y: ay }, cands, box, freeArea(size),
-      [{ x: bx, y: by }, ...(useFloorplanLocalStore.getState().traceTouchDown ? [{ x: bx, y: by - 96 }] : []),
-        ...[regionOf('[data-trace-ctx]', gl.domElement), regionOf('[data-trace-corner]', gl.domElement)].filter((r): r is NonNullable<typeof r> => !!r)], 56)
+      [{ x: bx, y: by },
+        // The loupe wherever it has gone: it leads the finger now, not always above.
+        ...[regionOf('[data-loupe]', gl.domElement), regionOf('[data-trace-ctx]', gl.domElement), regionOf('[data-trace-corner]', gl.domElement)].filter((r): r is NonNullable<typeof r> => !!r)], 56)
     const key = `${Math.round(o.x)},${Math.round(o.y)}`
     if (key !== lastXY.current) {
       lastXY.current = key

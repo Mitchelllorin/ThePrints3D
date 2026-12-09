@@ -993,43 +993,81 @@ export default function FloorplanPanel() {
             {glyph}
           </button>
         )
+        /* The wall's ends as they lie in front of you: the buttons left of the
+           length work its left end, those right of it its right end (top and
+           bottom when it stands up the screen). + on the outside pushes that
+           end out, − on the inside pulls it in — no arrows, which read as the
+           move arrows under them. */
+        const ends = wallNudge.ends
+        const [nameA, nameB] = ends.across ? ['left', 'right'] : ['top', 'bottom']
+        const endA = ends.first, endB: 0 | 1 = ends.first === 0 ? 1 : 0
+        const grow = (end: 0 | 1, sign: 1 | -1, name: string) => (
+          <button className={`${styles.traceBarBtn} ${styles.nudgeBtn}`}
+            onClick={() => wallNudge.stretch(end, sign)}
+            aria-label={`${sign > 0 ? 'Longer' : 'Shorter'} at the ${name} end, ${step}`}
+            title={`${sign > 0 ? 'Longer' : 'Shorter'} at the ${name} end, ${step}`}>
+            {sign > 0 ? '+' : '−'}
+          </button>
+        )
         return (
-          <div className={styles.traceBar} data-trace-bar role="group" aria-label="Move the picked wall">
-            {arrow('left', '←', 'left')}
-            {arrow('up', '↑', 'up')}
-            {arrow('down', '↓', 'down')}
-            {arrow('right', '→', 'right')}
-            <button className={styles.traceBarBtn} onClick={() => useFloorplanLocalStore.getState().setNudgeBig(!nudgeBig)}
-              title={`Each tap moves the wall ${step}. Tap for ${metric ? (nudgeBig ? '10 mm' : '100 mm') : (nudgeBig ? '1″' : '6″')}`}>
-              Step {step}
-            </button>
-            {/* Its angle, and Delete — here on the edge, not on the wall, where
-                they sat on the end you press to stretch it. */}
-            {angleTyping ? (
-              <form className={styles.angleForm} onSubmit={(e) => {
-                e.preventDefault()
-                if (wallNudge.typeAngle(angleDraft)) { setAngleTyping(false); setAngleDraft('') }
-              }}>
-                <input className={styles.traceBarInput} autoFocus inputMode="decimal" placeholder={`${wallNudge.angleDeg}°`}
-                  value={angleDraft} onChange={(e) => setAngleDraft(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Escape') { setAngleTyping(false); setAngleDraft('') } }}
-                  aria-label="Wall angle in degrees" />
-                <button type="submit" className={styles.traceBarBtn}>Set</button>
-              </form>
-            ) : (
-              <button className={styles.traceBarBtn} onClick={() => setAngleTyping(true)}
-                aria-label={`Angle ${wallNudge.angleDeg} degrees. Tap to type one`}>
-                ∠ {wallNudge.angleDeg}°
+          <div className={`${styles.traceBar} ${styles.traceBarTwo}`} data-trace-bar role="group" aria-label="Move the picked wall">
+            {/* LENGTH (Mitchell, 9 Dec 2026: "grow it an inch in one direction,
+                or an inch in the other"). One step at the end you choose, the
+                same step as the arrows; the number between reads the length,
+                and a tap on it (or a hold on the wall's own number) types one. */}
+            <div className={styles.traceBarRow} role="group" aria-label="Wall length">
+              {grow(endA, 1, nameA)}
+              {grow(endA, -1, nameA)}
+              <button className={styles.traceBarBtn} onClick={() => wallNudge.typeLength()}
+                aria-label={`Length ${wallNudge.lengthText}. Tap to type one`}
+                title="Type an exact length">
+                {wallNudge.lengthText}
               </button>
-            )}
-            <button className={styles.traceBarBtn} onClick={() => wallNudge.remove()} title="Delete this wall (Undo brings it back)">
-              Delete
-            </button>
-            <button className={`${styles.traceBarBtn} ${styles.traceBarBuild}`}
-              onClick={() => useFloorplanLocalStore.getState().setDrawEditing(false)}
-              title="Put the wall down and carry on drawing">
-              ✓ Done
-            </button>
+              {grow(endB, -1, nameB)}
+              {grow(endB, 1, nameB)}
+            </div>
+            <div className={styles.traceBarRow}>
+              {/* The rest scroll sideways; Done stays pinned so it is never off
+                  a 360-wide screen (Delete and Done used to sit past its edge). */}
+              <div className={styles.traceBarScroll} ref={traceScrollRef} data-more={traceMore}
+                onScroll={(e) => updateTraceMore(e.currentTarget)}>
+                {arrow('left', '←', 'left')}
+                {arrow('up', '↑', 'up')}
+                {arrow('down', '↓', 'down')}
+                {arrow('right', '→', 'right')}
+                <button className={styles.traceBarBtn} onClick={() => useFloorplanLocalStore.getState().setNudgeBig(!nudgeBig)}
+                  title={`Each tap moves the wall ${step}. Tap for ${metric ? (nudgeBig ? '10 mm' : '100 mm') : (nudgeBig ? '1″' : '6″')}`}>
+                  Step {step}
+                </button>
+                {/* Its angle, and Delete — here on the edge, not on the wall, where
+                    they sat on the end you press to stretch it. */}
+                {angleTyping ? (
+                  <form className={styles.angleForm} onSubmit={(e) => {
+                    e.preventDefault()
+                    if (wallNudge.typeAngle(angleDraft)) { setAngleTyping(false); setAngleDraft('') }
+                  }}>
+                    <input className={styles.traceBarInput} autoFocus inputMode="decimal" placeholder={`${wallNudge.angleDeg}°`}
+                      value={angleDraft} onChange={(e) => setAngleDraft(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Escape') { setAngleTyping(false); setAngleDraft('') } }}
+                      aria-label="Wall angle in degrees" />
+                    <button type="submit" className={styles.traceBarBtn}>Set</button>
+                  </form>
+                ) : (
+                  <button className={styles.traceBarBtn} onClick={() => setAngleTyping(true)}
+                    aria-label={`Angle ${wallNudge.angleDeg} degrees. Tap to type one`}>
+                    ∠ {wallNudge.angleDeg}°
+                  </button>
+                )}
+                <button className={styles.traceBarBtn} onClick={() => wallNudge.remove()} title="Delete this wall (Undo brings it back)">
+                  Delete
+                </button>
+              </div>
+              <button className={`${styles.traceBarBtn} ${styles.traceBarBuild}`}
+                onClick={() => useFloorplanLocalStore.getState().setDrawEditing(false)}
+                title="Put the wall down and carry on drawing">
+                ✓ Done
+              </button>
+            </div>
           </div>
         )
       })()}

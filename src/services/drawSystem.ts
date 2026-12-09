@@ -563,6 +563,75 @@ export function slidWall<W extends WallLike>(walls: readonly W[], i: number, by:
 }
 
 /**
+ * LONGER OR SHORTER AT ONE END (Mitchell, 9 Dec 2026: "grow it an inch in one
+ * direction, or an inch in the other"). The wall's `end` (0 = its first point,
+ * 1 = its second) goes `by` further out along the wall's own line; a negative
+ * `by` pulls it in. The other end stays where it is.
+ *
+ * The corner comes with it. A wall square to this one at that end is slid
+ * across by the same amount, and the walls at its far end stretch to stay on
+ * it, so a room grows by an inch and stays square instead of one wall going
+ * off on a slant. Any other wall ending there (straight on, or on an angle)
+ * keeps its far end and takes the new corner.
+ *
+ * Returns the walls that changed, by index; empty if the wall would end up
+ * shorter than `minLen`.
+ */
+export function stretchedWall<W extends WallLike>(
+  walls: readonly W[], i: number, end: 0 | 1, by: number, tol: number, minLen = 1,
+): Map<number, W> {
+  const out = new Map<number, W>()
+  const w = walls[i]
+  if (!w || !Number.isFinite(by) || by === 0) return out
+  const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1)
+  if (L < 1e-9 || L + by < minLen) return out
+  // Out along the wall, from the end that stays to the end that moves.
+  const t = end === 1
+    ? { x: (w.x2 - w.x1) / L, y: (w.y2 - w.y1) / L }
+    : { x: (w.x1 - w.x2) / L, y: (w.y1 - w.y2) / L }
+  const d = { x: t.x * by, y: t.y * by }
+  const at = end === 1 ? { x: w.x2, y: w.y2 } : { x: w.x1, y: w.y1 }
+  const to = { x: at.x + d.x, y: at.y + d.y }
+  const near = (x: number, y: number, p: Pt) => Math.hypot(x - p.x, y - p.y) <= tol
+  const get = (j: number) => out.get(j) ?? walls[j]
+  // Which walls end on the corner, and which of them are square to this one.
+  const square: Array<{ j: number; far: Pt }> = []
+  const others: Array<{ j: number; first: boolean }> = []
+  walls.forEach((o, j) => {
+    if (j === i) return
+    const first = near(o.x1, o.y1, at), second = near(o.x2, o.y2, at)
+    if (!first && !second) return
+    const ol = Math.hypot(o.x2 - o.x1, o.y2 - o.y1)
+    if (ol < 1e-9) return
+    const cos = ((o.x2 - o.x1) * t.x + (o.y2 - o.y1) * t.y) / ol
+    if (Math.abs(cos) < 0.035) square.push({ j, far: first ? { x: o.x2, y: o.y2 } : { x: o.x1, y: o.y1 } })
+    else others.push({ j, first })
+  })
+  // The square walls slide across: both their ends move…
+  const slid = new Set(square.map((q) => q.j))
+  for (const { j } of square) {
+    const o = walls[j]
+    out.set(j, { ...o, x1: o.x1 + d.x, y1: o.y1 + d.y, x2: o.x2 + d.x, y2: o.y2 + d.y })
+  }
+  // …and the walls ending at their far ends stretch to stay on them.
+  for (const { far } of square) {
+    walls.forEach((o, j) => {
+      if (j === i || slid.has(j)) return
+      const n = get(j)
+      if (near(o.x1, o.y1, far)) out.set(j, { ...n, x1: far.x + d.x, y1: far.y + d.y })
+      else if (near(o.x2, o.y2, far)) out.set(j, { ...n, x2: far.x + d.x, y2: far.y + d.y })
+    })
+  }
+  // The rest at the corner take the new corner.
+  for (const { j, first } of others) {
+    const n = get(j)
+    out.set(j, first ? { ...n, x1: to.x, y1: to.y } : { ...n, x2: to.x, y2: to.y })
+  }
+  out.set(i, end === 1 ? { ...get(i), x2: to.x, y2: to.y } : { ...get(i), x1: to.x, y1: to.y })
+  return out
+}
+
+/**
  * SWING A CORNER. The corner moves to `to` and every wall ending there swings
  * about its other end, so a wall goes onto an angle and the walls joined to it
  * stay joined. Nothing is held square: that is `movedCorner`'s job.
