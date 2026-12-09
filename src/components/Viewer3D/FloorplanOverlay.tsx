@@ -20,7 +20,7 @@ import { TraceAids, Loupe, BendHandle, GraphPaper, WallLengths, WallEditAids, Ro
 import { balconyShape, onBalcony, BALCONY_SPEC } from '../../services/balconies'
 import { isSteelJob } from '../../services/suspendedCeiling'
 import { roomAt, regionHas, bulkheadLayout, roomWalls } from '../../services/roomRegions'
-import { DRAW, arcWalls, bulgeForRadius, arcOf, curveBayMm, endsOf, isDoubleTap, movedCorner, pointAtCornerAngle, segsOf, pivotedCorner, wallNear, arrivingDir, cornerAngleDeg, tapSlopPx, slidWall, snapDrawPoint, reachNow, notePointer, type DrawSnap } from '../../services/drawSystem'
+import { DRAW, arcWalls, bulgeForRadius, arcOf, curveBayMm, endsOf, isDoubleTap, movedCorner, pointAtCornerAngle, segsOf, pivotedCorner, wallNear, arrivingDir, cornerAngleDeg, tapSlopPx, slidWall, snapDrawPoint, reachNow, notePointer, repeatsOf, type DrawSnap } from '../../services/drawSystem'
 import { circleString } from '../../services/drawItPlan'
 import { formatMeasureMm } from '../../services/unitConverter'
 import { useAppStore } from '../../store/useAppStore'
@@ -261,7 +261,10 @@ function RubberBandPreview({
           endPixel={tracePreviewPoints.endPixel}
           color={activeLineColor}
           label={fmt(tracePreviewPoints.lenPx)
-            + (tracePreviewPoints.angleDeg % 90 && !tracePrevDir ? ` · ${tracePreviewPoints.angleDeg}°` : '')}
+            + (tracePreviewPoints.angleDeg % 90 && !tracePrevDir ? ` · ${tracePreviewPoints.angleDeg}°` : '')
+            // Say why it held: the run is repeating, or going parallel.
+            + (tracePreviewPoints.snap?.kind === 'repeat' ? ' · same as last'
+              : tracePreviewPoints.snap?.heldBy === 'parallel' ? ' · parallel' : '')}
           onTyped={onTypedLength}
         />
       ) : tracePreviewPoints && (
@@ -291,6 +294,8 @@ function RubberBandPreview({
         return (
           <Loupe at={planeLocalToTrace(p)} pixel={p} rasterUrl={draw.raster()}
             pxPerPrintPx={scaleAt.pxPerPrintPx} segments={segs}
+            heading={traceStart && tracePreviewPoints ? [p[0] - traceStart[0], p[1] - traceStart[1]] : null}
+            headingFrom={traceStart && tracePreviewPoints ? tracePreviewPoints.start : null}
             snapped={!!tracePreviewPoints?.snap && tracePreviewPoints.snap.kind !== 'free' && tracePreviewPoints.snap.kind !== 'none'} />
         )
       })()}
@@ -1305,7 +1310,13 @@ export default function FloorplanOverlay() {
     const from = st.traceStart
     const reach = fineAim.current ? Math.min(reachNow(), DRAW.REACH_MOUSE_PX) : reachNow()
     const tol = reach / scaleAt(pixel).pxPerPrintPx
+    // What this run is repeating: the next wall is offered at the length the
+    // last walls repeat, and parallel to a direction the run already used.
+    const mine = refWalls.filter((w) => w.source === 'user')
+    const { repeatLen, runDirs } = repeatsOf(mine, from ? { x: from[0], y: from[1] } : null, tol)
     return snapDrawPoint({ x: pixel[0], y: pixel[1] }, {
+      repeatLen,
+      runDirs,
       from: from ? { x: from[0], y: from[1] } : null,
       prevDir: st.tracePrevDir ? { x: st.tracePrevDir[0], y: st.tracePrevDir[1] } : null,
       runStart: st.traceRunStart && from ? { x: st.traceRunStart[0], y: st.traceRunStart[1] } : null,

@@ -37,7 +37,10 @@ something. A mouse uses its normal crosshair and gets no loupe.
 3. **Held angle** (with a start): the wall is held to the plan axes (0, 90, 180, 270), or to straight on / square either way off the wall before, within 9 degrees; to the 45s within 5 degrees. Past that the wall keeps the angle drawn, to the whole degree. "Any angle" leaves only a 3 degree pull to square and the 45s.
 4. **Run on**: a held wall that nearly reaches another wall you drew (not a line on the print) runs on along its own line to meet it, instead of kinking to get there.
 5. **Line up**: a held wall stops level with the run's first point, so the last wall of a room comes out square to the first. Only that point: lining up with every corner on the plan made the end jump about.
-6. **First point**: with no start, a point near a wall lands on the wall; otherwise on the grid when the app has one.
+6. **Repeat**: when the run is repeating a length, the wall holds to it within the reach. The last two walls the same length offers that length; a run going A, B, A offers B. "The same" is within the reach or 1%. The length reads "· same as last".
+7. **First point**: with no start, a point near a wall lands on the wall; otherwise on the grid when the app has one.
+
+Parallel: every direction already used in the run is also a held angle (at the 45s' tolerance), so the next angled wall can go parallel to an earlier one. Only directions the axes and the turn don't already hold, so a square room is unchanged. The length reads "· parallel".
 
 The reach is 18 screen pixels for a finger and 9 for a mouse (a mouse is exact, and 18 felt sticky), converted to plan units where the pointer is, so it
 means the same at any zoom.
@@ -46,6 +49,7 @@ means the same at any zoom.
 
 - **Guide**: a dashed amber line along the held angle, past the point. A dotted line to the corner it lined up with.
 - **Marker** on the point: a ring on an end, a cross on a wall, a diamond on a line-up.
+- **Loupe**: while a finger is down, the point magnified, placed AHEAD of the finger along the way the wall is going on screen, and looking a little ahead. On a narrow phone, where straight ahead does not fit, it leans ahead-and-up (30, 45, 60 degrees), then beside, then behind; always on screen and never over the point. With no wall yet it sits above.
 - **Length**: plain text on the wall being drawn, kept clear of the end being dragged (and of the loupe). Tap it to type an exact length (12, 12 6, 12'6", 3.6 m).
 - **Corner angle**: plain text inside the corner (90 is square, 180 is straight on). Tap it to type an exact angle; the wall leaves the corner at that angle on the side it was drawn.
 - Readouts and controls are text with a dark outline (`--ink-on-model`), never on a plate, and never on the rail, the top icon row, the point or the pointer.

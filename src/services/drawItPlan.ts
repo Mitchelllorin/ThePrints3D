@@ -21,7 +21,7 @@
 import { placeBoxes, footprintOutline, type FootprintBox, type Point, type Rect } from './footprint'
 import { cornerShift, normalizeBoxes, snapTo, type Grip } from './footprintEdit'
 import { freeAnglePoint } from './wallTraceReducer'
-import { arcOf, arcWalls, bulgeForRadius, curveBayMm, endsOf, snapDrawPoint, type DrawSnap, type Pt as DrawPt } from './drawSystem'
+import { arcOf, arcWalls, bulgeForRadius, curveBayMm, endsOf, repeatsOf, snapDrawPoint, type DrawSnap, type Pt as DrawPt } from './drawSystem'
 
 export interface InsideWall {
   x1: number; y1: number; x2: number; y2: number
@@ -468,9 +468,12 @@ export function snapWallPoint(plan: DrawItPlan, p: Point, o: SnapOpts): Point {
 export function drawPoint(plan: DrawItPlan, p: Point, o: SnapOpts & { prevDir?: DrawPt | null; runStart?: DrawPt | null }): DrawSnap {
   const lines = landingLines(plan, o.shellMm, o.skip, o.noShell).map(({ a, b }) => ({ a, b }))
   const walls = o.skip == null ? plan.walls : plan.walls.filter((_, i) => i !== o.skip)
+  // The same repeat and parallel offers as tracing (see repeatsOf).
+  const { repeatLen, runDirs } = repeatsOf(walls, o.from ?? null, o.tolMm)
   return snapDrawPoint(p, {
     from: o.from ?? null, prevDir: o.prevDir ?? null, runStart: o.runStart ?? null,
     ends: endsOf(walls), lines, tol: o.tolMm, grid: o.gridMm, square: !o.free,
+    repeatLen, runDirs,
   })
 }
 
