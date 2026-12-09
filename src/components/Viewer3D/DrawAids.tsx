@@ -10,8 +10,9 @@
  *   - the close ring on the run's first point, bright when the next tap closes;
  *   - the corner angle, as plain text inside the corner, tap to type it;
  *   - Undo and Done, outlined text beside the corner, clear of the pointer;
- *   - the loupe: while a finger is down, the point drawn magnified ABOVE the
- *     finger, so the finger never hides where the corner lands.
+ *   - the loupe: while a finger is down, the point drawn magnified AHEAD of
+ *     the finger, in the direction the wall is going, so the finger never
+ *     hides where the corner lands and you see where you are heading.
  *
  * Everything is plain text and lines over the model. Readouts and controls
  * are placed in screen pixels each frame, so they hold their distance from the
@@ -20,7 +21,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import Tap from './Tap'
 import * as THREE from 'three'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { Grid, Html, Line } from '@react-three/drei'
 import { DRAW, reachNow, type DrawSnap } from '../../services/drawSystem'
 import styles from './WallDimension.module.css'
@@ -282,13 +283,21 @@ function el(node: HTMLElement, x: number, y: number) {
 }
 
 /**
- * THE LOUPE. While a finger is down the point is drawn again above it, two and
+ * THE LOUPE. While a finger is down the point is drawn again beside it, two and
  * a half times bigger, with the print under it and the walls on it — the finger
  * covers the point, the loupe does not. A mouse has its own crosshair and gets
  * none.
+ *
+ * IT LEADS. With a wall being drawn it sits AHEAD of the finger, along the way
+ * the wall is going, and its view looks a little ahead too, so what you are
+ * heading for is in it. It used to sit above the finger whatever the wall was
+ * doing, which on a wall running sideways put it off to one side of the way
+ * you were going (Mitchell: disorienting, and hard to trace with). With no
+ * wall yet, or no room ahead on screen, it goes to the side, then behind,
+ * then above.
  */
 export function Loupe({
-  at, pixel, rasterUrl, pxPerPrintPx, segments, snapped,
+  at, pixel, rasterUrl, pxPerPrintPx, segments, snapped, heading, headingFrom,
 }: {
   at: P3
   /** The point, in print pixels. */
@@ -299,9 +308,29 @@ export function Loupe({
   /** Walls to draw in the loupe, print pixels. The last one is the wall being drawn. */
   segments: Array<[number, number, number, number]>
   snapped: boolean
+  /** The way the wall is going (print pixels, any length), or null for none.
+   *  Steers what the loupe looks at. */
+  heading?: PX | null
+  /** Where the wall starts, in the world: with `at` it gives the way the wall
+   *  goes ON SCREEN, which is what places the loupe — the plan can be turned
+   *  or tilted, so the print's own direction is not the screen's. */
+  headingFrom?: P3 | null
 }) {
+  const { camera, size } = useThree()
+  /** Holds the loupe in the overlay's own space, so points can go to world. */
+  const groupRef = useRef<THREE.Group | null>(null)
   const SIZE = 112
   const ZOOM = 2.5
+  // A heading only once the wall has some length on screen: the first few
+  // pixels of a drag point anywhere, so until then it sits above as before.
+  const hx = heading?.[0], hy = heading?.[1]
+  const dir = useMemo<PX | null>(() => {
+    if (hx == null || hy == null) return null
+    const n = Math.hypot(hx, hy)
+    if (n * pxPerPrintPx < 12) return null
+    // Rounded, so a finger's tremble does not redraw the loupe every frame.
+    return [Math.round((hx / n) * 50) / 50, Math.round((hy / n) * 50) / 50]
+  }, [hx, hy, pxPerPrintPx])
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [loaded, setLoaded] = useState<{ url: string; img: HTMLImageElement } | null>(null)
   const img = loaded && loaded.url === rasterUrl ? loaded.img : null
@@ -324,8 +353,13 @@ export function Loupe({
     g.fillStyle = '#e8edf3'
     g.fillRect(0, 0, SIZE, SIZE)
     const s = Math.max(0.05, pxPerPrintPx * ZOOM)        // loupe px per print px
-    const X = (x: number) => SIZE / 2 + (x - pixel[0]) * s
-    const Y = (y: number) => SIZE / 2 + (y - pixel[1]) * s
+    // Look a little ahead: the point sits back from the centre, so more of the
+    // loupe is the way you are going.
+    const look = dir ? (SIZE * 0.22) / s : 0
+    const cx0 = pixel[0] + (dir ? dir[0] * look : 0)
+    const cy0 = pixel[1] + (dir ? dir[1] * look : 0)
+    const X = (x: number) => SIZE / 2 + (x - cx0) * s
+    const Y = (y: number) => SIZE / 2 + (y - cy0) * s
     if (img) g.drawImage(img, X(0), Y(0), img.naturalWidth * s, img.naturalHeight * s)
     segments.forEach(([x1, y1, x2, y2], i) => {
       const live = i === segments.length - 1
@@ -334,13 +368,14 @@ export function Loupe({
       g.beginPath(); g.moveTo(X(x1), Y(y1)); g.lineTo(X(x2), Y(y2)); g.stroke()
     })
     // The crosshair: the exact point.
+    const px = X(pixel[0]), py = Y(pixel[1])
     g.strokeStyle = snapped ? '#16a34a' : '#dc2626'
     g.lineWidth = 1.5
     g.beginPath()
-    g.moveTo(SIZE / 2 - 14, SIZE / 2); g.lineTo(SIZE / 2 - 4, SIZE / 2)
-    g.moveTo(SIZE / 2 + 4, SIZE / 2); g.lineTo(SIZE / 2 + 14, SIZE / 2)
-    g.moveTo(SIZE / 2, SIZE / 2 - 14); g.lineTo(SIZE / 2, SIZE / 2 - 4)
-    g.moveTo(SIZE / 2, SIZE / 2 + 4); g.lineTo(SIZE / 2, SIZE / 2 + 14)
+    g.moveTo(px - 14, py); g.lineTo(px - 4, py)
+    g.moveTo(px + 4, py); g.lineTo(px + 14, py)
+    g.moveTo(px, py - 14); g.lineTo(px, py - 4)
+    g.moveTo(px, py + 4); g.lineTo(px, py + 14)
     g.stroke()
     g.restore()
     g.strokeStyle = 'rgba(255,255,255,0.9)'
@@ -349,10 +384,10 @@ export function Loupe({
     g.strokeStyle = 'rgba(0,0,0,0.6)'
     g.lineWidth = 1
     g.beginPath(); g.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 0.5, 0, Math.PI * 2); g.stroke()
-  }, [img, pixel, pxPerPrintPx, segments, snapped])
-  // ON SCREEN, ALWAYS. Above the finger by default; near the top edge there is
-  // no room there, so it sits beside the finger instead (the side with room),
-  // and it never hangs off the left or right edge either.
+  }, [img, pixel, pxPerPrintPx, segments, snapped, dir])
+  // ON SCREEN, ALWAYS. Ahead of the finger along the wall; where that would
+  // leave the screen, beside the wall (the upper side first), then behind;
+  // with no wall yet, above, then beside, then below. Never off an edge.
   const [shift, setShift] = useState<[number, number]>([0, -DRAW.LOUPE_LIFT_PX])
   useLayoutEffect(() => {
     const host = canvasRef.current?.parentElement
@@ -360,20 +395,57 @@ export function Loupe({
     const r = host.getBoundingClientRect()
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2
     const half = SIZE / 2, pad = 8, lift = DRAW.LOUPE_LIFT_PX
-    let dx = 0, dy = -lift
-    if (cy - lift - half < pad) {
-      dy = 0
-      dx = cx + lift + half <= window.innerWidth - pad ? lift : -lift
+    const clamp = ([dx, dy]: [number, number]): [number, number] => [
+      Math.max(pad + half - cx, Math.min(window.innerWidth - pad - half - cx, dx)),
+      Math.max(pad + half - cy, Math.min(window.innerHeight - pad - half - cy, dy)),
+    ]
+    // Kept to the screen, and still clear of the finger: the point must never
+    // be under the loupe.
+    const clear = ([dx, dy]: [number, number]) => Math.hypot(dx, dy) >= half + 24
+    // The way the wall goes on screen: both ends projected through the camera.
+    let sdir: PX | null = null
+    const g = groupRef.current
+    if (dir && headingFrom && g) {
+      g.updateWorldMatrix(true, false)
+      // `at` and `headingFrom` are in the overlay's space; the group sits at its
+      // origin there, so its parent's matrix takes them to the world.
+      const toWorld = (v: P3) => (g.parent ? g.parent.localToWorld(new THREE.Vector3(...v)) : new THREE.Vector3(...v))
+      const a = toWorld(headingFrom).project(camera)
+      const b = toWorld(at).project(camera)
+      const sx = (b.x - a.x) * size.width / 2, sy = -(b.y - a.y) * size.height / 2
+      const n = Math.hypot(sx, sy)
+      if (n >= 12) sdir = [sx / n, sy / n]
     }
-    dx = Math.max(pad + half - cx, Math.min(window.innerWidth - pad - half - cx, dx))
-    dy = Math.max(pad + half - cy, Math.min(window.innerHeight - pad - half - cy, dy))
+    // Ahead first; then leaning off ahead a little more each time (the upper
+    // side first, where a hand is not), so on a narrow phone a sideways wall
+    // still gets its loupe ahead-and-up rather than straight up; then beside,
+    // then behind. With no wall yet: above, beside, below.
+    const cands: Array<[number, number]> = []
+    if (sdir) {
+      const d = sdir
+      const turn = (deg: number): [number, number] => {
+        const r = (deg * Math.PI) / 180, c = Math.cos(r), sn = Math.sin(r)
+        return [(d[0] * c - d[1] * sn) * lift, (d[0] * sn + d[1] * c) * lift]
+      }
+      cands.push(turn(0))
+      for (const k of [30, 45, 60, 90]) {
+        const pair = [turn(k), turn(-k)].sort((p1, p2) => p1[1] - p2[1])
+        cands.push(...pair)
+      }
+      cands.push(turn(180))
+    }
+    cands.push([0, -lift], [lift, 0], [-lift, 0], [0, lift])
+    const placed = cands.map(clamp)
+    const [dx, dy] = placed.find(clear) ?? placed[0]
     setShift((s0) => (s0[0] === dx && s0[1] === dy ? s0 : [dx, dy]))
-  }, [pixel, at])
+  }, [pixel, at, dir, headingFrom, camera, size])
   return (
+    <group ref={groupRef}>
     <Html position={at} center zIndexRange={[10, 10]} style={{ pointerEvents: 'none' }}>
       <canvas ref={canvasRef} data-loupe
         style={{ width: SIZE, height: SIZE, transform: `translate(${shift[0]}px, ${shift[1]}px)`, pointerEvents: 'none', display: 'block' }} />
     </Html>
+    </group>
   )
 }
 
