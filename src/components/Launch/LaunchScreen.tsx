@@ -47,6 +47,9 @@ export default function LaunchScreen({ onLaunch }: { onLaunch: () => void }) {
           Launch
         </button>
 
+        {/* Which build this is, so you can tell an update has landed. */}
+        <p className={styles.version}>{versionLabel()}</p>
+
         <p className={styles.legal}>
           <button type="button" className={styles.legalLink} onClick={() => setShowPrivacy(true)}>
             Privacy Policy
@@ -59,9 +62,6 @@ export default function LaunchScreen({ onLaunch }: { onLaunch: () => void }) {
         </p>
 
         <StudioCredit />
-
-        {/* Which build this is, so you can tell an update has landed. */}
-        <p className={styles.version}>{versionLabel()}</p>
 
         {/* The family line, the same on every family landing page: the hub a
             touch bigger on top, then the other three main apps below. */}
