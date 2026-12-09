@@ -8,9 +8,14 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // CI (build-aab.yml) overrides these via env so each Play upload gets a
-        // unique, increasing versionCode; local/Android Studio builds keep 1 / 1.0.0.
-        versionCode System.getenv("ANDROID_VERSION_CODE") ? System.getenv("ANDROID_VERSION_CODE").toInteger() : 1
-        versionName ((System.getenv("ANDROID_VERSION_NAME") ?: "").trim() ?: "1.0.0")
+        // unique, increasing versionCode; local/Android Studio builds get 1.
+        // THE VERSION SAYS WHICH BUILD IT IS. With no name typed it used to be
+        // "1.0.0" every time, so the Play Store and the phone showed the same
+        // version for every build and there was no telling whether an update
+        // had landed. Now build 58 reads 1.0.58.
+        def buildNo = System.getenv("ANDROID_VERSION_CODE") ? System.getenv("ANDROID_VERSION_CODE").toInteger() : 1
+        versionCode buildNo
+        versionName ((System.getenv("ANDROID_VERSION_NAME") ?: "").trim() ?: "1.0.${buildNo}")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
