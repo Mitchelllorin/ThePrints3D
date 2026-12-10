@@ -248,6 +248,26 @@ import {
 } from '../onboarding/storage'
 
 // ─── Camera Presets ────────────────────────────────────────────────────────────
+/**
+ * TYP., ASKED. A door, window or wall just changed in a way a typical shares
+ * (size, type, framing) and there are others like it: the edit rail asks
+ * whether they change too. Mitchell expected it to ask, and it waited for
+ * someone to find TYP at the bottom of the rail.
+ */
+export interface TypicalAsk {
+  kind: 'object' | 'wall'
+  /** The object's id, or `${drawingId}:${userIndex}` for a drawn wall. */
+  key: string
+  /** Already in a typical: the others have followed it. Null: they have not. */
+  mark: string | null
+  /** Marked: the rest of the mark (ids or `${drawingId}:${index}`). Not marked:
+   *  the ones that were like it before the change, which "All" brings along. */
+  others: string[]
+  /** Its typical fields before the first change, which "Just this one" puts
+   *  the rest of a mark back to. */
+  before: Record<string, unknown>
+}
+
 export interface CameraPreset {
   position: [number, number, number]
   target: [number, number, number]
@@ -604,6 +624,13 @@ interface AppState {
   adoptDetectedWall: (id: string, wallIndex: number) => number
   /** Patch a single user-traced wall by its index within the drawing's user walls. */
   updateUserWall: (id: string, userIndex: number, patch: Partial<ParsedWall>) => void
+  /** The open TYP. question, if a change to a door, window or wall has one. */
+  typicalAsk: TypicalAsk | null
+  /** All: the others take this one's size and type and join its mark (or, if
+   *  they already followed, keep it). Just this one: the others stay as they
+   *  were and this one leaves the mark. One undo either way. */
+  answerTypicalAsk: (all: boolean) => void
+  dismissTypicalAsk: () => void
   /** Live-move a user wall's endpoints WITHOUT pushing history (drag use). */
   moveUserWall: (id: string, userIndex: number, coords: Partial<Pick<ParsedWall, 'x1' | 'y1' | 'x2' | 'y2'>>) => void
   /** Cut a drawn wall in two at (x, y): one undo step. The second piece is appended last. */
@@ -1163,6 +1190,7 @@ export const useAppStore = create<AppState>()(
     selectedAnnotationId: null,
     annotateMode: false,
     cameraPreset: null,
+    typicalAsk: null,
     productCatalog: [],
     productPlacements: [],
     placedObjects: [],
@@ -1648,13 +1676,30 @@ export const useAppStore = create<AppState>()(
         const userWalls = d.parsedWalls.filter((w) => w.source === 'user')
         const target = userWalls[userIndex]
         if (!target) return
+        const before = wallShared(target)
+        const changed = TYPICAL_WALL_FIELDS.some((k) => k in patch && patch[k] !== target[k])
         Object.assign(target, patch)
         // TYP.: a wall type changes everywhere it is used.
         const shared = target.typId ? sharedPatch(patch, TYPICAL_WALL_FIELDS) : null
+        const key = `${id}:${userIndex}`
+        const others: string[] = []
         if (shared) {
-          for (const dr of s.drawings) for (const w of dr.parsedWalls) {
-            if (w !== target && w.typId === target.typId) Object.assign(w, shared)
+          for (const dr of s.drawings) {
+            const us = dr.parsedWalls.filter((w) => w.source === 'user')
+            us.forEach((w, i) => {
+              if (w !== target && w.typId === target.typId) { Object.assign(w, shared); others.push(`${dr.id}:${i}`) }
+            })
           }
+        }
+        if (!changed) return
+        const open = s.typicalAsk?.key === key ? s.typicalAsk : null
+        if (target.typId) {
+          s.typicalAsk = others.length
+            ? { kind: 'wall', key, mark: target.typId, others, before: open?.before ?? before }
+            : null
+        } else {
+          const like = open ? open.others : wallsLikeThis({ ...target, ...before } as ParsedWall, userWalls).filter((i) => i !== userIndex).map((i) => `${id}:${i}`)
+          s.typicalAsk = like.length ? { kind: 'wall', key, mark: null, others: like, before: open?.before ?? before } : null
         }
       })
     },
@@ -2243,6 +2288,7 @@ export const useAppStore = create<AppState>()(
 
     undo: () =>
       set((s) => {
+        s.typicalAsk = null
         if (s.historyPast.length === 0) return
         const previous = s.historyPast.pop()
         if (!previous) return
@@ -2252,6 +2298,7 @@ export const useAppStore = create<AppState>()(
 
     redo: () =>
       set((s) => {
+        s.typicalAsk = null
         if (s.historyFuture.length === 0) return
         const next = s.historyFuture.pop()
         if (!next) return
@@ -3575,11 +3622,87 @@ export const useAppStore = create<AppState>()(
       pushHistory()
       set((s) => {
         const obj = s.placedObjects.find((o) => o.id === id)
-        if (obj) Object.assign(obj, patch)
+        if (!obj) return
+        const before = objectShared(obj)
+        const changed = TYPICAL_OBJECT_FIELDS.some((k) => k in patch && patch[k] !== obj[k])
+        Object.assign(obj, patch)
         // TYP.: change one, change them all — the size and type, never the place.
-        const shared = obj?.typId ? sharedPatch(patch, TYPICAL_OBJECT_FIELDS) : null
-        if (obj && shared) {
-          for (const o of s.placedObjects) if (o !== obj && o.typId === obj.typId) Object.assign(o, shared)
+        const shared = obj.typId ? sharedPatch(patch, TYPICAL_OBJECT_FIELDS) : null
+        const others: string[] = []
+        if (shared) {
+          for (const o of s.placedObjects) if (o !== obj && o.typId === obj.typId) { Object.assign(o, shared); others.push(o.id) }
+        }
+        // Ask about the others. Stairs keep their own editor and no typical.
+        if (!changed || obj.type === 'stairs') return
+        const open = s.typicalAsk?.key === id ? s.typicalAsk : null
+        if (obj.typId) {
+          s.typicalAsk = others.length ? { kind: 'object', key: id, mark: obj.typId, others, before: open?.before ?? before } : null
+        } else {
+          const like = open ? open.others : objectsLikeThis({ ...obj, ...before } as PlacedObject, s.placedObjects).map((o) => o.id)
+          s.typicalAsk = like.length ? { kind: 'object', key: id, mark: null, others: like, before: open?.before ?? before } : null
+        }
+      })
+    },
+
+    dismissTypicalAsk: () => set((s) => { s.typicalAsk = null }),
+
+    answerTypicalAsk: (all) => {
+      const ask = get().typicalAsk
+      if (!ask) return
+      set((s) => { s.typicalAsk = null })
+      // A mark the others already followed: "All" is what happened.
+      if (ask.mark && all) return
+      // Not marked and "Just this one": nothing else changes.
+      if (!ask.mark && !all) return
+      const others = new Set(ask.others)
+      if (ask.kind === 'object') {
+        const obj = get().placedObjects.find((o) => o.id === ask.key)
+        if (!obj) return
+        pushHistory()
+        if (ask.mark) {
+          // Just this one: the rest of the mark go back, this one leaves it.
+          set((s) => {
+            for (const o of s.placedObjects) {
+              if (o.id === ask.key) delete o.typId
+              else if (others.has(o.id)) Object.assign(o, ask.before)
+            }
+          })
+          return
+        }
+        // All: the ones like it take this one's size and type, and one mark.
+        const mark = nextMark(markPrefix('object', obj.type), get().placedObjects.map((o) => o.typId))
+        const shared = objectShared(obj)
+        set((s) => {
+          for (const o of s.placedObjects) {
+            if (o.id === ask.key) o.typId = mark
+            else if (others.has(o.id)) { Object.assign(o, shared); o.typId = mark }
+          }
+        })
+        return
+      }
+      // A wall: keys are `${drawingId}:${userIndex}`.
+      const at = (key: string) => {
+        const cut = key.lastIndexOf(':')
+        const d = get().drawings.find((x) => x.id === key.slice(0, cut))
+        return d ? { d, i: Number(key.slice(cut + 1)) } : null
+      }
+      const here = at(ask.key)
+      const target = here?.d.parsedWalls.filter((w) => w.source === 'user')[here.i]
+      if (!here || !target) return
+      const mark = ask.mark ?? nextMark('WT', get().drawings.flatMap((x) => x.parsedWalls.map((y) => y.typId)))
+      const shared = wallShared(target)
+      pushHistory()
+      set((s) => {
+        for (const dr of s.drawings) {
+          const us = dr.parsedWalls.filter((w) => w.source === 'user')
+          us.forEach((w, i) => {
+            const key = `${dr.id}:${i}`
+            if (key === ask.key) { if (ask.mark) delete w.typId; else w.typId = mark }
+            else if (others.has(key)) {
+              if (ask.mark) Object.assign(w, ask.before)
+              else { Object.assign(w, shared); w.typId = mark }
+            }
+          })
         }
       })
     },

@@ -981,7 +981,10 @@
   flex-wrap: wrap;
   justify-content: center;
   align-items: flex-end;
-  align-content: center;
+  /* FROM THE TOP, not centred: centred rows that overflow spill ABOVE the
+     scroll origin, where no scroll reaches. On a phone that was the label and
+     Size W — gone, with the scrollbar saying you were at the top. */
+  align-content: flex-start;
   gap: 8px 12px;
   padding: 6px 12px 8px;
   border-radius: 14px;
@@ -1051,6 +1054,32 @@
 }
 .editRail .editRailNote,
 .editRail .editRailWarn { align-self: center; font-size: 11px; }
+/* TYP., ASKED: a row of its own across the top of the dock, a plain question
+   and two text buttons. Bigger than the 9px captions: it is a question. */
+.editRail .editRailAsk {
+  flex: 1 0 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.editRail .editRailAskText {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f8fafc;
+  text-align: center;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+.editRail .editRailAsk .editRailBtn {
+  width: auto;
+  min-width: 48px;
+  height: 48px;
+  min-height: 48px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .editRail { background: rgba(var(--bp-panel-rgb, 10, 16, 30), 0.95); }
 }

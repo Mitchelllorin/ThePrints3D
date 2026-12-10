@@ -1020,6 +1020,33 @@ export default function WorkspaceLayout() {
       flipSide: () => updatePlacedObject(o.id, { swingSide: out ? 'in' : 'out' }),
     }
   }, [editSelected, placedObjects, updatePlacedObject])
+  /**
+   * TYP., ASKED — change a door's size or type, or a wall's framing, and the
+   * rail asks about the others like it, at the top where you are already
+   * looking. It used to say nothing: the TYP button was below the fold of the
+   * dock, and "change one and the rest follow" only happened to someone who
+   * had found it first.
+   */
+  const typicalAsk = useAppStore((s) => s.typicalAsk)
+  const selectedTypKey = editSelected?.kind === 'object' ? editSelected.id
+    : editSelected?.kind === 'wall' && typDrawing ? `${typDrawing.id}:${editSelected.id}` : null
+  const askNow = typicalAsk && typicalAsk.key === selectedTypKey ? typicalAsk : null
+  // A question about something no longer picked is stale.
+  useEffect(() => {
+    if (typicalAsk && typicalAsk.key !== selectedTypKey) useAppStore.getState().dismissTypicalAsk()
+  }, [typicalAsk, selectedTypKey])
+  const editRailRef = useRef<HTMLDivElement>(null)
+  // It opens at the top of the dock, which may be scrolled down to Size.
+  useEffect(() => {
+    if (askNow) editRailRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [askNow?.key, askNow?.mark]) // eslint-disable-line react-hooks/exhaustive-deps
+  const askNoun = (() => {
+    if (!askNow) return ''
+    const n = askNow.mark ? askNow.others.length + 1 : askNow.others.length
+    const t = askNow.kind === 'wall' ? 'wall' : placedObjects.find((o) => o.id === askNow.key)?.type
+    const noun = t === 'door' || t === 'window' || t === 'wall' ? t : 'item'
+    return n === 1 ? noun : `${noun}s`
+  })()
   /** The fire separation the selected wall is, if any (multi-family layouts set it). */
   const wallRating = useMemo(() => {
     if (editSelected?.kind !== 'wall' || !typDrawing) return null
@@ -1793,8 +1820,29 @@ export default function WorkspaceLayout() {
         )}
 
         {editMode && selectionEdit && !traceMode && !calibrationMode && !detectedWallsOpen && (
-          <div className={styles.editRail}>
+          <div className={styles.editRail} ref={editRailRef}>
             <span className={styles.editRailLabel}>{selectionEdit.label}</span>
+            {askNow && (
+              <div className={styles.editRailAsk} role="group" aria-label="Change the others like it?">
+                <span className={styles.editRailAskText}>
+                  {askNow.mark
+                    ? `${askNow.mark}: all ${askNow.others.length + 1} ${askNoun} changed`
+                    : `Change the ${askNow.others.length} ${askNoun} like this?`}
+                </span>
+                <div className={styles.editRailPair}>
+                  <button className={`${styles.editRailBtn} ${styles.editRailBtnOn}`}
+                    onClick={() => useAppStore.getState().answerTypicalAsk(true)}
+                    aria-label={askNow.mark ? `Keep the change on all ${askNow.others.length + 1}` : `Change all ${askNow.others.length} the same, and mark them typical`}>
+                    {askNow.mark ? 'OK' : `All ${askNow.others.length}`}
+                  </button>
+                  <button className={styles.editRailBtn}
+                    onClick={() => useAppStore.getState().answerTypicalAsk(false)}
+                    aria-label={askNow.mark ? `Just this one: put the other ${askNow.others.length} back and take this one out of ${askNow.mark}` : 'Just this one'}>
+                    Just this one
+                  </button>
+                </div>
+              </div>
+            )}
             {/* A fire separation says so: "1 h rated", the code clause on hold. */}
             {wallRating && (
               <span className={styles.editRailCaption} title={wallRating}>{wallRating.match(/^\d+\s*h/)?.[0] ?? 'Rated'} rated</span>
