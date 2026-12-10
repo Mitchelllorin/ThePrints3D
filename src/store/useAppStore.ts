@@ -240,6 +240,7 @@ import {
   type ProjectContextWizardState,
 } from '../components/ProjectContext/wizardState'
 import { framedShiftM } from '../services/doorStyle'
+import { planDoorSwing } from '../services/doorSwing'
 import {
   loadWizardState as loadOnboardingWizardState,
   saveWizardState as saveOnboardingWizardState,
@@ -3121,7 +3122,10 @@ export const useAppStore = create<AppState>()(
             scaleX: o.widthMm / 1000 / baseW, scaleY: o.heightMm / 1000 / baseH, scaleZ: 1,
             label: o.label, pxX, pxY, level: o.level,
             ...(o.sillM !== undefined ? { sillM: o.sillM } : {}),
-            ...(o.type === 'door' && o.subtype !== 'Garage' && o.exterior ? { swingSide: 'in' as const } : {}),
+            // Which way it swings, from the room the plan says it opens into.
+            // It used to be 'in' for every outside door, and 'in' is only the
+            // door's own +Z side: a back or west door came out opening outward.
+            ...planDoorSwing(o, (mx, my) => toWorld(px(mx, 'x'), px(my, 'y')), yaw, { x: plan.widthMm / 2, y: plan.depthMm / 2 }),
           })
           hung++
         }
@@ -3249,7 +3253,7 @@ export const useAppStore = create<AppState>()(
             scaleX: o.widthMm / 1000 / baseW, scaleY: o.heightMm / 1000 / baseH, scaleZ: 1,
             label: o.label, pxX, pxY, level: o.level,
             ...(o.sillM !== undefined ? { sillM: o.sillM } : {}),
-            ...(o.type === 'door' && o.subtype !== 'Garage' && o.exterior ? { swingSide: 'in' as const } : {}),
+            ...planDoorSwing(o, (mx, my) => toWorld(px(mx, 'x'), px(my, 'y')), yaw, { x: plan.widthMm / 2, y: plan.depthMm / 2 }),
           })
           hung++
         }

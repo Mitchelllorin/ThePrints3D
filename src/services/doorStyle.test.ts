@@ -45,7 +45,8 @@ describe('doorStyle', () => {
     const d = { type: 'door', subtype: 'Suite Entry (20 min)', scaleX: 1 }
     expect(doorStyle(d)).toBe('single')
     expect(isSuiteEntry(d)).toBe(true)
-    expect(doorOrderName(d)).toBe('Suite entry door, 36", 20 min rated, self-closing')
+    expect(doorOrderName(d)).toBe('Suite entry door, 36" LH, 20 min rated, self-closing')
+    expect(doorOrderName({ ...d, swing: 'right' })).toBe('Suite entry door, 36" RH, 20 min rated, self-closing')
     expect(getCatalogItem('suite-entry-door')?.placesAs).toEqual({ type: 'door', subtype: 'Suite Entry (20 min)' })
   })
 })
@@ -126,6 +127,8 @@ describe('doorOrderName', () => {
     expect(doorOrderName(door(36 * IN, 'Pocket'))).toBe('Pocket door frame kit + slab, 36"')
     expect(doorOrderName(door(72 * IN, 'Patio Slider'))).toBe(`Patio slider, 6'-0"`)
     expect(doorOrderName(door(48 * IN, 'Bifold'))).toBe('Bifold closet door, 48"')
+    expect(doorOrderName(door(32 * IN, 'Hinged Single'))).toBe('Door, 32" LH')
+    expect(doorOrderName({ ...door(32 * IN, 'Hinged Single'), swing: 'right' })).toBe('Door, 32" RH')
     expect(doorOrderName({ type: 'sofa', scaleX: 1 })).toBeNull()
   })
 })

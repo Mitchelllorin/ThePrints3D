@@ -83,6 +83,12 @@ export interface PlanOpening {
   sillM?: number
   /** An outside door swings in; a garage door rolls up. */
   exterior?: boolean
+  /** A hinged door: a point (plan mm) in the room it opens into. Left out, an
+   *  outside door opens into the building and an inside one keeps the default. */
+  swingInto?: { x: number; y: number }
+  /** A hinged door: a point (plan mm) nearer the jamb the hinges go on, most
+   *  often the corner it opens back against. */
+  hingeNear?: { x: number; y: number }
   /** Stairs only: the length of the run. */
   runMm?: number
 }
@@ -218,8 +224,14 @@ export function planHouse(program: HouseProgram): HouseLayout {
   const room = (name: string, level: number, x1: number, y1: number, x2: number, y2: number) =>
     rooms.push({ name, level, x1, y1, x2, y2 })
 
-  const door = (label: string, size: { w: number; h: number }, x: number, y: number, along: 'x' | 'y', level: number, subtype = 'Hinged Single', exterior = false) =>
-    openings.push({ type: 'door', subtype, label, x: along === 'x' ? x : cx(x), y: along === 'x' ? cy(y) : y, along, widthMm: size.w, heightMm: size.h, level, exterior })
+  /** `into`: a point in the room it opens into. `hinge`: a point nearer its hinge jamb. */
+  const door = (label: string, size: { w: number; h: number }, x: number, y: number, along: 'x' | 'y', level: number, subtype = 'Hinged Single', exterior = false,
+    into?: { x: number; y: number }, hinge?: { x: number; y: number }) =>
+    openings.push({
+      type: 'door', subtype, label, x: along === 'x' ? x : cx(x), y: along === 'x' ? cy(y) : y, along, widthMm: size.w, heightMm: size.h, level, exterior,
+      ...(into ? { swingInto: into } : {}),
+      ...(hinge ? { hingeNear: hinge } : {}),
+    })
   const win = (label: string, size: { w: number; h: number; sill: number }, x: number, y: number, along: 'x' | 'y', level: number) =>
     openings.push({ type: 'window', subtype: 'Single-hung', label, x: along === 'x' ? x : cx(x), y: along === 'x' ? cy(y) : y, along, widthMm: size.w, heightMm: size.h, level, sillM: size.sill })
   /** Windows spread evenly along a stretch of outside wall. */
@@ -247,7 +259,8 @@ export function planHouse(program: HouseProgram): HouseLayout {
       const name = `Bedroom ${bedNo++}`
       room(name, level, a, 0, b, hy0)
       if (i > 0) wallX(a, 0, hy0, level)
-      door(name, DOOR.interior, nearCorner(a, DOOR.interior), hy0, 'x', level)
+      door(name, DOOR.interior, nearCorner(a, DOOR.interior), hy0, 'x', level, 'Hinged Single', false,
+        { x: nearCorner(a, DOOR.interior), y: hy0 / 2 }, { x: a, y: hy0 })
       windows(name, WIN.bedroom, b - a >= 14 * FT ? 2 : 1, a, b, 0, 'x', level)
     }
     if (wing.front === 0 && x1 > fStart) room('Den', level, fStart, 0, x1, hy0)
@@ -263,26 +276,30 @@ export function planHouse(program: HouseProgram): HouseLayout {
     // Back row: bath, any spare bedrooms, then the primary at the far end.
     const bathB = x0 + BATH_W
     room('Bath', level, x0, hy1, bathB, D)
-    door('Bath', DOOR.bath, nearCorner(x0, DOOR.bath), hy1, 'x', level)
+    door('Bath', DOOR.bath, nearCorner(x0, DOOR.bath), hy1, 'x', level, 'Hinged Single', false,
+      { x: nearCorner(x0, DOOR.bath), y: (hy1 + D) / 2 }, { x: x0, y: hy1 })
     win('Bath', WIN.bath, (x0 + bathB) / 2, D, 'x', level)
     wallX(bathB, hy1, D, level)
     let x = bathB
     for (let i = 0; i < wing.back; i++) {
       const name = `Bedroom ${bedNo++}`
       room(name, level, x, hy1, x + BED_MIN, D)
-      door(name, DOOR.interior, nearCorner(x, DOOR.interior), hy1, 'x', level)
+      door(name, DOOR.interior, nearCorner(x, DOOR.interior), hy1, 'x', level, 'Hinged Single', false,
+        { x: nearCorner(x, DOOR.interior), y: (hy1 + D) / 2 }, { x, y: hy1 })
       win(name, WIN.bedroom, x + BED_MIN / 2, D, 'x', level)
       wallX(x + BED_MIN, hy1, D, level)
       x += BED_MIN
     }
     const primEnd = wing.ensuite ? x1 - ENSUITE_W : x1
     room('Primary bedroom', level, x, hy1, primEnd, D)
-    door('Primary bedroom', DOOR.interior, nearCorner(x, DOOR.interior), hy1, 'x', level)
+    door('Primary bedroom', DOOR.interior, nearCorner(x, DOOR.interior), hy1, 'x', level, 'Hinged Single', false,
+      { x: nearCorner(x, DOOR.interior), y: (hy1 + D) / 2 }, { x, y: hy1 })
     windows('Primary bedroom', WIN.bedroom, primEnd - x >= 16 * FT ? 2 : 1, x, primEnd, D, 'x', level)
     if (wing.ensuite) {
       room('Ensuite', level, primEnd, hy1, x1, D)
       wallX(primEnd, hy1, D, level)
-      door('Ensuite', DOOR.bath, primEnd, nearCorner(hy1, DOOR.bath), 'y', level)
+      door('Ensuite', DOOR.bath, primEnd, nearCorner(hy1, DOOR.bath), 'y', level, 'Hinged Single', false,
+        { x: (primEnd + x1) / 2, y: nearCorner(hy1, DOOR.bath) }, { x: primEnd, y: hy1 })
       win('Ensuite', WIN.bath, (primEnd + x1) / 2, D, 'x', level)
     }
     wallY(hy1, x0, x1, level)
@@ -318,15 +335,16 @@ export function planHouse(program: HouseProgram): HouseLayout {
       wallY(hy1, 0, powB, 0)
       wallX(mudB, hy1, D, 0)
       wallX(powB, hy1, D, 0)
-      door('Laundry', DOOR.bath, mudB / 2, hy1, 'x', 0)
-      door('Powder room', DOOR.bath, (mudB + powB) / 2, hy1, 'x', 0)
+      door('Laundry', DOOR.bath, mudB / 2, hy1, 'x', 0, 'Hinged Single', false, { x: mudB / 2, y: (hy1 + D) / 2 })
+      door('Powder room', DOOR.bath, (mudB + powB) / 2, hy1, 'x', 0, 'Hinged Single', false, { x: (mudB + powB) / 2, y: (hy1 + D) / 2 })
       win('Powder room', WIN.bath, (mudB + powB) / 2, D, 'x', 0)
       const kA = powB
       win('Kitchen', WIN.kitchen, kA + 4 * FT, D, 'x', 0)
       door('Patio door', DOOR.patio, Math.max(kA + 8 * FT + DOOR.patio.w / 2, W - 4 * FT - DOOR.patio.w / 2), D, 'x', 0, 'Patio Slider', true)
       win('Dining', WIN.living, W, hy1 + (D - hy1) / 2, 'y', 0)
       // Door out of the mudroom: into the garage, or outside.
-      door(hasGarage ? 'Door to garage' : 'Side door', hasGarage ? DOOR.garage : DOOR.entry, 0, hy1 + (D - hy1) / 2, 'y', 0, 'Hinged Single', !hasGarage)
+      door(hasGarage ? 'Door to garage' : 'Side door', hasGarage ? DOOR.garage : DOOR.entry, 0, hy1 + (D - hy1) / 2, 'y', 0, 'Hinged Single', !hasGarage,
+        hasGarage ? { x: 4 * FT, y: hy1 + (D - hy1) / 2 } : undefined)
       // ── Upper floor ──
       bedroomWing(0, W, 1, true)
     } else {
@@ -340,10 +358,11 @@ export function planHouse(program: HouseProgram): HouseLayout {
       room('Kitchen / dining', 0, lauB, hy1, a, D)
       wallY(hy1, 0, lauB, 0)
       wallX(lauB, hy1, D, 0)
-      door('Laundry', DOOR.interior, lauB / 2, hy1, 'x', 0)
+      door('Laundry', DOOR.interior, lauB / 2, hy1, 'x', 0, 'Hinged Single', false, { x: lauB / 2, y: (hy1 + D) / 2 })
       win('Kitchen', WIN.kitchen, lauB + 4 * FT, D, 'x', 0)
       door('Patio door', DOOR.patio, a - 2 * FT - DOOR.patio.w / 2, D, 'x', 0, 'Patio Slider', true)
-      door(hasGarage ? 'Door to garage' : 'Side door', hasGarage ? DOOR.garage : DOOR.entry, 0, hy1 + (D - hy1) / 2, 'y', 0, 'Hinged Single', !hasGarage)
+      door(hasGarage ? 'Door to garage' : 'Side door', hasGarage ? DOOR.garage : DOOR.entry, 0, hy1 + (D - hy1) / 2, 'y', 0, 'Hinged Single', !hasGarage,
+        hasGarage ? { x: 4 * FT, y: hy1 + (D - hy1) / 2 } : undefined)
       if (!hasGarage) win('Living', WIN.living, 0, hy0 / 2, 'y', 0)
       // ── The bedroom side ──
       bedroomWing(a, W, 0, false)
@@ -395,7 +414,11 @@ export function planHouse(program: HouseProgram): HouseLayout {
   if (mirror) {
     const mx = (x: number) => W - x
     for (const w of walls) { w.x1 = mx(w.x1); w.x2 = mx(w.x2) }
-    for (const o of openings) o.x = mx(o.x)
+    for (const o of openings) {
+      o.x = mx(o.x)
+      if (o.swingInto) o.swingInto = { ...o.swingInto, x: mx(o.swingInto.x) }
+      if (o.hingeNear) o.hingeNear = { ...o.hingeNear, x: mx(o.hingeNear.x) }
+    }
     for (const r of rooms) { const a = mx(r.x2), b = mx(r.x1); r.x1 = a; r.x2 = b }
     if (garage) garage.attach.side = 'right'
     if (garageRect) garageRect = { ...garageRect, x1: W, x2: W + (garageRect.x2 - garageRect.x1) }

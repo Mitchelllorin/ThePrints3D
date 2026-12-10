@@ -28,6 +28,7 @@ import { placementPose, roomEdgeWalls, type PlanTransform, type PlanWall } from 
 import ObjectModel from './ObjectModels'
 import DoorLeaves from './DoorLeaves'
 import { doorStyle } from '../../services/doorStyle'
+import { hingeSide, swingFace } from '../../services/doorSwing'
 import { useSceneConfig } from '../../store/useSceneConfig'
 import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
 import type { PlacedObject } from '../../types'
@@ -49,6 +50,10 @@ interface DragState {
  *  every render so it survives the procedural model rebuilding its materials,
  *  and restores full opacity when toggled off. The same look as the wall X-ray,
  *  applied uniformly to any object (procedural model or plain box). */
+/** How far a picked door's leaf stands open (about 40°): enough to read the
+ *  hand and the swing from any angle, not so far it sits in the next room. */
+const DOOR_AJAR = Math.PI * 0.22
+
 function XRay({ on, children }: { on: boolean; children: React.ReactNode }) {
   const ref = useRef<THREE.Group>(null)
   useLayoutEffect(() => {
@@ -392,8 +397,11 @@ export default function PlacedObjectsLayer() {
                   ) : isDoubleDoor ? (
                     // Two leaves, each half the opening, with a reveal where
                     // they meet — the pair reads as a pair from any angle.
+                    // Picked, both stand part open, so the swing shows.
                     [-1, 1].map((side) => (
-                      <mesh key={side} position={[(side * w) / 4, 0, 0]}>
+                      <group key={side} position={[(side * w) / 2, 0, 0]}
+                        rotation={[0, selected ? side * swingFace(obj) * DOOR_AJAR : 0, 0]}>
+                      <mesh position={[(-side * w) / 4, 0, 0]}>
                         <boxGeometry args={[w / 2 - 0.012, h, boxD]} />
                         <meshStandardMaterial
                           color={color}
@@ -405,7 +413,27 @@ export default function PlacedObjectsLayer() {
                         />
                         {!obj.transparent && <Edges color={color} lineWidth={2.5} />}
                       </mesh>
+                      </group>
                     ))
+                  ) : style === 'single' ? (
+                    // A hinged leaf. Picked, it stands part open on its hinges,
+                    // so the hand and the swing you set are there to see: the
+                    // flat slab looked the same whichever way the door went.
+                    <group position={[(hingeSide(obj) * w) / 2, 0, 0]}
+                      rotation={[0, selected ? hingeSide(obj) * swingFace(obj) * DOOR_AJAR : 0, 0]}>
+                      <mesh position={[(-hingeSide(obj) * w) / 2, 0, 0]} castShadow={false} receiveShadow={false}>
+                        <boxGeometry args={[w, h, boxD]} />
+                        <meshStandardMaterial
+                          color={color}
+                          roughness={0.6}
+                          metalness={0.05}
+                          transparent
+                          opacity={obj.transparent ? 0.18 : 0.8}
+                          depthWrite={!obj.transparent}
+                        />
+                        {!obj.transparent && <Edges color={color} lineWidth={2.5} />}
+                      </mesh>
+                    </group>
                   ) : (
                     <mesh castShadow={!isOpening} receiveShadow={!isOpening}>
                       <boxGeometry args={[w, h, boxD]} />

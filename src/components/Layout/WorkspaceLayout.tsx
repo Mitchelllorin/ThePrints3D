@@ -38,6 +38,8 @@ import { sharePicture } from '../../services/sharePicture'
 import { solveStair, stairIssues, stairShapeFromSubtype } from '../../services/stairs'
 import { getCatalogItem } from '../../data/objectCatalog'
 import { objectsLikeThis, wallsLikeThis } from '../../services/typical'
+import { doorStyle, isHinged } from '../../services/doorStyle'
+import { handLabel } from '../../services/doorSwing'
 import { sheetSizeText } from '../../services/calibrationCheck'
 import { useAppStore } from '../../store/useAppStore'
 import { useUISettingsStore } from '../../store/useUISettingsStore'
@@ -998,6 +1000,26 @@ export default function WorkspaceLayout() {
     }
     return null
   }, [editSelected, placedObjects, typDrawing])
+  /**
+   * HAND AND SWING for a picked hinged door, on the rail beside Rotate. They
+   * were only in the Specs card, behind ⋯, so every door went in as a left
+   * hand opening in. Two taps: LH ↔ RH, In ↔ Out. A pair has no hand.
+   */
+  const doorSwingEdit = useMemo(() => {
+    if (editSelected?.kind !== 'object') return null
+    const o = placedObjects.find((x) => x.id === editSelected.id)
+    if (!o) return null
+    const style = doorStyle(o)
+    if (!isHinged(style)) return null
+    const right = o.swing === 'right'
+    const out = o.swingSide === 'out'
+    return {
+      hand: style === 'double' ? null : handLabel(o),
+      out,
+      flipHand: () => updatePlacedObject(o.id, { swing: right ? 'left' : 'right' }),
+      flipSide: () => updatePlacedObject(o.id, { swingSide: out ? 'in' : 'out' }),
+    }
+  }, [editSelected, placedObjects, updatePlacedObject])
   /** The fire separation the selected wall is, if any (multi-family layouts set it). */
   const wallRating = useMemo(() => {
     if (editSelected?.kind !== 'wall' || !typDrawing) return null
@@ -1874,6 +1896,28 @@ export default function WorkspaceLayout() {
                       <span style={{ fontSize: 12, fontWeight: 700 }}>90°</span>
                     </button>
                   )}
+                </div>
+              </div>
+            )}
+
+            {doorSwingEdit && (
+              <div className={styles.editRailGroup}>
+                <span className={styles.editRailCaption}>Swing</span>
+                <div className={styles.editRailPair}>
+                  {doorSwingEdit.hand && (
+                    <button className={styles.editRailBtn}
+                      aria-label={`${doorSwingEdit.hand === 'LH' ? 'Left' : 'Right'} hand. Tap for ${doorSwingEdit.hand === 'LH' ? 'right' : 'left'} hand`}
+                      title="Hand: from the side it opens toward, which side the hinges are on"
+                      onClick={doorSwingEdit.flipHand}>
+                      <span style={{ fontSize: 13, fontWeight: 700 }}>{doorSwingEdit.hand}</span>
+                    </button>
+                  )}
+                  <button className={styles.editRailBtn}
+                    aria-label={`Swings ${doorSwingEdit.out ? 'out' : 'in'}. Tap to swing ${doorSwingEdit.out ? 'in' : 'out'}`}
+                    title="Which side of the wall it opens to"
+                    onClick={doorSwingEdit.flipSide}>
+                    <span style={{ fontSize: 13, fontWeight: 700 }}>{doorSwingEdit.out ? 'Out' : 'In'}</span>
+                  </button>
                 </div>
               </div>
             )}

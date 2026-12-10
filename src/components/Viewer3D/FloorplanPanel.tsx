@@ -2439,18 +2439,22 @@ export default function FloorplanPanel() {
                   "LH" alone leaves the leaf pointing whichever way the drawing
                   happened to be drawn; the two rows together give LH in, LH
                   out, RH in, RH out — the four doors that exist. Both redraw
-                  the plan arc, which is where this gets read. */}
+                  the plan arc, which is where this gets read. The hand is read
+                  as a prehung door is ordered (services/doorSwing): from the
+                  side it opens toward. A pair hinges on both jambs: no hand. */}
+              {selectedDoorStyle !== 'double' && (
               <div className={styles.propRow}>
                 <span className={styles.propLabel}>Hand</span>
                 <div className={styles.btnRow}>
                   <button className={(selectedObject.swing ?? 'left') === 'left' ? styles.action : styles.secondary}
                     onClick={() => updatePlacedObject(selectedObject.id, { swing: 'left' })}
-                    title="Hinged on the left jamb, seen from this side">LH</button>
+                    title="Left hand: standing on the side it opens toward, the hinges are on your left">LH</button>
                   <button className={selectedObject.swing === 'right' ? styles.action : styles.secondary}
                     onClick={() => updatePlacedObject(selectedObject.id, { swing: 'right' })}
-                    title="Hinged on the right jamb, seen from this side">RH</button>
+                    title="Right hand: standing on the side it opens toward, the hinges are on your right">RH</button>
                 </div>
               </div>
+              )}
               <div className={styles.propRow}>
                 <span className={styles.propLabel}>Opens</span>
                 <div className={styles.btnRow}>

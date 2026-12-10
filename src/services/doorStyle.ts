@@ -115,12 +115,14 @@ export function bifoldLeaves(widthM: number): number {
  * every door as "door" told the yard nothing: a pocket door is a frame kit and
  * a slab, a patio door is a unit, and every one of them is bought by size.
  */
-export function doorOrderName(obj: { type: string; subtype?: string; scaleX: number }): string | null {
+export function doorOrderName(obj: { type: string; subtype?: string; scaleX: number; swing?: 'left' | 'right' }): string | null {
   const style = doorStyle(obj)
   if (!style) return null
   const inches = Math.round(doorWidthM(obj) / 0.0254)
   const ftIn = `${Math.floor(inches / 12)}'-${inches % 12}"`
-  if (isSuiteEntry(obj)) return `Suite entry door, ${inches}", 20 min rated, self-closing`
+  // A prehung single is bought by its hand: a left and a right are two lines.
+  const hand = obj.swing === 'right' ? 'RH' : 'LH'
+  if (isSuiteEntry(obj)) return `Suite entry door, ${inches}" ${hand}, 20 min rated, self-closing`
   switch (style) {
     case 'pocket': return `Pocket door frame kit + slab, ${inches}"`
     case 'patio': return `Patio slider, ${ftIn}`
@@ -128,6 +130,6 @@ export function doorOrderName(obj: { type: string; subtype?: string; scaleX: num
     case 'bifold': return `Bifold closet door, ${inches}"`
     case 'garage': return `Garage door, ${ftIn}`
     case 'double': return `Door pair, ${inches}"`
-    case 'single': return `Door, ${inches}"`
+    case 'single': return `Door, ${inches}" ${hand}`
   }
 }

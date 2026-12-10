@@ -45,7 +45,10 @@ export function measureEpoch(): number { return epoch }
 const SPARE_PX = 3
 /** How big this plate is at each tier. */
 export function measurePlate(c: PlateContent): Record<1 | 2 | 3, Size> {
-  const key = JSON.stringify(c)
+  // The words only. It is handed the whole plate source, 3D object and all,
+  // and stringifying that walked the part's scene graph every frame (and threw
+  // on a door whose leaf hangs in a group of its own).
+  const key = JSON.stringify([c.title, c.figure, c.fields])
   const hit = sizeCache.get(key)
   if (hit) return hit
   const frame = (w: number, lines: number): Size => ({

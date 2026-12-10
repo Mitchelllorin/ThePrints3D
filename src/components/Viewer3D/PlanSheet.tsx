@@ -29,6 +29,7 @@ import { useAppStore } from '../../store/useAppStore'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { usePrintDrop } from '../../services/printPlane'
 import { doorStyle, doorWidthM, bifoldLeaves } from '../../services/doorStyle'
+import { hingeSide, swingFace } from '../../services/doorSwing'
 import { useWallPlans } from './useWallPlans'
 import { getCatalogItem } from '../../data/objectCatalog'
 import type { PlacedObject } from '../../types'
@@ -185,7 +186,7 @@ export default function PlanSheet() {
       }
 
       // Hinged. `face` is which side of the wall the leaf sweeps into.
-      const face = (obj.swingSide ?? 'in') === 'in' ? 1 : -1
+      const face = swingFace(obj)
       const leafAt = (hinge: number, sign: number, reach: number) => {
         const arc: [number, number, number][] = []
         for (let i = 0; i <= 20; i++) {
@@ -203,7 +204,7 @@ export default function PlanSheet() {
         const k = lw * 0.7   // each leaf at 45°
         const pairOff = (jamb: number, dir: number): [number, number, number][] =>
           [at(jamb, 0), at(jamb + dir * k, face * k), at(jamb + dir * 2 * k, 0)]
-        const hinge = (obj.swing ?? 'left') === 'left' ? -1 : 1
+        const hinge = hingeSide(obj)
         const bars = n === 2
           ? [pairOff(hinge * w / 2, -hinge)]
           : [pairOff(-w / 2, 1), pairOff(w / 2, -1)]
@@ -214,11 +215,7 @@ export default function PlanSheet() {
       // hanging one big slab.
       const leaves = style === 'double'
         ? [leafAt(-w / 2, 1, w / 2), leafAt(w / 2, -1, w / 2)]
-        : [leafAt(
-            (obj.swing ?? 'left') === 'left' ? -w / 2 : w / 2,
-            (obj.swing ?? 'left') === 'left' ? 1 : -1,
-            w,
-          )]
+        : [leafAt(hingeSide(obj) * w / 2, -hingeSide(obj), w)]
       return { key: obj.id, jambs, bars: [] as [number, number, number][][], leaves }
     }), [placedObjects, activeLevel])
 
