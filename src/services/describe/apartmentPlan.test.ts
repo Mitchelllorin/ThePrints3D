@@ -136,7 +136,99 @@ describe('planApartment', () => {
   })
 })
 
+describe('planApartment, an L of two wings', () => {
+  const L = { ...base, suitesPerFloor: 11, shape: 'L' as const }
+  const W = (12 + 2 * 24 + 62) * FT, H = (62 + 2 * 24 + 12) * FT
+
+  it('joins two wings at a corner: six outside walls a storey, a floor and a roof area per wing', () => {
+    const p = planApartment(L)
+    expect(p.shape).toBe('L')
+    expect(p.widthMm).toBeCloseTo(W)
+    expect(p.depthMm).toBeCloseTo(H)
+    expect(p.outlineMm).toHaveLength(6)
+    expect(p.rects).toHaveLength(2)
+    for (let lv = 2; lv <= 4; lv++) expect(p.walls.filter((w) => w.level === lv && w.kind === 'shell')).toHaveLength(6)
+    expect(p.walls.filter((w) => w.level === 1 && w.kind === 'foundation')).toHaveLength(0)
+    for (let lv = 0; lv <= 4; lv++) expect(p.floors.filter((f) => f.level === lv)).toHaveLength(2)
+    // Nothing is laid out in the inside corner, where there is no building.
+    const outside = (x: number, y: number) => x < W - 62 * FT && y > 62 * FT
+    expect(p.walls.some((w) => outside((w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2))).toBe(false)
+    expect(p.openings.some((o) => outside(o.x, o.y))).toBe(false)
+    expect(p.rooms.some((r) => outside((r.x1 + r.x2) / 2, (r.y1 + r.y2) / 2))).toBe(false)
+  })
+
+  it('lays out the suites round the corridor, one on the outside corner', () => {
+    const p = planApartment(L)
+    expect(p.totalSuites).toBe(44)
+    const l1 = p.rooms.filter((r) => r.level === 1 && r.name.startsWith('Suite')).map((r) => r.name)
+    expect(l1).toHaveLength(11)
+    expect(new Set(l1).size).toBe(11)
+    expect(l1[0]).toBe('Suite 101')
+    // The corner suite: two outside walls, a window on each.
+    const corner = p.rooms.find((r) => r.level === 1 && r.x2 === W && r.y1 === 0)!
+    expect(p.openings.filter((o) => o.level === 1 && o.type === 'window' && o.label.startsWith(corner.name))).toHaveLength(2)
+    // Every suite has its 20 min entry door.
+    expect(p.openings.filter((o) => o.level === 1 && o.subtype === 'Suite Entry (20 min)')).toHaveLength(11)
+    // An odd number is what an L lays out; an even ask is rounded up and said.
+    const even = planApartment({ ...L, suitesPerFloor: 10 })
+    expect(even.totalSuites / 4).toBe(11)
+    expect(even.summary.some((s) => /odd numbers/.test(s))).toBe(true)
+  })
+
+  it('puts an exit stair at the end of each wing and the elevator and electrical room in the inside corner', () => {
+    const p = planApartment(L)
+    const stairs = p.openings.filter((o) => o.type === 'stairs' && o.level === 1)
+    expect(stairs.map((o) => o.along).sort()).toEqual(['x', 'y'])
+    // At least half the diagonal apart (BCBC 3.4.2.3; need not exceed 9 m with a corridor).
+    expect(Math.hypot(stairs[0].x - stairs[1].x, stairs[0].y - stairs[1].y)).toBeGreaterThan(9000)
+    for (let lv = 0; lv <= 4; lv++) {
+      const elec = p.rooms.filter((r) => r.level === lv && r.name === 'Electrical room')
+      expect(elec).toHaveLength(1)
+      expect(elec[0].x2).toBeCloseTo(W - 34 * FT)
+      expect(p.openings.filter((o) => o.level === lv && o.type === 'elevator')).toHaveLength(1)
+    }
+    // Both stairs reached through a vestibule on every parkade level, the elevator too.
+    expect(p.rooms.filter((r) => r.level === 0 && /Vestibule/.test(r.name))).toHaveLength(2)
+    expect(p.rooms.filter((r) => r.level === 0 && r.name === 'Elevator vestibule')).toHaveLength(1)
+  })
+
+  it('turns the corridor round the corner with no dead end, and reports the walk to an exit', () => {
+    const p = planApartment(L)
+    const corr = p.walls.filter((w) => w.level === 2 && w.kind === 'corridor')
+    expect(corr).toHaveLength(4)
+    // Wing A's corridor meets wing B's: the outer walls meet at the corner.
+    expect(corr.some((w) => w.y1 === 28 * FT && w.x2 === W - 28 * FT)).toBe(true)
+    expect(corr.some((w) => w.x1 === W - 28 * FT && w.y1 === 28 * FT)).toBe(true)
+    expect(p.maxTravelM).toBeGreaterThan(10)
+    expect(p.maxTravelM).toBeLessThan(45)
+    expect(p.summary.some((s) => /within the 45 m/.test(s))).toBe(true)
+  })
+})
+
+describe('the walk to an exit stair', () => {
+  it('warns when a long bar runs past 45 m sprinklered (BCBC 3.4.2.5.(1)(c))', () => {
+    expect(planApartment(base).maxTravelM).toBeLessThan(45)
+    const long = planApartment({ ...base, suitesPerFloor: 30 })
+    expect(long.maxTravelM).toBeGreaterThan(45)
+    expect(long.summary.some((s) => /over the 45 m/.test(s))).toBe(true)
+  })
+})
+
 describe('Describe it, multi-family', () => {
+  it('builds an L from the words: the outline is the drawn project', () => {
+    let spec = parseDescription('L-shaped four storey apartment over a parkade, 11 suites a floor')
+    expect(spec.aptShape).toBe('L')
+    expect(spec.shape).toBeUndefined()
+    expect(isApartment(spec)).toBe(true)
+    for (let i = 0; i < 20; i++) {
+      const q = nextQuestion(spec)
+      if (!q) break
+      spec = answerQuestion(spec, q.id, q.suggested || q.options?.[0]?.value || '')
+    }
+    const b = toBuild(spec)
+    expect(b.apartment!.plan.shape).toBe('L')
+    expect(b.drawn.outline).toHaveLength(6)
+  })
   it('asks the building questions, then builds the parkade and the wood storeys', () => {
     let spec = parseDescription('four storey apartment over a concrete podium with 8 suites a floor')
     expect(isApartment(spec)).toBe(true)
@@ -156,7 +248,11 @@ describe('Describe it, multi-family', () => {
     const spec = parseDescription('apartment building')
     expect(nextQuestion(spec)?.id).toBe('apt-storeys')
     const s2 = answerQuestion(answerQuestion(spec, 'apt-storeys', '3'), 'parkade', '0')
-    expect(nextQuestion(s2)?.id).toBe('suites')
+    expect(nextQuestion(s2)?.id).toBe('apt-shape')
+    const sL = answerQuestion(s2, 'apt-shape', 'L')
+    expect(nextQuestion(sL)?.id).toBe('suites')
+    // An L comes in odd numbers: one suite on the outside corner.
+    expect(nextQuestion(sL)?.options?.every((o) => +o.value % 2 === 1)).toBe(true)
     const s3 = answerQuestion(spec, 'parkade', '3')
     expect(s3.parkadeLevels).toBe(3)
   })

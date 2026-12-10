@@ -222,6 +222,7 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
   const items: SummaryItem[] = [
     { key: 'apt-storeys', step: 'building', text: spec.aptStoreys ? `${spec.aptStoreys} wood storey${spec.aptStoreys > 1 ? 's' : ''}` : 'Storeys', filled: !!spec.aptStoreys },
     { key: 'parkade', step: 'building', text: parkadeText(spec.parkadeLevels), filled: spec.parkadeLevels !== undefined },
+    { key: 'apt-shape', step: 'building', text: spec.aptShape === 'L' ? 'L-shaped, two wings' : spec.aptShape === 'bar' ? 'One straight wing' : 'Shape', filled: !!spec.aptShape },
     { key: 'suites', step: 'building', text: per ? `${per} suites a floor` : 'Suites a floor', filled: !!per },
   ]
   items.push({
@@ -276,6 +277,7 @@ export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
     parkadeLevels: spec.parkadeLevels ?? 1,
     suitesPerFloor: suitesPerFloorOf(spec) ?? 8,
     suiteRooms: spec.layout !== 'shell',
+    shape: spec.aptShape === 'L' ? 'L' : 'bar',
     shellThicknessMm: (spec.studSize === '2x4' ? 3.5 : spec.studSize === '2x8' ? 7.25 : 5.5) * MM_PER_IN,
   })
 }
@@ -356,10 +358,22 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
     return {
       id: 'suites', step: 'building', kind: 'choice',
       prompt: 'How many suites on each floor?',
-      because: 'Half on each side of a corridor down the middle, 24 x 28 each; the building is sized from them.',
-      options: ['4', '6', '8', '10', '12', '16'].map((v) => ({ value: v, label: v })),
-      suggested: '8',
+      because: spec.aptShape === 'L'
+        ? 'Both sides of the corridor round the L, 24 x 28 each, and one on the outside corner, so an L comes in odd numbers; the wings are sized from them.'
+        : 'Half on each side of a corridor down the middle, 24 x 28 each; the building is sized from them.',
+      options: (spec.aptShape === 'L' ? ['7', '9', '11', '13', '15', '19'] : ['4', '6', '8', '10', '12', '16']).map((v) => ({ value: v, label: v })),
+      suggested: spec.aptShape === 'L' ? '11' : '8',
       current: suitesPerFloorOf(spec) ? String(suitesPerFloorOf(spec)) : undefined,
+    }
+  }
+  if (key === 'apt-shape') {
+    return {
+      id: 'apt-shape', step: 'building', kind: 'choice',
+      prompt: 'One straight wing, or two wings in an L?',
+      because: 'Same corridor and suites either way. An L puts a stair at the end of each wing, the elevator and electrical room in the inside corner, and a corner suite on the outside corner.',
+      options: [{ value: 'bar', label: 'One straight wing' }, { value: 'L', label: 'L, two wings' }],
+      suggested: 'bar',
+      current: spec.aptShape,
     }
   }
   if (key === 'layout' && isApartment(spec)) {
@@ -648,6 +662,7 @@ export function answerQuestion(spec: DescribeSpec, id: string, value: string): D
     case 'layout': next.layout = v === 'shell' ? 'shell' : 'rooms'; return next
     case 'apt-storeys': { const n = +v; if (n >= 1 && n <= 6) { next.aptStoreys = n; next.buildingType = next.buildingType ?? 'apartment' } return next }
     case 'parkade': { const n = +v; if (n >= 0 && n <= 4) { next.parkadeLevels = n; next.buildingType = next.buildingType ?? 'apartment' } return next }
+    case 'apt-shape': { if (v === 'bar' || v === 'L') next.aptShape = v; return next }
     case 'suites': { const n = +v; if (n >= 2 && n <= 40) { next.suitesPerFloor = n; delete next.suitesTotal } return next }
   }
   const cm = /^opening-count-(\d+)$/.exec(id)
@@ -858,6 +873,8 @@ function toApartmentBuild(spec: DescribeSpec): DescribeBuild {
     wallTypeKey: spec.parkadeLevels === 0 ? wood : 'concrete',
     floor: 'slab',
     name,
+    // An L is one outline, not a house box with a wing: no beam packs at a join.
+    ...(plan.shape === 'L' ? { outline: plan.outlineMm } : {}),
   }
   const roofType = spec.roofType ?? 'flat'
   const roof = { element: ROOF_ELEMENT[roofType], pitch: `${roofType === 'flat' ? 0 : spec.pitch ?? 4}:12` }

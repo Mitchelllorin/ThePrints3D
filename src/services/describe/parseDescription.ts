@@ -108,6 +108,9 @@ export interface DescribeSpec {
   parkadeLevels?: number
   /** Multi-family: suites on each storey ("8 suites a floor"). */
   suitesPerFloor?: number
+  /** Multi-family: one straight wing, or two joined in an L ("L-shaped
+   *  apartment", "two wings"). The plan lays out either; nothing is drawn. */
+  aptShape?: 'bar' | 'L'
   /** Multi-family: suites in all ("32 units"), when said instead of per floor. */
   suitesTotal?: number
   /** Words that carry meaning we could not place. Shown, never guessed at. */
@@ -392,6 +395,10 @@ export function parseDescription(raw: string): DescribeSpec {
     r.take(/\b(?:(?:on|over|above)\s+)?(?:an?\s+|the\s+)?(?:concrete\s+)?(?:podium|parkade|underground\s+parking|parking\s+garage|concrete\s+base)\b/, () => { spec.parkadeLevels = spec.parkadeLevels ?? 1 })
     r.take(/\b(\d{1,2})\s+(?:suites?|units?|apartments?|doors?)\s+(?:a|per|each|on\s+each|every)\s+(?:floor|storey|story|level)\b/, (m) => { spec.suitesPerFloor = +m[1] })
     r.take(/\b(\d{1,3})\s+(?:suites?|units?)\b/, (m) => { spec.suitesTotal = +m[1] })
+    // An L of two wings is still a corridor of suites: the plan lays it out.
+    // T, U and courtyard shapes are not laid out; those stay drawn.
+    r.take(/\b(?:an?\s+)?(?:l\s*-?\s*shaped?|l\s+plan|two\s+wings?|2\s+wings?)\b/, () => { spec.aptShape = 'L' })
+    r.take(/\b(?:1|one|single|a)\s+(?:straight\s+)?wing\b|\bstraight\s+(?:bar|block|building)\b|\bdouble\s*-?\s*loaded\s+bar\b/, () => { spec.aptShape = spec.aptShape ?? 'bar' })
     // "wood frame" on a mid-rise is the default; take it so it is not unclear.
     r.take(/\b(?:wood\s*-?\s*frame(?:d)?|stick\s*-?\s*built)\b/, () => {})
   }

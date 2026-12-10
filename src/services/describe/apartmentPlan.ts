@@ -69,6 +69,13 @@ export interface ApartmentProgram {
   balconies?: boolean
   /** Outside wall thickness, so inside walls end on the shell's centreline. */
   shellThicknessMm: number
+  /**
+   * bar: one double-loaded wing, a stair at each end. L: two wings joined at
+   * a corner, a stair at the far end of each, the elevator and the electrical
+   * room in the inside corner, a corner suite on the outside corner. Same
+   * corridor, same suites, turned. Bar unless 'L'.
+   */
+  shape?: 'bar' | 'L'
 }
 
 export type AptWallKind =
@@ -117,8 +124,17 @@ export interface AptBalcony {
 }
 
 export interface ApartmentLayout {
+  shape: 'bar' | 'L'
+  /** The bounding box: outside face to outside face. */
   widthMm: number
   depthMm: number
+  /** The outside face, corner by corner, clockwise from the top-left (mm). */
+  outlineMm: Array<{ x: number; y: number }>
+  /** The footprint as rectangles: one for a bar, two for an L. */
+  rects: Array<{ x1: number; y1: number; x2: number; y2: number }>
+  /** The longest walk from a suite door to an exit stair door along the
+   *  corridor, metres (BCBC 3.4.2.4.(2), 3.4.2.5.(1)(c): 45 m sprinklered). */
+  maxTravelM: number
   /** Levels from the bottom up: the parkade levels first, then the wood storeys. */
   levels: number
   /** Parkade levels under Level 1. */
@@ -154,6 +170,10 @@ const ELEC_W = 6 * FT
 const ELEC_D = 8 * FT
 /** It sits this far behind the lobby line, clear of the elevator and the stair door. */
 const ELEC_Y = LOBBY_D + 4 * FT
+/** An L's inside corner: the elevator's part of it, from the corridor. */
+const CORE_ELEV_D = 14 * FT
+/** Sprinklered: the walk from a suite door to an exit (BCBC 3.4.2.5.(1)(c)). */
+const TRAVEL_MAX_M = 45
 const BED_W = 12 * FT
 const BED_D = 13 * FT
 const BATH_W = 8 * FT
@@ -182,19 +202,50 @@ const WIN = {
 export const APT_MAX_WOOD = 6
 export const APT_MAX_PARKADE = 4
 
+type Pt = { x: number; y: number }
+/** A local frame: u along `eu`, v along `ev`, from `o`. */
+interface Frame { o: Pt; eu: Pt; ev: Pt }
+const at = (f: Frame, u: number, v: number): Pt => ({ x: f.o.x + u * f.eu.x + v * f.ev.x, y: f.o.y + u * f.eu.y + v * f.ev.y })
+const axisOf = (d: Pt): 'x' | 'y' => (Math.abs(d.x) > 0.5 ? 'x' : 'y')
+const slide = (f: Frame, du: number): Frame => ({ ...f, o: at(f, du, 0) })
+
 export function planApartment(p: ApartmentProgram): ApartmentLayout {
+  const L = p.shape === 'L'
   const wood = Math.max(1, Math.min(APT_MAX_WOOD, Math.round(p.woodStoreys)))
   const parkade = Math.max(0, Math.min(APT_MAX_PARKADE, Math.round(p.parkadeLevels ?? (p.podium ? 1 : 0))))
-  const per = Math.max(2, Math.min(40, Math.round(p.suitesPerFloor)))
-  const nFront = Math.ceil(per / 2)
-  const nBack = per - nFront
-  const W = 2 * BAY + nFront * SUITE_W
+  const per = Math.max(L ? 7 : 2, Math.min(40, Math.round(p.suitesPerFloor)))
   const D = 2 * SUITE_D + CORRIDOR
-  // The back row has one suite fewer when the count is odd: those suites are wider.
-  const backW = (W - 2 * BAY) / nBack
   const s = p.shellThicknessMm / 2
   const firstWood = parkade
   const levels = parkade + wood
+  const cy1 = SUITE_D          // wing A's corridor, front face line
+  const cy2 = SUITE_D + CORRIDOR
+  const xL = BAY
+
+  // ── The footprint. ──
+  // A bar: suites from xL to xR, front row and back row.
+  // An L: wing A along the top as far as the corner square (the last D x D),
+  // wing B down from it on the right. kA suites in wing A's back row, kB in
+  // wing B's west row; the front and east rows have one more each where they
+  // run past the inside corner, and the outside corner is one suite.
+  const nFront = Math.ceil(per / 2)
+  const nBack = per - nFront
+  const kA = Math.max(1, Math.round((per - 3) / 4))
+  const kB = Math.max(1, Math.round((per - 3 - 2 * kA) / 2))
+  const W = L ? BAY + kA * SUITE_W + D : 2 * BAY + nFront * SUITE_W
+  const H = L ? D + kB * SUITE_W + BAY : D
+  const cx0 = W - D, cx1 = W - SUITE_D - CORRIDOR   // the L's inside corner, x
+  const xR = L ? cx1 : W - BAY
+  const backW = L ? SUITE_W : (W - 2 * BAY) / nBack
+  const outlineMm: Pt[] = L
+    ? [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: cx0, y: H }, { x: cx0, y: D }, { x: 0, y: D }]
+    : [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: D }, { x: 0, y: D }]
+  const centre: Pt[] = L
+    ? [{ x: s, y: s }, { x: W - s, y: s }, { x: W - s, y: H - s }, { x: cx0 + s, y: H - s }, { x: cx0 + s, y: D - s }, { x: s, y: D - s }]
+    : [{ x: s, y: s }, { x: W - s, y: s }, { x: W - s, y: D - s }, { x: s, y: D - s }]
+  const rects = L
+    ? [{ x1: 0, y1: 0, x2: W, y2: D }, { x1: cx0, y1: D, x2: W, y2: H }]
+    : [{ x1: 0, y1: 0, x2: W, y2: D }]
 
   const walls: AptWall[] = []
   const openings: PlanOpening[] = []
@@ -202,17 +253,15 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
   const floors: AptFloor[] = []
   const balconies: AptBalcony[] = []
   const withBalconies = p.balconies !== false
-
-  const cy1 = SUITE_D          // corridor, front face line
-  const cy2 = SUITE_D + CORRIDOR
-  const xL = BAY, xR = W - BAY // the suites run between these
   const pName = (lv: number) => `P${parkade - lv}`
 
-  type Pt = { x: number; y: number }
+  const wall = (a: Pt, b: Pt, level: number, kind: AptWallKind) => walls.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, level, kind })
+  const room = (name: string, level: number, a: Pt, b: Pt) =>
+    rooms.push({ name, level, x1: Math.min(a.x, b.x), y1: Math.min(a.y, b.y), x2: Math.max(a.x, b.x), y2: Math.max(a.y, b.y) })
   /** `into`: a point in the room it opens into. `hinge`: a point nearer its hinge jamb. */
-  const door = (x: number, y: number, along: 'x' | 'y', level: number, d: { w: number; h: number }, label: string, subtype = 'Hinged Single', exterior = false, into?: Pt, hinge?: Pt) =>
+  const door = (q: Pt, along: 'x' | 'y', level: number, d: { w: number; h: number }, label: string, subtype = 'Hinged Single', exterior = false, into?: Pt, hinge?: Pt) =>
     openings.push({
-      type: 'door', subtype, label, x, y, along, widthMm: d.w, heightMm: d.h, level,
+      type: 'door', subtype, label, x: q.x, y: q.y, along, widthMm: d.w, heightMm: d.h, level,
       ...(exterior ? { exterior: true } : {}),
       ...(into ? { swingInto: into } : {}),
       ...(hinge ? { hingeNear: hinge } : {}),
@@ -220,191 +269,283 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
   // EXITS SWING THE WAY YOU LEAVE: into the stair, and out of the building at
   // grade. Every outside door used to open in, as a house's does.
   const OUT = 1000
-  const win = (x: number, y: number, along: 'x' | 'y', level: number, w: { w: number; h: number; sill: number }, label: string) =>
-    openings.push({ type: 'window', subtype: 'Single Hung', label, x, y, along, widthMm: w.w, heightMm: w.h, level, sillM: w.sill })
-  const SIDES = [[s, xL, 'west'], [xR, W - s, 'east']] as const
-  const shell = (lv: number, kind: AptWallKind) => walls.push(
-    { x1: s, y1: s, x2: W - s, y2: s, level: lv, kind },
-    { x1: W - s, y1: s, x2: W - s, y2: D - s, level: lv, kind },
-    { x1: W - s, y1: D - s, x2: s, y2: D - s, level: lv, kind },
-    { x1: s, y1: D - s, x2: s, y2: s, level: lv, kind },
-  )
+  const win = (q: Pt, along: 'x' | 'y', level: number, w: { w: number; h: number; sill: number }, label: string) =>
+    openings.push({ type: 'window', subtype: 'Single Hung', label, x: q.x, y: q.y, along, widthMm: w.w, heightMm: w.h, level, sillM: w.sill })
+  const shell = (lv: number, kind: AptWallKind) => centre.forEach((a, i) => wall(a, centre[(i + 1) % centre.length], lv, kind))
+  const levelFloors = (lv: number, kind: AptFloor['kind']) => rects.forEach((r) => floors.push({ level: lv, ...r, kind }))
+
+  // ── The end bays: an exit stair at the back of each, and at the front the
+  // lobby (wing A's), storage, or (a bar's far end) the elevator. ──
+  // u runs in from the end wall, v from the bay's front to its back.
+  type Bay = { f: Frame; side: string; front: 'lobby' | 'storage' | 'elevator' }
+  const bays: Bay[] = L
+    ? [
+        { f: { o: { x: 0, y: 0 }, eu: { x: 1, y: 0 }, ev: { x: 0, y: 1 } }, side: 'west', front: 'lobby' },
+        { f: { o: { x: W, y: H }, eu: { x: 0, y: -1 }, ev: { x: -1, y: 0 } }, side: 'south', front: 'storage' },
+      ]
+    : [
+        { f: { o: { x: 0, y: 0 }, eu: { x: 1, y: 0 }, ev: { x: 0, y: 1 } }, side: 'west', front: 'lobby' },
+        { f: { o: { x: W, y: 0 }, eu: { x: -1, y: 0 }, ev: { x: 0, y: 1 } }, side: 'east', front: 'elevator' },
+      ]
+  const uc = (s + BAY) / 2
 
   // ── Every level: the stairs, the elevator and the electrical room, stacked. ──
+  const elevAt: Pt = L ? { x: (cx0 + cx1) / 2, y: cy2 + CORE_ELEV_D / 2 } : { x: W - BAY / 2, y: LOBBY_D / 2 }
   for (let lv = 0; lv < levels; lv++) {
-    for (const [, , side] of SIDES) {
-      const [x1, x2] = side === 'west' ? [s, xL] : [xR, W - s]
-      const cx = (x1 + x2) / 2
+    for (const { f, side } of bays) {
       if (lv < levels - 1) {
-        openings.push({ type: 'stairs', subtype: 'Straight', label: `Exit stair (${side})`, x: cx, y: D - STAIR_D / 2, along: 'y', widthMm: STAIR_W, heightMm: 0, level: lv, runMm: STAIR_RUN })
+        const q = at(f, uc, D - STAIR_D / 2)
+        openings.push({ type: 'stairs', subtype: 'Straight', label: `Exit stair (${side})`, x: q.x, y: q.y, along: axisOf(f.ev), widthMm: STAIR_W, heightMm: 0, level: lv, runMm: STAIR_RUN })
       }
-      rooms.push({ name: `Exit stair (${side})`, level: lv, x1, y1: D - STAIR_D, x2, y2: D })
+      room(`Exit stair (${side})`, lv, at(f, 0, D - STAIR_D), at(f, BAY, D))
     }
-    openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: W - BAY / 2, y: LOBBY_D / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv })
-    // The electrical room, against the east outside wall between the elevator
-    // and the stair. A service room for electrical equipment the Safety
+    openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: elevAt.x, y: elevAt.y, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv })
+    // The electrical room. A service room for electrical equipment the Safety
     // Standards Act puts in one is a 1 h fire separation (BCBC 3.6.2.1.(6)),
     // so its door is 45 min (Table 3.1.8.4) and self-closing (3.1.8.13).
-    const ex = W - s - ELEC_W
-    walls.push(
-      { x1: ex, y1: ELEC_Y, x2: W - s, y2: ELEC_Y, level: lv, kind: 'service' },
-      { x1: ex, y1: ELEC_Y, x2: ex, y2: ELEC_Y + ELEC_D, level: lv, kind: 'service' },
-      { x1: ex, y1: ELEC_Y + ELEC_D, x2: W - s, y2: ELEC_Y + ELEC_D, level: lv, kind: 'service' },
-    )
-    door(ex, ELEC_Y + ELEC_D / 2, 'y', lv, DOOR.interior, lv < parkade ? `Electrical room door (${pName(lv)})` : 'Electrical room door', '45 min rated', false,
-      { x: ex + ELEC_W / 2, y: ELEC_Y + ELEC_D / 2 }, { x: ex, y: ELEC_Y })
-    rooms.push({ name: 'Electrical room', level: lv, x1: ex, y1: ELEC_Y, x2: W - s, y2: ELEC_Y + ELEC_D })
+    const elecLabel = lv < parkade ? `Electrical room door (${pName(lv)})` : 'Electrical room door'
+    if (L) {
+      // In the inside corner, off wing B's corridor, behind the elevator.
+      const ex = cx1 - ELEC_W, ey = cy2 + CORE_ELEV_D
+      wall({ x: ex, y: ey }, { x: cx1, y: ey }, lv, 'service')
+      wall({ x: ex, y: ey }, { x: ex, y: D }, lv, 'service')
+      if (lv < firstWood) {
+        wall({ x: cx1, y: ey }, { x: cx1, y: D }, lv, 'service')
+        wall({ x: ex, y: D }, { x: cx1, y: D }, lv, 'service')
+      }
+      door({ x: cx1, y: ey + 4 * FT }, 'y', lv, DOOR.interior, elecLabel, '45 min rated', false,
+        { x: cx1 - ELEC_W / 2, y: ey + 4 * FT }, { x: cx1, y: ey })
+      room('Electrical room', lv, { x: ex, y: ey }, { x: cx1, y: D })
+    } else {
+      // Against the east outside wall, between the elevator and the stair.
+      const f = bays[1].f
+      wall(at(f, s + ELEC_W, ELEC_Y), at(f, s, ELEC_Y), lv, 'service')
+      wall(at(f, s + ELEC_W, ELEC_Y), at(f, s + ELEC_W, ELEC_Y + ELEC_D), lv, 'service')
+      wall(at(f, s + ELEC_W, ELEC_Y + ELEC_D), at(f, s, ELEC_Y + ELEC_D), lv, 'service')
+      door(at(f, s + ELEC_W, ELEC_Y + ELEC_D / 2), axisOf(f.ev), lv, DOOR.interior, elecLabel, '45 min rated', false,
+        at(f, s + ELEC_W / 2, ELEC_Y + ELEC_D / 2), at(f, s + ELEC_W, ELEC_Y))
+      room('Electrical room', lv, at(f, s, ELEC_Y), at(f, s + ELEC_W, ELEC_Y + ELEC_D))
+    }
   }
 
   // ── The parkade: P1 under Level 1, down to the deepest. ──
   for (let lv = 0; lv < parkade; lv++) {
     const P = pName(lv)
-    floors.push({ level: lv, x1: 0, y1: 0, x2: W, y2: D, kind: lv === 0 ? 'slab' : 'suspended-slab' })
+    levelFloors(lv, lv === 0 ? 'slab' : 'suspended-slab')
     // The deepest level's outside walls are the drawn project.
     if (lv > 0) shell(lv, 'foundation')
-    for (const [, , side] of SIDES) {
-      const [x1, x2] = side === 'west' ? [s, xL] : [xR, W - s]
-      const inner = side === 'west' ? xL : xR
-      const cx = (x1 + x2) / 2
+    for (const { f, side, front } of bays) {
       const vy = D - STAIR_D - VEST
       // The stair core, cast: an exit separation rated as the 2 h floor above
       // it (BCBC 3.4.4.1; 3.2.2.82 and 3.2.1.2 rate those floors 2 h). Its
       // door is 1.5 h (Table 3.1.8.4).
-      walls.push({ x1, y1: D - STAIR_D, x2, y2: D - STAIR_D, level: lv, kind: 'exit-core' })
-      walls.push({ x1: inner, y1: D - STAIR_D, x2: inner, y2: D - s, level: lv, kind: 'exit-core' })
-      door(cx, D - STAIR_D, 'x', lv, DOOR.exit, `Exit stair door (${side}, ${P})`, '1.5 h rated', false,
-        { x: cx, y: D - STAIR_D / 2 }, { x: side === 'west' ? x1 : x2, y: D - STAIR_D })
+      wall(at(f, s, D - STAIR_D), at(f, BAY, D - STAIR_D), lv, 'exit-core')
+      wall(at(f, BAY, D - STAIR_D), at(f, BAY, D - s), lv, 'exit-core')
+      door(at(f, uc, D - STAIR_D), axisOf(f.eu), lv, DOOR.exit, `Exit stair door (${side}, ${P})`, '1.5 h rated', false,
+        at(f, uc, D - STAIR_D / 2), at(f, s, D - STAIR_D))
       // The vestibule in front of it: from a storage garage to a stair that
       // serves the storeys above, through a vestibule at least 1.8 m long
       // (3.3.5.4.(1), 3.3.5.7.(4)). The garage is separated from the other
       // occupancies by 1.5 h (3.3.5.6), so this door is 1 h.
-      walls.push({ x1, y1: vy, x2, y2: vy, level: lv, kind: 'vestibule' })
-      walls.push({ x1: inner, y1: vy, x2: inner, y2: D - STAIR_D, level: lv, kind: 'vestibule' })
-      door(cx, vy, 'x', lv, DOOR.exit, `Stair vestibule door (${side}, ${P})`, '1 h rated', false,
-        { x: cx, y: vy + VEST / 2 }, { x: side === 'west' ? x1 : x2, y: vy })
-      rooms.push({ name: `Vestibule (${side})`, level: lv, x1, y1: vy, x2, y2: D - STAIR_D })
+      wall(at(f, s, vy), at(f, BAY, vy), lv, 'vestibule')
+      wall(at(f, BAY, vy), at(f, BAY, D - STAIR_D), lv, 'vestibule')
+      door(at(f, uc, vy), axisOf(f.eu), lv, DOOR.exit, `Stair vestibule door (${side}, ${P})`, '1 h rated', false,
+        at(f, uc, vy + VEST / 2), at(f, s, vy))
+      room(`Vestibule (${side})`, lv, at(f, 0, vy), at(f, BAY, D - STAIR_D))
+      if (front === 'elevator') {
+        // The elevator, through a vestibule too.
+        wall(at(f, BAY, LOBBY_D), at(f, s, LOBBY_D), lv, 'vestibule')
+        wall(at(f, BAY, s), at(f, BAY, LOBBY_D), lv, 'vestibule')
+        door(at(f, BAY / 2, LOBBY_D), axisOf(f.eu), lv, DOOR.exit, `Elevator vestibule door (${P})`, '1 h rated', false,
+          at(f, BAY / 2, LOBBY_D / 2), at(f, BAY, LOBBY_D))
+        room('Elevator vestibule', lv, at(f, 0, 0), at(f, BAY, LOBBY_D))
+      }
     }
-    // The elevator, through a vestibule too.
-    walls.push({ x1: xR, y1: LOBBY_D, x2: W - s, y2: LOBBY_D, level: lv, kind: 'vestibule' })
-    walls.push({ x1: xR, y1: s, x2: xR, y2: LOBBY_D, level: lv, kind: 'vestibule' })
-    door(W - BAY / 2, LOBBY_D, 'x', lv, DOOR.exit, `Elevator vestibule door (${P})`, '1 h rated', false,
-      { x: W - BAY / 2, y: LOBBY_D / 2 }, { x: xR, y: LOBBY_D })
-    rooms.push({ name: 'Elevator vestibule', level: lv, x1: xR, y1: 0, x2: W, y2: LOBBY_D })
-    rooms.push({ name: `Parkade ${P}`, level: lv, x1: xL, y1: 0, x2: xR, y2: D })
+    if (L) {
+      // The elevator in the inside corner, through a vestibule.
+      const ey = cy2 + CORE_ELEV_D
+      wall({ x: cx0, y: cy2 }, { x: cx1, y: cy2 }, lv, 'vestibule')
+      wall({ x: cx1, y: cy2 }, { x: cx1, y: ey }, lv, 'vestibule')
+      wall({ x: cx0, y: cy2 }, { x: cx0, y: ey }, lv, 'vestibule')
+      wall({ x: cx0, y: ey }, { x: cx1 - ELEC_W, y: ey }, lv, 'vestibule')
+      door({ x: (cx0 + cx1) / 2, y: cy2 }, 'x', lv, DOOR.exit, `Elevator vestibule door (${P})`, '1 h rated', false,
+        { x: (cx0 + cx1) / 2, y: cy2 + CORE_ELEV_D / 2 }, { x: cx0, y: cy2 })
+      room('Elevator vestibule', lv, { x: cx0, y: cy2 }, { x: cx1, y: ey })
+      room(`Parkade ${P}`, lv, { x: xL, y: 0 }, { x: cx0, y: D })
+      room(`Parkade ${P}`, lv, { x: cx0, y: D }, { x: W, y: H - BAY })
+    } else {
+      room(`Parkade ${P}`, lv, { x: xL, y: 0 }, { x: xR, y: D })
+    }
     // P1 is where the ramp comes down from the street.
-    if (lv === parkade - 1) door(W / 2, 0, 'x', lv, DOOR.parkade, 'Parkade gate (ramp from grade)', 'Garage', true)
+    if (lv === parkade - 1) door({ x: (L ? cx0 : W) / 2, y: 0 }, 'x', lv, DOOR.parkade, 'Parkade gate (ramp from grade)', 'Garage', true)
   }
+
+  // ── The suites. ──
+  // A suite in its own frame: u along its outside wall, v in from it to the
+  // corridor (dv). Bedroom on the outside wall at u = 0; bathroom by the entry
+  // on the corridor wall. `entryU` sets the entry for a corner suite whose
+  // corridor wall is mostly another suite's: the bath goes beside it.
+  let n = 0
+  const suiteDoors: Pt[] = []
+  const suite = (f: Frame, wu: number, dv: number, lv: number, ground: boolean, L1: number, opts: { entryU?: number; sideWindow?: boolean } = {}) => {
+    n++
+    const name = `Suite ${L1}${String(n).padStart(2, '0')}`
+    const au = axisOf(f.eu), av = axisOf(f.ev)
+    room(name, lv, at(f, 0, 0), at(f, wu, dv))
+    const bathU0 = opts.entryU !== undefined ? opts.entryU + DOOR.suite.w / 2 + 6 * IN : wu - BATH_W
+    const entryU = opts.entryU ?? bathU0 - DOOR.suite.w / 2 - 6 * IN
+    // The entry off the corridor, beside the bath. It opens into the suite,
+    // hinged by the bath wall so it folds back against it. Rows facing each
+    // other across the corridor are mirror images, so one is left hand and
+    // the other right; each door flips on the edit rail.
+    door(at(f, entryU, dv), au, lv, DOOR.suite, `${name} entry`, 'Suite Entry (20 min)', false,
+      at(f, entryU, dv / 2), at(f, bathU0, dv))
+    suiteDoors.push(at(f, entryU, dv))
+    // The outside wall: the bedroom window, and the living room's window,
+    // or its slider out to the patio (Level 1) or balcony (above).
+    win(at(f, BED_W / 2, 0), au, lv, WIN.bedroom, `${name} bedroom window`)
+    if (opts.sideWindow) win(at(f, wu, dv / 2), av, lv, WIN.bedroom, `${name} side window`)
+    const livingU = BED_W + (wu - BED_W) / 2
+    if (withBalconies) {
+      door(at(f, livingU, 0), au, lv, DOOR.slider, `${name} ${ground ? 'patio' : 'balcony'} door`, 'Patio Slider', true)
+      // Level 1 gets a patio each; Level 2 a balcony each, stacked to the top.
+      if (ground || lv === firstWood + 1) {
+        const a = at(f, BED_W + BALC_END, s), b = at(f, wu - BALC_END, s)
+        balconies.push({
+          level: lv, x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+          depthMm: BALC_D, kind: ground ? 'patio' : 'wood', guard: 'picket', stack: !ground, suite: name,
+        })
+      }
+    } else {
+      win(at(f, livingU, 0), au, lv, WIN.living, `${name} living window`)
+    }
+    if (!p.suiteRooms) return
+    // Bedroom on the outside wall.
+    const bedV = s + BED_D
+    wall(at(f, BED_W, s), at(f, BED_W, bedV), lv, 'partition')
+    wall(at(f, 0, bedV), at(f, BED_W, bedV), lv, 'partition')
+    const bedDoorU = BED_W - DOOR.interior.w / 2 - 6 * IN
+    door(at(f, bedDoorU, bedV), au, lv, DOOR.interior, `${name} bedroom door`, 'Hinged Single', false,
+      at(f, bedDoorU, bedV - BED_D / 2), at(f, BED_W, bedV))
+    // Bathroom by the entry, on the corridor wall.
+    const bathV = dv - BATH_D
+    wall(at(f, bathU0, dv), at(f, bathU0, bathV), lv, 'partition')
+    wall(at(f, bathU0, bathV), at(f, bathU0 + BATH_W, bathV), lv, 'partition')
+    if (bathU0 + BATH_W < wu - 1) wall(at(f, bathU0 + BATH_W, dv), at(f, bathU0 + BATH_W, bathV), lv, 'partition')
+    const bathDoorU = bathU0 + DOOR.bath.w / 2 + 6 * IN
+    door(at(f, bathDoorU, bathV), au, lv, DOOR.bath, `${name} bath door`, 'Hinged Single', false,
+      at(f, bathDoorU, bathV + BATH_D / 2), at(f, bathU0, bathV))
+  }
+  /** A row of suites along an outside wall: a fire separation at every boundary. */
+  const row = (f: Frame, bounds: number[], dv: number, lv: number, ground: boolean, L1: number) => {
+    for (const u of bounds) wall(at(f, u, s), at(f, u, dv), lv, 'suite-separation')
+    for (let i = 0; i + 1 < bounds.length; i++) suite(slide(f, bounds[i]), bounds[i + 1] - bounds[i], dv, lv, ground, L1)
+  }
+  const steps = (from: number, k: number, w: number) => Array.from({ length: k + 1 }, (_, i) => from + i * w)
 
   // ── Every wood storey: Level 1 on the podium, up to the top. ──
   for (let lv = firstWood; lv < levels; lv++) {
     const ground = lv === firstWood
-    const L = lv - firstWood + 1
+    const L1 = lv - firstWood + 1
+    n = 0
     if (lv > 0) {
       // The outside walls of a storey above the drawn one.
       shell(lv, 'shell')
       // Level 1's floor is the podium slab: noncombustible, 2 h (3.2.1.2).
-      floors.push({ level: lv, x1: 0, y1: 0, x2: W, y2: D, kind: ground ? 'suspended-slab' : 'joists' })
+      levelFloors(lv, ground ? 'suspended-slab' : 'joists')
     } else {
-      floors.push({ level: 0, x1: 0, y1: 0, x2: W, y2: D, kind: 'slab' })
+      levelFloors(0, 'slab')
     }
 
-    // Corridor walls, end bay to end bay.
-    walls.push({ x1: xL, y1: cy1, x2: xR, y2: cy1, level: lv, kind: 'corridor' })
-    walls.push({ x1: xL, y1: cy2, x2: xR, y2: cy2, level: lv, kind: 'corridor' })
-
-    // Suite separations: across each row, from the outside wall to the corridor.
-    for (let i = 0; i <= nFront; i++) walls.push({ x1: xL + i * SUITE_W, y1: s, x2: xL + i * SUITE_W, y2: cy1, level: lv, kind: 'suite-separation' })
-    for (let i = 0; i <= nBack; i++) walls.push({ x1: xL + i * backW, y1: cy2, x2: xL + i * backW, y2: D - s, level: lv, kind: 'suite-separation' })
-
-    // End bays: the stairs at the back, the lobby at the front left. The
-    // elevator at the front right opens onto the end of the corridor.
-    for (const [, , side] of SIDES) {
-      const [x1, x2] = side === 'west' ? [s, xL] : [xR, W - s]
-      const cx = (x1 + x2) / 2
+    // The end bays.
+    for (const { f, side, front } of bays) {
       // The stair enclosure is an exit separation, rated as the 1 h floor above
       // (3.4.4.1, 3.2.2.51.(2)(a)); its door is 45 min (Table 3.1.8.4).
-      walls.push({ x1, y1: D - STAIR_D, x2, y2: D - STAIR_D, level: lv, kind: 'exit-separation' })
-      door(cx, D - STAIR_D, 'x', lv, DOOR.exit, `Exit stair door (${side})`, '45 min rated', false,
-        { x: cx, y: D - STAIR_D / 2 }, { x: side === 'west' ? x1 : x2, y: D - STAIR_D })
-      win(cx, D, 'x', lv, WIN.stair, `Stair window (${side})`)
-    }
-    walls.push({ x1: s, y1: LOBBY_D, x2: xL, y2: LOBBY_D, level: lv, kind: 'partition' })
-    // Front left: the lobby, with the building's front door on Level 1.
-    rooms.push({ name: ground ? 'Lobby' : 'Storage', level: lv, x1: 0, y1: 0, x2: xL, y2: LOBBY_D })
-    door(xL / 2, LOBBY_D, 'x', lv, DOOR.interior, ground ? 'Lobby door' : 'Storage door', 'Hinged Single', false,
-      { x: xL / 2, y: LOBBY_D / 2 })
-    rooms.push({ name: 'Elevator', level: lv, x1: xR, y1: 0, x2: W, y2: LOBBY_D })
-    if (ground) {
-      door(xL / 2, 0, 'x', lv, DOOR.entry, 'Front entrance', 'Hinged Double', true, { x: xL / 2, y: -OUT })
+      wall(at(f, s, D - STAIR_D), at(f, BAY, D - STAIR_D), lv, 'exit-separation')
+      door(at(f, uc, D - STAIR_D), axisOf(f.eu), lv, DOOR.exit, `Exit stair door (${side})`, '45 min rated', false,
+        at(f, uc, D - STAIR_D / 2), at(f, s, D - STAIR_D))
+      win(at(f, uc, D), axisOf(f.eu), lv, WIN.stair, `Stair window (${side})`)
+      if (front === 'elevator') {
+        room('Elevator', lv, at(f, 0, 0), at(f, BAY, LOBBY_D))
+      } else {
+        const lobby = front === 'lobby' && ground
+        wall(at(f, s, LOBBY_D), at(f, BAY, LOBBY_D), lv, 'partition')
+        room(lobby ? 'Lobby' : 'Storage', lv, at(f, 0, 0), at(f, BAY, LOBBY_D))
+        door(at(f, BAY / 2, LOBBY_D), axisOf(f.eu), lv, DOOR.interior, lobby ? 'Lobby door' : `Storage door${L ? ` (${side})` : ''}`, 'Hinged Single', false,
+          at(f, BAY / 2, LOBBY_D / 2))
+        if (lobby) door(at(f, BAY / 2, 0), axisOf(f.eu), lv, DOOR.entry, 'Front entrance', 'Hinged Double', true, at(f, BAY / 2, -OUT))
+      }
       // At grade each stair lets out to the outside: the exits from the
       // parkade come up and leave here too.
-      door(s, D - STAIR_D / 2, 'y', lv, DOOR.exit, 'Exit door (west)', 'Hinged Single', true,
-        { x: -OUT, y: D - STAIR_D / 2 }, { x: s, y: D })
-      door(W - s, D - STAIR_D / 2, 'y', lv, DOOR.exit, 'Exit door (east)', 'Hinged Single', true,
-        { x: W + OUT, y: D - STAIR_D / 2 }, { x: W - s, y: D })
+      if (ground) {
+        door(at(f, s, D - STAIR_D / 2), axisOf(f.ev), lv, DOOR.exit, `Exit door (${side})`, 'Hinged Single', true,
+          at(f, -OUT, D - STAIR_D / 2), at(f, s, D))
+      }
     }
 
-    // ── The suites, numbered by Level: 101, 102 on Level 1. ──
-    let n = 0
-    const suite = (x1: number, x2: number, front: boolean) => {
-      n++
-      const name = `Suite ${L}${String(n).padStart(2, '0')}`
-      const outY = front ? 0 : D                  // its outside wall
-      const corrY = front ? cy1 : cy2             // its corridor wall
-      const dir = front ? 1 : -1                  // from outside toward the corridor
-      rooms.push({ name, level: lv, x1, y1: Math.min(outY, corrY), x2, y2: Math.max(outY, corrY) })
-      // The entry off the corridor, beside the bath. It opens into the suite,
-      // hinged by the bath wall so it folds back against it. Front and back
-      // rows are mirror images across the corridor, so one row is left hand
-      // and the other right; each door flips on the edit rail.
-      const entryX = x2 - BATH_W - DOOR.suite.w / 2 - 6 * IN
-      door(entryX, corrY, 'x', lv, DOOR.suite, `${name} entry`, 'Suite Entry (20 min)', false,
-        { x: entryX, y: (outY + corrY) / 2 }, { x: x2 - BATH_W, y: corrY })
-      // The outside wall: the bedroom window, and the living room's window,
-      // or its slider out to the patio (Level 1) or balcony (above).
-      win(x1 + BED_W / 2, outY, 'x', lv, WIN.bedroom, `${name} bedroom window`)
-      const livingX = x1 + BED_W + (x2 - x1 - BED_W) / 2
-      if (withBalconies) {
-        door(livingX, outY, 'x', lv, DOOR.slider, `${name} ${ground ? 'patio' : 'balcony'} door`, 'Patio Slider', true)
-        // Level 1 gets a patio each; Level 2 a balcony each, stacked to the top.
-        if (ground || lv === firstWood + 1) {
-          const wy = front ? s : D - s
-          balconies.push({
-            level: lv, x1: x1 + BED_W + BALC_END, y1: wy, x2: x2 - BALC_END, y2: wy,
-            depthMm: BALC_D, kind: ground ? 'patio' : 'wood', guard: 'picket', stack: !ground, suite: name,
-          })
-        }
-      } else {
-        win(livingX, outY, 'x', lv, WIN.living, `${name} living window`)
-      }
-      if (!p.suiteRooms) return
-      // Bedroom on the outside wall.
-      const bedY = (front ? s : D - s) + dir * BED_D
-      walls.push({ x1: x1 + BED_W, y1: front ? s : D - s, x2: x1 + BED_W, y2: bedY, level: lv, kind: 'partition' })
-      walls.push({ x1, y1: bedY, x2: x1 + BED_W, y2: bedY, level: lv, kind: 'partition' })
-      const bedDoorX = x1 + BED_W - DOOR.interior.w / 2 - 6 * IN
-      door(bedDoorX, bedY, 'x', lv, DOOR.interior, `${name} bedroom door`, 'Hinged Single', false,
-        { x: bedDoorX, y: bedY - dir * BED_D / 2 }, { x: x1 + BED_W, y: bedY })
-      // Bathroom by the entry, on the corridor wall.
-      const bathY = corrY - dir * BATH_D
-      walls.push({ x1: x2 - BATH_W, y1: corrY, x2: x2 - BATH_W, y2: bathY, level: lv, kind: 'partition' })
-      walls.push({ x1: x2 - BATH_W, y1: bathY, x2, y2: bathY, level: lv, kind: 'partition' })
-      const bathDoorX = x2 - BATH_W + DOOR.bath.w / 2 + 6 * IN
-      door(bathDoorX, bathY, 'x', lv, DOOR.bath, `${name} bath door`, 'Hinged Single', false,
-        { x: bathDoorX, y: bathY + dir * BATH_D / 2 }, { x: x2 - BATH_W, y: bathY })
+    if (!L) {
+      // Corridor walls, end bay to end bay.
+      wall({ x: xL, y: cy1 }, { x: xR, y: cy1 }, lv, 'corridor')
+      wall({ x: xL, y: cy2 }, { x: xR, y: cy2 }, lv, 'corridor')
+      // The suites, numbered by Level: 101, 102 on Level 1.
+      row({ o: { x: 0, y: 0 }, eu: { x: 1, y: 0 }, ev: { x: 0, y: 1 } }, steps(xL, nFront, SUITE_W), SUITE_D, lv, ground, L1)
+      row({ o: { x: 0, y: D }, eu: { x: 1, y: 0 }, ev: { x: 0, y: -1 } }, steps(xL, nBack, backW), SUITE_D, lv, ground, L1)
+    } else {
+      const ex = W - SUITE_D   // wing B's corridor, east face
+      // Wing A's corridor runs from the west stair to the corner, where it
+      // turns down wing B to the south stair: no dead end (3.3.1.9).
+      wall({ x: xL, y: cy1 }, { x: ex, y: cy1 }, lv, 'corridor')
+      wall({ x: xL, y: cy2 }, { x: cx0, y: cy2 }, lv, 'corridor')
+      wall({ x: cx1, y: cy2 }, { x: cx1, y: H - BAY }, lv, 'corridor')
+      wall({ x: ex, y: cy1 }, { x: ex, y: H - BAY }, lv, 'corridor')
+      // The inside corner: the elevator open to the corridor, the electrical
+      // room behind it, storage beside that.
+      const ey = cy2 + CORE_ELEV_D
+      wall({ x: cx0, y: ey }, { x: cx1 - ELEC_W, y: ey }, lv, 'partition')
+      room('Elevator', lv, { x: cx0, y: cy2 }, { x: cx1, y: ey })
+      room('Storage', lv, { x: cx0, y: ey }, { x: cx1 - ELEC_W, y: D })
+      door({ x: (cx0 + cx1 - ELEC_W) / 2, y: ey }, 'x', lv, DOOR.interior, 'Storage door (corner)', 'Hinged Single', false,
+        { x: (cx0 + cx1 - ELEC_W) / 2, y: (ey + D) / 2 })
+      // The suites, round the building: wing A's front row, the corner suite,
+      // down wing B's east row, wing B's west row, wing A's back row.
+      row({ o: { x: 0, y: 0 }, eu: { x: 1, y: 0 }, ev: { x: 0, y: 1 } }, [...steps(xL, kA, SUITE_W), cx1], SUITE_D, lv, ground, L1)
+      suite({ o: { x: cx1, y: 0 }, eu: { x: 1, y: 0 }, ev: { x: 0, y: 1 } }, W - cx1, SUITE_D, lv, ground, L1,
+        { entryU: CORRIDOR / 2, sideWindow: true })
+      row({ o: { x: W, y: 0 }, eu: { x: 0, y: 1 }, ev: { x: -1, y: 0 } }, [cy1, ...steps(D, kB, SUITE_W)], SUITE_D, lv, ground, L1)
+      row({ o: { x: cx0, y: 0 }, eu: { x: 0, y: 1 }, ev: { x: 1, y: 0 } }, steps(D, kB, SUITE_W), SUITE_D, lv, ground, L1)
+      row({ o: { x: 0, y: D }, eu: { x: 1, y: 0 }, ev: { x: 0, y: -1 } }, steps(xL, kA, SUITE_W), SUITE_D, lv, ground, L1)
     }
-    for (let i = 0; i < nFront; i++) suite(xL + i * SUITE_W, xL + (i + 1) * SUITE_W, true)
-    for (let i = 0; i < nBack; i++) suite(xL + i * backW, xL + (i + 1) * backW, false)
   }
 
-  const totalSuites = per * wood
+  // ── The walk from each suite door to the nearer exit stair door, along the
+  // corridor (BCBC 3.4.2.4.(2) measures from the suite's egress door). ──
+  const exits = bays.map(({ f }) => at(f, uc, D - STAIR_D))
+  const mid = cy1 + CORRIDOR / 2
+  const walk = (q: Pt): number => {
+    if (!L) return Math.min(...exits.map((e) => Math.abs(q.x - e.x) + Math.abs(mid - e.y) + Math.abs(q.y - mid)))
+    const jx = cx1 + CORRIDOR / 2                     // wing B's corridor, centre line
+    const onB = q.y > cy2 + 1
+    const toJ = onB ? Math.abs(q.x - jx) + (q.y - mid) : Math.abs(q.y - mid) + (jx - q.x)
+    const west = exits[0], south = exits[1]
+    const toWest = onB ? toJ + (jx - west.x) + Math.abs(west.y - mid) : Math.abs(q.y - mid) + (q.x - west.x) + Math.abs(west.y - mid)
+    const toSouth = onB ? Math.abs(q.x - jx) + Math.abs(south.y - q.y) + Math.abs(south.x - jx) : toJ + Math.abs(south.y - mid) + Math.abs(south.x - jx)
+    return Math.min(toWest, toSouth)
+  }
+  const maxTravelM = Math.round(Math.max(0, ...suiteDoors.map(walk)) / 100) / 10
+
+  const totalSuites = (L ? 2 * kA + 2 * kB + 3 : per) * wood
+  const perFloor = totalSuites / wood
   const ft = (mm: number) => Math.round(mm / FT)
   const summary = [
-    `${wood} wood storey${wood === 1 ? '' : 's'}, Level 1 to Level ${wood}${parkade ? `, over ${parkade} level${parkade === 1 ? '' : 's'} of underground parking (P1${parkade > 1 ? ` to P${parkade}` : ''})` : ''}, ${ft(W)}' x ${ft(D)}'`,
-    `${per} suites a floor, ${totalSuites} in all; each 24' x 28' with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
-    `${ft(CORRIDOR)}' corridor down the middle, an exit stair at each end, an elevator, an electrical room on every floor`,
+    `${wood} wood storey${wood === 1 ? '' : 's'}, Level 1 to Level ${wood}${parkade ? `, over ${parkade} level${parkade === 1 ? '' : 's'} of underground parking (P1${parkade > 1 ? ` to P${parkade}` : ''})` : ''}, ${L ? `L-shaped, ${ft(W)}' x ${ft(H)}' overall, wings ${ft(D)}' deep` : `${ft(W)}' x ${ft(D)}'`}`,
+    `${perFloor} suites a floor, ${totalSuites} in all; each about 24' x 28' with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
+    `${ft(CORRIDOR)}' corridor ${L ? 'round the L' : 'down the middle'}, an exit stair at each end, an elevator, an electrical room on every floor`,
     'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2), stairs are exit separations (3.4.4.1): set the rated assembly on them',
+    maxTravelM <= TRAVEL_MAX_M
+      ? `Longest walk from a suite door to an exit stair about ${maxTravelM} m: within the 45 m allowed sprinklered (3.4.2.5.(1)(c))`
+      : `Longest walk from a suite door to an exit stair about ${maxTravelM} m: over the 45 m allowed sprinklered (3.4.2.5.(1)(c)). Shorten the ${L ? 'wings' : 'building'} or add a stair`,
   ]
+  if (L && perFloor !== per) summary.push(`Asked for ${per} suites a floor: an L lays out in odd numbers, so it has ${perFloor}`)
   if (withBalconies) {
     summary.push(`A patio off each Level 1 suite${wood > 1 ? `, a balcony off each suite above (Level 2 to Level ${wood}), 1070 mm guard (3.3.1.18); over 610 mm deep they are sprinklered (3.2.5.12.(7))` : ''}`)
   }
@@ -412,5 +553,8 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     summary.push('Level 1 stands on the podium slab: 2 h noncombustible over the parkade (3.2.1.2). Parkade sprinklered below grade (3.3.5.4.(8)); stairs and elevator through 1.8 m vestibules (3.3.5.4.(1), 3.3.5.7.(4))')
     summary.push('The ramp and the parking layout are not drawn: lay them out where the design puts them')
   }
-  return { widthMm: W, depthMm: D, levels, parkadeLevels: parkade, firstWoodLevel: firstWood, walls, openings, rooms, floors, balconies, totalSuites, summary }
+  return {
+    shape: L ? 'L' : 'bar', widthMm: W, depthMm: H, outlineMm, rects, maxTravelM,
+    levels, parkadeLevels: parkade, firstWoodLevel: firstWood, walls, openings, rooms, floors, balconies, totalSuites, summary,
+  }
 }

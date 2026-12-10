@@ -2,6 +2,17 @@ import { describe, it, expect } from 'vitest'
 import { parseDescription } from './parseDescription'
 
 describe('reading a multi-family description', () => {
+  it('reads an L of two wings, and a straight one', () => {
+    for (const t of ['L-shaped apartment, 4 storeys', 'four storey condo in an L shape', 'apartment building with two wings']) {
+      const s = parseDescription(t)
+      expect(s.aptShape).toBe('L')
+      expect(s.shape).toBeUndefined()
+      expect(s.unclear).toEqual([])
+    }
+    expect(parseDescription('4 storey apartment, one straight wing').aptShape).toBe('bar')
+    // A house in an L is still drawn.
+    expect(parseDescription('L shaped house').shape).toBeDefined()
+  })
   it('reads storeys, a podium and suites a floor', () => {
     const s = parseDescription('four storey apartment building over a concrete podium with 8 suites a floor')
     expect(s.buildingType).toBe('apartment')

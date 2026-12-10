@@ -71,6 +71,56 @@ const overlap = (a: Rect, b: Rect) => area({
 })
 
 /**
+ * A floor laid as a squared shape (an L, a T, a U) as rectangles, so its
+ * ceiling stops where the building turns the corner instead of roofing the
+ * yard inside it. A plain box, or a shape drawn at an angle, is null: it keeps
+ * the one rectangle it always had.
+ */
+export function squaredShapeRects(f: TracedLine): Rect[] | null {
+  if (!f.shape || f.shape.length < 4) return null
+  const pts = f.shape.map(([fx, fy]) => ({ x: f.x1 + fx * (f.x2 - f.x1), y: f.y1 + fy * (f.y2 - f.y1) }))
+  const EPS = 1e-6
+  const squared = pts.every((a, i) => {
+    const b = pts[(i + 1) % pts.length]
+    return Math.abs(a.x - b.x) < EPS || Math.abs(a.y - b.y) < EPS
+  })
+  if (!squared) return null
+  const uniq = (v: number[]) => [...new Set(v.map((n) => Math.round(n * 1e6) / 1e6))].sort((a, b) => a - b)
+  const xs = uniq(pts.map((q) => q.x)), ys = uniq(pts.map((q) => q.y))
+  const inside = (x: number, y: number) => {
+    let k = false
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const a = pts[i], b = pts[j]
+      if ((a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) k = !k
+    }
+    return k
+  }
+  // Each band between two y lines, as runs of cells inside; a run the same
+  // width as the one above it carries on down as one rectangle.
+  const out: Rect[] = []
+  let open: Rect[] = []
+  for (let j = 0; j + 1 < ys.length; j++) {
+    const cy = (ys[j] + ys[j + 1]) / 2
+    const runs: Array<[number, number]> = []
+    for (let i = 0; i + 1 < xs.length; i++) {
+      if (!inside((xs[i] + xs[i + 1]) / 2, cy)) continue
+      const last = runs[runs.length - 1]
+      if (last && last[1] === xs[i]) last[1] = xs[i + 1]
+      else runs.push([xs[i], xs[i + 1]])
+    }
+    const next: Rect[] = []
+    for (const [x1, x2] of runs) {
+      const carry = open.find((r) => r.x1 === x1 && r.x2 === x2)
+      if (carry) { carry.y2 = ys[j + 1]; next.push(carry) } else next.push({ x1, y1: ys[j], x2, y2: ys[j + 1] })
+    }
+    for (const r of open) if (!next.includes(r)) out.push(r)
+    open = next
+  }
+  out.push(...open)
+  return out.length > 1 ? out : null
+}
+
+/**
  * The widest clear span across a room, in plan pixels. Joists run the short
  * way; inside walls running the long way across at least 40% of the room are
  * bearing lines that break the span.
@@ -137,7 +187,8 @@ export interface PlanCeilingsInput {
 export function planCeilings(input: PlanCeilingsInput): CeilingPlan {
   const { walls, mmPerPx, settings } = input
   const structural = input.floors.filter((f) => f.elementType !== CEILING_JOISTS && f.elementType !== CEILING_BOARD)
-  let rooms: Array<Rect & { level: number }> = structural.map((f) => ({ ...norm(f), level: f.level ?? 0 }))
+  let rooms: Array<Rect & { level: number }> = structural.flatMap((f) =>
+    (squaredShapeRects(f) ?? [norm(f)]).map((r) => ({ ...norm(r), level: f.level ?? 0 })))
   if (rooms.length === 0) {
     // No floor laid yet: the box round each storey's walls.
     const levels = [...new Set(walls.map((w) => w.level ?? 0))]

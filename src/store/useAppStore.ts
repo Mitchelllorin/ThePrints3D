@@ -3358,18 +3358,19 @@ export const useAppStore = create<AppState>()(
             } as ParsedWall)
           }
           // Floors: the drawn slab at grade stays; every level above gets its own.
-          for (const fl of plan.floors) {
-            if (fl.level === 0) continue
+          plan.floors.forEach((fl, i) => {
+            if (fl.level === 0) return
             const slab = fl.kind === 'suspended-slab'
+            // An L has two areas a level, one per wing: each its own id.
             s.floorsAreas.push({
-              id: `floor-described-${stamp}-${fl.level}`,
+              id: `floor-described-${stamp}-${fl.level}-${i}`,
               x1: px(fl.x1, 'x'), y1: px(fl.y1, 'y'), x2: px(fl.x2, 'x'), y2: px(fl.y2, 'y'),
               elementType: slab ? 'Concrete Slab' : 'I-Joist',
               size: slab ? '8in' : 'I-Joist',
               material: slab ? 'Concrete' : 'Wood',
               level: fl.level,
             } as TracedLine)
-          }
+          })
           // Patios off Level 1, balconies stacked from Level 2: ordinary
           // balconies the user picks, resizes, retypes or deletes.
           s.balconies = s.balconies.filter((x) => !x.id.startsWith('balcony-described-'))
@@ -3392,6 +3393,12 @@ export const useAppStore = create<AppState>()(
         })
 
         const toWorld = overlayPixelToWorld(st.floorplanOverlay, drawing.rasterWidth ?? 1400, drawing.rasterHeight ?? 900)
+        // An outside door with no room named swings toward the middle of the
+        // wing it is in: an L's bounding box has its middle outside the building.
+        const middleOf = (o: { x: number; y: number }) => {
+          const r = plan.rects.find((q) => o.x >= q.x1 - 1 && o.x <= q.x2 + 1 && o.y >= q.y1 - 1 && o.y <= q.y2 + 1) ?? plan.rects[0]
+          return { x: (r.x1 + r.x2) / 2, y: (r.y1 + r.y2) / 2 }
+        }
         let hung = 0
         for (const o of plan.openings) {
           const pxX = px(o.x, 'x'), pxY = px(o.y, 'y')
@@ -3403,7 +3410,8 @@ export const useAppStore = create<AppState>()(
           if (o.type === 'stairs' || o.type === 'elevator') {
             get().addPlacedObject({
               id: `described-${o.type}-${genId()}`, type: o.type, label: o.label,
-              x: a.x, z: a.z, rotationY: 0,
+              // An L's second wing runs the other way: its stair turns with it.
+              x: a.x, z: a.z, rotationY: o.type === 'stairs' && o.along === 'x' ? Math.PI / 2 : 0,
               scaleX: o.type === 'stairs' ? o.widthMm / 1000 / baseW : 1, scaleY: 1,
               scaleZ: o.type === 'stairs' ? (o.runMm ?? 3600) / 1000 / baseD : 1,
               pxX, pxY, level: o.level,
@@ -3418,7 +3426,7 @@ export const useAppStore = create<AppState>()(
             scaleX: o.widthMm / 1000 / baseW, scaleY: o.heightMm / 1000 / baseH, scaleZ: 1,
             label: o.label, pxX, pxY, level: o.level,
             ...(o.sillM !== undefined ? { sillM: o.sillM } : {}),
-            ...planDoorSwing(o, (mx, my) => toWorld(px(mx, 'x'), px(my, 'y')), yaw, { x: plan.widthMm / 2, y: plan.depthMm / 2 }),
+            ...planDoorSwing(o, (mx, my) => toWorld(px(mx, 'x'), px(my, 'y')), yaw, middleOf(o)),
           })
           hung++
         }
@@ -3430,11 +3438,12 @@ export const useAppStore = create<AppState>()(
           const roof = b.roof
           set((s) => {
             s.roofAreas = s.roofAreas.filter((r) => !r.id.startsWith('auto-'))
-            s.roofAreas.push({
-              id: `roof-described-${stamp}-apt`,
-              x1: px(0, 'x'), y1: px(0, 'y'), x2: px(plan.widthMm, 'x'), y2: px(plan.depthMm, 'y'),
+            // One roof area per wing: a bar is one, an L two.
+            plan.rects.forEach((r, i) => s.roofAreas.push({
+              id: `roof-described-${stamp}-apt${i ? `-${i}` : ''}`,
+              x1: px(r.x1, 'x'), y1: px(r.y1, 'y'), x2: px(r.x2, 'x'), y2: px(r.y2, 'y'),
               elementType: roof.element, size: roof.pitch, material: '', level: plan.levels - 1,
-            } as TracedLine)
+            } as TracedLine))
           })
         }
         get().putCeilingOn()
