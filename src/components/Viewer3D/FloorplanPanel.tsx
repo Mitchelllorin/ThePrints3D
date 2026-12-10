@@ -459,9 +459,12 @@ export default function FloorplanPanel() {
    */
   const drawWalls = () => {
     setTraceStyle('line')
-    setPlanView(true)
-    const aspect = window.innerWidth / Math.max(1, window.innerHeight)
-    setCameraPreset(planViewCamera(overlay, aspect))
+    // Already looking straight down: leave the view as it is (zoomed in on a corner, say).
+    if (!useFloorplanLocalStore.getState().planView) {
+      setPlanView(true)
+      const aspect = window.innerWidth / Math.max(1, window.innerHeight)
+      setCameraPreset(planViewCamera(overlay, aspect))
+    }
     confirmWallType()
   }
 
@@ -1048,7 +1051,7 @@ export default function FloorplanPanel() {
                     e.preventDefault()
                     if (wallNudge.typeAngle(angleDraft)) { setAngleTyping(false); setAngleDraft('') }
                   }}>
-                    <input className={styles.traceBarInput} autoFocus inputMode="decimal" placeholder={`${wallNudge.angleDeg}°`}
+                    <input className={styles.traceBarInput} autoFocus inputMode="decimal" enterKeyHint="done" placeholder={`${wallNudge.angleDeg}°`}
                       value={angleDraft} onChange={(e) => setAngleDraft(e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Escape') { setAngleTyping(false); setAngleDraft('') } }}
                       aria-label="Wall angle in degrees" />
@@ -1209,7 +1212,7 @@ export default function FloorplanPanel() {
                   setHeightTyping(false); setHeightDraft(''); setHeightBad(false)
                 }}>
                 <span>↕</span>
-                <input autoFocus inputMode="decimal" aria-label="Wall height"
+                <input autoFocus inputMode="decimal" enterKeyHint="done" aria-label="Wall height"
                   placeholder={formatMeasureMm(wallHeightM * 1000, activeUnit, lengthFormat)}
                   value={heightDraft}
                   onChange={(e) => { setHeightDraft(e.target.value); setHeightBad(false) }}

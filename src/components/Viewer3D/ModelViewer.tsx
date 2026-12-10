@@ -296,8 +296,9 @@ function OrbitEnabledGuard({ controlsRef, enabled }: {
  * somebody looks at the screen.
  *
  * Rules that keep it from being annoying, which is the real design problem:
- *   • ANY input stops it dead and restarts the clock — pointer, wheel, key.
- *     Touching the model must never fight you.
+ *   • ANY input stops it dead — pointer, wheel, key. Touching the model must
+ *     never fight you. Once you have moved the view yourself it does not come
+ *     back at all (see `handled` below).
  *   • It only starts after a real pause (IDLE_MS), so it cannot creep in between
  *     two deliberate drags.
  *   • Never while the workspace is busy — tracing, calibrating, placing, editing.
@@ -320,22 +321,31 @@ function IdleSpin({ controlsRef, allowed, force }: {
 }) {
   const { gl } = useThree()
   const lastInput = useRef(0)
+  /**
+   * ONCE YOU HAVE HANDLED THE VIEW, IT STAYS WHERE YOU PUT IT. The spin used
+   * to come back after every four-second pause, so a view you had lined up
+   * turned away while you looked at it. It is for the first look now: it
+   * stops for good the first time a finger, the mouse or the wheel moves the
+   * view (the tour's opening line can still ask for it).
+   */
+  const handled = useRef(false)
 
   useEffect(() => {
     const el = gl.domElement
     // performance.now() rather than Date.now(): monotonic, and this only ever
     // measures an elapsed gap.
     const touch = () => { lastInput.current = performance.now() }
+    const handle = () => { handled.current = true; touch() }
     touch()
     const opts = { passive: true } as const
-    el.addEventListener('pointerdown', touch, opts)
+    el.addEventListener('pointerdown', handle, opts)
     el.addEventListener('pointermove', touch, opts)
-    el.addEventListener('wheel', touch, opts)
+    el.addEventListener('wheel', handle, opts)
     window.addEventListener('keydown', touch, opts)
     return () => {
-      el.removeEventListener('pointerdown', touch)
+      el.removeEventListener('pointerdown', handle)
       el.removeEventListener('pointermove', touch)
-      el.removeEventListener('wheel', touch)
+      el.removeEventListener('wheel', handle)
       window.removeEventListener('keydown', touch)
     }
   }, [gl])
@@ -346,7 +356,7 @@ function IdleSpin({ controlsRef, allowed, force }: {
     // A shot is rolling: the director owns the camera. Two things turning it
     // at once is not a slow spin, it is a fight, and it shows up on camera as
     // a drift the storyboard never asked for.
-    const idle = allowed && !cinema.active && (force || performance.now() - lastInput.current > IDLE_MS)
+    const idle = allowed && !cinema.active && (force || (!handled.current && performance.now() - lastInput.current > IDLE_MS))
     if (ctrl.autoRotate !== idle) {
       ctrl.autoRotate = idle
       ctrl.autoRotateSpeed = IDLE_SPIN_SPEED
@@ -443,20 +453,38 @@ function framePrintPreset(
  * footprint settles (after the scale estimate / calibration) — so the plan
  * lands centred and full and the user never has to position it. Edge-triggered
  * per drawing+footprint so it doesn't fight manual camera moves afterwards.
- * Also re-frames when trace mode starts so the print is always in view before
- * the user taps (pan is disabled during active trace, so this is the last
- * chance to guarantee the plan is visible).
+ *
+ * PLAN AND 3D EACH KEEP THEIR OWN VIEW. Going from 3D to Plan and back used to
+ * throw away where you were looking each way: the plan came back framed whole
+ * and the 3D came back at the starting angle. Now each remembers the view you
+ * left it with, for this sheet, and goes back to it; only a sheet it has not
+ * shown before (or one that changed size) is framed fresh.
  */
+type Pose = { position: [number, number, number]; target: [number, number, number] }
 function PrintAutoFrame() {
   const { size } = useThree()
   const drawingId = useAppStore((s) => s.floorplanOverlay.drawingId)
   const scale = useAppStore((s) => s.floorplanOverlay.scale)
   const position = useAppStore((s) => s.floorplanOverlay.position)
-  const traceMode = useFloorplanLocalStore((s) => s.traceMode)
   const planView = useFloorplanLocalStore((s) => s.planView)
   const setCameraPreset = useAppStore((s) => s.setCameraPreset)
   const lastKey = useRef<string | null>(null)
-  const lastFramedForTrace = useRef(false)
+  /** The view each mode was left with, for the sheet named in `sheet`. */
+  const poses = useRef<{ sheet: string; plan?: Pose; '3d'?: Pose }>({ sheet: '' })
+  const mode = useRef<'plan' | '3d'>(planView ? 'plan' : '3d')
+
+  // Where the camera is, kept for the mode it is in. Not while a camera move is
+  // waiting to be applied: that frame's camera is the one being left.
+  useFrame(() => {
+    const c = cameraControls.current
+    if (!c || useAppStore.getState().cameraPreset) return
+    const q = c.object.position, t = c.target
+    if (![q.x, q.y, q.z, t.x, t.y, t.z].every(Number.isFinite)) return
+    const pose = poses.current[mode.current] ?? { position: [0, 0, 0], target: [0, 0, 0] }
+    pose.position[0] = q.x; pose.position[1] = q.y; pose.position[2] = q.z
+    pose.target[0] = t.x; pose.target[1] = t.y; pose.target[2] = t.z
+    poses.current[mode.current] = pose
+  })
 
   useEffect(() => {
     if (!drawingId) { lastKey.current = null; return }
@@ -482,25 +510,25 @@ function PrintAutoFrame() {
     // plan is genuinely off screen the answer is a camera preset the user asks
     // for, not one taken from them mid-action.
     /**
-     * THE CANVAS ASPECT BELONGS IN THE KEY.
-     *
-     * The framing this computes bakes in size.width / size.height, but the key
-     * only carried the drawing and the SHEET size — so after a window resize
-     * the key was unchanged, the early return fired, and the camera kept a
-     * framing worked out for the old aspect. On a wide, short window that puts
-     * the building off screen and the viewport is simply BLACK, with nothing
-     * apparently wrong: the model is built, every mesh is visible, and one
-     * synthetic resize event brings it all back. Almost certainly the same
-     * fault behind "it froze after trying to resize".
-     *
-     * Rounded to two places so ordinary jitter does not re-frame the view while
-     * someone is dragging a window edge — only a real change in shape does.
+     * NOT ON A RESIZE. The canvas shape used to be in the key, so any change
+     * of shape framed the view afresh. On a phone the keyboard changes it:
+     * tap a wall's length to type it and the keyboard comes up, the view
+     * resets; put the number in and the keyboard goes, it resets again, and
+     * the zoom you had is gone both times. The camera keeps what it is looking
+     * at in the middle of the screen through a resize, so the building stays
+     * in view without it. The shape is still used for the first framing.
      */
     const aspect = size.width / size.height
-    const key = `${drawingId}:${Math.round(w)}x${Math.round(d)}:${aspect.toFixed(2)}:${planView ? 'flat' : '3d'}`
-    lastFramedForTrace.current = traceMode
+    const sheet = `${drawingId}:${Math.round(w)}x${Math.round(d)}`
+    const now = planView ? 'plan' : '3d'
+    const key = `${sheet}:${now}`
     if (lastKey.current === key) return
     lastKey.current = key
+    mode.current = now
+    // A different sheet, or this one at a new size: the old views do not fit it.
+    if (poses.current.sheet !== sheet) poses.current = { sheet }
+    const back = poses.current[now]
+    if (back) { setCameraPreset({ position: [...back.position], target: [...back.target] }); return }
     // DRAWING IS DONE LOOKING STRAIGHT DOWN. A new sheet (a blank one, or a
     // plan just scaled) used to be framed at an angle here AFTER Draw it had
     // put the camera flat, so you drew on a tilted diamond and could not reach
@@ -508,7 +536,7 @@ function PrintAutoFrame() {
     if (planView) { setCameraPreset(planViewCamera({ scale, position }, aspect)); return }
     const mobile = typeof window !== 'undefined' && window.innerWidth < 768
     setCameraPreset(framePrintPreset(w, d, position, aspect, 55, mobile))
-  }, [drawingId, scale, position, size.width, size.height, traceMode, planView, setCameraPreset])
+  }, [drawingId, scale, position, size.width, size.height, planView, setCameraPreset])
 
   return null
 }

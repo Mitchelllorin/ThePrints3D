@@ -31,9 +31,12 @@ export function startCeilingsWorkflow(): CeilingsStart {
   const fp = useFloorplanLocalStore.getState()
   for (const k of ['build', 'settings', 'place', 'ask'] as const) fp.setDrawerOpen(k, false)
   fp.setActiveTraceLayer('framing')
-  fp.setPlanView(true)
-  const aspect = window.innerWidth / Math.max(1, window.innerHeight)
-  useAppStore.getState().setCameraPreset(planViewCamera(useAppStore.getState().floorplanOverlay, aspect))
+  // Already looking straight down: leave the view as it is (zoomed in on a corner, say).
+  if (!fp.planView) {
+    fp.setPlanView(true)
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight)
+    useAppStore.getState().setCameraPreset(planViewCamera(useAppStore.getState().floorplanOverlay, aspect))
+  }
   // setTraceMode(true) clears every sub-mode, so room mode goes on after it.
   fp.setTraceMode(true)
   fp.setDrawRooms(true)

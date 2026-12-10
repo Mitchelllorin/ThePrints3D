@@ -242,11 +242,17 @@ export function TraceAids({
             <div ref={stopCorner as (el: HTMLDivElement | null) => void} className={styles.chip}>
               {typing ? (
                 <form className={styles.form} onSubmit={(e) => { e.preventDefault(); submit() }}>
-                  <input className={`${styles.input} ${bad ? styles.bad : ''}`} autoFocus inputMode="decimal"
+                  <input className={`${styles.input} ${bad ? styles.bad : ''}`} autoFocus inputMode="decimal" enterKeyHint="done"
                     placeholder={`${snap.cornerDeg}°`}
                     onChange={(e) => { setDraft(e.target.value); setBad(false) }}
                     onKeyDown={(e) => { if (e.key === 'Escape') { setTyping(null); setDraft('') } }}
-                    onBlur={(e) => { if (!(e.currentTarget.parentElement?.contains(e.relatedTarget as Node | null))) { setTyping(null); setDraft('') } }}
+                    // Leaving the field with a number in it puts the number
+                    // down; see LengthField.
+                    onBlur={(e) => {
+                      if (e.currentTarget.parentElement?.contains(e.relatedTarget as Node | null)) return
+                      if (draft.trim()) submit()
+                      setTyping(null); setDraft('')
+                    }}
                     aria-label="Corner angle in degrees" />
                   <button type="submit" className={styles.go}>Set</button>
                 </form>
@@ -746,10 +752,20 @@ function LengthField({ text, onTyped, onCancel }: { text: string; onTyped: (t: s
           className={`${styles.input} ${bad ? styles.bad : ''}`}
           autoFocus
           inputMode="decimal"
+          enterKeyHint="done"
           placeholder={text}
           onChange={(e) => { setDraft(e.target.value); setBad(false) }}
           onKeyDown={(e) => { if (e.key === 'Escape') onCancel() }}
-          onBlur={(e) => { if (!box.current?.contains(e.relatedTarget as Node | null)) onCancel() }}
+          // LEAVING THE FIELD WITH A NUMBER IN IT PUTS THE NUMBER DOWN. On a
+          // phone the field loses focus before Set is ever tapped: the
+          // keyboard's own Done key closes the keyboard, and Set moves as the
+          // keyboard goes. Blur used to mean "cancel", so the length typed was
+          // thrown away and the wall stayed the same. Escape still cancels.
+          onBlur={(e) => {
+            if (box.current?.contains(e.relatedTarget as Node | null)) return
+            if (draft.trim() && onTyped(draft)) return
+            onCancel()
+          }}
           aria-label="Wall length — feet and inches, e.g. 12 6"
         />
         <button type="submit" className={styles.go}>Set</button>

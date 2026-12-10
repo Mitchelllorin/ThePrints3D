@@ -868,9 +868,12 @@ export default function WorkspaceLayout() {
     for (const d of ['build', 'settings', 'place', 'ask'] as const) fp.setDrawerOpen(d, false)
     fp.setActiveTraceLayer('framing')
     fp.setTraceStyle('line')
-    fp.setPlanView(true)
-    const aspect = window.innerWidth / Math.max(1, window.innerHeight)
-    useAppStore.getState().setCameraPreset(planViewCamera(useAppStore.getState().floorplanOverlay, aspect))
+    // Already looking straight down: leave the view as it is (zoomed in on a corner, say).
+    if (!fp.planView) {
+      fp.setPlanView(true)
+      const aspect = window.innerWidth / Math.max(1, window.innerHeight)
+      useAppStore.getState().setCameraPreset(planViewCamera(useAppStore.getState().floorplanOverlay, aspect))
+    }
     fp.setTraceMode(true)
   }, [])
   /** Any partition in, drawn or read off the print, and the step is behind us. */
@@ -1122,9 +1125,12 @@ export default function WorkspaceLayout() {
     fp.setActiveTraceLayer('framing')
     fp.setTraceStyle('line')
     fp.setTraceShape('wall')
-    fp.setPlanView(true)
-    const aspect = window.innerWidth / Math.max(1, window.innerHeight)
-    useAppStore.getState().setCameraPreset(planViewCamera(useAppStore.getState().floorplanOverlay, aspect))
+    // Already looking straight down: leave the view as it is (zoomed in on a corner, say).
+    if (!fp.planView) {
+      fp.setPlanView(true)
+      const aspect = window.innerWidth / Math.max(1, window.innerHeight)
+      useAppStore.getState().setCameraPreset(planViewCamera(useAppStore.getState().floorplanOverlay, aspect))
+    }
     fp.setTraceMode(true)
   }
 

@@ -157,12 +157,17 @@ export default function WallDimension({
                 className={`${styles.input} ${bad ? styles.bad : ''}`}
                 autoFocus
                 inputMode="decimal"
+                enterKeyHint="done"
                 placeholder={label}
                 onChange={(e) => { setDraft(e.target.value); setBad(false) }}
                 onKeyDown={(e) => { if (e.key === 'Escape') { setTyping(null); setDraft('') } }}
-                // Tapping away puts the number down; tapping Set does not count as away.
+                // Tapping away puts the number down (it used to throw it away,
+                // and on a phone the keyboard's Done key is a tap away);
+                // tapping Set does not count as away.
                 onBlur={(e) => {
-                  if (!chipRef.current?.contains(e.relatedTarget as Node | null)) { setTyping(null); setDraft('') }
+                  if (chipRef.current?.contains(e.relatedTarget as Node | null)) return
+                  if (draft.trim() && typing) onTyped(draft, typing.endPixel)
+                  setTyping(null); setDraft('')
                 }}
                 aria-label="Wall length — feet and inches, e.g. 12 6"
               />
