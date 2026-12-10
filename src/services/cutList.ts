@@ -15,6 +15,7 @@
  * Lengths are to the nearest 1/16". Pure apart from building the framing, which
  * needs no renderer, so all of it runs under test.
  */
+import { levelLabel, type LevelNaming } from '../data/traceLayers'
 import type { CutRole, MemberCut } from './framingGeometry'
 import { buildWallFraming } from './framingGeometry'
 import type { PlannedWall } from './wallFramingPlan'
@@ -124,16 +125,18 @@ export function cutsFromFraming(root: CutNode): CutLine[] {
     ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || b.lengthIn - a.lengthIn || a.member.localeCompare(b.member))
 }
 
-/** "Wall 3", or "Wall 3 · Floor 2" above the ground floor. */
-export function wallName(index: number, level: number): string {
-  return level > 0 ? `Wall ${index + 1} · Floor ${level + 1}` : `Wall ${index + 1}`
+/** "Wall 3", or "Wall 3 · 2nd floor" above the ground floor ("Wall 3 · P1",
+ *  "Wall 3 · Level 2" on a multi-family job, where every storey is named). */
+export function wallName(index: number, level: number, naming?: LevelNaming): string {
+  const named = naming && (naming.style === 'levels' || naming.belowGrade > 0)
+  return level > 0 || named ? `Wall ${index + 1} · ${levelLabel(level, naming)}` : `Wall ${index + 1}`
 }
 
 /** The cut list for every wall the model frames, in the model's own wall order. */
-export function cutListForWalls(plans: readonly PlannedWall[]): WallCuts[] {
+export function cutListForWalls(plans: readonly PlannedWall[], naming?: LevelNaming): WallCuts[] {
   return plans.map((p) => ({
     index: p.index,
-    name: wallName(p.index, p.level),
+    name: wallName(p.index, p.level, naming),
     level: p.level,
     masonry: p.isMasonry,
     lines: p.isMasonry || p.length < 0.05 ? [] : cutsFromFraming(buildWallFraming(p.opts)),

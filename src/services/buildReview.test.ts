@@ -92,7 +92,7 @@ describe('storeys', () => {
     const input = good({ walls: [wall(), wall({ level: 1, x2: 380 })] })
     const f = byId(input, 'storey-unsupported-1')
     expect(f?.severity).toBe('STOP')
-    expect(f?.title).toContain('Storey 2')
+    expect(f?.title).toContain('2nd floor')
   })
 
   it('accepts an upper storey that has its own floor', () => {

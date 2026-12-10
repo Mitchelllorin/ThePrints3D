@@ -127,6 +127,25 @@ export const PODIUM = {
   ] as CodeRule[],
 }
 
+/**
+ * THE PARKADE under it (BCBC 2024 3.3.5.): P1 directly under the podium slab,
+ * P2, P3 below. A storage garage below grade is sprinklered; a stair or
+ * elevator that serves the storeys above is reached from it through a
+ * vestibule; it is kept apart from the suites by a 1.5 h fire separation.
+ */
+export const PARKADE = {
+  vestibuleMinM: 1.8,
+  clearHeightMinM: 2,
+  separationH: 1.5,
+  rules: [
+    { text: 'Every storey of the parkade below grade is sprinklered', ref: '3.3.5.4.(8)' },
+    { text: 'Stairs and elevators serving the storeys above are reached through a vestibule', ref: '3.3.5.4.(1)' },
+    { text: 'Vestibule at least 1.8 m long, ventilated, self-closing doors with no hold-open devices', ref: '3.3.5.7.(4)' },
+    { text: 'Separated from the suites (other occupancies) by a 1.5 h fire separation', ref: '3.3.5.6.(1)' },
+    { text: 'Clear height at least 2 m', ref: '3.3.5.4.(5)' },
+  ] as CodeRule[],
+}
+
 /** The podium projection needed over an unprotected garage opening, metres. */
 export function podiumProjectionM(storeysAboveCombustible: boolean): number {
   return storeysAboveCombustible ? PODIUM.combustibleAboveProjectionM : PODIUM.noncombustibleAboveProjectionM

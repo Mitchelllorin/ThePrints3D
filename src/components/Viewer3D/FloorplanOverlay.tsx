@@ -502,6 +502,8 @@ export default function FloorplanOverlay() {
   const roofElement = useFloorplanLocalStore((s) => s.roofElement)
   const roofSize = useFloorplanLocalStore((s) => s.roofSize)
   const activeLevel = useFloorplanLocalStore((s) => s.activeLevel)
+  // A multi-family (3.2.2.51) job: its deep balconies are sprinklered.
+  const mfJob = useAppStore((s) => s.levelNaming.style === 'levels')
 
   const drawing = drawings.find((d) => d.id === overlay.drawingId) ?? drawings[0] ?? null
   const imageUrl = drawing ? (drawing.rasterUrl ?? drawing.previewUrl) : null
@@ -3398,7 +3400,11 @@ export default function FloorplanOverlay() {
               if (!b || mm == null || mm < BALCONY_SPEC.minDepthM * 1000 || mm > BALCONY_SPEC.maxDepthM * 1000) return false
               upd({ depthM: mm / 1000 }); return true
             }}
-            onKind={() => upd({ kind: b?.kind === 'concrete' ? 'wood' : 'concrete' })}
+            onKind={() => upd({ kind: b?.kind === 'concrete' ? 'wood' : b?.kind === 'wood' ? 'patio' : 'concrete' })}
+            note={!b ? undefined
+              : b.kind === 'patio' ? 'At grade: no guard unless the drop is over 600 mm (BCBC 3.3.1.18)'
+              : mfJob && b.depthM > BALCONY_SPEC.sprinklerPastM ? 'Over 610 mm deep: sprinklered (BCBC 3.2.5.12.(7)). Guard 1070 mm (3.3.1.18)'
+              : 'Guard 1070 mm, openings under 100 mm (BCBC 3.3.1.18)'}
             onGuard={() => upd({ guard: b?.guard === 'glass' ? 'picket' : 'glass' })}
             onStack={() => upd({ stack: !b?.stack })}
             onDelete={() => { if (b) { useAppStore.getState().removeBalcony(b.id); setBalPick(null) } }}

@@ -17,13 +17,13 @@ import { roughOpening, tubAlcoveM } from '../../services/roughOpening'
 import { getCatalogItem, trayItems, electricalTrayItems, SUBTYPES } from '../../data/objectCatalog'
 import { stockSizes } from '../../data/objectSizes'
 import { pocketConflictsIn } from '../../services/pocketWall'
-import { doorStyle, doorTypeName, isHinged, isSlider, isSuiteEntry } from '../../services/doorStyle'
+import { doorStyle, doorTypeName, isHinged, isSlider, isSuiteEntry, closureRating } from '../../services/doorStyle'
 import { SUITE_ENTRY_DOOR } from '../../services/bcbc/multiFamily'
 import { isDrawnSheet } from '../../services/drawnProject'
 import { planViewCamera } from '../../services/builtScene'
 import {
   TRACE_LAYER_ORDER, LAYER_COLORS, LAYER_LABELS, LAYER_TRACE_HINT, PRO_TRACE_LAYERS,
-  PLUMBING_PICKER, ELECTRICAL_PICKER, HVAC_PICKER, FLOORS_PICKER, ROOF_PICKER, LEVEL_OPTIONS, levelOptionsFor,
+  PLUMBING_PICKER, ELECTRICAL_PICKER, HVAC_PICKER, FLOORS_PICKER, ROOF_PICKER, levelLabel, levelOptionsFor,
 } from '../../data/traceLayers'
 import { requirePro, useIsPro } from '../Pro/usePro'
 import { INTERIOR_FINISHES, EXTERIOR_CLADDINGS } from '../../services/constructionCode'
@@ -259,6 +259,8 @@ export default function FloorplanPanel() {
   const roofSize = useFloorplanLocalStore((s) => s.roofSize)
   const setRoof = useFloorplanLocalStore((s) => s.setRoof)
   const activeLevel = useFloorplanLocalStore((s) => s.activeLevel)
+  // How this job names its storeys: P1 under Level 1 on a multi-family job.
+  const levelNaming = useAppStore((s) => s.levelNaming)
   // The General's electrical pass, and the one line it says afterwards.
   const autoPlaceElectrical = useAppStore((s) => s.autoPlaceElectrical)
   const built = useAppStore((s) => !!s.buildResult)
@@ -815,11 +817,11 @@ export default function FloorplanPanel() {
   // never silently build on a level you forgot you were on.
   // Every storey in use plus the next one up — see levelOptionsFor.
   const highestLevel = drawing.parsedWalls.reduce((m, w) => Math.max(m, (w.level ?? 0) + Math.max(1, w.spanLevels ?? 1) - 1), 0)
-  const levelOptions = levelOptionsFor(highestLevel, activeLevel)
-  const activeLevelLabel = LEVEL_OPTIONS.find((l) => l.value === activeLevel)?.label ?? 'Ground'
+  const levelOptions = levelOptionsFor(highestLevel, activeLevel, levelNaming)
+  const activeLevelLabel = levelLabel(activeLevel, levelNaming)
   // The storey directly below + how many user walls stand on it — drives the
   // "carry walls up" action so an upper floor can stack plumb on the one below.
-  const belowLevelLabel = LEVEL_OPTIONS.find((l) => l.value === activeLevel - 1)?.label ?? 'below'
+  const belowLevelLabel = activeLevel > 0 ? levelLabel(activeLevel - 1, levelNaming) : 'below'
   // Count DETECTED walls as walls too. These were user-only, so on a preset (or
   // any plan built by detection) the storey below read as empty, the carry-up
   // control never appeared, and there was nothing to stack.
@@ -2473,7 +2475,9 @@ export default function FloorplanPanel() {
             {objSubtypes ? (
               <select
                 className={styles.select}
-                value={isSuiteEntry(selectedObject) ? 'Suite Entry (20 min)' : selectedDoorStyle ? doorTypeName(selectedDoorStyle) : (selectedObject.subtype ?? objSubtypes[0])}
+                value={isSuiteEntry(selectedObject) ? 'Suite Entry (20 min)'
+                  : closureRating(selectedObject) && objSubtypes.includes(selectedObject.subtype ?? '') ? selectedObject.subtype
+                  : selectedDoorStyle ? doorTypeName(selectedDoorStyle) : (selectedObject.subtype ?? objSubtypes[0])}
                 onChange={(e) => updatePlacedObject(selectedObject.id, { subtype: e.target.value })}
               >
                 {objSubtypes.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -2482,6 +2486,14 @@ export default function FloorplanPanel() {
               <span className={styles.propVal}>{selectedObject.label}</span>
             )}
           </div>
+          {/* A RATED DOOR in a fire separation closes itself. */}
+          {!isSuiteEntry(selectedObject) && closureRating(selectedObject) && (
+            <div className={styles.propRow} style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+              <span className={styles.propLabel}>BCBC 2024</span>
+              <span style={{ fontSize: 12, lineHeight: 1.35 }}>{closureRating(selectedObject)} fire-protection rated door <span style={{ opacity: 0.7 }}>(Table 3.1.8.4)</span></span>
+              <span style={{ fontSize: 12, lineHeight: 1.35 }}>Self-closing device <span style={{ opacity: 0.7 }}>(3.1.8.13.(1))</span></span>
+            </div>
+          )}
           {/* SUITE ENTRY: what the code asks of this door, with the article. */}
           {isSuiteEntry(selectedObject) && (
             <div className={styles.propRow} style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>

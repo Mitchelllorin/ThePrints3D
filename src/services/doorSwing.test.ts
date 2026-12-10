@@ -77,8 +77,8 @@ describe('described plans hang every door the way it should swing', () => {
     const entries = doors.filter((o) => /entry$/.test(o.label) && o.level === 1)
     const hands = new Set(entries.map((o) => hang(o, middle).sw.swing))
     expect(hands).toEqual(new Set(['left', 'right']))
-    // The front entrance and the grade exits open outward.
-    for (const o of plan.openings.filter((o) => o.type === 'door' && o.exterior && o.subtype !== 'Garage')) {
+    // The front entrance and the grade exits open outward (a slider does not swing).
+    for (const o of plan.openings.filter((o) => o.type === 'door' && o.exterior && o.subtype !== 'Garage' && o.subtype !== 'Patio Slider')) {
       const h = hang(o, middle)
       expect(sameSide(o, h.opensTo, middle), o.label).toBe(false)
     }

@@ -18,6 +18,7 @@
  *
  * Pure: plan pixels in, ceiling areas and a plain report out.
  */
+import { levelLabel, type LevelNaming } from '../data/traceLayers'
 import type { ParsedWall, TracedLine } from '../types'
 import {
   autoCeilingMember, ceilingMember, spacingOf,
@@ -194,8 +195,8 @@ export function spanText(ft: number): string {
 }
 
 /** One plain line per ceiling for the Build drawer. */
-export function reportLine(r: CeilingReport): string {
-  const where = `${r.level === 0 ? 'Ground' : `Floor ${r.level + 1}`}, ${Math.round(r.widthFt)} x ${Math.round(r.depthFt)}`
+export function reportLine(r: CeilingReport, naming?: LevelNaming): string {
+  const where = `${levelLabel(r.level, naming)}, ${Math.round(r.widthFt)} x ${Math.round(r.depthFt)}`
   if (r.boardOnly) return `${where}: board on the ${r.member.key === 'truss' ? 'truss bottom chords' : 'floor joists above'}`
   const head = `${where}: ${r.member.short} @ ${r.spacingIn}", span ${spanText(r.spanFt)}`
   return r.ok

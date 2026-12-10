@@ -24,6 +24,12 @@ export const DOOR_TYPES: { name: string; style: DoorStyle }[] = [
   // A hinged single with a rating: the door from a suite to the public
   // corridor (BCBC 3.1.8.12, 3.1.8.13). See services/bcbc/multiFamily.
   { name: 'Suite Entry (20 min)', style: 'single' },
+  // Doors in other fire separations, rated per Table 3.1.8.4: 45 min in a
+  // 1 h wall (a wood storey's exit stair, an electrical room), 1 h in a 1.5 h
+  // wall (a parkade vestibule), 1.5 h in a 2 h wall (a parkade stair core).
+  { name: '45 min rated', style: 'single' },
+  { name: '1 h rated', style: 'single' },
+  { name: '1.5 h rated', style: 'single' },
   { name: 'Patio Slider', style: 'patio' },
   { name: 'Pocket', style: 'pocket' },
   { name: 'Bypass', style: 'bypass' },
@@ -81,6 +87,17 @@ export function isSuiteEntry(obj: { type: string; subtype?: string }): boolean {
   return obj.type === 'door' && (obj.subtype ?? '').toLowerCase().includes('suite')
 }
 
+/**
+ * A rated door's fire-protection rating, from its Type: "45 min", "1.5 h".
+ * Null for a door with no rating in its name. The suite entry door has its
+ * own line (isSuiteEntry).
+ */
+export function closureRating(obj: { type: string; subtype?: string }): string | null {
+  if (obj.type !== 'door') return null
+  const m = (obj.subtype ?? '').match(/(\d+(?:\.\d+)?)\s*(min|h)\b[^)]*\brated\b/i)
+  return m ? `${m[1]} ${m[2].toLowerCase()}` : null
+}
+
 /** Doors that swing on hinges, and so have a hand and a swing side. */
 export const isHinged = (s: DoorStyle | null) => s === 'single' || s === 'double' || s === 'bifold'
 /** Doors that slide: two panels passing each other. */
@@ -123,6 +140,10 @@ export function doorOrderName(obj: { type: string; subtype?: string; scaleX: num
   // A prehung single is bought by its hand: a left and a right are two lines.
   const hand = obj.swing === 'right' ? 'RH' : 'LH'
   if (isSuiteEntry(obj)) return `Suite entry door, ${inches}" ${hand}, 20 min rated, self-closing`
+  // Every door in a fire separation closes itself (BCBC 3.1.8.13.(1)).
+  const rated = closureRating(obj)
+  if (rated && style === 'single') return `Door, ${inches}" ${hand}, ${rated} rated, self-closing`
+  if (rated && style === 'double') return `Door pair, ${inches}", ${rated} rated, self-closing`
   switch (style) {
     case 'pocket': return `Pocket door frame kit + slab, ${inches}"`
     case 'patio': return `Patio slider, ${ftIn}`

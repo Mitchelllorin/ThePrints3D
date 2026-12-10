@@ -30,7 +30,7 @@
 
 import type { ParsedWall } from '../types'
 import { roughOpening } from './roughOpening'
-import { CEILING_TYPES } from '../data/traceLayers'
+import { CEILING_TYPES, levelLabel, type LevelNaming } from '../data/traceLayers'
 
 export type Severity = 'STOP' | 'CHECK' | 'FYI'
 
@@ -99,6 +99,8 @@ export interface BuildReviewInput {
   ceilingM?: number
   studSpacingIn?: number
   framingMaterial?: 'wood' | 'steel'
+  /** How the job names its storeys (P1, Level 1); a house's names if left out. */
+  levelNaming?: LevelNaming
   /** What sits in a pocket door's pocket (see services/pocketWall), against
    *  the index of that door in `openings`. */
   pocketConflicts?: { openingIndex: number; what: string; level?: number }[]
@@ -221,9 +223,9 @@ export function reviewBuildModel(input: BuildReviewInput): Finding[] {
       add({
         id: `storey-unsupported-${level}`,
         severity: 'STOP',
-        title: `Storey ${level + 1} has no floor`,
-        detail: `Walls are framed on storey ${level + 1} but no floor area exists at that level, so the storey is standing in the air. The joists that would carry it were never pulled.`,
-        fix: `Pull a floor on storey ${level + 1} (the level picker is on the trace bar) so the walls above land on a deck.`,
+        title: `${levelLabel(level, input.levelNaming)} has no floor`,
+        detail: `Walls are framed on ${levelLabel(level, input.levelNaming)} but no floor area exists at that level, so the storey is standing in the air. The joists that would carry it were never pulled.`,
+        fix: `Pull a floor on ${levelLabel(level, input.levelNaming)} (the level picker is on the trace bar) so the walls above land on a deck.`,
         target: { focus: 'storey', level },
       })
     }

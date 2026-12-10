@@ -51,7 +51,7 @@ import { suggestLineSnap } from '../services/lineSnapInference'
 import { autoPlaceOutlets } from '../services/autoPlaceTrades'
 import { useUISettingsStore } from './useUISettingsStore'
 import { detectedOpeningsToFrame } from '../services/detectedOpenings'
-import { pitchToRatio, CEILING_TYPES } from '../data/traceLayers'
+import { pitchToRatio, CEILING_TYPES, HOUSE_NAMING, MAX_PARKADE, MAX_LEVELS, type LevelNaming } from '../data/traceLayers'
 
 /** A rectangle/segment in image pixels (opposite corners or endpoints). */
 interface InferRect { x1: number; y1: number; x2: number; y2: number }
@@ -224,6 +224,7 @@ import {
   objectShared, objectsLikeThis, sharedPatch, wallShared, wallsLikeThis,
 } from '../services/typical'
 import { spaceAlongWall, type DescribeBuild, type SheetSide } from '../services/describe/describePlan'
+import type { AptWallKind } from '../services/describe/apartmentPlan'
 import { overlayPixelToWorld } from '../services/wallFramingPlan'
 import { planRegisters, planSource, planRuns, TRADE_LINES, type Trade, type PlannedObject } from '../services/mepWorkflow'
 import { createPresetDrawing, type PresetDifficulty } from '../services/presetDrawings'
@@ -460,6 +461,9 @@ export interface WorkspaceHistorySnapshot {
   roofAreas: TracedLine[]
   roomCeilings?: RoomCeiling[]
   balconies?: Balcony[]
+  /** How the storeys are named: parkade levels below Level 1. Absent on jobs
+   *  saved before parkades, which are named as a house is. */
+  levelNaming?: LevelNaming
   circuits: Circuit[]
   annotations: Annotation[]
   measurements: Measurement[]
@@ -520,6 +524,9 @@ interface AppState {
   roomCeilings: RoomCeiling[]
   /** Balconies (▱ Balcony). */
   balconies: Balcony[]
+  /** How this job names its storeys: P3, P2, P1 under Level 1 on a
+   *  multi-family job; Ground, 2nd floor on a house. See traceLayers. */
+  levelNaming: LevelNaming
   /** Pending ambient-inference suggestion (flush-edge, corner trim, …). A gentle
    *  one-tap prompt (InferencePrompt) reads this; null = none. */
   inferenceSuggestion: InferenceSuggestion | null
@@ -596,6 +603,16 @@ interface AppState {
   addBalcony: (b: Omit<Balcony, 'id'>) => string
   updateBalcony: (id: string, patch: Partial<Omit<Balcony, 'id'>>) => void
   removeBalcony: (id: string) => void
+  /** Name the storeys Level 1, Level 2 (a multi-family job) or Ground, 2nd floor. */
+  setLevelStyle: (style: LevelNaming['style']) => void
+  /**
+   * How many parkade levels go under Level 1 (0 to 4). Everything already
+   * drawn keeps its name: adding a level pushes every storey up one, so Level 1
+   * is still Level 1, and the new level under it is a concrete parkade storey
+   * (cast walls under Level 1's outside walls, and a slab). Taking one away
+   * removes the deepest. Undoable.
+   */
+  setParkadeLevels: (n: number) => void
   /** Drop DETECTED walls, by their index in `parsedWalls`. Walls the user traced
    *  are ignored even if an index points at one — the panel never offers them,
    *  and this is the guard that makes that true whatever the caller does. */
@@ -945,6 +962,7 @@ function captureSnapshot(state: AppState): WorkspaceHistorySnapshot {
     roofAreas: state.roofAreas,
     roomCeilings: state.roomCeilings,
     balconies: state.balconies,
+    levelNaming: state.levelNaming,
     circuits: state.circuits,
     annotations: state.annotations,
     measurements: state.measurements,
@@ -992,6 +1010,7 @@ function applySnapshot(state: AppState, snapshot: WorkspaceHistorySnapshot) {
   state.roofAreas = deepCopy(snapshot.roofAreas ?? [])
   state.roomCeilings = deepCopy(snapshot.roomCeilings ?? [])
   state.balconies = deepCopy(snapshot.balconies ?? [])
+  state.levelNaming = deepCopy(snapshot.levelNaming ?? HOUSE_NAMING)
   state.circuits = deepCopy(snapshot.circuits ?? [])
   state.annotations = deepCopy(snapshot.annotations)
   state.measurements = deepCopy(snapshot.measurements)
@@ -1202,6 +1221,7 @@ export const useAppStore = create<AppState>()(
     roofAreas: [],
     roomCeilings: [],
     balconies: [],
+    levelNaming: { ...HOUSE_NAMING },
     circuits: [],
     visibleLayers: new Set<TraceLayer>(TRACE_LAYER_ORDER),
     wizardInputs: null,
@@ -1326,6 +1346,7 @@ export const useAppStore = create<AppState>()(
         s.roofAreas = []
         s.roomCeilings = []
         s.balconies = []
+        s.levelNaming = { ...HOUSE_NAMING }
         s.plumbingLines = []
         s.electricalLines = []
         s.hvacLines = []
@@ -1615,6 +1636,86 @@ export const useAppStore = create<AppState>()(
     removeBalcony: (id) => {
       pushHistory()
       set((s) => { s.balconies = s.balconies.filter((x) => x.id !== id) })
+    },
+    setLevelStyle: (style) => {
+      if (get().levelNaming.style === style) return
+      pushHistory()
+      set((s) => { s.levelNaming.style = style })
+    },
+    setParkadeLevels: (n) => {
+      const was = get().levelNaming.belowGrade
+      // Never past the storeys the app draws: the top storey in use stays.
+      let top = 0
+      const st = get()
+      for (const d of st.drawings) for (const w of d.parsedWalls) top = Math.max(top, (w.level ?? 0) + (w.spanLevels ?? 1) - 1)
+      for (const o of st.placedObjects) top = Math.max(top, o.level ?? 0)
+      for (const a of [...st.floorsAreas, ...st.roofAreas]) top = Math.max(top, a.level ?? 0)
+      const room = MAX_LEVELS - 1 - top + was
+      const want = Math.max(0, Math.min(MAX_PARKADE, room, Math.round(n)))
+      const delta = want - was
+      if (delta === 0) return
+      pushHistory()
+      set((s) => {
+        s.levelNaming = { belowGrade: want, style: 'levels' }
+        // Every storey moves by the same amount, so each keeps its name. The
+        // deepest levels go when parkade levels are taken away.
+        const shift = <T extends { level?: number }>(list: T[]): T[] => {
+          const kept = list.filter((x) => (x.level ?? 0) + delta >= 0)
+          for (const x of kept) x.level = (x.level ?? 0) + delta
+          return kept
+        }
+        for (const d of s.drawings) d.parsedWalls = shift(d.parsedWalls)
+        s.placedObjects = shift(s.placedObjects)
+        s.plumbingLines = shift(s.plumbingLines)
+        s.electricalLines = shift(s.electricalLines)
+        s.hvacLines = shift(s.hvacLines)
+        s.floorsAreas = shift(s.floorsAreas)
+        s.roofAreas = shift(s.roofAreas)
+        s.roomCeilings = shift(s.roomCeilings)
+        s.balconies = shift(s.balconies)
+        if (delta < 0) return
+        // THE NEW PARKADE LEVELS, under the storey that was lowest (now at
+        // `delta`): cast concrete walls under its outside walls, and a slab.
+        // Level 1's own floor becomes the podium slab: the floor over a
+        // storage garage is noncombustible, 2 h (BCBC 2024 3.2.1.2).
+        const from = delta
+        const stamp = Date.now()
+        for (const d of s.drawings) {
+          const atFrom = d.parsedWalls.filter((w) => (w.level ?? 0) === from)
+          if (atFrom.length < 3) continue
+          const xs = atFrom.flatMap((w) => [w.x1, w.x2]), ys = atFrom.flatMap((w) => [w.y1, w.y2])
+          const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys)
+          const tol = Math.max(12, Math.max(maxX - minX, maxY - minY) * 0.04)
+          const along = (a: number, b: number, v: number) => Math.abs(a - v) < tol && Math.abs(b - v) < tol
+          const outside = atFrom.filter((w) => along(w.x1, w.x2, minX) || along(w.x1, w.x2, maxX) || along(w.y1, w.y2, minY) || along(w.y1, w.y2, maxY))
+          const T = shellThicknessMm('concrete') / (d.scaleMmPerPx ?? 10)
+          for (let lv = 0; lv < delta; lv++) {
+            for (const w of outside) {
+              d.parsedWalls.push({
+                x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2,
+                thickness: T, source: 'user', framingType: 'concrete',
+                wallRole: 'exterior-bearing', roleByHand: true, level: lv,
+                exteriorMaterial: 'castConcrete', interiorMaterial: 'castConcrete',
+              } as ParsedWall)
+            }
+          }
+        }
+        const floorsAt = s.floorsAreas.filter((a) => (a.level ?? 0) === from)
+        for (const a of floorsAt) {
+          if (was === 0) { a.elementType = 'Concrete Slab'; a.size = '8in'; a.material = 'Concrete' }
+          for (let lv = 0; lv < delta; lv++) {
+            s.floorsAreas.push({ ...deepCopy(current(a) as TracedLine), id: `floor-parkade-${stamp}-${lv}-${a.id}`, level: lv, elementType: 'Concrete Slab', size: lv === 0 ? '4in' : '8in', material: 'Concrete' })
+          }
+        }
+      })
+      // The storey being worked on keeps its name too.
+      const ls = useFloorplanLocalStore.getState()
+      const mv = (l: number) => Math.max(0, Math.min(MAX_LEVELS - 1, l + delta))
+      useFloorplanLocalStore.setState({
+        activeLevel: mv(ls.activeLevel),
+        isolatedFloor: ls.isolatedFloor == null ? null : mv(ls.isolatedFloor),
+        ghostedLevels: ls.ghostedLevels.map(mv),
+      })
     },
     clearRoom: (roomId) => {
       pushHistory()
@@ -3224,18 +3325,24 @@ export const useAppStore = create<AppState>()(
         const px = (mm: number, axis: 'x' | 'y') => (mm + apt.originMm[axis]) / mmPerPx
         const stamp = Date.now()
         const T = (key: string) => shellThicknessMm(key) / mmPerPx
-        const FRAMING: Record<string, { framing: string; role: string; rated?: string }> = {
-          podium: { framing: 'concrete', role: 'interior-bearing', rated: '2 h podium (BCBC 3.2.1.2)' },
+        const FRAMING: Record<AptWallKind, { framing: string; role: string; rated?: string }> = {
+          foundation: { framing: 'concrete', role: 'exterior-bearing' },
+          'exit-core': { framing: 'concrete', role: 'interior-bearing', rated: '2 h exit separation (BCBC 3.4.4.1)' },
+          vestibule: { framing: 'concrete', role: 'interior-bearing', rated: '1.5 h vestibule, storage garage separation (BCBC 3.3.5.6, 3.3.5.7)' },
+          service: { framing: 'wood-2x6', role: 'interior-non-bearing', rated: '1 h electrical room, where its equipment must be in a service room (BCBC 3.6.2.1.(6))' },
           shell: { framing: apt.woodWallTypeKey, role: 'exterior-bearing' },
           'suite-separation': { framing: 'wood-2x6', role: 'interior-bearing', rated: '1 h fire separation (BCBC 3.3.4.2)' },
+          'exit-separation': { framing: 'wood-2x6', role: 'interior-bearing', rated: '1 h exit separation (BCBC 3.4.4.1)' },
           corridor: { framing: 'wood-2x6', role: 'interior-bearing', rated: '1 h corridor separation (BCBC 3.3.4.2)' },
           partition: { framing: 'wood-2x4', role: 'interior-non-bearing' },
         }
         set((s) => {
           const d = s.drawings.find((x) => x.id === drawing.id)
           if (!d) return
-          // The ground storey's shell came from the drawn project; over a podium it is rated too.
-          if (plan.firstWoodLevel > 0) for (const w of d.parsedWalls) if (w.source === 'user' && (w.level ?? 0) === 0) w.fireSeparation = '2 h podium (BCBC 3.2.1.2)'
+          // The drawn project is the deepest level's outside walls: cast
+          // foundation walls under a parkade, Level 1's wood shell without one.
+          // Every storey is named as the drawing set names it: P2, P1, Level 1.
+          s.levelNaming = { belowGrade: plan.parkadeLevels, style: 'levels' }
           for (const w of plan.walls) {
             const f = FRAMING[w.kind]
             d.parsedWalls.push({
@@ -3263,9 +3370,20 @@ export const useAppStore = create<AppState>()(
               level: fl.level,
             } as TracedLine)
           }
+          // Patios off Level 1, balconies stacked from Level 2: ordinary
+          // balconies the user picks, resizes, retypes or deletes.
+          s.balconies = s.balconies.filter((x) => !x.id.startsWith('balcony-described-'))
+          plan.balconies.forEach((bl, i) => {
+            s.balconies.push({
+              id: `balcony-described-${stamp}-${i}`, level: bl.level,
+              x1: px(bl.x1, 'x'), y1: px(bl.y1, 'y'), x2: px(bl.x2, 'x'), y2: px(bl.y2, 'y'),
+              depthM: bl.depthMm / 1000, kind: bl.kind, guard: bl.guard, stack: bl.stack,
+            })
+          })
           if (s.wizardInputs) s.wizardInputs.set1BuildingBasics = s.wizardInputs.set1BuildingBasics.replace(/\b1 floor\b/, `${plan.levels} floors`)
         })
         // A multi-family job, with the numbers the Multi-family section checks.
+        useFloorplanLocalStore.getState().setActiveLevel(plan.firstWoodLevel)
         useConfigStore.getState().set({
           buildType: 'residential-multi',
           mfStoreys: plan.levels - plan.firstWoodLevel,

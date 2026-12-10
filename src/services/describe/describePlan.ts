@@ -221,7 +221,7 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
   const per = suitesPerFloorOf(spec)
   const items: SummaryItem[] = [
     { key: 'apt-storeys', step: 'building', text: spec.aptStoreys ? `${spec.aptStoreys} wood storey${spec.aptStoreys > 1 ? 's' : ''}` : 'Storeys', filled: !!spec.aptStoreys },
-    { key: 'podium', step: 'building', text: spec.podium === undefined ? 'Podium' : spec.podium ? 'Over a concrete podium' : 'No podium', filled: spec.podium !== undefined },
+    { key: 'parkade', step: 'building', text: parkadeText(spec.parkadeLevels), filled: spec.parkadeLevels !== undefined },
     { key: 'suites', step: 'building', text: per ? `${per} suites a floor` : 'Suites a floor', filled: !!per },
   ]
   items.push({
@@ -249,10 +249,17 @@ export function summaryLine(spec: DescribeSpec): string {
 
 // ─── A multi-family building ─────────────────────────────────────────────────
 
+/** "Over 2 levels of underground parking, P1 to P2", "Wood to grade". */
+export function parkadeText(n: number | undefined): string {
+  if (n === undefined) return 'Parking'
+  if (n === 0) return 'No parkade, wood to grade'
+  return `Over ${n} level${n === 1 ? '' : 's'} of underground parking (P1${n > 1 ? ` to P${n}` : ''})`
+}
+
 /** Apartments, condos, a podium, suites: the multi-family questions. */
 export function isApartment(spec: DescribeSpec): boolean {
   if (spec.shape) return false
-  return spec.buildingType === 'apartment' || spec.aptStoreys !== undefined || spec.podium !== undefined
+  return spec.buildingType === 'apartment' || spec.aptStoreys !== undefined || spec.parkadeLevels !== undefined
     || spec.suitesPerFloor !== undefined || spec.suitesTotal !== undefined
 }
 
@@ -266,7 +273,7 @@ export function suitesPerFloorOf(spec: DescribeSpec): number | undefined {
 export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
   return planApartment({
     woodStoreys: spec.aptStoreys ?? 4,
-    podium: spec.podium ?? true,
+    parkadeLevels: spec.parkadeLevels ?? 1,
     suitesPerFloor: suitesPerFloorOf(spec) ?? 8,
     suiteRooms: spec.layout !== 'shell',
     shellThicknessMm: (spec.studSize === '2x4' ? 3.5 : spec.studSize === '2x8' ? 7.25 : 5.5) * MM_PER_IN,
@@ -323,20 +330,26 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
     return {
       id: 'apt-storeys', step: 'building', kind: 'choice',
       prompt: 'How many wood storeys?',
-      because: 'BCBC 2024 allows wood frame up to six storeys (3.2.2.51), over a concrete podium or on grade.',
+      because: 'BCBC 2024 allows wood frame up to six storeys (3.2.2.51), Level 1 to Level 6, counted from the podium slab up or from grade.',
       options: ['1', '2', '3', '4', '5', '6'].map((v) => ({ value: v, label: v })),
       suggested: '4',
       current: spec.aptStoreys ? String(spec.aptStoreys) : undefined,
     }
   }
-  if (key === 'podium') {
+  if (key === 'parkade') {
     return {
-      id: 'podium', step: 'building', kind: 'choice',
-      prompt: 'A concrete podium (parkade) under the wood storeys?',
-      because: 'Cast concrete walls and a suspended slab at grade; the wood storeys stand on it. BCBC 3.2.1.2 treats it as its own building.',
-      options: [{ value: 'yes', label: 'Concrete podium' }, { value: 'no', label: 'Wood to grade' }],
-      suggested: 'yes',
-      current: spec.podium === undefined ? undefined : spec.podium ? 'yes' : 'no',
+      id: 'parkade', step: 'building', kind: 'choice',
+      prompt: 'How many levels of underground parking?',
+      because: 'Level 1 stands on the concrete podium slab; the parkade goes down from it, P1, P2, P3. BCBC 3.2.1.2 lets a basement parkade count as its own building, so the wood storeys count from Level 1.',
+      options: [
+        { value: '0', label: 'None, wood to grade' },
+        { value: '1', label: 'P1' },
+        { value: '2', label: 'P1 to P2' },
+        { value: '3', label: 'P1 to P3' },
+        { value: '4', label: 'P1 to P4' },
+      ],
+      suggested: '1',
+      current: spec.parkadeLevels === undefined ? undefined : String(spec.parkadeLevels),
     }
   }
   if (key === 'suites') {
@@ -634,7 +647,7 @@ export function answerQuestion(spec: DescribeSpec, id: string, value: string): D
     case 'garage-side': next.garage = { ...next.garage, side: v === 'right' ? 'right' : 'left' }; return next
     case 'layout': next.layout = v === 'shell' ? 'shell' : 'rooms'; return next
     case 'apt-storeys': { const n = +v; if (n >= 1 && n <= 6) { next.aptStoreys = n; next.buildingType = next.buildingType ?? 'apartment' } return next }
-    case 'podium': next.podium = v === 'yes'; return next
+    case 'parkade': { const n = +v; if (n >= 0 && n <= 4) { next.parkadeLevels = n; next.buildingType = next.buildingType ?? 'apartment' } return next }
     case 'suites': { const n = +v; if (n >= 2 && n <= 40) { next.suitesPerFloor = n; delete next.suitesTotal } return next }
   }
   const cm = /^opening-count-(\d+)$/.exec(id)
@@ -842,7 +855,7 @@ function toApartmentBuild(spec: DescribeSpec): DescribeBuild {
   const name = `Apartment ${footprintText({ widthMm: plan.widthMm, depthMm: plan.depthMm }, metric)}`
   const drawn: DrawnProjectSpec = {
     widthMm: plan.widthMm, depthMm: plan.depthMm,
-    wallTypeKey: spec.podium === false ? wood : 'concrete',
+    wallTypeKey: spec.parkadeLevels === 0 ? wood : 'concrete',
     floor: 'slab',
     name,
   }

@@ -1,8 +1,9 @@
 /**
  * BalconyLayer — each balcony built: a concrete slab carried out through the
  * wall on a thermal break, or 2x10 joists cantilevered past the wall with a rim
- * and decking; and a 42" guard round its three open sides, glass panels or
- * pickets under 4" apart. A stacked balcony repeats on every floor up to the
+ * and decking; and a 1070 mm guard round its three open sides, glass panels
+ * or pickets under 4" apart (BCBC 3.3.1.18). A patio is a concrete pad at
+ * grade with no guard. A stacked balcony repeats on every floor up to the
  * top storey.
  */
 import { useEffect, useMemo, useRef } from 'react'
@@ -69,12 +70,14 @@ export default function BalconyLayer() {
       const outM: XZ = [(D[0] - A[0]), (D[1] - A[1])]
       const deep = Math.hypot(outM[0], outM[1]) || 1
       const o: XZ = [outM[0] / deep, outM[1] / deep]
-      const levels = bal.stack ? Array.from({ length: Math.max(1, topLevel - bal.level + 1) }, (_, i) => bal.level + i) : [bal.level]
+      const levels = bal.stack && bal.kind !== 'patio' ? Array.from({ length: Math.max(1, topLevel - bal.level + 1) }, (_, i) => bal.level + i) : [bal.level]
       for (const level of levels) {
         const parts: Record<keyof typeof mats, THREE.BufferGeometry[]> = { concrete: [], breakM: [], wood: [], deck: [], metal: [], glass: [] }
         const add = (k: keyof typeof mats, g: THREE.BufferGeometry | null) => { if (g) parts[k].push(g) }
         const top = level * storeyHeight - S.stepDownM
-        if (bal.kind === 'concrete') {
+        if (bal.kind === 'patio') {
+          add('concrete', run(lerp(A, D, 0.5), lerp(B, C, 0.5), deep, S.patioM, top - S.patioM))
+        } else if (bal.kind === 'concrete') {
           // The slab, and the thermal break where it passes the wall face.
           const breakW = 0.05
           const a2: XZ = [A[0] + o[0] * breakW, A[1] + o[1] * breakW]
@@ -98,7 +101,8 @@ export default function BalconyLayer() {
           add('deck', run(lerp(A, D, 0.5), lerp(B, C, 0.5), deep, deckT, top - deckT))
         }
         // THE GUARD: two ends and the front, posts no more than 1.5 m apart.
-        const sides: Array<[XZ, XZ]> = [[A, D], [D, C], [C, B]]
+        // None round a patio at grade.
+        const sides: Array<[XZ, XZ]> = bal.kind === 'patio' ? [] : [[A, D], [D, C], [C, B]]
         const inset = 0.04
         const inn = (p: XZ, q: XZ): [XZ, XZ] => {
           // pull the guard in off the slab edge
@@ -139,12 +143,12 @@ export default function BalconyLayer() {
           const m = new THREE.Mesh(g, mats[k].clone())
           m.castShadow = k !== 'glass'; m.receiveShadow = true
           m.userData.layer = 'floors'
-          m.userData.info = k === 'concrete' ? 'Balcony slab, concrete'
+          m.userData.info = k === 'concrete' ? (bal.kind === 'patio' ? 'Patio, concrete pad at grade' : 'Balcony slab, concrete')
             : k === 'breakM' ? 'Thermal break'
             : k === 'wood' ? '2x10 balcony joists, 16" o.c., rim and ledger'
             : k === 'deck' ? '5/4 decking'
-            : k === 'glass' ? 'Glass guard panel, 42"'
-            : bal.guard === 'glass' ? 'Guard posts and top rail, 42"' : 'Picket guard, 42", balusters under 4" apart'
+            : k === 'glass' ? 'Glass guard panel, 1070 mm'
+            : bal.guard === 'glass' ? 'Guard posts and top rail, 1070 mm' : 'Picket guard, 1070 mm, balusters under 4" apart'
           grp.add(m)
         }
         out.push(grp)

@@ -111,6 +111,7 @@ export default function AskAI() {
       ceilingM: ceilingM ?? undefined,
       studSpacingIn,
       framingMaterial,
+      levelNaming: useAppStore.getState().levelNaming,
       pocketConflicts: pocketConflictsIn({
         placedObjects, electricalLines, plumbingLines, hvacLines, drawings, floorplanOverlay: overlay,
       }).map((c) => {

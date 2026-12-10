@@ -1605,6 +1605,9 @@
 .floorBarGrid > :nth-child(-n + 2) {
   grid-column: 1 / -1;
 }
+.floorBarGrid3 {
+  grid-template-columns: repeat(3, auto);
+}
 
 /* A ceiling light with no ceiling over it. Plain words over the model and two
    outlined text buttons — no plate behind them (CLAUDE.md: no panel by default). */

@@ -13,9 +13,15 @@ import { footprintLoopPx } from './autoBuildAreas'
 
 type PX = [number, number]
 
-/** Guards: 42" (1067 mm) in multi-family; balusters under 4" apart. */
+/** Guards: not less than 1070 mm at a balcony, openings that stop a 100 mm
+ *  sphere (BCBC 2024 3.3.1.18.(1)(c), (2)). 42" is 1067 mm, 3 mm short, so
+ *  the guard is drawn at 1070. */
 export const BALCONY_SPEC = {
-  guardM: 1.067,
+  guardM: 1.07,
+  /** A patio pad at grade: no guard, it is not past a 600 mm drop (3.3.1.18.(1)(c)). */
+  patioM: 0.1,
+  /** Past this depth a balcony or deck is sprinklered in a 3.2.2.51 building (3.2.5.12.(7)). */
+  sprinklerPastM: 0.61,
   balusterGapM: 0.1,
   postMaxM: 1.5,
   concreteM: 0.2,

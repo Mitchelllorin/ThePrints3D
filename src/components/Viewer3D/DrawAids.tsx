@@ -961,16 +961,18 @@ export function RoomAids({
  * depth (tap, type), Concrete/Wood, Glass/Picket, Every floor above, Delete.
  */
 export function BalconyAids({
-  toWorld, outlines, first, picked, depthText, kind, guard, stack, onTypedDepth, onKind, onGuard, onStack, onDelete,
+  toWorld, outlines, first, picked, depthText, kind, guard, stack, note, onTypedDepth, onKind, onGuard, onStack, onDelete,
 }: {
   toWorld: (px: PX) => P3
   outlines: Array<{ corners: [PX, PX, PX, PX]; picked: boolean; ghost: boolean }>
   first: PX | null
   picked: PX | null
   depthText: string
-  kind: 'concrete' | 'wood'
+  kind: 'concrete' | 'wood' | 'patio'
   guard: 'glass' | 'picket'
   stack: boolean
+  /** One plain line under the buttons: what the code asks of this one. */
+  note?: string
   onTypedDepth: (text: string) => boolean
   onKind: () => void
   onGuard: () => void
@@ -1009,10 +1011,11 @@ export function BalconyAids({
             ) : (
               <>
                 <Tap className={styles.ctxBtn} onTap={() => setTyping(true)} aria-label={`Depth ${depthText}. Tap to type one`}><span>Out ↔ {depthText}</span></Tap>
-                <Tap className={styles.ctxBtn} onTap={onKind} aria-label="Concrete slab or wood deck"><span>{kind === 'concrete' ? 'Concrete' : 'Wood'}</span></Tap>
-                <Tap className={styles.ctxBtn} onTap={onGuard} aria-label="Glass or picket guard"><span>{guard === 'glass' ? 'Glass guard' : 'Picket guard'}</span></Tap>
-                <Tap className={styles.ctxBtn} onTap={onStack} aria-label="Same balcony on every floor above" aria-pressed={stack}><span>{stack ? '✓ Every floor above' : 'Every floor above'}</span></Tap>
-                <Tap className={styles.ctxBtn} onTap={onDelete} aria-label="Delete this balcony"><span>Delete</span></Tap>
+                <Tap className={styles.ctxBtn} onTap={onKind} aria-label="Concrete slab, wood deck or patio at grade"><span>{kind === 'concrete' ? 'Concrete' : kind === 'wood' ? 'Wood' : 'Patio'}</span></Tap>
+                {kind !== 'patio' && <Tap className={styles.ctxBtn} onTap={onGuard} aria-label="Glass or picket guard"><span>{guard === 'glass' ? 'Glass guard' : 'Picket guard'}</span></Tap>}
+                {kind !== 'patio' && <Tap className={styles.ctxBtn} onTap={onStack} aria-label="Same balcony on every floor above" aria-pressed={stack}><span>{stack ? '✓ Every floor above' : 'Every floor above'}</span></Tap>}
+                <Tap className={styles.ctxBtn} onTap={onDelete} aria-label={kind === 'patio' ? 'Delete this patio' : 'Delete this balcony'}><span>Delete</span></Tap>
+                {note && <span style={{ flexBasis: '100%', fontSize: 12, lineHeight: 1.35, color: '#e8eef5', textShadow: 'var(--ink-on-model)', textAlign: 'center' }}>{note}</span>}
               </>
             )}
           </div>

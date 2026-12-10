@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import * as THREE from 'three'
-import { doorStyle, doorTypeName, DOOR_TYPES, framedShiftM, doorOrderName, isSuiteEntry } from './doorStyle'
+import { doorStyle, doorTypeName, DOOR_TYPES, framedShiftM, doorOrderName, isSuiteEntry, closureRating } from './doorStyle'
 import { roughOpening } from './roughOpening'
 import { lvlHeaderFor, buildWallFraming } from './framingGeometry'
 import { SUBTYPES, getCatalogItem, isWallMountedType } from '../data/objectCatalog'
@@ -38,7 +38,7 @@ describe('doorStyle', () => {
     expect(SUBTYPES.door).toEqual(DOOR_TYPES.map((t) => t.name))
     // Suite Entry is a hinged single with a rating; a single still names back
     // as Hinged Single, and the card reads the rating off the subtype.
-    for (const t of DOOR_TYPES) if (t.name !== 'Suite Entry (20 min)') expect(doorTypeName(t.style)).toBe(t.name)
+    for (const t of DOOR_TYPES) if (t.name !== 'Suite Entry (20 min)' && !closureRating({ type: 'door', subtype: t.name })) expect(doorTypeName(t.style)).toBe(t.name)
   })
 
   it('a suite entry door is a hinged single, rated and self-closing on the order', () => {
@@ -130,5 +130,11 @@ describe('doorOrderName', () => {
     expect(doorOrderName(door(32 * IN, 'Hinged Single'))).toBe('Door, 32" LH')
     expect(doorOrderName({ ...door(32 * IN, 'Hinged Single'), swing: 'right' })).toBe('Door, 32" RH')
     expect(doorOrderName({ type: 'sofa', scaleX: 1 })).toBeNull()
+  })
+  it('a rated door is ordered with its rating, self-closing (BCBC 3.1.8.13)', () => {
+    expect(closureRating({ type: 'door', subtype: '1.5 h rated' })).toBe('1.5 h')
+    expect(closureRating({ type: 'door', subtype: 'Hinged Single' })).toBeNull()
+    expect(doorOrderName(door(36 * IN, '45 min rated'))).toBe('Door, 36" LH, 45 min rated, self-closing')
+    expect(doorOrderName({ ...door(36 * IN, '1 h rated'), swing: 'right' })).toBe('Door, 36" RH, 1 h rated, self-closing')
   })
 })

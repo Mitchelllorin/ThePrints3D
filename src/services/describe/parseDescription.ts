@@ -102,8 +102,10 @@ export interface DescribeSpec {
   layout?: 'rooms' | 'shell'
   /** Multi-family: wood storeys (1–6), said as "four storey apartment". */
   aptStoreys?: number
-  /** Multi-family: a concrete podium / parkade under the wood storeys. */
-  podium?: boolean
+  /** Multi-family: parkade levels below grade under Level 1 (0 = wood to
+   *  grade). "Over a parkade" is one; "three levels of underground parking"
+   *  or "P1 to P3" is three. */
+  parkadeLevels?: number
   /** Multi-family: suites on each storey ("8 suites a floor"). */
   suitesPerFloor?: number
   /** Multi-family: suites in all ("32 units"), when said instead of per floor. */
@@ -363,17 +365,31 @@ export function parseDescription(raw: string): DescribeSpec {
 
   // ── 0b. A multi-family building: before the house rules, which stop at two
   // storeys, and before openings, so "suite entry doors" is not read as one. ──
-  const APT_RE = /\b(?:apartments?|condos?|condominiums?|multi\s*-?\s*family|multi\s*-?\s*res(?:idential)?|rental\s+building|walk\s*-?\s*up|mid\s*-?\s*rise|(?:four|six|eight)plex|suites?|units?\s+(?:a|per)\s+(?:floor|storey|level)|podium|parkade)\b/
+  const APT_RE = /\b(?:apartments?|condos?|condominiums?|multi\s*-?\s*family|multi\s*-?\s*res(?:idential)?|rental\s+building|walk\s*-?\s*up|mid\s*-?\s*rise|(?:four|six|eight)plex|suites?|units?\s+(?:a|per)\s+(?:floor|storey|level)|podium|parkade|underground\s+parking)\b/
   if (APT_RE.test(text)) {
     spec.buildingType = spec.buildingType ?? 'apartment'
     r.take(/\b(?:apartments?|condos?|condominiums?|multi\s*-?\s*family|multi\s*-?\s*res(?:idential)?|rental\s+building|walk\s*-?\s*up|mid\s*-?\s*rise)(?:\s+(?:building|block))?\b/, () => { spec.buildingType = 'apartment' })
+    // How deep the parkade goes, before the storeys: "2 level parkade" is
+    // parking, not a two-storey building.
+    const parkade = (m: RegExpExecArray | RegExpMatchArray, n: number) => {
+      if (n < 1 || n > 4) { note(`${m[0]} (four parkade levels at most)`); return }
+      spec.parkadeLevels = n
+    }
+    const OVER = String.raw`(?:\b(?:on|over|above)\s+)?(?:an?\s+|the\s+)?`
+    const n1 = (re: string) => new RegExp(OVER + re)
+    r.take(n1(String.raw`\b(\d)\s*-?\s*(?:levels?|storeys?|stories|floors?)\s+(?:of\s+)?(?:underground|below\s+grade|u\/?g)\s+(?:parking|parkade|garage)\b`), (m) => parkade(m, +m[1]))
+    r.take(n1(String.raw`\b(\d)\s*-?\s*(?:levels?|storeys?|stories|floors?)\s+(?:of\s+)?(?:parking|parkade)\b`), (m) => parkade(m, +m[1]))
+    r.take(n1(String.raw`\b(\d)\s*-?\s*(?:level|storey|story)\s+(?:underground\s+|concrete\s+)?(?:parkade|parking\s+garage|podium)\b`), (m) => parkade(m, +m[1]))
+    r.take(n1(String.raw`\b(\d)\s+(?:levels?|storeys?|stories|floors?)\s+(?:underground|below\s+grade)\b`), (m) => parkade(m, +m[1]))
+    r.take(/\bp\s?1\s*(?:to|-|through|thru)\s*p\s?(\d)\b/, (m) => parkade(m, +m[1]))
+    r.take(/\b(?:down\s+to|to)\s+p\s?(\d)\b/, (m) => parkade(m, +m[1]))
     r.take(/\b(\d{1,2})\s*-?\s*(?:stor(?:e)?(?:y|ies|ys)|levels?|floors?)\b(?!\s+(?:of|on)\b)/, (m) => {
       const n = +m[1]
       if (n < 1 || n > 7) { note(`${m[0]} (six wood storeys at most)`); return }
       spec.aptStoreys = n
     })
-    r.take(/\b(?:no|without\s+an?)\s+(?:concrete\s+)?(?:podium|parkade|underground\s+parking)\b/, () => { spec.podium = false })
-    r.take(/\b(?:(?:on|over|above)\s+)?(?:an?\s+|the\s+)?(?:concrete\s+)?(?:podium|parkade|underground\s+parking|parking\s+garage|concrete\s+base)\b/, () => { spec.podium = true })
+    r.take(/\b(?:no|without\s+an?)\s+(?:concrete\s+)?(?:podium|parkade|underground\s+parking)\b/, () => { spec.parkadeLevels = 0 })
+    r.take(/\b(?:(?:on|over|above)\s+)?(?:an?\s+|the\s+)?(?:concrete\s+)?(?:podium|parkade|underground\s+parking|parking\s+garage|concrete\s+base)\b/, () => { spec.parkadeLevels = spec.parkadeLevels ?? 1 })
     r.take(/\b(\d{1,2})\s+(?:suites?|units?|apartments?|doors?)\s+(?:a|per|each|on\s+each|every)\s+(?:floor|storey|story|level)\b/, (m) => { spec.suitesPerFloor = +m[1] })
     r.take(/\b(\d{1,3})\s+(?:suites?|units?)\b/, (m) => { spec.suitesTotal = +m[1] })
     // "wood frame" on a mid-rise is the default; take it so it is not unclear.

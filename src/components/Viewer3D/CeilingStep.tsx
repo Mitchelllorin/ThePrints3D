@@ -30,6 +30,7 @@ export default function CeilingStep() {
 
   // What it WOULD put on with these settings, live, so the span check is read
   // before anything is built.
+  const levelNaming = useAppStore((s) => s.levelNaming)
   const preview = useMemo(() => {
     if (!drawing) return []
     return planCeilings({
@@ -88,7 +89,7 @@ export default function CeilingStep() {
       )}
 
       {preview.map((r, i) => (
-        <span key={i} className={r.ok ? styles.line : styles.warn}>{reportLine(r)}</span>
+        <span key={i} className={r.ok ? styles.line : styles.warn}>{reportLine(r, levelNaming)}</span>
       ))}
       <span className={base.stepHint}>Spans are a guide. Check the span table for your species, grade and load.</span>
       <div className={styles.group}>

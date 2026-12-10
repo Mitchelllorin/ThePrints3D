@@ -16,6 +16,7 @@ import { useUISettingsStore } from '../../store/useUISettingsStore'
 import { useConfigStore } from '../../store/useConfigStore'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { formatMeasureMm } from '../../services/unitConverter'
+import { useSceneConfig } from '../../store/useSceneConfig'
 /** Ground-floor assembly depth below y=0 (mirrors FLOOR_ASSEMBLY_H in
  *  framingGeometry). Kept as a literal rather than imported: ModelViewer is the
  *  Canvas host, and pulling the geometry module in at this level is a needless
@@ -743,6 +744,11 @@ export default function ModelViewer() {
   )
   const model      = useAppStore((s) => s.model)
   const drawings   = useAppStore((s) => s.drawings)
+  // GRADE IS AT LEVEL 1. With parkade levels under it, the grid sits up at the
+  // first storey's floor, and P1, P2 stand below it where they are dug in.
+  const belowGrade = useAppStore((s) => s.levelNaming.belowGrade)
+  const gradeWizard = useAppStore((s) => s.wizardInputs)
+  const gradeY = belowGrade * (useSceneConfig(gradeWizard).wallHeightM + FLOOR_ASSEMBLY_DEPTH)
   const layers     = useAppStore((s) => s.layers)
   const measureMode    = useAppStore((s) => s.measureMode)
   const setMeasureMode = useAppStore((s) => s.setMeasureMode)
@@ -1266,7 +1272,7 @@ export default function ModelViewer() {
                plywood, then losing, then winning again.
                The ground-floor assembly is FLOOR_ASSEMBLY_H deep below y=0, so
                grade goes just under that and nothing shares its depth. */
-            position={[0, -(FLOOR_ASSEMBLY_DEPTH + 0.02), 0]}
+            position={[0, gradeY - (FLOOR_ASSEMBLY_DEPTH + 0.02), 0]}
           />
         )}
 

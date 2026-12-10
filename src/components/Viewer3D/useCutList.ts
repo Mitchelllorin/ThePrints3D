@@ -6,6 +6,7 @@
  */
 import { useMemo } from 'react'
 import { useConfigStore } from '../../store/useConfigStore'
+import { useAppStore } from '../../store/useAppStore'
 import { useWallPlans } from './useWallPlans'
 import {
   cutListForWalls, buyList, DEFAULT_WASTE_PCT,
@@ -17,7 +18,8 @@ export function useCutList(): { walls: WallCuts[]; buy: BuyLine[]; waste: Record
   const plans = useWallPlans()
   const stored = useConfigStore((s) => s.cutWastePct)
   const waste = stored ?? DEFAULT_WASTE_PCT
-  const walls = useMemo(() => cutListForWalls(plans), [plans])
+  const naming = useAppStore((s) => s.levelNaming)
+  const walls = useMemo(() => cutListForWalls(plans, naming), [plans, naming])
   const buy = useMemo(() => buyList(walls, waste), [walls, waste])
   return { walls, buy, waste }
 }

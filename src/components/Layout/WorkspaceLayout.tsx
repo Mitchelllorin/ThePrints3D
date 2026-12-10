@@ -46,6 +46,7 @@ import { useUISettingsStore } from '../../store/useUISettingsStore'
 import { HEATING_SYSTEMS, type HeatingType } from '../../services/tradeRules'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { useConfigStore, type ActiveUnit } from '../../store/useConfigStore'
+import { levelLabel, levelShort } from '../../data/traceLayers'
 import styles from './WorkspaceLayout.module.css'
 
 /** Edit rail steps. One tap = one of these, and one undo entry. */
@@ -754,6 +755,7 @@ export default function WorkspaceLayout() {
     [floorKey],
   )
   const isolatedFloor = useFloorplanLocalStore((s) => s.isolatedFloor)
+  const levelNaming = useAppStore((s) => s.levelNaming)
   const setIsolatedFloor = useFloorplanLocalStore((s) => s.setIsolatedFloor)
   /**
    * THE NEXT STEP, ON THE PERIMETER, ONE AT A TIME.
@@ -2188,7 +2190,8 @@ export default function WorkspaceLayout() {
           && !(editMode && selectionEdit) && (
           // More than three floors go two to a row: a 5- or 6-storey column of
           // 48px buttons ran down into the brightness slider.
-          <div className={`${styles.floorBar} ${availableFloors.length > 3 ? styles.floorBarGrid : ''}`}>
+          // Past seven (a parkade under a six-storey building) three to a row.
+          <div className={`${styles.floorBar} ${availableFloors.length > 3 ? styles.floorBarGrid : ''} ${availableFloors.length > 7 ? styles.floorBarGrid3 : ''}`}>
             <span className={styles.editRailCaption}>Floor</span>
             <button
               className={`${styles.floorBtn} ${isolatedFloor === null && ghostedLevels.length === 0 ? styles.floorBtnActive : ''}`}
@@ -2214,9 +2217,9 @@ export default function WorkspaceLayout() {
                   key={i}
                   className={`${styles.floorBtn} ${isolated ? styles.floorBtnActive : faded ? styles.floorBtnFaded : ''}`}
                   onClick={cycle}
-                  aria-label={`Floor ${i + 1} — ${isolated ? 'isolated, tap to show all' : faded ? 'faded, tap to isolate' : 'normal, tap to fade'}`}
-                  title={isolated ? 'Isolated · tap to show all' : faded ? 'Faded · tap to isolate' : 'Tap to fade this floor'}
-                >{i + 1}</button>
+                  aria-label={`${levelLabel(i, levelNaming)} — ${isolated ? 'isolated, tap to show all' : faded ? 'faded, tap to isolate' : 'normal, tap to fade'}`}
+                  title={`${levelLabel(i, levelNaming)} · ${isolated ? 'isolated, tap to show all' : faded ? 'faded, tap to isolate' : 'tap to fade this floor'}`}
+                >{levelShort(i, levelNaming)}</button>
               )
             })}
           </div>

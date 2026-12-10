@@ -91,9 +91,39 @@ export const CEILING_TYPES = new Set(['Ceiling joists', 'Ceiling board'])
 export const FLOORS_DEFAULTS = { element: 'I-Joist', size: '16"' }
 
 /** Storey picker — which level a floor (or roof) sits on. */
-/** Most storeys the app draws: six wood storeys over a concrete podium is the
- *  tallest wood-frame building BCBC 2024 3.2.2.51 allows (6 storeys, 18 m). */
-export const MAX_LEVELS = 7
+
+/** Most parkade levels under a building: P1 to P4. Vancouver mid-rise sets
+ *  run P1 to P4 under the tower (750 Pacific Blvd, 5931 Cambie). */
+export const MAX_PARKADE = 4
+
+/** Most wood storeys: six is the tallest wood-frame building BCBC 2024
+ *  3.2.2.51 allows (6 storeys, 18 m first floor to top floor). */
+export const MAX_WOOD = 6
+
+/** Most storeys the app draws: six wood storeys over four parkade levels. */
+export const MAX_LEVELS = MAX_WOOD + MAX_PARKADE
+
+/**
+ * How a job names its storeys.
+ *
+ * Inside the app a storey is a number from 0 up: 0 is the lowest. A house
+ * calls 0 Ground and 1 the 2nd floor. A multi-family job is named the way its
+ * drawing set is: the parkade levels below grade are P1, P2, P3 going DOWN,
+ * and Level 1 is the first storey, standing on the podium slab over P1
+ * (Mitchell: "parkade isn't LVL 1, LVL 1 sits on top of the podium which leads
+ * down into P1 P2 P3"). BCBC 2024 Div. A 1.4.1.2 agrees: the first storey is
+ * the uppermost storey with its floor not more than 2 m above grade, and a
+ * basement is a storey below the first storey. 3.2.1.2 lets a basement used
+ * as a storage garage count as a separate building.
+ */
+export interface LevelNaming {
+  /** Parkade levels below grade, under Level 1. Storey 0 is the deepest. */
+  belowGrade: number
+  /** house: Ground, 2nd floor. levels: Level 1, Level 2 (and P1 below). */
+  style: 'house' | 'levels'
+}
+
+export const HOUSE_NAMING: LevelNaming = { belowGrade: 0, style: 'house' }
 
 function ordinal(n: number): string {
   const t = n % 100
@@ -101,24 +131,41 @@ function ordinal(n: number): string {
   return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
 }
 
-/** The label for a storey: 0 is Ground, 1 is 2nd floor, and so on. */
-export function levelLabel(level: number): string {
+/** The label for a storey: Ground, 2nd floor; or P2, P1, Level 1, Level 2. */
+export function levelLabel(level: number, n: LevelNaming = HOUSE_NAMING): string {
+  const below = Math.max(0, n.belowGrade)
+  if (level < below) return `P${below - level}`
+  if (n.style === 'levels' || below > 0) return `Level ${level - below + 1}`
   return level === 0 ? 'Ground' : `${ordinal(level + 1)} floor`
 }
 
-/** Every storey the app can draw. */
+/** The short name for a 48px button: 1, 2 on a house; P1, L1, L2 on a multi-family job. */
+export function levelShort(level: number, n: LevelNaming = HOUSE_NAMING): string {
+  const below = Math.max(0, n.belowGrade)
+  if (level < below) return `P${below - level}`
+  if (n.style === 'levels' || below > 0) return `L${level - below + 1}`
+  return String(level + 1)
+}
+
+/** Which storey is the first storey (Level 1, or Ground): the one at grade. */
+export function gradeLevel(n: LevelNaming = HOUSE_NAMING): number {
+  return Math.max(0, n.belowGrade)
+}
+
+/** Every storey the app can draw, with a house's names. */
 export const LEVEL_OPTIONS: Array<{ value: number; label: string }> =
   Array.from({ length: MAX_LEVELS }, (_, i) => ({ value: i, label: levelLabel(i) }))
 
 /**
  * The storeys to OFFER: every one in use plus the next one up (at least
- * Ground and 2nd floor). A house keeps a short row of buttons; a five-storey
- * building shows all its floors. It used to stop at the 4th floor, so a
- * 5-storey building could not be drawn at all.
+ * Ground and 2nd floor, or every parkade level, Level 1 and Level 2). A house
+ * keeps a short row of buttons; a five-storey building shows all its floors.
+ * It used to stop at the 4th floor, so a 5-storey building could not be drawn
+ * at all.
  */
-export function levelOptionsFor(highestUsed: number, active = 0): Array<{ value: number; label: string }> {
-  const top = Math.min(MAX_LEVELS - 1, Math.max(1, highestUsed + 1, active))
-  return LEVEL_OPTIONS.slice(0, top + 1)
+export function levelOptionsFor(highestUsed: number, active = 0, n: LevelNaming = HOUSE_NAMING): Array<{ value: number; label: string }> {
+  const top = Math.min(MAX_LEVELS - 1, Math.max(gradeLevel(n) + 1, highestUsed + 1, active))
+  return Array.from({ length: top + 1 }, (_, i) => ({ value: i, label: levelLabel(i, n) }))
 }
 
 /**

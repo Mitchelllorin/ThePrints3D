@@ -224,7 +224,7 @@ export const SUBTYPES: Record<string, string[]> = {
   // "Sliding" was one entry for two different doors: a 6-ft glass patio slider
   // and a closet's bypass pair. They are drawn, framed and bought differently,
   // so they are two Types now (services/doorStyle reads an old "Sliding").
-  door: ['Hinged Single', 'Hinged Double', 'Suite Entry (20 min)', 'Patio Slider', 'Pocket', 'Bypass', 'Bifold', 'Garage'],
+  door: ['Hinged Single', 'Hinged Double', 'Suite Entry (20 min)', '45 min rated', '1 h rated', '1.5 h rated', 'Patio Slider', 'Pocket', 'Bypass', 'Bifold', 'Garage'],
   window: ['Single-hung', 'Double-hung', 'Casement', 'Fixed'],
   stairs: ['Straight', 'L-shaped', 'U-shaped', 'Switchback'],
 }

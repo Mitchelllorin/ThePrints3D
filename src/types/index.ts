@@ -322,8 +322,9 @@ export interface Balcony {
   x1: number; y1: number; x2: number; y2: number
   /** How far out it comes, metres. */
   depthM: number
-  /** A concrete slab (tower) or a framed deck (wood). */
-  kind: 'concrete' | 'wood'
+  /** A concrete slab (tower), a framed deck (wood), or a patio: a pad at
+   *  grade off Level 1, no guard (BCBC 3.3.1.18 asks one only past a 600 mm drop). */
+  kind: 'concrete' | 'wood' | 'patio'
   guard: 'glass' | 'picket'
   /** The same balcony on every floor above, to the top of the building. */
   stack?: boolean
