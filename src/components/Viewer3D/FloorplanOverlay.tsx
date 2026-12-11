@@ -26,6 +26,9 @@ import { formatMeasureMm } from '../../services/unitConverter'
 import { useAppStore } from '../../store/useAppStore'
 import ScreenDot from './ScreenDot'
 import { useConfigStore } from '../../store/useConfigStore'
+import { useUISettingsStore } from '../../store/useUISettingsStore'
+import { boardSpec } from '../../services/constructionCode'
+import { centreLengthForPx, measuredLengthPx, newWallCentreForPx, newWallMeasuredPx, type MeasureOpts } from '../../services/wallMeasure'
 import { useFloorplanLocalStore, defaultWallTypeForRole, FRAMING_TO_WALLTYPE, type DragState } from '../../store/useFloorplanLocalStore'
 import { inferWallRole, perimeterTest } from '../../services/wallFacing'
 import { solveStair, stairShapeFromSubtype } from '../../services/stairs'
@@ -176,6 +179,8 @@ function RubberBandPreview({
 }) {
   const activeUnit = useConfigStore((s) => s.activeUnit)
   const lengthFormat = useConfigStore((s) => s.lengthFormat)
+  // Read so the live length redraws when the face it is measured to changes.
+  useConfigStore((s) => s.measureTo)
   const hoverPixel      = useFloorplanLocalStore((s) => s.hoverPixel)
   const traceMode       = useFloorplanLocalStore((s) => s.traceMode)
   const tracePaused     = useFloorplanLocalStore((s) => s.tracePaused)
@@ -250,6 +255,7 @@ function RubberBandPreview({
             color={activeLineColor}
             label={`R ${fmt(tracePreviewPoints.lenPx)}`}
             onTyped={draw.typedCircle}
+            measured={false}
           />
         </>
       ) : tracePreviewPoints && activeTraceLayer === 'framing' && mmPerPx ? (
@@ -260,7 +266,8 @@ function RubberBandPreview({
           end={tracePreviewPoints.end}
           endPixel={tracePreviewPoints.endPixel}
           color={activeLineColor}
-          label={fmt(tracePreviewPoints.lenPx)
+          // To the face chosen (centre, outside, framing, finished).
+          label={fmt(traceStart ? draw.measure(traceStart, tracePreviewPoints.endPixel) : tracePreviewPoints.lenPx)
             + (tracePreviewPoints.angleDeg % 90 && !tracePrevDir ? ` · ${tracePreviewPoints.angleDeg}°` : '')
             // Say why it held: the run is repeating, or going parallel.
             + (tracePreviewPoints.snap?.kind === 'repeat' ? ' · same as last'
@@ -330,6 +337,8 @@ interface DrawBridge {
   done: () => void
   segments: () => Array<[number, number, number, number]>
   raster: () => string | null
+  /** A wall from `a` to `b` about to be drawn, measured to the face chosen. */
+  measure: (a: [number, number], b: [number, number]) => number
 }
 
 /** Mouse travel (screen px) after a touch before mouse hover moves the drawing again. */
@@ -416,6 +425,9 @@ export default function FloorplanOverlay() {
   const wallTraceStyle = useConfigStore((s) => s.wallTraceStyle)
   const activeUnitNow = useConfigStore((s) => s.activeUnit)
   const lengthFormatNow = useConfigStore((s) => s.lengthFormat)
+  /** What a wall's length is read and typed to (services/wallMeasure). */
+  const measureTo = useConfigStore((s) => s.measureTo)
+  const boardKind = useUISettingsStore((s) => s.boardKind)
 
   const traceMode = useFloorplanLocalStore((s) => s.traceMode)
   const tracePaused = useFloorplanLocalStore((s) => s.tracePaused)
@@ -819,6 +831,17 @@ export default function FloorplanOverlay() {
     () => userWalls.map((w, i) => ((w.level ?? 0) === activeLevel ? i : -1)).filter((i) => i >= 0),
     [userWalls, activeLevel],
   )
+  /** The sheet's scale and the board on a finished face, for measuring walls. */
+  const measureOpts: MeasureOpts | null = drawing?.scaleMmPerPx
+    ? { mmPerPx: drawing.scaleMmPerPx, boardMm: boardSpec(boardKind).thicknessM * 1000 }
+    : null
+  /** A wall on this storey, measured to the face chosen. */
+  const measuredPx = (idx: readonly number[], k: number): number => {
+    const walls = idx.map((i) => userWalls[i])
+    const w = walls[k]
+    if (!measureOpts) return Math.hypot(w.x2 - w.x1, w.y2 - w.y1)
+    return measuredLengthPx(walls, k, measureTo, measureOpts)
+  }
 
   // ─── drag handlers ─────────────────────────────────────────────────────
 
@@ -1666,7 +1689,9 @@ export default function FloorplanOverlay() {
     const big = useFloorplanLocalStore.getState().nudgeBig
     stretchPickedBy(end, (sign * (metric ? (big ? 100 : 10) : (big ? 152.4 : 25.4))) / mm)
   }
-  /** A typed length: the wall's held end stays, its other end goes to it. */
+  /** A typed length: the wall's held end stays, its other end goes to it. The
+   *  number is to the face chosen (centre, outside, framing, finished), so the
+   *  wall's centre line is set to whatever makes that face that long. */
   const editTypedLength = (text: string): boolean => {
     const mm = parseSizeMm(text)
     const scale = drawing?.scaleMmPerPx
@@ -1674,7 +1699,12 @@ export default function FloorplanOverlay() {
     const w = userWalls[editPick]
     const { moving } = editEnds(editPick)
     const end: 0 | 1 = moving[0] === w.x1 && moving[1] === w.y1 ? 0 : 1
-    const by = mm / scale - Math.hypot(w.x2 - w.x1, w.y2 - w.y1)
+    const idx = editStorey()
+    const k = idx.indexOf(editPick)
+    const centre = measureOpts && k >= 0
+      ? centreLengthForPx(idx.map((i) => userWalls[i]), k, measureTo, mm / scale, measureOpts)
+      : mm / scale
+    const by = centre - Math.hypot(w.x2 - w.x1, w.y2 - w.y1)
     if (Math.abs(by) < 1e-6) return true
     return stretchPickedBy(end, by)
   }
@@ -1716,7 +1746,10 @@ export default function FloorplanOverlay() {
   const pickedAngle = picked ? (() => { const { fixed, moving } = editEnds(editPick!); return editAngleAt(userWalls, editPick!, fixed, moving) })() : null
   const pickedWall = picked ? userWalls[editPick!] : null
   const pickedLengthText = pickedWall && drawing?.scaleMmPerPx
-    ? formatMeasureMm(Math.hypot(pickedWall.x2 - pickedWall.x1, pickedWall.y2 - pickedWall.y1) * drawing.scaleMmPerPx, activeUnitNow, lengthFormatNow)
+    ? (() => {
+        const idx = editStorey()
+        return formatMeasureMm(measuredPx(idx, idx.indexOf(editPick!)) * drawing.scaleMmPerPx!, activeUnitNow, lengthFormatNow)
+      })()
     : ''
   /* Which end is which ON SCREEN: the bar's end buttons are laid out the way
      the wall lies in front of you — its left end's on the left, or its top
@@ -1902,7 +1935,13 @@ export default function FloorplanOverlay() {
     const dx = endPixel[0] - traceStart[0], dy = endPixel[1] - traceStart[1]
     const d = Math.hypot(dx, dy)
     if (d < 1e-6) return false
-    const lenPx = mm / drawing.scaleMmPerPx
+    // The number is to the face chosen: the centre line is whatever makes it so.
+    const target = mm / drawing.scaleMmPerPx
+    const lenPx = measureOpts
+      ? newWallCentreForPx(editStorey().map((i) => userWalls[i]),
+        stampWall({ x1: traceStart[0], y1: traceStart[1], x2: traceStart[0] + dx / d, y2: traceStart[1] + dy / d, thickness: 8, source: 'user', detectionConfidence: 1 } as ParsedWall),
+        measureTo, target, measureOpts)
+      : target
     const base = {
       x1: traceStart[0], y1: traceStart[1],
       x2: traceStart[0] + (dx / d) * lenPx, y2: traceStart[1] + (dy / d) * lenPx,
@@ -1981,8 +2020,15 @@ export default function FloorplanOverlay() {
 
   // Handed to the preview through a ref, so the preview gets one stable
   // object and the commits (which stamp the time) only ever run from a tap.
-  const drawRef = useRef({ snapTrace, scaleAt, commitTypedAngle, commitTypedCircle, undoLastWall, endRun, rasterUrl: imageUrl, userWalls })
-  useEffect(() => { drawRef.current = { snapTrace, scaleAt, commitTypedAngle, commitTypedCircle, undoLastWall, endRun, rasterUrl: imageUrl, userWalls } })
+  /** The wall being drawn, from `a` to `b`, measured to the face chosen. */
+  const measureNew = (a: [number, number], b: [number, number]): number => {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1])
+    if (!measureOpts || L < 1e-6) return L
+    const w = stampWall({ x1: a[0], y1: a[1], x2: b[0], y2: b[1], thickness: 8, source: 'user', detectionConfidence: 1 } as ParsedWall)
+    return newWallMeasuredPx(editStorey().map((i) => userWalls[i]), w, measureTo, measureOpts)
+  }
+  const drawRef = useRef({ snapTrace, scaleAt, commitTypedAngle, commitTypedCircle, undoLastWall, endRun, rasterUrl: imageUrl, userWalls, measureNew })
+  useEffect(() => { drawRef.current = { snapTrace, scaleAt, commitTypedAngle, commitTypedCircle, undoLastWall, endRun, rasterUrl: imageUrl, userWalls, measureNew } })
   const activeLevelRef = useRef(activeLevel)
   useEffect(() => { activeLevelRef.current = activeLevel })
   const drawBridge = useMemo<DrawBridge>(() => ({
@@ -1994,6 +2040,7 @@ export default function FloorplanOverlay() {
     done: () => drawRef.current.endRun(),
     segments: () => drawRef.current.userWalls.filter((w) => (w.level ?? 0) === activeLevelRef.current).map((w) => [w.x1, w.y1, w.x2, w.y2] as [number, number, number, number]),
     raster: () => drawRef.current.rasterUrl,
+    measure: (a, b) => drawRef.current.measureNew(a, b),
   }), [])
   const commitTypedRef = useRef(commitTypedWall)
   useEffect(() => { commitTypedRef.current = commitTypedWall })
@@ -2903,10 +2950,8 @@ export default function FloorplanOverlay() {
           toWorld={planeLocalToTrace}
           offsetPx={600 / drawing.scaleMmPerPx}
           minPx={609.6 / drawing.scaleMmPerPx}
-          label={(lenPx) => {
-            const { activeUnit, lengthFormat } = useConfigStore.getState()
-            return formatMeasureMm(lenPx * drawing.scaleMmPerPx!, activeUnit, lengthFormat)
-          }}
+          // To the face chosen: centre, outside, framing or finished.
+          label={(_lenPx, k) => formatMeasureMm(measuredPx(levelWallIdx, k) * drawing.scaleMmPerPx!, activeUnitNow, lengthFormatNow)}
           live={drawEditing ? {
             typing: lengthTyping != null && lengthTyping === editPick ? levelWallIdx.indexOf(lengthTyping) : null,
             // A tap picks that wall; on the wall already picked, it types.

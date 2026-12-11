@@ -26,6 +26,7 @@ import { Grid, Html, Line } from '@react-three/drei'
 import { DRAW, reachNow, type DrawSnap } from '../../services/drawSystem'
 import styles from './WallDimension.module.css'
 import { freeArea, placeClear } from './hudPlace'
+import MeasureToPicker from './MeasureToPicker'
 
 type P3 = [number, number, number]
 type PX = [number, number]
@@ -52,7 +53,7 @@ function useStopRef() {
  * anchor moves with every pan and zoom. Returns the ref for the chip's div; it
  * also stops the chip's events reaching the canvas (see useStopRef).
  */
-function useChipClear(gap = 24) {
+function useChipClear(gap = 24, keepOff?: { current: (() => Array<{ x: number; y: number; r?: number }>) | null }) {
   const stop = useStopRef()
   const el = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
@@ -68,8 +69,13 @@ function useChipClear(gap = 24) {
       const anchor = { x: r.left + r.width / 2 - ox, y: r.top + r.height / 2 - oy }
       const h = r.height
       const area = freeArea({ width: window.innerWidth, height: window.innerHeight })
-      const o = placeClear(anchor, [{ x: 0, y: gap + h / 2 }, { x: 0, y: -(gap + h / 2) }],
-        { w: r.width, h }, area, [{ ...anchor, r: 14 }], 6)
+      // Anything else it must stay off (the wall being typed, say): then it
+      // may also go to either side, clear of it.
+      const extra = keepOff?.current?.() ?? []
+      const side = r.width / 2 + gap + 14
+      const cands = [{ x: 0, y: gap + h / 2 }, { x: 0, y: -(gap + h / 2) },
+        ...(extra.length ? [{ x: side, y: 0 }, { x: -side, y: 0 }, { x: side, y: gap + h / 2 }, { x: -side, y: gap + h / 2 }] : [])]
+      const o = placeClear(anchor, cands, { w: r.width, h }, area, [{ ...anchor, r: 14 }, ...extra], 6)
       const nx = Math.round(o.x), ny = Math.round(o.y)
       if (nx !== ox || ny !== oy) {
         ox = nx; oy = ny
@@ -78,7 +84,7 @@ function useChipClear(gap = 24) {
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [gap])
+  }, [gap, keepOff])
   return useCallback((node: HTMLDivElement | null) => { el.current = node; stop(node) }, [stop])
 }
 
@@ -633,7 +639,8 @@ export function GraphPaper({ y, metric }: { y: number; metric: boolean }) {
 export function WallLengths({ walls, toWorld, label, offsetPx, minPx, live }: {
   walls: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number; bend?: boolean }>
   toWorld: (px: PX) => P3
-  label: (lenPx: number) => string
+  /** The number for wall `i` (its centre-line length is `lenPx`). */
+  label: (lenPx: number, i: number) => string
   /** How far off the wall, in sheet pixels. */
   offsetPx: number
   /** Walls shorter than this, in sheet pixels, get no number. */
@@ -652,6 +659,21 @@ export function WallLengths({ walls, toWorld, label, offsetPx, minPx, live }: {
   // While one is a field it is the only number: the rest would sit on it. It
   // shows however short its wall is.
   const typing = live?.typing ?? null
+  // The typed wall on screen, in the page's pixels, for the field to keep off.
+  const camera = useThree((st) => st.camera)
+  const gl = useThree((st) => st.gl)
+  const size = useThree((st) => st.size)
+  const typedWall = typing != null ? walls[typing] : null
+  const wallOnScreen = useRef<(() => Array<{ x: number; y: number; r?: number }>) | null>(null)
+  wallOnScreen.current = typedWall ? () => {
+    const c = gl.domElement.getBoundingClientRect()
+    const a = toScreen(toWorld([typedWall.x1, typedWall.y1]), camera, size)
+    const b = toScreen(toWorld([typedWall.x2, typedWall.y2]), camera, size)
+    const n = Math.max(2, Math.min(24, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 20)))
+    return Array.from({ length: n + 1 }, (_, k) => ({
+      x: c.left + a.x + (b.x - a.x) * k / n, y: c.top + a.y + (b.y - a.y) * k / n, r: 10,
+    }))
+  } : null
   const shown = walls
     .map((w, i) => ({ w, i }))
     .filter(({ w, i }) => (typing != null
@@ -664,13 +686,13 @@ export function WallLengths({ walls, toWorld, label, offsetPx, minPx, live }: {
         const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1)
         const nx = -(w.y2 - w.y1) / L, ny = (w.x2 - w.x1) / L
         const m = toWorld([(w.x1 + w.x2) / 2 + nx * offsetPx, (w.y1 + w.y2) / 2 + ny * offsetPx])
-        const text = label(L)
+        const text = label(L, i)
         return (
           <Html key={`${i}:${w.x1},${w.y1}`} position={[m[0], m[1] + 0.05, m[2]]} center
             zIndexRange={live?.typing === i ? [12, 12] : [5, 5]}
             style={{ pointerEvents: live ? 'auto' : 'none' }}>
             {live && live.typing === i ? (
-              <LengthField text={text} onTyped={(t) => live.onTyped(i, t)} onCancel={live.onCancel} />
+              <LengthField text={text} onTyped={(t) => live.onTyped(i, t)} onCancel={live.onCancel} keepOff={wallOnScreen} />
             ) : live ? (
               <HoldLabel text={text} onTap={() => live.onTap(i)} onHold={() => live.onHold(i)} />
             ) : (
@@ -739,14 +761,20 @@ function HoldLabel({ text, onTap, onHold }: { text: string; onTap: () => void; o
 }
 
 /** The number as a field: type a length, Set. Escape, or tapping away, leaves it. */
-function LengthField({ text, onTyped, onCancel }: { text: string; onTyped: (t: string) => boolean; onCancel: () => void }) {
-  const stop = useStopRef()
+function LengthField({ text, onTyped, onCancel, keepOff }: {
+  text: string; onTyped: (t: string) => boolean; onCancel: () => void
+  /** The wall being typed, as points on screen to keep off. */
+  keepOff?: { current: (() => Array<{ x: number; y: number; r?: number }>) | null }
+}) {
+  // Kept in the free part of the screen and off its own wall: on a wall near
+  // the rail it used to sit half under it, and then across the wall.
+  const clear = useChipClear(8, keepOff)
   const box = useRef<HTMLDivElement | null>(null)
   const [draft, setDraft] = useState('')
   const [bad, setBad] = useState(false)
   const submit = () => { if (!onTyped(draft)) setBad(true) }
   return (
-    <div ref={(el) => { box.current = el; stop(el) }} className={styles.chip}>
+    <div ref={(el) => { box.current = el; clear(el) }} className={styles.chip}>
       <form className={styles.form} onSubmit={(e) => { e.preventDefault(); submit() }}>
         <input
           className={`${styles.input} ${bad ? styles.bad : ''}`}
@@ -770,6 +798,7 @@ function LengthField({ text, onTyped, onCancel }: { text: string; onTyped: (t: s
         />
         <button type="submit" className={styles.go}>Set</button>
       </form>
+      <MeasureToPicker />
     </div>
   )
 }

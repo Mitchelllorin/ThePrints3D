@@ -20,6 +20,7 @@ import { Html, Line } from '@react-three/drei'
 import styles from './WallDimension.module.css'
 import Tap from './Tap'
 import { freeArea, placeClear, regionOf } from './hudPlace'
+import MeasureToPicker from './MeasureToPicker'
 
 type P3 = [number, number, number]
 
@@ -45,7 +46,7 @@ function barbs(from: P3, tip: P3, len: number): [P3, P3, P3] {
 }
 
 export default function WallDimension({
-  start, end: liveEnd, endPixel, color, label, onTyped,
+  start, end: liveEnd, endPixel, color, label, onTyped, measured = true,
 }: {
   start: P3
   end: P3
@@ -56,6 +57,9 @@ export default function WallDimension({
   label: string
   /** A length was typed, toward `endPixel`. Returns false when it could not be read. */
   onTyped: (text: string, endPixel: [number, number]) => boolean
+  /** A wall's length, read to the face chosen: offer the choice while typing.
+   *  Off for a circle's radius. */
+  measured?: boolean
 }) {
   /** While typing, the arrow holds still where it was pointing when you tapped
    *  it — otherwise the chip you are typing into chases the pointer. */
@@ -173,6 +177,9 @@ export default function WallDimension({
               />
               <button type="submit" className={styles.go}>Set</button>
             </form>
+          ) : null}
+          {typing ? (
+            measured ? <MeasureToPicker /> : null
           ) : (
             <Tap
               className={styles.length}

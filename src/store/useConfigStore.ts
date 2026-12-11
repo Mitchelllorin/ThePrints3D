@@ -1,3 +1,4 @@
+import type { MeasureTo } from '../services/wallMeasure'
 import { create } from 'zustand'
 import type { BuildingType } from '../onboarding/types'
 import type { LengthFormat } from '../services/unitConverter'
@@ -70,6 +71,10 @@ export interface AppConfig {
   /** How measurements are written: feet-inches, feet-inches to 1/16", or the
    *  raw active unit. Defaults to feet-and-inches. */
   lengthFormat: LengthFormat
+  /** What a wall's length is measured to, read and typed: centre to centre,
+   *  outside of framing, inside of framing, or finished (drywall) faces. See
+   *  services/wallMeasure. */
+  measureTo: MeasureTo
   /** Stock length of pipe/conduit sticks (ft) — a coupling is drawn at each
    *  joint on a straight run. Real-world stock is 10' or 12'. */
   pipeStickLengthFt: 10 | 12
@@ -179,6 +184,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   gridSnapM: 0.25,
   activeUnit: 'ft',
   lengthFormat: 'ft-in',
+  measureTo: 'centre',
   pipeStickLengthFt: 10,
   ceilingHeightM: null,
   buildType: 'residential-single',

@@ -48,6 +48,7 @@ import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { useConfigStore, type ActiveUnit } from '../../store/useConfigStore'
 import { levelLabel, levelShort } from '../../data/traceLayers'
 import styles from './WorkspaceLayout.module.css'
+import { MEASURE_TO_OPTIONS, type MeasureTo } from '../../services/wallMeasure'
 
 /** Edit rail steps. One tap = one of these, and one undo entry. */
 const ROT_STEP = Math.PI / 12   // 15°
@@ -252,6 +253,7 @@ function SettingsContent() {
       <CollapsibleSection id="units" title="Units & calibration" openId={openId} setOpenId={setOpenId}>
         <Select label="Active unit" val={cfg.activeUnit} options={UNIT_OPTIONS} onChange={(v) => setCfg({ activeUnit: v as ActiveUnit })} />
         <Select label="Format" val={cfg.lengthFormat} options={LENGTH_FORMAT_OPTIONS} onChange={(v) => setCfg({ lengthFormat: v as LengthFormat })} />
+        <Select label="Wall lengths to" val={cfg.measureTo} options={MEASURE_TO_OPTIONS.map((m) => ({ value: m.value, label: m.label }))} onChange={(v) => setCfg({ measureTo: v as MeasureTo })} />
       </CollapsibleSection>
 
       <CollapsibleSection id="framing" title="Framing" openId={openId} setOpenId={setOpenId}>

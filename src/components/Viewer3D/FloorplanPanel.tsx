@@ -43,6 +43,7 @@ import MepSteps from './MepSteps'
 import type { Trade } from '../../services/mepWorkflow'
 import OpeningPositionRow from './OpeningPositionRow'
 import { checkCalibration, MAX_SHEET_MM, MIN_SHEET_MM } from '../../services/calibrationCheck'
+import { MEASURE_TO_OPTIONS } from '../../services/wallMeasure'
 
 // ── Discipline layer tabs (Framing/Plumbing/Electrical wired; HVAC placeholder)
 const TRACE_LAYERS = TRACE_LAYER_ORDER.map((key) => ({ key, label: LAYER_LABELS[key], color: LAYER_COLORS[key] }))
@@ -191,6 +192,13 @@ export default function FloorplanPanel() {
   const drawStubs      = useFloorplanLocalStore((s) => s.drawStubs)
   const stubMm         = useFloorplanLocalStore((s) => s.stubMm)
   const nudgeBig       = useFloorplanLocalStore((s) => s.nudgeBig)
+  /** What wall lengths are read and typed to; the bar says so and changes it. */
+  const measureTo      = useConfigStore((s) => s.measureTo)
+  const measureToOption = MEASURE_TO_OPTIONS.find((m) => m.value === measureTo) ?? MEASURE_TO_OPTIONS[0]
+  const nextMeasureTo = () => {
+    const k = MEASURE_TO_OPTIONS.findIndex((m) => m.value === measureTo)
+    useConfigStore.getState().set({ measureTo: MEASURE_TO_OPTIONS[(k + 1) % MEASURE_TO_OPTIONS.length].value })
+  }
   /** Why the last Apply was refused (A and B too close, a sheet miles wide). */
   const [calibRefusal, setCalibRefusal] = useState<{ message: string; points: string } | null>(null)
   // Only for the points it was about: new points, and it no longer applies.
@@ -1044,6 +1052,12 @@ export default function FloorplanPanel() {
                   title={`Each tap moves the wall ${step}. Tap for ${metric ? (nudgeBig ? '10 mm' : '100 mm') : (nudgeBig ? '1″' : '6″')}`}>
                   Step {step}
                 </button>
+                {/* What the length beside it is to. Tap: the next one. */}
+                <button className={styles.traceBarBtn} onClick={nextMeasureTo}
+                  aria-label={`Lengths are ${measureToOption.label.toLowerCase()}. Tap to change`}
+                  title={measureToOption.label}>
+                  To: {measureToOption.short}
+                </button>
                 {/* Its angle, and Delete — here on the edge, not on the wall, where
                     they sat on the end you press to stretch it. */}
                 {angleTyping ? (
@@ -1172,6 +1186,15 @@ export default function FloorplanPanel() {
               title={squareWalls ? 'Square is on: walls snap square' : 'Square is off: walls go at any angle'}
             >
               {squareWalls ? '☑' : '☐'} Square
+            </button>
+          )}
+          {/* WHAT THE NUMBERS ON THE WALLS ARE TO: centre, outside of framing,
+              inside of framing, or finished. Tap for the next. */}
+          {framingActive && (
+            <button className={styles.traceBarBtn} onClick={nextMeasureTo}
+              aria-label={`Wall lengths are ${measureToOption.label.toLowerCase()}. Tap to change`}
+              title={measureToOption.label}>
+              To: {measureToOption.short}
             </button>
           )}
           {/* GRAPH PAPER, on or off — the same switch as in Settings. */}
