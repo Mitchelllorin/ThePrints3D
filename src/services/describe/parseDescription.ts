@@ -113,6 +113,9 @@ export interface DescribeSpec {
   aptShape?: 'bar' | 'L'
   /** Multi-family: suites in all ("32 units"), when said instead of per floor. */
   suitesTotal?: number
+  /** Multi-family: a patio off each Level 1 suite and a balcony off each one
+   *  above. On unless said otherwise ("no balconies"). */
+  aptBalconies?: boolean
   /** Words that carry meaning we could not place. Shown, never guessed at. */
   unclear: string[]
 }
@@ -399,6 +402,8 @@ export function parseDescription(raw: string): DescribeSpec {
     // T, U and courtyard shapes are not laid out; those stay drawn.
     r.take(/\b(?:an?\s+)?(?:l\s*-?\s*shaped?|l\s+plan|two\s+wings?|2\s+wings?)\b/, () => { spec.aptShape = 'L' })
     r.take(/\b(?:1|one|single|a)\s+(?:straight\s+)?wing\b|\bstraight\s+(?:bar|block|building)\b|\bdouble\s*-?\s*loaded\s+bar\b/, () => { spec.aptShape = spec.aptShape ?? 'bar' })
+    r.take(/\b(?:no|without(?:\s+any)?)\s+(?:balcon(?:y|ies)|patios?)(?:\s+(?:or|and)\s+(?:balcon(?:y|ies)|patios?))?\b/, () => { spec.aptBalconies = false })
+    r.take(/\b(?:with\s+)?(?:balcon(?:y|ies)|patios?)(?:\s+(?:and|or)\s+(?:balcon(?:y|ies)|patios?))?\b/, () => { spec.aptBalconies = spec.aptBalconies ?? true })
     // "wood frame" on a mid-rise is the default; take it so it is not unclear.
     r.take(/\b(?:wood\s*-?\s*frame(?:d)?|stick\s*-?\s*built)\b/, () => {})
   }

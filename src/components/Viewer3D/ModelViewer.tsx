@@ -464,6 +464,8 @@ type Pose = { position: [number, number, number]; target: [number, number, numbe
 function PrintAutoFrame() {
   const { size } = useThree()
   const drawingId = useAppStore((s) => s.floorplanOverlay.drawingId)
+  // A building laid out again from Building options keeps the old sheet's view.
+  const viewKey = useAppStore((s) => s.floorplanOverlay.viewKey)
   const scale = useAppStore((s) => s.floorplanOverlay.scale)
   const position = useAppStore((s) => s.floorplanOverlay.position)
   const planView = useFloorplanLocalStore((s) => s.planView)
@@ -519,7 +521,7 @@ function PrintAutoFrame() {
      * in view without it. The shape is still used for the first framing.
      */
     const aspect = size.width / size.height
-    const sheet = `${drawingId}:${Math.round(w)}x${Math.round(d)}`
+    const sheet = `${viewKey ?? drawingId}:${Math.round(w)}x${Math.round(d)}`
     const now = planView ? 'plan' : '3d'
     const key = `${sheet}:${now}`
     if (lastKey.current === key) return
@@ -536,7 +538,7 @@ function PrintAutoFrame() {
     if (planView) { setCameraPreset(planViewCamera({ scale, position }, aspect)); return }
     const mobile = typeof window !== 'undefined' && window.innerWidth < 768
     setCameraPreset(framePrintPreset(w, d, position, aspect, 55, mobile))
-  }, [drawingId, scale, position, size.width, size.height, planView, setCameraPreset])
+  }, [drawingId, viewKey, scale, position, size.width, size.height, planView, setCameraPreset])
 
   return null
 }

@@ -10,6 +10,7 @@ import SaveStatus from './SaveStatus'
 import IncomingJobNote from './IncomingJobNote'
 import { startCeilingsWorkflow } from './ceilingsWorkflow'
 import BuildingSetup from './BuildingSetup'
+import JobOptions from '../Describe/JobOptions'
 import { listPresetDefinitions, presetStair, type PresetDifficulty } from '../../services/presetDrawings'
 import { overlayPixelToWorld } from '../../services/wallFramingPlan'
 import { skipReading } from '../../services/drawingProcessor'
@@ -228,6 +229,7 @@ function SettingsContent() {
   const previewMode = useAppStore((x) => x.previewMode)
   const setPreviewMode = useAppStore((x) => x.setPreviewMode)
   const isPro = useAppStore((x) => x.isPro)   // titles the Pro section
+  const jobSpec = useAppStore((x) => x.jobSpec)
 
   // Single-open accordion, matching the panel tab strip's toggle behaviour.
   const [openId, setOpenId] = useState<string | null>(null)
@@ -246,6 +248,13 @@ function SettingsContent() {
       <p className={styles.settingsGroup}>This job</p>
       {/* NEW BUILDING: a multi-family job set up in one place, with the BC
           size check live. See BuildingSetup. */}
+      {/* BUILDING OPTIONS: what a described building was described as, each
+          answer changeable — the same rows as in Build. */}
+      {jobSpec && (
+        <CollapsibleSection id="job-options" title="Building options" openId={openId} setOpenId={setOpenId}>
+          <JobOptions />
+        </CollapsibleSection>
+      )}
       <CollapsibleSection id="building" title="Multi-family building" openId={openId} setOpenId={setOpenId}>
         <BuildingSetup />
       </CollapsibleSection>

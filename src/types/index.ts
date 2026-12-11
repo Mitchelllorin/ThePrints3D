@@ -641,4 +641,8 @@ export interface FloorplanOverlayState {
    *  so an unrelated upper floor isn't confused with the ground-floor plan
    *  floating up at it. Tracing still happens on the lifted plane. */
   printAtGround: boolean
+  /** Which view this sheet keeps (PrintAutoFrame). A building laid out again
+   *  from Building options is a new sheet that keeps the old one's view, so
+   *  changing the storeys does not throw away where you were looking. */
+  viewKey?: string
 }

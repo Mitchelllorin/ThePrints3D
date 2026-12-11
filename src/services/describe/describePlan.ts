@@ -224,6 +224,8 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
     { key: 'parkade', step: 'building', text: parkadeText(spec.parkadeLevels), filled: spec.parkadeLevels !== undefined },
     { key: 'apt-shape', step: 'building', text: spec.aptShape === 'L' ? 'L-shaped, two wings' : spec.aptShape === 'bar' ? 'One straight wing' : 'Shape', filled: !!spec.aptShape },
     { key: 'suites', step: 'building', text: per ? `${per} suites a floor` : 'Suites a floor', filled: !!per },
+    // Not asked: on unless said otherwise, and changed from the summary.
+    { key: 'balconies', step: 'building', text: spec.aptBalconies === false ? 'No balconies or patios' : 'Balconies and patios', filled: true },
   ]
   items.push({
     key: 'walls', step: 'walls',
@@ -277,6 +279,7 @@ export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
     parkadeLevels: spec.parkadeLevels ?? 1,
     suitesPerFloor: suitesPerFloorOf(spec) ?? 8,
     suiteRooms: spec.layout !== 'shell',
+    balconies: spec.aptBalconies !== false,
     shape: spec.aptShape === 'L' ? 'L' : 'bar',
     shellThicknessMm: (spec.studSize === '2x4' ? 3.5 : spec.studSize === '2x8' ? 7.25 : 5.5) * MM_PER_IN,
   })
@@ -374,6 +377,16 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       options: [{ value: 'bar', label: 'One straight wing' }, { value: 'L', label: 'L, two wings' }],
       suggested: 'bar',
       current: spec.aptShape,
+    }
+  }
+  if (key === 'balconies') {
+    return {
+      id: 'balconies', step: 'building', kind: 'choice',
+      prompt: 'Balconies and patios?',
+      because: 'A patio off each Level 1 suite and a balcony off each suite above, stacked, through a patio slider. Guards at 1070 mm (BCBC 3.3.1.18); a balcony over 610 mm deep is sprinklered (3.2.5.12.(7)).',
+      options: [{ value: 'yes', label: 'Balconies and patios' }, { value: 'no', label: 'None' }],
+      suggested: 'yes',
+      current: spec.aptBalconies === false ? 'no' : 'yes',
     }
   }
   if (key === 'layout' && isApartment(spec)) {
@@ -663,6 +676,7 @@ export function answerQuestion(spec: DescribeSpec, id: string, value: string): D
     case 'apt-storeys': { const n = +v; if (n >= 1 && n <= 6) { next.aptStoreys = n; next.buildingType = next.buildingType ?? 'apartment' } return next }
     case 'parkade': { const n = +v; if (n >= 0 && n <= 4) { next.parkadeLevels = n; next.buildingType = next.buildingType ?? 'apartment' } return next }
     case 'apt-shape': { if (v === 'bar' || v === 'L') next.aptShape = v; return next }
+    case 'balconies': next.aptBalconies = v !== 'no'; return next
     case 'suites': { const n = +v; if (n >= 2 && n <= 40) { next.suitesPerFloor = n; delete next.suitesTotal } return next }
   }
   const cm = /^opening-count-(\d+)$/.exec(id)
@@ -725,6 +739,8 @@ export interface DescribeBuild {
   house?: { plan: HouseLayout; originMm: { x: number; y: number }; storeys: 1 | 2 }
   /** A multi-family building, hung the same way: plan plus where its origin lands. */
   apartment?: { plan: ApartmentLayout; originMm: { x: number; y: number }; woodWallTypeKey: string }
+  /** The answers it was built from: kept with the job (Building options). */
+  spec?: DescribeSpec
 }
 
 const STANDARD: Record<OpeningKind, { type: 'door' | 'window'; subtype: string; w: number; h: number }> = {
@@ -759,6 +775,12 @@ function titleCase(s: string): string {
  * General to raise after the build, exactly as on a drawn project.
  */
 export function toBuild(spec: DescribeSpec): DescribeBuild {
+  // The answers go with the build, so the job keeps them and every one can be
+  // changed later from the workspace (Building options).
+  return { ...buildFor(spec), spec }
+}
+
+function buildFor(spec: DescribeSpec): DescribeBuild {
   if (isApartment(spec)) return toApartmentBuild(spec)
   if (isHouse(spec)) return toHouseBuild(spec)
   const FT = MM_PER_FT

@@ -1,0 +1,132 @@
+/* BUILDING OPTIONS — the answers a building was described with, in the
+   workspace. It sits inside the Build panel and the Settings drawer, which
+   are already their own containers, so nothing here gets a box: plain text
+   rows and text buttons, 48px to touch. */
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--bp-text, #f1f5f9);
+  font-size: 13px;
+}
+.note {
+  margin: 2px 0 4px;
+  font-size: 12px;
+  color: var(--bp-text-dim, #b6c2d1);
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 4px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.row:focus-visible,
+.opt:focus-visible,
+.act:focus-visible {
+  outline: 2px solid var(--bp-accent, #38bdf8);
+  outline-offset: -2px;
+}
+.chev {
+  flex: none;
+  margin-left: 8px;
+  color: var(--bp-text-dim, #b6c2d1);
+}
+.q {
+  padding: 4px 4px 8px;
+}
+.prompt {
+  margin: 0 0 2px;
+  font-weight: 700;
+}
+.because {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--bp-text-dim, #b6c2d1);
+}
+.opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+}
+/* Text buttons; the one in use bold and underlined. */
+.opt {
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0 8px;
+  background: none;
+  border: 0;
+  color: #cbd5e1;
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.on {
+  color: #fff;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.inputRow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.field {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.25);
+  color: #f1f5f9;
+  font: inherit;
+  font-size: 16px;
+}
+.bad {
+  border-color: #fca5a5;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  justify-content: flex-end;
+}
+.act {
+  min-height: 48px;
+  padding: 0 10px;
+  background: none;
+  border: 0;
+  color: #cbd5e1;
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.actStrong {
+  color: var(--bp-accent, #38bdf8);
+  font-weight: 700;
+}
+.warn {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: #fde68a;
+}
+.said {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+}

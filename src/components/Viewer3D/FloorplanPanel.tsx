@@ -37,6 +37,8 @@ import { WALL_TYPES } from '../../data/members'
 import styles from './AmbientGuide.module.css'
 import CeilingStep from './CeilingStep'
 import BuildingSetup from '../Layout/BuildingSetup'
+import JobOptions from '../Describe/JobOptions'
+import { summarize } from '../../services/describe/describePlan'
 import EdgeDrawer from '../Layout/EdgeDrawer'
 import FinishesPanel from '../Layout/FinishesPanel'
 import MepSteps from './MepSteps'
@@ -187,6 +189,8 @@ export default function FloorplanPanel() {
   const squareWalls    = useFloorplanLocalStore((s) => s.squareWalls)
   const graphPaper     = useConfigStore((s) => s.graphPaper)
   const isMultiFamily  = useConfigStore((s) => s.buildType === 'residential-multi')
+  // A described building keeps its answers: Building options changes them here.
+  const jobSpec = useAppStore((s) => s.jobSpec)
   const drawEditing    = useFloorplanLocalStore((s) => s.drawEditing)
   const wallNudge      = useFloorplanLocalStore((s) => s.wallNudge)
   const drawStubs      = useFloorplanLocalStore((s) => s.drawStubs)
@@ -1751,6 +1755,26 @@ export default function FloorplanPanel() {
          * traced-wall count now reads off the trace bar where the tracing is.
          */}
 
+        {/* ── BUILDING OPTIONS: what the building was described as (storeys,
+            parkade, shape, suites, balconies, walls, framing, roof), each one
+            changeable here where you build, not only when it is first
+            described. On a multi-family job the storeys, podium and the BC size
+            check sit with them. First in the list, so it is found. ── */}
+        {!traceMode && !pickerOpen && (jobSpec || isMultiFamily) && (
+          <details className={styles.step}>
+            <summary style={{ cursor: 'pointer', minHeight: 48, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+              <span className={styles.stepLabel}>{jobSpec ? 'Building options' : 'Multi-family building'}</span>
+              {jobSpec && (
+                <span className={`${styles.stepHint} ${styles.closedOnly}`}>
+                  {summarize(jobSpec).filter((i) => i.filled).slice(0, 4).map((i) => i.text).join(' · ')}
+                </span>
+              )}
+            </summary>
+            {jobSpec && <JobOptions />}
+            {isMultiFamily && <BuildingSetup />}
+          </details>
+        )}
+
         {/* ── Not drawing yet: the way in ── */}
         {!traceMode && !pickerOpen && drawing.status === 'ready' && !overlay.calibrationMode && (
           <div className={styles.step}>
@@ -1774,18 +1798,6 @@ export default function FloorplanPanel() {
               <button className={styles.action} onClick={() => { useAppStore.getState().putRoofOn() }}>Add roof</button>
             </div>
           </div>
-        )}
-
-        {/* ── Multi-family: storeys, podium, suites and the BC size check, here in
-            Build where the building is, not only folded away in Settings.
-            Shown on a multi-family job (Describe it sets it, or Settings). ── */}
-        {!traceMode && !pickerOpen && isMultiFamily && (
-          <details className={styles.step}>
-            <summary className={styles.stepLabel} style={{ cursor: 'pointer', minHeight: 48, display: 'flex', alignItems: 'center' }}>
-              Multi-family building
-            </summary>
-            <BuildingSetup />
-          </details>
         )}
 
         {/* ── Ceiling: what it is framed with, checked against the span ── */}

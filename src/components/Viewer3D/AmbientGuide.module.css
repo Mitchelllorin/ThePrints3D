@@ -923,3 +923,9 @@
 .placeHint { font-size: 14px; color: #f8fafc; padding: 0 2px; flex-basis: 100%; white-space: normal; }
 .measureHudLabel { color: rgba(255, 255, 255, 0.72); }
 
+
+/* A one-line summary on a closed <details>: once it is open the rows below
+   say the same thing, so the summary line steps aside. */
+details[open] > summary .closedOnly {
+  display: none;
+}

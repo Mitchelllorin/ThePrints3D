@@ -223,7 +223,8 @@ import {
   TYPICAL_OBJECT_FIELDS, TYPICAL_WALL_FIELDS, groupBySize, markPrefix, nextMark,
   objectShared, objectsLikeThis, sharedPatch, wallShared, wallsLikeThis,
 } from '../services/typical'
-import { spaceAlongWall, type DescribeBuild, type SheetSide } from '../services/describe/describePlan'
+import { spaceAlongWall, toBuild, type DescribeBuild, type SheetSide } from '../services/describe/describePlan'
+import type { DescribeSpec } from '../services/describe/parseDescription'
 import type { AptWallKind } from '../services/describe/apartmentPlan'
 import { overlayPixelToWorld } from '../services/wallFramingPlan'
 import { planRegisters, planSource, planRuns, TRADE_LINES, type Trade, type PlannedObject } from '../services/mepWorkflow'
@@ -464,6 +465,10 @@ export interface WorkspaceHistorySnapshot {
   /** How the storeys are named: parkade levels below Level 1. Absent on jobs
    *  saved before parkades, which are named as a house is. */
   levelNaming?: LevelNaming
+  /** The description the job was built from, and its fingerprint then
+   *  (Building options). Absent on drawn, traced and older jobs. */
+  jobSpec?: DescribeSpec | null
+  jobMark?: string | null
   circuits: Circuit[]
   annotations: Annotation[]
   measurements: Measurement[]
@@ -527,6 +532,17 @@ interface AppState {
   /** How this job names its storeys: P3, P2, P1 under Level 1 on a
    *  multi-family job; Ground, 2nd floor on a house. See traceLayers. */
   levelNaming: LevelNaming
+  /**
+   * The description this job was built from (Describe it), kept with the job so
+   * every answer — storeys, parkade levels, shape, suites, balconies, walls,
+   * framing, roof — can be changed later from Building options, in Build and in
+   * Settings. Null on a drawn or traced job.
+   */
+  jobSpec: DescribeSpec | null
+  /** What the building looked like when it was laid out (jobFingerprint), so
+   *  Building options can tell whether laying it out again would replace
+   *  changes made by hand. */
+  jobMark: string | null
   /** Pending ambient-inference suggestion (flush-edge, corner trim, …). A gentle
    *  one-tap prompt (InferencePrompt) reads this; null = none. */
   inferenceSuggestion: InferenceSuggestion | null
@@ -766,6 +782,13 @@ interface AppState {
    *  finished asking about — framing settings, floor, openings hung, walls
    *  stood, roof on. One undo step. Returns the openings that did not fit. */
   buildFromDescription: (build: DescribeBuild) => { placed: number; unplaced: string[] }
+  /**
+   * BUILDING OPTIONS: lay the described building out again from changed
+   * answers (three storeys instead of four, an L, no parkade). Everything the
+   * description built is replaced, the view and the storey you are on are
+   * kept, and it is one undo step. Returns what did not fit, as Describe it does.
+   */
+  rebuildJob: (spec: DescribeSpec) => { placed: number; unplaced: string[] }
   /** Run the General's electrical pass on a storey. Returns how many devices
    *  it placed, so the caller can say so. One undo step. */
   autoPlaceElectrical: (level?: number) => number
@@ -938,6 +961,25 @@ function computeFloorLevels(drawings: Drawing[]) {
   return { levels, floorGroupingLog }
 }
 
+/**
+ * A short fingerprint of everything a described building is made of: the
+ * walls, what is placed, floors, roofs, ceilings, balconies, the trade runs.
+ * Taken when the building is laid out and again when an option changes, so
+ * Building options knows whether laying it out again would replace changes
+ * made by hand. Exported for its test.
+ */
+export function jobFingerprint(state: Pick<AppState, 'drawings' | 'placedObjects' | 'floorsAreas' | 'roofAreas'
+  | 'roomCeilings' | 'balconies' | 'plumbingLines' | 'electricalLines' | 'hvacLines'>): string {
+  let h = 5381
+  const str = (t: string) => { for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0 }
+  str(JSON.stringify([
+    state.drawings.map((d) => d.parsedWalls),
+    state.placedObjects, state.floorsAreas, state.roofAreas, state.roomCeilings, state.balconies,
+    state.plumbingLines, state.electricalLines, state.hvacLines,
+  ]))
+  return (h >>> 0).toString(36)
+}
+
 function captureSnapshot(state: AppState): WorkspaceHistorySnapshot {
   return deepCopy({
     drawingIds: state.drawings.map((d) => d.id),
@@ -963,6 +1005,8 @@ function captureSnapshot(state: AppState): WorkspaceHistorySnapshot {
     roomCeilings: state.roomCeilings,
     balconies: state.balconies,
     levelNaming: state.levelNaming,
+    jobSpec: state.jobSpec,
+    jobMark: state.jobMark,
     circuits: state.circuits,
     annotations: state.annotations,
     measurements: state.measurements,
@@ -982,9 +1026,13 @@ function captureSnapshot(state: AppState): WorkspaceHistorySnapshot {
 function applySnapshot(state: AppState, snapshot: WorkspaceHistorySnapshot) {
   // Rebuild the drawings array first — drawings may have been added or
   // removed since this snapshot. Removed ones come back from the pool.
+  // A drawing back from the pool is a shallow copy: the pooled one is frozen
+  // (immer froze it with the state it left), so writing its walls back below
+  // threw, and Undo after a new sheet replaced it (a building laid out again,
+  // a new job described over the last) did nothing but fail.
   const existing = new Map(state.drawings.map((d) => [d.id, d]))
   state.drawings = snapshot.drawingIds
-    .map((id) => existing.get(id) ?? drawingPool.get(id))
+    .map((id) => existing.get(id) ?? (drawingPool.has(id) ? { ...drawingPool.get(id)! } : undefined))
     .filter((d): d is Drawing => Boolean(d))
 
   for (const ds of snapshot.drawingStates) {
@@ -1011,6 +1059,8 @@ function applySnapshot(state: AppState, snapshot: WorkspaceHistorySnapshot) {
   state.roomCeilings = deepCopy(snapshot.roomCeilings ?? [])
   state.balconies = deepCopy(snapshot.balconies ?? [])
   state.levelNaming = deepCopy(snapshot.levelNaming ?? HOUSE_NAMING)
+  state.jobSpec = deepCopy(snapshot.jobSpec ?? null)
+  state.jobMark = snapshot.jobMark ?? null
   state.circuits = deepCopy(snapshot.circuits ?? [])
   state.annotations = deepCopy(snapshot.annotations)
   state.measurements = deepCopy(snapshot.measurements)
@@ -1222,6 +1272,8 @@ export const useAppStore = create<AppState>()(
     roomCeilings: [],
     balconies: [],
     levelNaming: { ...HOUSE_NAMING },
+    jobSpec: null,
+    jobMark: null,
     circuits: [],
     visibleLayers: new Set<TraceLayer>(TRACE_LAYER_ORDER),
     wizardInputs: null,
@@ -1347,6 +1399,8 @@ export const useAppStore = create<AppState>()(
         s.roomCeilings = []
         s.balconies = []
         s.levelNaming = { ...HOUSE_NAMING }
+        s.jobSpec = null
+        s.jobMark = null
         s.plumbingLines = []
         s.electricalLines = []
         s.hvacLines = []
@@ -3462,6 +3516,26 @@ export const useAppStore = create<AppState>()(
       const unplaced: string[] = []
       let placed = 0
       asOneUndo(() => {
+        // A DESCRIBED JOB IS A NEW JOB. The sheet was replaced but the last
+        // job's doors, windows, floors, roofs and balconies stayed on it: a
+        // house described after a garage came up with the garage's overhead
+        // door still hanging in the air. The undo step is taken first, so Undo
+        // brings the last job back whole.
+        pushHistory()
+        set((s) => {
+          s.placedObjects = []
+          s.floorsAreas = []
+          s.roofAreas = []
+          s.roomCeilings = []
+          s.balconies = []
+          s.plumbingLines = []
+          s.electricalLines = []
+          s.hvacLines = []
+          s.circuits = []
+          s.buildResult = null
+          s.constructionDecisions = []
+          s.levelNaming = { ...HOUSE_NAMING }
+        })
         get().startDrawnProject(build.drawn)
         if (build.drawOutline) return
         if (build.house) { placed = hangHousePlan(build); return }
@@ -3525,7 +3599,32 @@ export const useAppStore = create<AppState>()(
         get().standWalls()
         if (build.roof) get().putRoofOn(build.roof)
       })
+      // The job keeps the answers it was built from (Building options). Not a
+      // shape still to be drawn: that one is the user's own outline.
+      set((s) => {
+        s.jobSpec = build.spec && !build.drawOutline ? deepCopy(build.spec) : null
+        s.jobMark = s.jobSpec ? jobFingerprint(s) : null
+      })
       return { placed, unplaced }
+    },
+
+    rebuildJob: (spec) => {
+      const before = get()
+      const viewKey = before.floorplanOverlay.viewKey ?? before.floorplanOverlay.drawingId ?? undefined
+      const level = useFloorplanLocalStore.getState().activeLevel
+      const build = toBuild(spec)
+      let out = { placed: 0, unplaced: [] as string[] }
+      asOneUndo(() => {
+        // What the description built goes (buildFromDescription starts clean);
+        // the new layout replaces all of it.
+        out = get().buildFromDescription(build)
+        // The same view as before: changing a storey count is not a new job.
+        set((s) => { if (viewKey) s.floorplanOverlay.viewKey = viewKey })
+      })
+      // Back on the storey you were on, if the new building still has it.
+      const top = (get().drawings[0]?.parsedWalls ?? []).reduce((m, w) => Math.max(m, w.level ?? 0), 0)
+      useFloorplanLocalStore.getState().setActiveLevel(Math.min(level, top))
+      return out
     },
 
     standWalls: () => {

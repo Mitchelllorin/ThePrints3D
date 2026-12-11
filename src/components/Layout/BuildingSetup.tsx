@@ -62,6 +62,9 @@ export default function BuildingSetup() {
   const naming = useAppStore((s) => s.levelNaming)
   const setParkadeLevels = useAppStore((s) => s.setParkadeLevels)
   const parkade = naming.belowGrade
+  // A described building: its storeys, parkade and suites are Building options,
+  // which lay it out again. Here they would only change the numbers.
+  const described = useAppStore((s) => !!s.jobSpec?.aptStoreys || s.jobSpec?.parkadeLevels !== undefined || !!s.jobSpec?.suitesPerFloor)
   const named = { ...naming, style: 'levels' as const }
   const g = gradeLevel(naming)
   // Read so the check re-runs when the walls or the scale change.
@@ -98,11 +101,17 @@ export default function BuildingSetup() {
 
   return (
     <>
-      <Stepper label="Wood storeys (Level 1 up)" val={cfg.mfStoreys} min={1} max={MAX_WOOD} onChange={(v) => set({ mfStoreys: v })} />
-      <Stepper label={parkade ? `Parkade levels (P1${parkade > 1 ? ` to P${parkade}` : ''})` : 'Parkade levels'} val={parkade} min={0} max={MAX_PARKADE}
-        onChange={(v) => { setParkadeLevels(v); set({ mfPodium: v > 0 }) }} />
+      {!described && (
+        <>
+          <Stepper label="Wood storeys (Level 1 up)" val={cfg.mfStoreys} min={1} max={MAX_WOOD} onChange={(v) => set({ mfStoreys: v })} />
+          <Stepper label={parkade ? `Parkade levels (P1${parkade > 1 ? ` to P${parkade}` : ''})` : 'Parkade levels'} val={parkade} min={0} max={MAX_PARKADE}
+            onChange={(v) => { setParkadeLevels(v); set({ mfPodium: v > 0 }) }} />
+        </>
+      )}
       <Check label="Sprinklered throughout" val={cfg.mfSprinklered} onChange={(v) => set({ mfSprinklered: v })} />
-      <Stepper label="Suites per floor" val={cfg.mfSuitesPerFloor} min={1} max={60} onChange={(v) => set({ mfSuitesPerFloor: v })} />
+      {!described && (
+        <Stepper label="Suites per floor" val={cfg.mfSuitesPerFloor} min={1} max={60} onChange={(v) => set({ mfSuitesPerFloor: v })} />
+      )}
 
       <p className={styles.sectionNote} style={{ marginTop: 8 }}>
         Wood frame, BCBC 2024 3.2.2.51:
@@ -134,10 +143,14 @@ export default function BuildingSetup() {
         {GROUP_C_6_STOREY_ASSEMBLIES[1].text}; {GROUP_C_6_STOREY_ASSEMBLIES[3].text.toLowerCase()} ({GROUP_C_6_STOREY_ASSEMBLIES[1].ref}, {GROUP_C_6_STOREY_ASSEMBLIES[3].ref})
       </p>
 
-      <button className={styles.specBtn} onClick={setUpFloors} disabled={!hasWalls}>
-        Stack the walls up: {levelLabel(g, named)} to {levelLabel(top, named)}
-      </button>
-      {!hasWalls && <p className={styles.sectionNote}>Draw {levelLabel(g, named)}'s outside walls first; this stacks them up through every storey.</p>}
+      {!described && (
+        <>
+          <button className={styles.specBtn} onClick={setUpFloors} disabled={!hasWalls}>
+            Stack the walls up: {levelLabel(g, named)} to {levelLabel(top, named)}
+          </button>
+          {!hasWalls && <p className={styles.sectionNote}>Draw {levelLabel(g, named)}'s outside walls first; this stacks them up through every storey.</p>}
+        </>
+      )}
     </>
   )
 }
