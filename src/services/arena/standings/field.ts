@@ -27,25 +27,37 @@ import { breakFor } from '../bench'
 import type { Condition, Contender } from './standings'
 
 export interface ArenaJob extends Condition {
+  /** As the strip's picker reads it, after the member: '16 ft floor'. */
+  short: string
   setup: BenchSetup
 }
 
-const job = (id: string, name: string, setup: BenchSetup): ArenaJob => ({ id, name, setup })
+const job = (id: string, name: string, short: string, setup: BenchSetup): ArenaJob => ({ id, name, short, setup })
 
 export const ARENA_JOBS: readonly ArenaJob[] = Object.freeze([
   ...[12, 16, 20, 24].map((spanFt) =>
-    job(`floor-${spanFt}`, `House floor · ${spanFt} ft`, { spanFt, spacingFt: 4, liveLoadPsf: 40, deadLoadPsf: 15 }),
+    job(`floor-${spanFt}`, `House floor · ${spanFt} ft`, `${spanFt} ft floor`, { spanFt, spacingFt: 4, liveLoadPsf: 40, deadLoadPsf: 15 }),
   ),
   ...[8, 12, 16].map((spanFt) =>
-    job(`header-${spanFt}`, `Header under a floor · ${spanFt} ft`, { spanFt, spacingFt: 8, liveLoadPsf: 40, deadLoadPsf: 15 }),
+    job(`header-${spanFt}`, `Header under a floor · ${spanFt} ft`, `${spanFt} ft header`, { spanFt, spacingFt: 8, liveLoadPsf: 40, deadLoadPsf: 15 }),
   ),
   ...[8, 12, 16].map((spanFt) =>
-    job(`storage-${spanFt}`, `Storage floor · ${spanFt} ft`, { spanFt, spacingFt: 4, liveLoadPsf: 100, deadLoadPsf: 20 }),
+    job(`storage-${spanFt}`, `Storage floor · ${spanFt} ft`, `${spanFt} ft storage`, { spanFt, spacingFt: 4, liveLoadPsf: 100, deadLoadPsf: 20 }),
   ),
   ...[12, 16].map((spanFt) =>
-    job(`floor60-${spanFt}`, `60 psf floor · ${spanFt} ft`, { spanFt, spacingFt: 6, liveLoadPsf: 60, deadLoadPsf: 20 }),
+    job(`floor60-${spanFt}`, `60 psf floor · ${spanFt} ft`, `${spanFt} ft, 60 psf`, { spanFt, spacingFt: 6, liveLoadPsf: 60, deadLoadPsf: 20 }),
   ),
 ])
+
+/** The named job a setup is, if it is one. */
+export const jobOf = (setup: BenchSetup): ArenaJob | undefined =>
+  ARENA_JOBS.find(
+    (j) =>
+      j.setup.spanFt === setup.spanFt &&
+      j.setup.spacingFt === setup.spacingFt &&
+      j.setup.liveLoadPsf === setup.liveLoadPsf &&
+      j.setup.deadLoadPsf === setup.deadLoadPsf,
+  )
 
 /** Every member on the bench under one setup, where each one failed. */
 export function fieldFor(setup: BenchSetup): Contender[] {

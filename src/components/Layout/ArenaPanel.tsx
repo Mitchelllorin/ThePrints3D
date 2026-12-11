@@ -26,7 +26,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ArenaChampions from '../../services/arena/standings/ArenaChampions'
 import useStandings from '../../services/arena/standings/useStandings'
-import { formatAt as standingsAt } from '../../services/arena/standings/field'
+import { ARENA_JOBS, formatAt as standingsAt, jobOf } from '../../services/arena/standings/field'
 import {
   BENCH_LEVEL_COLOR, PHASE_COLOR, PHASE_LABEL, PRESETS, RAMP_MAX, RAMP_STEP,
   arenaRoster, benchLevelFor, breakFor, envelopeLine, envelopeOf, holdsAt, isRateable,
@@ -474,6 +474,12 @@ export default function ArenaPanel() {
       ? benchLevelFor(Math.max(verdict.utilisation.bending, verdict.utilisation.shear))
       : 'safe'
   const plf = (m: number) => num((setup.liveLoadPsf + setup.deadLoadPsf) * setup.spacingFt * m)
+  // Solo: the picker reads the member and the job it is on, so a Random that
+  // deals a new job says so ('LVL 3000Fb 1.9E · 16 ft floor').
+  const jobNow = jobOf(setup)
+  const stripParts = battle
+    ? parts
+    : parts.map((p) => (p.id === specimenId ? { ...p, label: `${p.label} · ${jobNow?.short ?? `${setup.spanFt} ft`}` } : p))
 
   return (
     <RampStrip
@@ -481,12 +487,16 @@ export default function ArenaPanel() {
       modes={MODES}
       mode={battle ? 'battle' : 'solo'}
       onMode={(id) => setLineup(id === 'solo' ? null : lineup ?? defaultSet(parts, specimenId ?? undefined, 3))}
-      parts={parts}
+      parts={stripParts}
       part={specimenId ?? undefined}
       onPart={(id) => useBenchStore.getState().setSpecimen(id)}
       picked={battle ? lineup : undefined}
       onPicked={battle ? setLineup : undefined}
       onShuffle={() => {
+        // Random deals a whole new run: a different job (one of the named
+        // framing jobs) as well as the member, or the line-up.
+        const jobs = ARENA_JOBS.filter((j) => j !== jobNow)
+        useBenchStore.getState().setSetup(jobs[Math.floor(Math.random() * jobs.length)].setup)
         if (battle) setLineup(randomSet(parts, lineup.length))
         else {
           const id = randomPart(parts, specimenId ?? undefined)
