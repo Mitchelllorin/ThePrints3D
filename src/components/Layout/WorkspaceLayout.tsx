@@ -248,14 +248,11 @@ function SettingsContent() {
       <p className={styles.settingsGroup}>This job</p>
       {/* NEW BUILDING: a multi-family job set up in one place, with the BC
           size check live. See BuildingSetup. */}
-      {/* BUILDING OPTIONS: what a described building was described as, each
-          answer changeable — the same rows as in Build. */}
-      {jobSpec && (
-        <CollapsibleSection id="job-options" title="Building options" openId={openId} setOpenId={setOpenId}>
-          <JobOptions />
-        </CollapsibleSection>
-      )}
-      <CollapsibleSection id="building" title="Multi-family building" openId={openId} setOpenId={setOpenId}>
+      {/* BUILDING OPTIONS: the same as in Build. A described building's
+          answers, each changeable; storeys and parkade levels on any building,
+          drawn or traced; the BC size check on a multi-family job. */}
+      <CollapsibleSection id="building" title="Building options" openId={openId} setOpenId={setOpenId}>
+        {jobSpec && <JobOptions />}
         <BuildingSetup />
       </CollapsibleSection>
 

@@ -51,7 +51,7 @@ import { suggestLineSnap } from '../services/lineSnapInference'
 import { autoPlaceOutlets } from '../services/autoPlaceTrades'
 import { useUISettingsStore } from './useUISettingsStore'
 import { detectedOpeningsToFrame } from '../services/detectedOpenings'
-import { pitchToRatio, CEILING_TYPES, HOUSE_NAMING, MAX_PARKADE, MAX_LEVELS, type LevelNaming } from '../data/traceLayers'
+import { pitchToRatio, CEILING_TYPES, HOUSE_NAMING, MAX_PARKADE, MAX_LEVELS, MAX_WOOD, gradeLevel, type LevelNaming } from '../data/traceLayers'
 
 /** A rectangle/segment in image pixels (opposite corners or endpoints). */
 interface InferRect { x1: number; y1: number; x2: number; y2: number }
@@ -629,6 +629,16 @@ interface AppState {
    * removes the deepest. Undoable.
    */
   setParkadeLevels: (n: number) => void
+  /**
+   * BUILDING OPTIONS on any building — drawn, traced or described by hand: how
+   * many storeys above grade (Level 1 up). More, and each new storey is put on
+   * the one under it: Level 1 gives its outside walls and windows (the ground
+   * floor is its own layout), an upper storey repeats whole — walls, doors,
+   * windows, fixtures, its floor — and the stairs carry on up; the roof goes to
+   * the new top. Fewer, and the top storeys come off and the roof comes down
+   * onto the new top. One undo step. No "stack it up" button to find.
+   */
+  setStoreys: (n: number) => void
   /** Drop DETECTED walls, by their index in `parsedWalls`. Walls the user traced
    *  are ignored even if an index points at one — the panel never offers them,
    *  and this is the guard that makes that true whatever the caller does. */
@@ -959,6 +969,23 @@ function computeFloorLevels(drawings: Drawing[]) {
   }
 
   return { levels, floorGroupingLog }
+}
+
+/**
+ * How many storeys the building has above grade, read off its walls: Level 1
+ * to the highest storey any wall stands on. Null before Level 1 has a wall.
+ */
+export function storeysOf(state: Pick<AppState, 'drawings' | 'floorplanOverlay' | 'levelNaming'>): { grade: number; top: number; storeys: number } | null {
+  const d = state.drawings.find((x) => x.id === state.floorplanOverlay.drawingId) ?? state.drawings[0]
+  if (!d) return null
+  const g = gradeLevel(state.levelNaming)
+  let top = -1
+  for (const w of d.parsedWalls) {
+    const lv = w.level ?? 0
+    if (lv >= g) top = Math.max(top, lv)
+  }
+  if (top < g) return null
+  return { grade: g, top, storeys: top - g + 1 }
 }
 
 /**
@@ -1696,6 +1723,83 @@ export const useAppStore = create<AppState>()(
       pushHistory()
       set((s) => { s.levelNaming.style = style })
     },
+    setStoreys: (n) => {
+      const st = get()
+      const d = st.drawings.find((x) => x.id === st.floorplanOverlay.drawingId) ?? st.drawings[0]
+      if (!d) return
+      const g = gradeLevel(st.levelNaming)
+      const have = storeysOf(st)
+      if (!have) return
+      const want = Math.max(1, Math.min(MAX_WOOD, MAX_LEVELS - g, Math.round(n)))
+      if (want === have.storeys) return
+      const top = have.top
+      const newTop = g + want - 1
+      const isStair = (o: PlacedObject) => o.type === 'stairs'
+      asOneUndo(() => {
+        pushHistory()
+        if (want > have.storeys) {
+          for (let lv = top; lv < newTop; lv++) {
+            const whole = lv > g
+            get().carryWallsUp(d.id, lv, !whole)
+            get().carryFloorUp(lv)
+            set((s) => {
+              const up = lv + 1
+              const near = (a: PlacedObject, b: PlacedObject) => a.type === b.type
+                && Math.abs((a.pxX ?? a.x) - (b.pxX ?? b.x)) < 2 && Math.abs((a.pxY ?? a.z) - (b.pxY ?? b.z)) < 2
+              const copy = (o: PlacedObject, level: number): PlacedObject => ({ ...deepCopy(current(o) as PlacedObject), id: `${o.type}-up-${genId()}`, level })
+              const add: PlacedObject[] = []
+              for (const o of s.placedObjects) {
+                const lvl = o.level ?? 0
+                // The stair that arrives on this storey carries on to the next.
+                if (isStair(o) && lvl === lv - 1 && lv > g) add.push(copy(o, lv))
+                if (lvl !== lv || isStair(o)) continue
+                // Off Level 1 only the windows (in the shell) and the elevator go up;
+                // an upper storey repeats with everything in it.
+                if (!whole && o.type !== 'window' && o.type !== 'elevator') continue
+                add.push(copy(o, up))
+              }
+              for (const o of add) {
+                if (!s.placedObjects.some((x) => (x.level ?? 0) === o.level && near(x, o))) s.placedObjects.push(o)
+              }
+            })
+          }
+        } else {
+          set((s) => {
+            const keep = <T extends { level?: number }>(list: T[]) => list.filter((x) => (x.level ?? 0) <= newTop)
+            for (const dr of s.drawings) {
+              dr.parsedWalls = dr.parsedWalls.filter((w) => (w.level ?? 0) <= newTop)
+              // A wall that ran up through the storeys that went stops at the top.
+              for (const w of dr.parsedWalls) {
+                const span = w.spanLevels ?? 1
+                if ((w.level ?? 0) + span - 1 > newTop) w.spanLevels = newTop - (w.level ?? 0) + 1
+              }
+            }
+            // A stair from the new top storey leads nowhere now.
+            s.placedObjects = keep(s.placedObjects).filter((o) => !(isStair(o) && (o.level ?? 0) === newTop))
+            s.floorsAreas = keep(s.floorsAreas)
+            s.roomCeilings = keep(s.roomCeilings)
+            s.balconies = keep(s.balconies)
+            s.plumbingLines = keep(s.plumbingLines)
+            s.electricalLines = keep(s.electricalLines)
+            s.hvacLines = keep(s.hvacLines)
+          })
+        }
+        // The roof sits on the top storey, wherever that is now. One roof per
+        // footprint: a roof already on the new top is not doubled.
+        set((s) => {
+          const same = (a: TracedLine, b: TracedLine) =>
+            Math.abs(a.x1 - b.x1) < 2 && Math.abs(a.y1 - b.y1) < 2 && Math.abs(a.x2 - b.x2) < 2 && Math.abs(a.y2 - b.y2) < 2
+          const moving = s.roofAreas.filter((r) => (r.level ?? 0) === top || (r.level ?? 0) > newTop)
+          for (const r of moving) r.level = newTop
+          s.roofAreas = s.roofAreas.filter((r, i, all) => !all.some((q, j) => j < i && (q.level ?? 0) === (r.level ?? 0) && same(q, r)))
+        })
+      })
+      useConfigStore.getState().set({ mfStoreys: want })
+      // Still on a storey the building has.
+      const ls = useFloorplanLocalStore.getState()
+      if (ls.activeLevel > newTop) ls.setActiveLevel(newTop)
+    },
+
     setParkadeLevels: (n) => {
       const was = get().levelNaming.belowGrade
       // Never past the storeys the app draws: the top storey in use stays.

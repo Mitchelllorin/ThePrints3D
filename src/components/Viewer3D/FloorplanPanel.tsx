@@ -6,7 +6,7 @@
  */
 import { showCeilingsFramed } from '../Layout/ceilingsWorkflow'
 import { useEffect, useRef, useState } from 'react'
-import { useAppStore } from '../../store/useAppStore'
+import { useAppStore, storeysOf } from '../../store/useAppStore'
 import { useUISettingsStore } from '../../store/useUISettingsStore'
 import PanelBoard from './PanelBoard'
 import { useConfigStore } from '../../store/useConfigStore'
@@ -191,6 +191,14 @@ export default function FloorplanPanel() {
   const isMultiFamily  = useConfigStore((s) => s.buildType === 'residential-multi')
   // A described building keeps its answers: Building options changes them here.
   const jobSpec = useAppStore((s) => s.jobSpec)
+  // A drawn or traced one: its storeys and parkade, on the closed section's line.
+  const buildingTop = useAppStore((s) => storeysOf(s)?.top ?? -1)
+  const buildingBelow = useAppStore((s) => s.levelNaming.belowGrade)
+  const buildingStoreys = buildingTop >= buildingBelow ? buildingTop - buildingBelow + 1 : 0
+  const buildingLine = [
+    buildingStoreys ? `${buildingStoreys} storey${buildingStoreys > 1 ? 's' : ''}` : 'Storeys',
+    buildingBelow ? `P1${buildingBelow > 1 ? ` to P${buildingBelow}` : ''} parkade` : 'No parkade',
+  ].join(' · ')
   const drawEditing    = useFloorplanLocalStore((s) => s.drawEditing)
   const wallNudge      = useFloorplanLocalStore((s) => s.wallNudge)
   const drawStubs      = useFloorplanLocalStore((s) => s.drawStubs)
@@ -1760,18 +1768,18 @@ export default function FloorplanPanel() {
             changeable here where you build, not only when it is first
             described. On a multi-family job the storeys, podium and the BC size
             check sit with them. First in the list, so it is found. ── */}
-        {!traceMode && !pickerOpen && (jobSpec || isMultiFamily) && (
+        {!traceMode && !pickerOpen && (jobSpec || isMultiFamily || userWallCount > 0 || (drawing?.parsedWalls.length ?? 0) > 0) && (
           <details className={styles.step}>
             <summary style={{ cursor: 'pointer', minHeight: 48, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-              <span className={styles.stepLabel}>{jobSpec ? 'Building options' : 'Multi-family building'}</span>
-              {jobSpec && (
-                <span className={`${styles.stepHint} ${styles.closedOnly}`}>
-                  {summarize(jobSpec).filter((i) => i.filled).slice(0, 4).map((i) => i.text).join(' · ')}
-                </span>
-              )}
+              <span className={styles.stepLabel}>Building options</span>
+              <span className={`${styles.stepHint} ${styles.closedOnly}`}>
+                {jobSpec
+                  ? summarize(jobSpec).filter((i) => i.filled).slice(0, 4).map((i) => i.text).join(' · ')
+                  : buildingLine}
+              </span>
             </summary>
             {jobSpec && <JobOptions />}
-            {isMultiFamily && <BuildingSetup />}
+            <BuildingSetup />
           </details>
         )}
 
