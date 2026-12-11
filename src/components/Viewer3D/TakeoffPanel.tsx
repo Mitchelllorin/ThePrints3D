@@ -5,7 +5,7 @@
  * Settings drawer (not a floating pill) so the workspace stays clear.
  */
 import { useIsPro } from '../Pro/usePro'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useAppStore } from '../../store/useAppStore'
 import { useConfigStore } from '../../store/useConfigStore'
 import { useSceneConfig } from '../../store/useSceneConfig'
@@ -14,7 +14,10 @@ import { builtScene, countBuiltMembers, groupBuiltMembers } from '../../services
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import CutListSection from './CutListSection'
 import { useCutList, formatCutLength } from './useCutList'
-import { cutListCsvRows } from '../../services/cutList'
+import { cutListCsvRows, buyListText } from '../../services/cutList'
+import { shareTextFile, type ShareOutOutcome } from '../../services/shareOut'
+import { currentJobName } from '../../services/currentJob'
+import { jobFileName, playLink } from '../../services/jobFile'
 import type { ParsedWall } from '../../types'
 import { doorOrderName } from '../../services/doorStyle'
 import { getCatalogItem } from '../../data/objectCatalog'
@@ -99,7 +102,16 @@ export default function TakeoffContent() {
   const lockedCount = lockedSections.reduce((n, s) => n + s.items.length, 0)
     + (isPro ? 0 : built.length)
 
-  const exportCsv = () => {
+  // SEND IT, DON'T DOWNLOAD IT (Mitchell, 11 Dec 2026: sharing is what spreads
+  // the app). This used to be an <a download>, which a phone's WebView ignores:
+  // the one export a Pro user pays for did nothing in the Android app. It goes
+  // to the share sheet now — text the yard, email the boss, save to Drive — with
+  // the buy list written into the message so it reads without opening the CSV.
+  const [sending, setSending] = useState(false)
+  const [sendSaid, setSendSaid] = useState<ShareOutOutcome | null>(null)
+  const sendTakeoff = async () => {
+    if (sending) return
+    setSending(true)
     // Both halves of the takeoff, then the cut list and the buy list — the sheet
     // a framer cuts from and the one the yard prices, in the same file.
     const csv = [
@@ -107,13 +119,21 @@ export default function TakeoffContent() {
       '',
       ...cutListCsvRows(cutWalls, buy, formatCutLength),
     ].join('\n')
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `theprints3d-takeoff-${new Date().toISOString().slice(0, 10)}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
+    const name = currentJobName()
+    const date = new Date().toISOString().slice(0, 10)
+    const fileName = jobFileName(name ? `${name} takeoff ${date}` : `takeoff ${date}`).replace(/\.prints3d\.json$/, '.csv')
+    const list = buyListText(buy, name)
+    const message = [
+      list || (name ? `Material takeoff for ${name}.` : 'Material takeoff.'),
+      '',
+      `The full takeoff and cut list are in the attached CSV. Made with ThePrints3D: ${playLink('takeoff')}`,
+    ].join('\n')
+    const outcome = await shareTextFile({
+      fileName, fileText: csv, mime: 'text/csv', title: 'ThePrints3D takeoff', message,
+    }).finally(() => setSending(false))
+    if (outcome === 'shared' || outcome === 'cancelled') return
+    setSendSaid(outcome)
+    window.setTimeout(() => setSendSaid(null), 2500)
   }
 
   return (
@@ -213,13 +233,15 @@ export default function TakeoffContent() {
       <CutListSection />
       {isPro && !empty && (
         <button
-          onClick={exportCsv}
+          onClick={sendTakeoff}
+          disabled={sending}
+          aria-busy={sending}
           style={{
-            marginTop: 10, width: '100%', padding: '8px 10px',
+            marginTop: 10, width: '100%', minHeight: 48, padding: '8px 10px',
             background: 'none', border: '1px solid rgba(56,189,248,0.45)', borderRadius: 8,
             color: '#38bdf8', fontSize: 11.5, fontWeight: 700, cursor: 'pointer',
           }}
-        >Export takeoff (CSV)</button>
+        >{sending ? 'Opening…' : sendSaid === 'downloaded' ? 'Saved the CSV' : sendSaid === 'failed' ? 'Could not send. Try again' : 'Send the takeoff and buy list'}</button>
       )}
       <p style={{ color: '#6b7280', fontSize: 10.5, margin: '6px 0 0' }}>Estimates from the drawn model — verify against local code &amp; waste factors.</p>
     </div>

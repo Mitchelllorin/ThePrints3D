@@ -21,6 +21,30 @@ export const JOB_FILE_EXT = '.prints3d.json'
 /** Where a phone without the app gets it: a shared job file links here. */
 export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.theprints3d.app'
 
+/** Which share a Play link went out in. */
+export type ShareMedium = 'job' | 'picture' | 'jobfile' | 'takeoff' | 'invite'
+
+/**
+ * THE PLAY LINK, MARKED WITH WHERE IT CAME FROM.
+ *
+ * Every share carries the Play link, so every share is a way to a download.
+ * Marked, Play Console can say which ones worked: Store analysis, acquisition
+ * by UTM campaign, lists installs by source and campaign. A shared job that
+ * turns into installs is the number worth putting in front of a manufacturer.
+ *
+ * `referrer` is Google's own parameter (Play Install Referrer); the store page
+ * opens exactly the same with it.
+ */
+export function playLink(medium: ShareMedium): string {
+  const referrer = `utm_source=theprints3d&utm_medium=share&utm_campaign=${medium}`
+  return `${PLAY_STORE_URL}&referrer=${encodeURIComponent(referrer)}`
+}
+
+/** What goes out when the app itself is sent to someone (Settings). */
+export function inviteMessage(): string {
+  return `ThePrints3D turns a floor plan into a framed 3D model, stud by stud. Free on Google Play: ${playLink('invite')}`
+}
+
 interface PackedBlob { __blob: true; type: string; base64: string }
 
 function isPacked(v: unknown): v is PackedBlob {
@@ -126,7 +150,7 @@ export async function saveJobFile(text: string, fileName: string): Promise<SaveF
       const { uri } = await Filesystem.writeFile({ path: fileName, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 })
       await Share.share({
         title: fileName,
-        text: `A ThePrints3D job. Open this file with ThePrints3D to see it in 3D. Get the app free: ${PLAY_STORE_URL}`,
+        text: `A ThePrints3D job. Open this file with ThePrints3D to see it in 3D. Get the app free: ${playLink('jobfile')}`,
         files: [uri],
       })
       return 'shared'

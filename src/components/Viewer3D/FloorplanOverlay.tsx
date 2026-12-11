@@ -407,6 +407,7 @@ export default function FloorplanOverlay() {
   const placedObjects = useAppStore((s) => s.placedObjects)
   const visibleLayers = useAppStore((s) => s.visibleLayers)
   const planView = useFloorplanLocalStore((s) => s.planView)
+  const shareCapture = useFloorplanLocalStore((s) => s.shareCapture)
   const graphPaper = useConfigStore((s) => s.graphPaper)
   const paperMetric = useConfigStore((s) => s.lengthFormat === 'decimal' && (s.activeUnit === 'mm' || s.activeUnit === 'cm' || s.activeUnit === 'm'))
   const wizardInputs = useAppStore((s) => s.wizardInputs)
@@ -2894,8 +2895,10 @@ export default function FloorplanOverlay() {
       )}
       {/* Looking straight down, the workspace is endless graph paper. */}
       {drawing && planView && graphPaper && <GraphPaper y={traceElevation} metric={paperMetric} />}
-      {/* Every wall's length while you draw, like the Draw it sheet. */}
-      {drawing?.scaleMmPerPx && planView && traceMode && activeTraceLayer === 'framing' && (
+      {/* Every wall's length while you draw, like the Draw it sheet — and for
+          the moment a picture of Plan view is shared, so the picture that goes
+          out is a dimensioned plan, not bare lines. */}
+      {drawing?.scaleMmPerPx && planView && ((traceMode && activeTraceLayer === 'framing') || shareCapture) && (
         <WallLengths
           walls={levelWallIdx.map((i) => userWalls[i])}
           toWorld={planeLocalToTrace}
@@ -2905,7 +2908,7 @@ export default function FloorplanOverlay() {
             const { activeUnit, lengthFormat } = useConfigStore.getState()
             return formatMeasureMm(lenPx * drawing.scaleMmPerPx!, activeUnit, lengthFormat)
           }}
-          live={drawEditing ? {
+          live={drawEditing && !shareCapture ? {
             typing: lengthTyping != null && lengthTyping === editPick ? levelWallIdx.indexOf(lengthTyping) : null,
             // A tap picks that wall; on the wall already picked, it types.
             onTap: (k) => { const i = levelWallIdx[k]; setLengthTyping(i === editPick ? i : null); setEditPick(i) },
