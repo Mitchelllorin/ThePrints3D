@@ -31,12 +31,20 @@ import { startFuseSync } from '../lib/fuseShare'
 
 startFuseSync()
 
-/** Round to the ramp's 0.05 grid so 0.1 accumulation cannot drift the reading. */
-/** Load added per tick (~11 a second) at each speed. Fast is three times Slow. */
-const RATE_STEP = { slow: 0.02, fast: 0.06 } as const
+/**
+ * Speed − / + (the family strip's ¼× to 8×). 1× is the old Slow: 0.02× of the
+ * load added per tick (~11 a second); each step doubles or halves it. Speed is
+ * only how fast the load climbs: a member reaches its limit at the same
+ * multiple at any speed.
+ */
+export const BENCH_SPEEDS = [0.25, 0.5, 1, 2, 4, 8] as const
+const STEP_AT_1X = 0.02
+export const benchStep = (speed: number): number =>
+  STEP_AT_1X * ((BENCH_SPEEDS as readonly number[]).includes(speed) ? speed : 1)
 
+/** Round to a 0.001 grid so step accumulation cannot drift the reading. */
 function snap(m: number): number {
-  return Math.round(m * 100) / 100
+  return Math.round(m * 1000) / 1000
 }
 
 interface BenchState {
@@ -53,8 +61,8 @@ interface BenchState {
   /** Hold parks the ramp and times how long the member has carried the load. */
   holding: boolean
   holdStartedAt: number | null
-  /** How fast Run climbs: Slow, or Fast at three times Slow (the family strip). */
-  rate: 'slow' | 'fast'
+  /** How fast Run climbs: ¼× to 8× (BENCH_SPEEDS), 1× the old Slow. */
+  speed: number
   /** The moment, once something has failed. Null while the bench is standing. */
   break: BenchBreak | null
   /** This run is already in the spine (it broke, or it held to the top). */
@@ -65,9 +73,11 @@ interface BenchState {
   setSetup: (patch: Partial<BenchSetup>) => void
   applyPreset: (specimenId: string, setup: BenchSetup) => void
   setMultiple: (m: number) => void
-  setRate: (rate: 'slow' | 'fast') => void
-  /** One tick of the ramp. Stops itself at the ceiling. */
-  push: () => void
+  setSpeed: (speed: number) => void
+  /** One tick of the ramp. Stops itself at the ceiling, and never carries the
+   *  load past `stopAt` (the next break the panel has scanned) in one tick, so
+   *  a fast climb still reads the member at the multiple it failed at. */
+  push: (stopAt?: number | null) => void
   start: () => void
   stop: () => void
   hold: () => void
@@ -92,7 +102,7 @@ export const useBenchStore = create<BenchState>((set) => ({
   running: false,
   holding: false,
   holdStartedAt: null,
-  rate: 'slow',
+  speed: 1,
   break: null,
   runFiled: false,
 
@@ -100,12 +110,13 @@ export const useBenchStore = create<BenchState>((set) => ({
   setSpecimen: (id) => set((s) => (endRun(s), { specimenId: id, multiple: 1, running: false, holding: false, holdStartedAt: null, break: null, runFiled: false })),
   setSetup: (patch) => set((s) => (endRun(s), { setup: { ...s.setup, ...patch }, multiple: 1, running: false, holding: false, holdStartedAt: null, break: null, runFiled: false })),
   applyPreset: (specimenId, setup) => set((s) => (endRun(s), { specimenId, setup, multiple: 1, running: false, holding: false, holdStartedAt: null, break: null, runFiled: false })),
-  setRate: (rate) => set({ rate }),
+  setSpeed: (speed) => set({ speed: (BENCH_SPEEDS as readonly number[]).includes(speed) ? speed : 1 }),
   setMultiple: (m) => set({ multiple: Math.min(RAMP_MAX, Math.max(1, snap(m))), holding: false, holdStartedAt: null }),
 
-  push: () => set((s) => {
+  push: (stopAt = null) => set((s) => {
     if (s.break) return {}
-    const next = snap(s.multiple + RATE_STEP[s.rate])
+    let next = snap(s.multiple + benchStep(s.speed))
+    if (stopAt != null && s.multiple < stopAt && next > stopAt) next = snap(stopAt)
     if (next >= RAMP_MAX) {
       // Carried the load to the top of the ramp: that is a result, filed now.
       endRun({ ...s, multiple: RAMP_MAX }, true)

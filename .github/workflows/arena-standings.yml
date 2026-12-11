@@ -1,0 +1,74 @@
+name: Arena standings (nightly)
+
+# Every night: every member on the bench to failure under every named job (the
+# grid), plus random battles of the members, each on a fresh job drawn from the
+# bench bot's ranges, on the app's own stress engine
+# (scripts/arena-standings.mjs). Added to the running standings and published
+# to the arena-data branch, which the Ramp sheet's Champions read when online
+# and build-aab.yml packs into each release.
+#
+# Writes only to arena-data, never to main, so it never starts a build. The
+# bench bot (bench-nightly.yml) is separate and unchanged.
+
+on:
+  schedule:
+    - cron: '41 9 * * *'   # 09:41 UTC, 01:41 Vancouver
+  workflow_dispatch:
+    inputs:
+      battles:
+        description: 'Battles to run tonight'
+        required: false
+        default: '10000'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: arena-standings
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test the arena
+        run: npx vitest run src/services/arena
+
+      - name: Last night's standings
+        run: |
+          mkdir -p out
+          if git fetch --depth=1 origin arena-data 2>/dev/null; then
+            git show FETCH_HEAD:arena-standings.json > out/previous.json
+            echo "continuing from arena-data"
+          else
+            cp public/arena-standings.json out/previous.json
+            echo "first night: continuing from the copy in the app"
+          fi
+
+      - name: Tonight's runs
+        env:
+          ARENA_BATTLES: ${{ github.event.inputs.battles || '10000' }}
+        run: node scripts/arena-standings.mjs out/previous.json out/arena-standings.json
+
+      - name: Publish to arena-data
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd "$RUNNER_TEMP"
+          rm -rf arena-data && mkdir arena-data && cd arena-data
+          git init -q -b arena-data
+          cp "$GITHUB_WORKSPACE/out/arena-standings.json" .
+          git add arena-standings.json
+          git -c user.name="arena-standings" -c user.email="arena-standings@users.noreply.github.com" \
+            commit -q -m "arena standings $(date -u +%Y-%m-%d)"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" arena-data

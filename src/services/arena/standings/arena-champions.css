@@ -1,0 +1,27 @@
+/* The champions board. Text only: the panel or sheet around it is the container.
+   A dark shadow on everything so it reads over the scene behind any glass. */
+.ac {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-block-end: 6px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 6px rgba(0, 0, 0, 0.8);
+}
+.ac-note { margin: 0; font-size: 0.75rem; color: rgba(203, 213, 225, 0.85); }
+.ac-block { display: flex; flex-direction: column; gap: 2px; }
+.ac-title { margin: 0; font-size: 0.875rem; font-weight: 800; letter-spacing: 0.02em; color: #fde68a; }
+.ac-measure { margin: 0 0 2px; font-size: 0.6875rem; color: rgba(203, 213, 225, 0.75); }
+.ac-winner { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: 1rem; font-weight: 700; color: #f8fafc; }
+.ac-name { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
+.ac-value { flex: 0 0 auto; color: #7dd3fc; font-variant-numeric: tabular-nums; }
+.ac-line { margin: 0; font-size: 0.75rem; color: rgba(226, 232, 240, 0.88); }
+.ac-rest, .ac-list, .ac-causes { margin: 0; padding: 0; list-style: none; font-size: 0.75rem; color: rgba(226, 232, 240, 0.88); }
+.ac-rest li { padding-block: 1px; }
+.ac-rest b, .ac-list b, .ac-line b { color: #f8fafc; font-weight: 700; }
+.ac-rest em, .ac-list em { font-style: normal; color: rgba(203, 213, 225, 0.7); }
+.ac-rest--worst b { color: #fca5a5; }
+.ac-list { display: flex; flex-direction: column; gap: 8px; }
+.ac-list li { display: flex; flex-direction: column; }
+.ac-row-head { font-weight: 700; color: #e2e8f0; }
+.ac-causes li { display: flex; justify-content: space-between; gap: 8px; }
+.ac-causes b { color: #7dd3fc; font-variant-numeric: tabular-nums; }

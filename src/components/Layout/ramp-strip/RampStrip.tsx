@@ -26,6 +26,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import "./ramp-strip.css";
+import { buzzLose, buzzPartFailed, buzzWin } from "./haptics";
 
 export type RampLevel = "safe" | "stressed" | "warning" | "critical" | "failed";
 export type RampState = "idle" | "running" | "paused" | "failed" | "done";
@@ -47,8 +48,12 @@ export type RampStripProps = {
   maxPicked?: number;
   /** 🎲, inside the picker. randomPart / randomSet below do the picking. */
   onShuffle?: () => void;
-  rate: RampRate;
-  onRate: (rate: RampRate) => void;
+  /** Old two-speed control; used only when `speed` is not given. */
+  rate?: RampRate;
+  onRate?: (rate: RampRate) => void;
+  /** Run speed as a multiple of the app's normal climb (RAMP_SPEEDS). Given, the strip shows Speed − 1× +. */
+  speed?: number;
+  onSpeed?: (speed: number) => void;
   /** Load position along the track, 0..1. */
   value: number;
   onValue: (value: number) => void;
@@ -73,6 +78,24 @@ export type RampStripProps = {
   /** Extra attributes for the root, e.g. { "data-occlude": "bottom" } for a camera that frames around it. */
   attrs?: Record<string, string>;
 };
+
+/**
+ * Run speed, the same steps in every app: a quarter of the normal climb to
+ * eight times it. 1× is the old Slow; the old Fast reads as 4×.
+ */
+export const RAMP_SPEEDS = [0.25, 0.5, 1, 2, 4, 8] as const;
+export const speedLabel = (speed: number) => (speed === 0.25 ? "¼×" : speed === 0.5 ? "½×" : `${speed}×`);
+export function stepSpeed(speed: number, dir: 1 | -1): number {
+  const i = RAMP_SPEEDS.indexOf(speed as (typeof RAMP_SPEEDS)[number]);
+  const from = i < 0 ? RAMP_SPEEDS.indexOf(1) : i;
+  return RAMP_SPEEDS[Math.min(RAMP_SPEEDS.length - 1, Math.max(0, from + dir))];
+}
+/** A saved setting from before the speed steps: 'slow' / 'fast', or a number. */
+export function speedFrom(saved: unknown): number {
+  if (saved === "fast") return 4;
+  const v = Number(saved);
+  return (RAMP_SPEEDS as readonly number[]).includes(v) ? v : 1;
+}
 
 /** Most parts in one Battle. */
 export const RAMP_BATTLE_MAX = 5;
@@ -294,7 +317,7 @@ function Nudge({ dir, onStep, disabled }: { dir: 1 | -1; onStep: (dir: 1 | -1) =
 export function RampStrip(props: RampStripProps) {
   const {
     modes, mode, onMode, parts, part, onPart, picked, onPicked, maxPicked = RAMP_BATTLE_MAX,
-    onShuffle, rate, onRate, value, onValue,
+    onShuffle, rate, onRate, speed, onSpeed, value, onValue,
     step = 0.02, readout, level, ticks = [], state, onRun, onPause, onResume,
     onReset, result, onMore, onHeight, className, attrs,
   } = props;
@@ -315,18 +338,21 @@ export function RampStrip(props: RampStripProps) {
     return () => ro.disconnect();
   }, [onHeight]);
 
-  // The break is felt as well as seen.
+  // The end of a run is felt as well as seen (haptics.ts). Solo: the part
+  // failing is a loss, holding to the top a win. Battle: the first part out
+  // ends it and the rest have won, so a knock and then the win.
   const prevState = useRef(state);
   useEffect(() => {
-    if (state === "failed" && prevState.current !== "failed") {
-      try {
-        navigator.vibrate?.([60, 40, 140]);
-      } catch {
-        /* no vibration motor, or blocked: the card still says it */
-      }
-    }
+    const was = prevState.current;
     prevState.current = state;
-  }, [state]);
+    if (state === was) return;
+    if (state === "failed") {
+      if (mode === "battle") {
+        buzzPartFailed();
+        setTimeout(buzzWin, 260);
+      } else buzzLose();
+    } else if (state === "done") buzzWin();
+  }, [state, mode]);
 
   const ended = state === "failed" || state === "done";
   const v = clamp01(value);
@@ -401,19 +427,46 @@ export function RampStrip(props: RampStripProps) {
             Random
           </button>
         ) : null}
-        <div className="rs-group" role="group" aria-label="Ramp speed">
-          {(["slow", "fast"] as const).map((r) => (
+        {speed !== undefined && onSpeed ? (
+          <div className="rs-speed" role="group" aria-label="Run speed">
             <button
-              key={r}
               type="button"
-              className={`rs-chip${rate === r ? " is-on" : ""}`}
-              aria-pressed={rate === r}
-              onClick={() => onRate(r)}
+              className="rs-chip rs-speed-btn"
+              aria-label="Slower"
+              disabled={speed <= RAMP_SPEEDS[0]}
+              onClick={() => onSpeed(stepSpeed(speed, -1))}
             >
-              {r === "slow" ? "Slow" : "Fast"}
+              −
             </button>
-          ))}
-        </div>
+            <span className="rs-speed-value" aria-live="polite">
+              <span className="rs-speed-legend">Speed</span>
+              {speedLabel(speed)}
+            </span>
+            <button
+              type="button"
+              className="rs-chip rs-speed-btn"
+              aria-label="Faster"
+              disabled={speed >= RAMP_SPEEDS[RAMP_SPEEDS.length - 1]}
+              onClick={() => onSpeed(stepSpeed(speed, 1))}
+            >
+              +
+            </button>
+          </div>
+        ) : rate && onRate ? (
+          <div className="rs-group" role="group" aria-label="Ramp speed">
+            {(["slow", "fast"] as const).map((r) => (
+              <button
+                key={r}
+                type="button"
+                className={`rs-chip${rate === r ? " is-on" : ""}`}
+                aria-pressed={rate === r}
+                onClick={() => onRate(r)}
+              >
+                {r === "slow" ? "Slow" : "Fast"}
+              </button>
+            ))}
+          </div>
+        ) : null}
         {onMore ? (
           <button type="button" className="rs-chip rs-more" onClick={onMore} aria-label="Arena dashboard">
             ⋯

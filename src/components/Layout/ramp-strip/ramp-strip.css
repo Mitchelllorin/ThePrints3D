@@ -339,3 +339,36 @@
 .rs .rs-top > .rs-part { order: -2; flex: 1 1 0; min-width: 0; min-height: 40px; }
 .rs .rs-top > .rs-random { order: -1; flex: 0 0 auto; min-height: 40px; color: var(--rs-ink); }
 .rs .rs-top:has(> .rs-part) > .rs-part { flex-basis: calc(100% - 96px); }
+
+/* Run speed: − Speed 1× +, the same steps in every app. Text, no box, a 48px
+   touch area on − and +. */
+.rs-speed { display: flex; align-items: center; flex: 0 0 auto; }
+.rs .rs-speed-btn {
+  min-width: 40px;
+  min-height: 48px;
+  margin-block: -8px;
+  padding: 0 6px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--rs-ink, #e8eef5);
+}
+.rs .rs-speed-btn:disabled { opacity: 0.3; cursor: default; }
+.rs-speed-value {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 30px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  color: var(--rs-ink, #e8eef5);
+}
+.rs-speed-legend {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--rs-dim, #9aa8b8);
+}

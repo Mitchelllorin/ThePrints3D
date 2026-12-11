@@ -69,6 +69,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The Champions board's standings: the latest night's from the arena-data
+      # branch (arena-standings.yml), so each release ships current numbers
+      # (the app also fetches them live). Keeps the repo's copy until that
+      # branch exists.
+      - name: Latest arena standings
+        run: |
+          if git fetch --depth=1 origin arena-data 2>/dev/null; then
+            git show FETCH_HEAD:arena-standings.json > public/arena-standings.json
+            echo "packed the latest arena standings"
+          else
+            echo "arena-data not published yet; keeping the copy in the repo"
+          fi
+
       - name: Build web app (capacitor mode)
         run: npm run build -- --mode capacitor
         env:

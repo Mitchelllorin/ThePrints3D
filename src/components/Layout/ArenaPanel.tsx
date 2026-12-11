@@ -23,7 +23,10 @@
  * strip at its minimum: it carries the run and the two ways back, and the part
  * gets the band the strip was occupying. One surface at the break, never two.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import ArenaChampions from '../../services/arena/standings/ArenaChampions'
+import useStandings from '../../services/arena/standings/useStandings'
+import { formatAt as standingsAt } from '../../services/arena/standings/field'
 import {
   BENCH_LEVEL_COLOR, PHASE_COLOR, PHASE_LABEL, PRESETS, RAMP_MAX, RAMP_STEP,
   arenaRoster, benchLevelFor, breakFor, envelopeLine, envelopeOf, holdsAt, isRateable,
@@ -45,6 +48,9 @@ const MODES = [
   { id: 'battle', label: 'Battle' },
 ]
 const SPAN = RAMP_MAX - 1
+
+/** The arena standings, as published each night (arena-standings.yml). */
+const STANDINGS_URL = 'https://raw.githubusercontent.com/Mitchelllorin/theprints3d/arena-data/arena-standings.json'
 
 type Setup = Parameters<typeof verdictAt>[1]
 
@@ -122,7 +128,7 @@ export default function ArenaPanel() {
   const holding = useBenchStore((s) => s.holding)
   const holdStartedAt = useBenchStore((s) => s.holdStartedAt)
   const breakState = useBenchStore((s) => s.break)
-  const rate = useBenchStore((s) => s.rate)
+  const speed = useBenchStore((s) => s.speed)
   const runFiled = useBenchStore((s) => s.runFiled)
 
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -164,10 +170,26 @@ export default function ArenaPanel() {
     document.documentElement.style.removeProperty('--rs-h')
   }, [])
 
+  /** The first break on the ramp (solo: the member; battle: whichever goes first), as a multiple. */
+  const firstBreak = useMemo<number | null>(() => {
+    const ids = battle ? lineup ?? [] : onBench ? [onBench.id] : []
+    let first: number | null = null
+    for (const id of ids) {
+      const spec = roster.find((r) => r.id === id)
+      const b = spec && isRateable(spec) ? scanRamp(spec, setup).breaks : null
+      if (b != null && (first == null || b < first)) first = b
+    }
+    return first
+  }, [battle, lineup, onBench, roster, setup])
+  const firstBreakRef = useRef(firstBreak)
+  useEffect(() => {
+    firstBreakRef.current = firstBreak
+  }, [firstBreak])
+
   /** The ramp: ~11 ticks a second, the rate the family's bench runs at. */
   useEffect(() => {
     if (!running) return
-    const id = window.setInterval(() => useBenchStore.getState().push(), 90)
+    const id = window.setInterval(() => useBenchStore.getState().push(firstBreakRef.current), 90)
     return () => window.clearInterval(id)
   }, [running])
 
@@ -183,6 +205,7 @@ export default function ArenaPanel() {
   const [tick, setTick] = useState(0)
   const log = useMemo(() => loadLog(typeof window === 'undefined' ? null : window.localStorage), [tick])
   const runs = useMemo(() => readRuns(typeof window === 'undefined' ? null : window.localStorage), [tick])
+  const standings = useStandings(STANDINGS_URL)
   const parts = useMemo(
     () => roster.filter(isRateable).map((s) => ({ id: s.id, label: s.label })),
     [roster],
@@ -380,6 +403,13 @@ export default function ArenaPanel() {
             })}
           </div>
 
+          {/* THE CHAMPIONS — the arena standings: every member on the bench
+              under every job, and thousands of battles on fresh jobs. */}
+          <div className={styles.section}>
+            <span className={styles.sectionHead}>🏆 Champions</span>
+            <ArenaChampions data={standings} formatAt={standingsAt} noun="members" />
+          </div>
+
           {/* THE LEADERBOARD — device only, read off the spine, per part. */}
           <div className={styles.section}>
             <span className={styles.sectionHead}>Your breaks</span>
@@ -463,8 +493,8 @@ export default function ArenaPanel() {
           if (id) useBenchStore.getState().setSpecimen(id)
         }
       }}
-      rate={rate}
-      onRate={(r) => useBenchStore.getState().setRate(r)}
+      speed={speed}
+      onSpeed={(v) => useBenchStore.getState().setSpeed(v)}
       value={(multiple - 1) / SPAN}
       onValue={(v) => useBenchStore.getState().setMultiple(1 + v * SPAN)}
       step={RAMP_STEP / SPAN}
