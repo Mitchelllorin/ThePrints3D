@@ -12,6 +12,7 @@ on:
       - 'public/privacy.html'
       - 'public/datasafety.html'
       - 'public/favicon.svg'
+      - 'public/brand/**'
       - 'public/CNAME'
       - '.github/workflows/deploy-site.yml'
   workflow_dispatch: {}
@@ -42,6 +43,8 @@ jobs:
           cp public/privacy.html     _site/privacy.html
           cp public/datasafety.html  _site/datasafety.html
           cp public/favicon.svg      _site/favicon.svg
+          # The wordmark's mark in the nav and footer (./brand/mark.svg).
+          cp -r public/brand         _site/brand
           cp public/CNAME         _site/CNAME
 
       - name: Upload Pages artifact

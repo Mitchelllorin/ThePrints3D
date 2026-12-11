@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ThePrints3D — Floor Plans to 3D, Instantly</title>
-  <meta name="description" content="ThePrints3D converts architectural PDFs and images into interactive 3D building models — entirely on your device. AI-powered wall detection, measurements, annotations, and more." />
+  <meta name="description" content="ThePrints3D turns a 2D print into an interactive, explodable, editable 3D model with trade layers. Open a plan, draw it, or describe it: from a garage to a six-storey wood-frame building over a parkade. Your drawings stay on your device." />
   <meta property="og:title" content="ThePrints3D — Floor Plans to 3D, Instantly" />
-  <meta property="og:description" content="Upload a floor plan PDF or image and get an interactive 3D building model in seconds. 100% on-device, privacy-first." />
+  <meta property="og:description" content="Open a plan, draw it, or describe it, and get a framed 3D model you can explode, inspect and edit. Houses to six-storey multi-family over a parkade. Drawings stay on your device." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://theprints3d.com/" />
   <meta name="twitter:card" content="summary_large_image" />
@@ -256,6 +256,15 @@
       border: 1px solid rgba(37,99,235,0.2);
     }
 
+    .section-note {
+      text-align: center; color: var(--muted); font-size: 0.85rem;
+      max-width: 640px; margin: 32px auto 0; line-height: 1.6;
+    }
+    .feat-list { list-style: none; margin-top: 10px; }
+    .feat-list li { color: var(--muted); font-size: 0.875rem; line-height: 1.65; padding-left: 1.1em; position: relative; }
+    .feat-list li::before { content: '·'; position: absolute; left: 0.3em; color: var(--sky); font-weight: 800; }
+    .feat code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; color: var(--text); }
+
     /* ── PRIVACY BAND ── */
     .privacy-band {
       background: linear-gradient(135deg, rgba(37,99,235,0.12) 0%, rgba(56,189,248,0.06) 100%);
@@ -329,6 +338,7 @@
       </a>
       <div class="nav-links">
         <a href="#how-it-works" class="nav-link">How It Works</a>
+        <a href="#multi-family" class="nav-link">Multi-family</a>
         <a href="#features" class="nav-link">Features</a>
         <a href="https://github.com/Mitchelllorin/ThePrints3D" class="nav-link" target="_blank" rel="noopener">GitHub</a>
         <a href="https://play.google.com/store/apps/details?id=com.theprints3d.app" target="_blank" rel="noopener" class="nav-cta">Get the App →</a>
@@ -340,16 +350,17 @@
 <!-- HERO -->
 <section class="hero">
   <div class="container">
-    <div class="hero-badge">⚡ AI-powered · 100% on-device · Privacy-first</div>
+    <div class="hero-badge">⚡ Houses to six-storey multi-family</div>
     <h1>
       Floor Plans to<br />
       <span class="grad">Interactive 3D</span><br />
       Instantly
     </h1>
     <p class="hero-sub">
-      Upload any PDF or image floor plan and ThePrints3D automatically detects walls,
-      rooms, and openings — then renders them as a navigable 3D building model.
-      No account, no upload, no waiting.
+      Open a plan, draw it by tapping the corners, or just describe the job.
+      ThePrints3D frames it, stands it up and gives you a 3D model you can explode,
+      inspect and edit — from a garage to a six-storey building over a parkade.
+      No account, no upload.
     </p>
     <div class="hero-actions">
       <a href="https://play.google.com/store/apps/details?id=com.theprints3d.app" target="_blank" rel="noopener" class="btn-primary">
@@ -363,11 +374,11 @@
       </a>
     </div>
     <div class="mode-strip">
-      <span class="mode-pill pill-upload">📤 Upload</span>
-      <span class="mode-pill pill-detect">🤖 AI Detect</span>
-      <span class="mode-pill pill-explore">🏗 Explore</span>
-      <span class="mode-pill pill-measure">📏 Measure</span>
-      <span class="mode-pill pill-annotate">📌 Annotate</span>
+      <span class="mode-pill pill-upload">📄 Open a plan</span>
+      <span class="mode-pill pill-detect">✏️ Draw it</span>
+      <span class="mode-pill pill-explore">💬 Describe it</span>
+      <span class="mode-pill pill-measure">🪚 Frame it</span>
+      <span class="mode-pill pill-annotate">🏢 Multi-family</span>
     </div>
   </div>
 </section>
@@ -375,12 +386,12 @@
 <!-- STATS -->
 <div class="container">
   <div class="stats-strip">
-    <div class="stat-cell"><span class="stat-num">U-Net</span><div class="stat-label">AI Wall Detection</div></div>
-    <div class="stat-cell"><span class="stat-num">5+</span><div class="stat-label">File Formats</div></div>
-    <div class="stat-cell"><span class="stat-num">100%</span><div class="stat-label">On-Device Processing</div></div>
-    <div class="stat-cell"><span class="stat-num">12</span><div class="stat-label">Features</div></div>
+    <div class="stat-cell"><span class="stat-num">3</span><div class="stat-label">Ways to Start</div></div>
+    <div class="stat-cell"><span class="stat-num">6</span><div class="stat-label">Wood Storeys</div></div>
+    <div class="stat-cell"><span class="stat-num">P1–P4</span><div class="stat-label">Parkade Levels</div></div>
+    <div class="stat-cell"><span class="stat-num">4</span><div class="stat-label">Faces to Measure To</div></div>
+    <div class="stat-cell"><span class="stat-num">On-device</span><div class="stat-label">Plan Reading</div></div>
     <div class="stat-cell"><span class="stat-num">0</span><div class="stat-label">Signup Required</div></div>
-    <div class="stat-cell"><span class="stat-num">∞</span><div class="stat-label">Projects (Local)</div></div>
   </div>
 </div>
 
@@ -456,23 +467,91 @@
 <section class="section" id="how-it-works">
   <div class="container">
     <p class="section-label">How it works</p>
-    <h2 class="section-title">Three steps to 3D</h2>
-    <p class="section-sub">From raw floor-plan file to interactive 3D model in under a minute.</p>
+    <h2 class="section-title">Three ways in, one model out</h2>
+    <p class="section-sub">Start from a print, a sketch, or a sentence. Whichever way you start, you end up with the same framed 3D model, and every part of it can be changed.</p>
     <div class="steps">
       <div class="step">
         <div class="step-num">1</div>
-        <h3>Upload your drawings</h3>
-        <p>Drag and drop PDF or image files — entire drawing sets are supported. ThePrints3D rasterises each sheet and extracts scale information from the title block automatically.</p>
+        <h3>Open a plan</h3>
+        <p>PDF, PNG, JPG, TIFF or WebP — whole drawing sets, sheet by sheet. A U-Net model trained on CubiCasa5k finds the walls on your device, with an edge detector as fallback. Set the scale, check it, and trace or correct anything it missed.</p>
       </div>
       <div class="step">
         <div class="step-num">2</div>
-        <h3>AI detects the structure</h3>
-        <p>A lightweight U-Net neural network (trained on CubiCasa5k) segments walls, doors, and windows from each sheet via WebGPU or WASM. A heuristic edge detector serves as fallback — so it always works, even without the model.</p>
+        <h3>Draw it</h3>
+        <p>No plan? Tap the corners on a blank sheet. Each wall shows its length as you go. Type an exact length, keep the corners square, then tap Frame it.</p>
       </div>
       <div class="step">
         <div class="step-num">3</div>
-        <h3>Explore in 3D</h3>
-        <p>Orbit, zoom, and pan through your building. Toggle layer visibility, measure distances, drop annotation pins, place products, and export a PNG snapshot to share with your team.</p>
+        <h3>Describe it</h3>
+        <p>Type it or say it: <em>“24 x 30 garage, 9 ft walls, 2x6 at 16, 4/12 gable”</em> or <em>“four storeys over two levels of parking, eight suites a floor.”</em> It asks only for what's missing, then builds it.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- MULTI-FAMILY -->
+<section class="section" id="multi-family" style="padding-top:0;">
+  <div class="container">
+    <p class="section-label">Multi-family</p>
+    <h2 class="section-title">Mid-rise wood frame, laid out</h2>
+    <p class="section-sub">Describe an apartment building and it's laid out storey by storey, with the BC Building Code 2024 references it uses shown beside each part.</p>
+    <div class="features-grid">
+      <div class="feat">
+        <span class="feat-icon">🏢</span>
+        <h3>Up to six storeys over a parkade</h3>
+        <p>Up to six wood storeys (3.2.2.51), either to grade or on a concrete podium over up to four parkade levels. Storeys are named the way a drawing set names them: P2, P1, Level 1, Level 2. Suites are numbered by level: 101 is on Level 1.</p>
+      </div>
+      <div class="feat">
+        <span class="feat-icon">📐</span>
+        <h3>One wing or an L</h3>
+        <p>A double-loaded corridor with an exit stair at each end and an elevator. An L turns the corridor at the corner, puts the elevator and electrical room in the inside corner, and adds a corner suite.</p>
+      </div>
+      <div class="feat">
+        <span class="feat-icon">🔥</span>
+        <h3>Fire separations, rated and labelled</h3>
+        <p>1&nbsp;h suite and corridor walls (3.3.4.2) and 1&nbsp;h exit stairs (3.4.4.1). In the parkade: 2&nbsp;h exit cores, plus vestibules at the stairs and elevator (3.3.5.4, 3.3.5.7) with rated, self-closing doors (Table 3.1.8.4).</p>
+      </div>
+      <div class="feat">
+        <span class="feat-icon">🛏</span>
+        <h3>Suites, services, balconies</h3>
+        <p>A bedroom and a bath in each suite, or leave them open. An electrical room on every floor (3.6.2.1.(6)). A patio off each Level 1 suite and a balcony off each suite above, with guards at 1070&nbsp;mm (3.3.1.18).</p>
+      </div>
+      <div class="feat">
+        <span class="feat-icon">✅</span>
+        <h3>Checks as you change it</h3>
+        <p>The 3.2.2.51 limits — storeys, height and building area — are checked live. The longest walk from a suite door to an exit stair is measured against 45&nbsp;m sprinklered.</p>
+      </div>
+      <div class="feat">
+        <span class="feat-icon">🔁</span>
+        <h3>Change it after it's up</h3>
+        <p>Building options in the workspace: storeys, parkade levels, shape, suites a floor, balconies, walls, framing and roof. Change one and the building is laid out again, with the view kept and one Undo to go back.</p>
+      </div>
+    </div>
+    <p class="section-note">The code references are there for you to check. ThePrints3D is a tool to see, frame and estimate a building. It is not a substitute for a registered design professional's drawings.</p>
+  </div>
+</section>
+
+<!-- ON THE JOB -->
+<section class="section" style="padding-top:0;">
+  <div class="container">
+    <p class="section-label">On the job</p>
+    <h2 class="section-title">Laid out the way you build</h2>
+    <p class="section-sub">Built around how framers and layout carpenters actually measure, stack and change a building.</p>
+    <div class="features-grid">
+      <div class="feat">
+        <span class="feat-icon">📏</span>
+        <h3>Measure to the face you want</h3>
+        <p>Read and type wall lengths centre to centre, outside to outside, framing to framing, or finished (drywall to drywall). Where a wall tees into another, it measures to that wall's face.</p>
+      </div>
+      <div class="feat">
+        <span class="feat-icon">🏗</span>
+        <h3>Storeys on any building</h3>
+        <p>On a building you drew or traced, set the storeys and the new ones go on. Level 1's shell and windows go up, upper storeys repeat whole, and the stair carries on up. The roof goes to the top. Set it lower and the top storeys come off.</p>
+      </div>
+      <div class="feat">
+        <span class="feat-icon">🚪</span>
+        <h3>Doors and windows as a schedule</h3>
+        <p>Doors are left- or right-hand and swing in or out, and fire-rated where the code asks. Change one door and it asks about the others like it.</p>
       </div>
     </div>
   </div>
@@ -483,69 +562,52 @@
   <div class="container">
     <p class="section-label">Features</p>
     <h2 class="section-title">Everything you need on site</h2>
-    <p class="section-sub">Designed for architects, contractors, and estimators who work with floor plans every day.</p>
+    <p class="section-sub">For framers, contractors, estimators and anyone who has to read a print.</p>
     <div class="features-grid">
       <div class="feat">
-        <span class="feat-icon">📐</span>
-        <h3>Drag-and-drop upload</h3>
-        <p>Accepts PDF, PNG, JPG, TIFF, and WebP. Entire drawing sets — multiple sheets, multiple floors — processed in one go.</p>
-      </div>
-      <div class="feat">
-        <span class="feat-icon">🤖</span>
-        <h3>AI wall detection</h3>
-        <p>U-Net ONNX model runs entirely on-device via WebGPU or WASM. Heuristic edge detector kicks in automatically when the model file is not present — it always works.</p>
-        <span class="feat-tag-purple">AI-powered</span>
-      </div>
-      <div class="feat">
         <span class="feat-icon">🏗</span>
-        <h3>Interactive 3D viewer</h3>
-        <p>Three.js canvas with orbit / pan / zoom, perspective and orthographic camera presets, shadow casting, and a live performance stats overlay.</p>
+        <h3>Explode, inspect, edit</h3>
+        <p>Orbit, pan and zoom, or pull the model apart to see how it goes together. Tap any wall, door, window or room to inspect it or change it.</p>
+      </div>
+      <div class="feat">
+        <span class="feat-icon">🪚</span>
+        <h3>Framed, not just walls</h3>
+        <p>Studs, plates and headers in wood or steel (CFS). Floors on slabs, joists or I-joists. Ceilings framed and checked against the span. Roofs: gable, hip, shed, flat, gambrel and saltbox.</p>
       </div>
       <div class="feat">
         <span class="feat-icon">🔧</span>
-        <h3>Layer toggles</h3>
-        <p>Show or hide walls, doors, windows, and rooms independently to focus on what matters for each review.</p>
+        <h3>Trade layers</h3>
+        <p>Framing, floors and roof, plus electrical, plumbing and HVAC on their own layers (those three are Pro). Show only what matters to the person you're standing with.</p>
       </div>
       <div class="feat">
-        <span class="feat-icon">📏</span>
-        <h3>Distance measurement</h3>
-        <p>Click any two points on the 3D model surface to get an accurate real-world distance in metres or feet. Saved to a collapsible panel.</p>
+        <span class="feat-icon">💬</span>
+        <h3>Ask</h3>
+        <p>Construction questions are answered from reference data built into the app. Check my build walks through problems in your model one at a time. AI answers are optional and use your own Google AI Studio key.</p>
       </div>
       <div class="feat">
         <span class="feat-icon">📌</span>
-        <h3>Annotation pins</h3>
-        <p>Place labelled, colour-coded pins anywhere on the model. Perfect for marking punch-list items, design notes, or site observations.</p>
-      </div>
-      <div class="feat">
-        <span class="feat-icon">🛋</span>
-        <h3>Product placement</h3>
-        <p>Drop doors, windows, plumbing fixtures, HVAC units, lighting, and flooring into the scene from a built-in product catalogue.</p>
-      </div>
-      <div class="feat">
-        <span class="feat-icon">📊</span>
-        <h3>Material estimator</h3>
-        <p>Auto-calculates studs, plates, drywall sheets, insulation area, masonry volume, and CMU block count from the detected walls.</p>
-      </div>
-      <div class="feat">
-        <span class="feat-icon">🔢</span>
-        <h3>Unit converter &amp; calculators</h3>
-        <p>Imperial ↔ metric conversions and common construction calculators — available from the Toolbox even before a model is built.</p>
-      </div>
-      <div class="feat">
-        <span class="feat-icon">💾</span>
-        <h3>Local project library</h3>
-        <p>Save projects to browser IndexedDB and reopen them later — no account required, no cloud sync, no data leaving your device.</p>
+        <h3>Notes on the model</h3>
+        <p>Drop labelled, colour-coded pins anywhere on the model for punch-list items, design notes or site observations.</p>
       </div>
       <div class="feat">
         <span class="feat-icon">📤</span>
-        <h3>Share PNG snapshot</h3>
-        <p>Export the current 3D view as a high-resolution PNG image you can paste into reports, emails, or project management tools.</p>
+        <h3>Save and share</h3>
+        <p>Save jobs on your device and open them later — no account, no cloud. Share a picture of the 3D view.</p>
+        <span class="feat-tag">Works offline</span>
       </div>
       <div class="feat">
-        <span class="feat-icon">📱</span>
-        <h3>PWA &amp; mobile-friendly</h3>
-        <p>Installable as a Progressive Web App on desktop and mobile. Works offline after first load. Android APK also available via Capacitor 8.</p>
-        <span class="feat-tag">Offline-ready</span>
+        <span class="feat-icon">⭐</span>
+        <h3>Pro, one unlock</h3>
+        <p>A one-time unlock through Google Play adds:</p>
+        <ul class="feat-list">
+          <li>The cut list and buy list for every wall</li>
+          <li>Full material takeoff, with CSV export</li>
+          <li>The measuring tape</li>
+          <li>Trade layers and product placement</li>
+          <li>Unlimited saved jobs</li>
+          <li>Exports without the watermark</li>
+        </ul>
+        <span class="feat-tag-purple">Pro</span>
       </div>
     </div>
   </div>
@@ -555,7 +617,7 @@
 <div class="container">
   <div class="privacy-band">
     <div style="font-size:3rem;margin-bottom:16px;">🔒</div>
-    <p>ThePrints3D runs entirely on-device. There is no backend server, no file upload, no telemetry. All processing — including AI inference — happens locally using WebAssembly and WebGPU. Your architectural drawings stay yours.</p>
+    <p>Your drawings are read on your device — wall detection included — and are never uploaded. No account, no ads, no third-party tracking. Ask only goes online if you add your own Google AI Studio key; then the question you type goes to Google's Gemini. Purchases are handled by Google Play. <a href="./privacy.html" style="color:var(--sky);">Privacy policy</a></p>
   </div>
 </div>
 
@@ -566,10 +628,13 @@
     <h2 class="section-title">Every system, one model</h2>
     <p class="section-sub">Trace it once and each trade gets its own layer — show only what matters to the person you're standing with.</p>
     <div class="stack-grid">
-      <div class="stack-item"><div class="si-icon">🪚</div><div class="si-name">Framing</div><div class="si-ver">studs, plates, headers</div></div>
-      <div class="stack-item"><div class="si-icon">📐</div><div class="si-name">Floors</div><div class="si-ver">joists &amp; deck</div></div>
+      <div class="stack-item"><div class="si-icon">🪚</div><div class="si-name">Framing</div><div class="si-ver">wood or steel</div></div>
+      <div class="stack-item"><div class="si-icon">📐</div><div class="si-name">Floors</div><div class="si-ver">slab, joists, I-joists</div></div>
       <div class="stack-item"><div class="si-icon">🏠</div><div class="si-name">Roof</div><div class="si-ver">gable, hip, shed, flat</div></div>
+      <div class="stack-item"><div class="si-icon">🪜</div><div class="si-name">Ceilings</div><div class="si-ver">checked to the span</div></div>
       <div class="stack-item"><div class="si-icon">🚪</div><div class="si-name">Openings</div><div class="si-ver">doors &amp; windows</div></div>
+      <div class="stack-item"><div class="si-icon">🏢</div><div class="si-name">Storeys</div><div class="si-ver">stairs, elevator, balconies</div></div>
+      <div class="stack-item"><div class="si-icon">🅿️</div><div class="si-name">Parkade</div><div class="si-ver">cast walls &amp; slabs</div></div>
       <div class="stack-item"><div class="si-icon">⚡</div><div class="si-name">Electrical</div><div class="si-ver">boxes &amp; runs</div></div>
       <div class="stack-item"><div class="si-icon">🚿</div><div class="si-name">Plumbing</div><div class="si-ver">supply &amp; drain</div></div>
       <div class="stack-item"><div class="si-icon">🌬️</div><div class="si-name">HVAC</div><div class="si-ver">duct runs</div></div>
@@ -582,7 +647,7 @@
 <section class="cta-section">
   <div class="container">
     <h2>Ready to see your plans in 3D?</h2>
-    <p>No signup. No file upload. Just drop your floor plan and go.</p>
+    <p>No signup. Open a plan, draw it, or describe it — and go.</p>
     <div class="hero-actions">
       <a href="https://play.google.com/store/apps/details?id=com.theprints3d.app" target="_blank" rel="noopener" class="btn-primary">▶ Get it on Google Play</a>
       <a href="https://github.com/Mitchelllorin/ThePrints3D" target="_blank" rel="noopener" class="btn-secondary">
