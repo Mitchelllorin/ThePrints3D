@@ -245,6 +245,11 @@ export function currentJobId(): string | null {
 }
 
 /** Put a saved job on the workspace and make it the one being saved. */
+/** The open job's name, for the words that go out with a share. */
+export function currentJobName(): string | null {
+  return currentName
+}
+
 export async function openJob(id: string, opts: { flushFirst?: boolean } = {}): Promise<boolean> {
   if (opts.flushFirst !== false) await flushJob()
   const p = await loadProject(id)

@@ -668,7 +668,9 @@ export function WallLengths({ walls, toWorld, label, offsetPx, minPx, live }: {
             ) : live ? (
               <HoldLabel text={text} onTap={() => live.onTap(i)} onHold={() => live.onHold(i)} />
             ) : (
-              <span style={NAMEPLATE}>{text}</span>
+              // data-share-label: a shared picture of Plan view draws this
+              // number into itself (services/sharePicture).
+              <span style={NAMEPLATE} data-share-label="">{text}</span>
             )}
           </Html>
         )

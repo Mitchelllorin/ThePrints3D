@@ -451,6 +451,11 @@ interface FloorplanLocalState {
    *  switchable both ways at any time. */
   planView: boolean
   setPlanView: (v: boolean) => void
+  /** SHARE CAPTURE — true for the moment a picture of Plan view is taken, so
+   *  every wall's length is on the screen to be drawn into it. See
+   *  services/sharePicture. */
+  shareCapture: boolean
+  setShareCapture: (v: boolean) => void
   setSelectionGranularity: (g: SelectionGranularity) => void
   /** Pick one framing member (stud/plate/header/joist/rafter) by its id. */
   selectMember: (id: string, label: string) => void
@@ -570,6 +575,7 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   wallTrimArmed: false,
   editMode: false,
   planView: false,
+  shareCapture: false,
   selectionGranularity: 'assembly',
   selectedMemberLabel: null,
   isolatedMemberId: null,
@@ -836,6 +842,7 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   setGestureLock: (v) => set({ gestureLock: v }),
   setWallTrimArmed: (v) => set({ wallTrimArmed: v }),
   setPlanView: (v) => set({ planView: v }),
+  setShareCapture: (v) => set({ shareCapture: v }),
   setEditMode: (v) => set(v
     // Entering: start clean — drop any open card/selection so edit mode owns it.
     ? { editMode: true, editHover: null, editSelected: null, activePanel: null, selectedArea: null, selectedObjectId: null, selectedWallIndex: null, selectedLine: null }

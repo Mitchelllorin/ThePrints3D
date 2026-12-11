@@ -1598,8 +1598,9 @@ export default function WorkspaceLayout() {
         <button className={styles.resetBtn} onClick={() => { useUISettingsStore.getState().reset(); useConfigStore.getState().reset() }}>Reset settings to defaults</button>
         {/* The website. Last thing in the drawer on purpose: in the Play build
             there is no URL bar, so this is the only route out to the site, but it
-            must never sit above the controls people came for. */}
-        <StudioCredit />
+            must never sit above the controls people came for. Under it, the
+            way to send the app to someone. */}
+        <StudioCredit invite />
         {/* Which build this is: the same number the Play Store shows. */}
         <p className={styles.appVersion}>{versionLabel()}</p>
       </EdgeDrawer>
