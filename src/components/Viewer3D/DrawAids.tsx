@@ -665,15 +665,19 @@ export function WallLengths({ walls, toWorld, label, offsetPx, minPx, live }: {
   const size = useThree((st) => st.size)
   const typedWall = typing != null ? walls[typing] : null
   const wallOnScreen = useRef<(() => Array<{ x: number; y: number; r?: number }>) | null>(null)
-  wallOnScreen.current = typedWall ? () => {
-    const c = gl.domElement.getBoundingClientRect()
-    const a = toScreen(toWorld([typedWall.x1, typedWall.y1]), camera, size)
-    const b = toScreen(toWorld([typedWall.x2, typedWall.y2]), camera, size)
-    const n = Math.max(2, Math.min(24, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 20)))
-    return Array.from({ length: n + 1 }, (_, k) => ({
-      x: c.left + a.x + (b.x - a.x) * k / n, y: c.top + a.y + (b.y - a.y) * k / n, r: 10,
-    }))
-  } : null
+  // Set after each render, not during it (a ref written while rendering can be
+  // read half-way through one). The field reads it when it places itself.
+  useLayoutEffect(() => {
+    wallOnScreen.current = typedWall ? () => {
+      const c = gl.domElement.getBoundingClientRect()
+      const a = toScreen(toWorld([typedWall.x1, typedWall.y1]), camera, size)
+      const b = toScreen(toWorld([typedWall.x2, typedWall.y2]), camera, size)
+      const n = Math.max(2, Math.min(24, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 20)))
+      return Array.from({ length: n + 1 }, (_, k) => ({
+        x: c.left + a.x + (b.x - a.x) * k / n, y: c.top + a.y + (b.y - a.y) * k / n, r: 10,
+      }))
+    } : null
+  })
   const shown = walls
     .map((w, i) => ({ w, i }))
     .filter(({ w, i }) => (typing != null
