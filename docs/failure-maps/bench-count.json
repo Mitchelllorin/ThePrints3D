@@ -1,16 +1,16 @@
 {
   "what": "Bench runs: every branded member on the bench run to failure, in the app model, on the maker's own figures. Not users. Not user runs.",
-  "totalBenchRuns": 54080,
-  "distinctJobs": 28160,
+  "totalBenchRuns": 58240,
+  "distinctJobs": 30160,
   "runsPerNight": 4160,
   "gridRunsPerNight": 2160,
   "freshJobsPerNight": 2000,
-  "nights": 13,
+  "nights": 14,
   "partsSwept": 2,
   "parts": [
     "west-fraser-lvl-3000fb-1_9e",
     "weyerhaeuser-parallam-2_2e-3_1_2x19"
   ],
-  "lastRun": "2026-12-11T09:25:01.283Z",
-  "modelRev": "080fdc9"
+  "lastRun": "2026-12-12T09:22:42.026Z",
+  "modelRev": "25d3db3"
 }
