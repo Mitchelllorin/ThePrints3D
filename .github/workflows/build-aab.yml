@@ -22,7 +22,10 @@ name: Build Android AAB
 #                              account that has been invited in Play Console →
 #                              Users and permissions, with release rights.
 # With it set, every MANUAL run also sends the signed bundle to the track chosen
-# when the run starts (internal — testers only — by default). Tag pushes still
+# when the run starts: PRODUCTION by default (Mitchell, 12 Dec 2026: "from now on
+# they go straight to production nowhere else"). Production goes through Google's
+# review before it reaches the store. The other tracks stay in the list for the
+# rare run that asks for one by name. Tag pushes still
 # build the bundle but never upload. Without the key, the run just builds the
 # bundle as before and you upload it by hand.
 
@@ -34,9 +37,9 @@ on:
         required: false
         default: ''
       track:
-        description: 'Play track to upload to. internal = testers only; production = the live app.'
+        description: 'Play track to upload to. production = the live app (the default); internal = testers only.'
         required: false
-        default: 'internal'
+        default: 'production'
         type: choice
         options: [production, alpha, internal, beta]
   push:
@@ -180,5 +183,5 @@ jobs:
           # R8 is on for release (minifyEnabled true), so Play needs this to
           # de-obfuscate crash reports.
           mappingFile: android/app/build/outputs/mapping/release/mapping.txt
-          track: ${{ github.event.inputs.track || 'internal' }}
+          track: ${{ github.event.inputs.track || 'production' }}
           status: completed
