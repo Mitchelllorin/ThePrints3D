@@ -89,6 +89,19 @@
     }
     .ds-table tr:last-child td { border-bottom: none; }
     .ds-table tbody tr:hover td { background: rgba(255,255,255,0.02); }
+    /* A phone is 360 wide: four padded columns ran to 484 and the page scrolled
+       sideways. On a phone each row stacks: the category, then collected and
+       shared on one line, then the purpose under them. */
+    @media (max-width: 560px) {
+      .ds-table thead { display: none; }
+      .ds-table, .ds-table tbody, .ds-table tr { display: block; width: 100%; }
+      .ds-table tr { padding: 12px 0; border-bottom: 1px solid var(--border); }
+      .ds-table td { display: block; padding: 2px 0; border: none; }
+      .ds-table td:nth-child(2), .ds-table td:nth-child(3) { display: inline-block; margin-right: 16px; }
+      .ds-table td:nth-child(2)::before { content: 'Collected: '; color: var(--muted); font-weight: 400; }
+      .ds-table td:nth-child(3)::before { content: 'Shared: '; color: var(--muted); font-weight: 400; }
+      .ds-table td:nth-child(4).no { display: none; }
+    }
 
     .yes { color: var(--green); font-weight: 600; }
     .no  { color: var(--muted); }
@@ -137,11 +150,11 @@
   <main>
     <div class="container">
       <h1>Data Safety</h1>
-      <p class="updated">Last updated: October 2026 &nbsp;·&nbsp; Package: <code style="background:rgba(255,255,255,0.07);padding:2px 6px;border-radius:4px;font-size:0.85em;">com.theprints3d.app</code></p>
+      <p class="updated">Last updated: December 2026 &nbsp;·&nbsp; Package: <code style="background:rgba(255,255,255,0.07);padding:2px 6px;border-radius:4px;font-size:0.85em;">com.theprints3d.app</code></p>
 
       <div class="summary-banner">
         <h2>✓ What leaves your device</h2>
-        <p>ThePrints3D runs entirely in the browser and on your device. Your architectural drawings are never uploaded. No account required, no analytics, no tracking.</p>
+        <p>Your drawings are read on your device and never uploaded. No account, no ads, no tracking. The one thing the app sends on its own is an anonymous F.U.S.E. result when you run a part or an assembly in F.U.S.E.: the part, what happened to it and the numbers, nothing about you.</p>
       </div>
 
       <h2>Data Collection Summary</h2>
@@ -180,7 +193,13 @@
             <td class="no">—</td>
           </tr>
           <tr>
-            <td><strong>App activity / analytics</strong></td>
+            <td><strong>F.U.S.E. results</strong> (app activity)</td>
+            <td class="yes">Yes</td>
+            <td class="no">No</td>
+            <td>To count which parts and assemblies fail, how, and under what load. A record holds the part (and, for a branded product, its maker and part number), whether it held or failed and how, the numbers from the run, and when it ran. Anonymous: no name, account, device ID, location, drawing or typed text.</td>
+          </tr>
+          <tr>
+            <td><strong>Analytics / crash reports</strong></td>
             <td class="no">No</td>
             <td class="no">No</td>
             <td class="no">—</td>
@@ -203,14 +222,14 @@
 
       <h2>Security Practices</h2>
       <p>
-        All processing — including PDF rendering and 3D model generation — happens locally on your device. The one exception is the optional Ask AI feature: if you paste your own Google AI Studio key, the question you type (and, for Check my build, a text summary of your build &mdash; no drawings or images) is sent to Google's Gemini service.
+        All processing — including PDF rendering and 3D model generation — happens locally on your device. F.U.S.E. results are sent over an encrypted (HTTPS) connection to our collector, which runs on Cloudflare; it does not store IP addresses and keeps no request logs. The other exception is the optional Ask AI feature: if you paste your own Google AI Studio key, the question you type (and, for Check my build, a text summary of your build &mdash; no drawings or images) is sent to Google's Gemini service.
       </p>
 
       <h2>Android Permissions</h2>
       <div class="perm-grid">
         <div class="perm-card">
           <h3>INTERNET</h3>
-          <p>Required by the Capacitor app container to load the web view, to open product links, and for the optional Ask AI feature. Nothing is sent to our servers.</p>
+          <p>Required by the Capacitor app container to load the web view, to open product links, to send the anonymous F.U.S.E. results, and for the optional Ask AI feature. Nothing else is sent to our servers.</p>
         </div>
         <div class="perm-card">
           <h3>No storage or media permissions</h3>
@@ -220,7 +239,8 @@
 
       <h2>Data Deletion</h2>
       <p>
-        Since no data is stored on our servers, there is nothing for us to delete on our end.
+        The only thing on our server is anonymous F.U.S.E. results. A record carries nothing that
+        links it to you or your phone, so we cannot pick out yours to delete.
         To clear locally saved projects, uninstall the app or go to
         Android Settings → Apps → ThePrints3D → Clear Data.
       </p>
