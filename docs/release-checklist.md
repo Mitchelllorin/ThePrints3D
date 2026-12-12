@@ -50,14 +50,16 @@ Branch `ccr-e6b64ed4-qhu4yo`. The last build was run 60 (production, from main,
 
 | Step | Pass 1 (working copy) | Pass 2 (fresh clone, `npm ci`) |
 |---|---|---|
-| 1 Branch | main merged in (3 nightly bench logs), clean, pushed | cloned from the pushed branch |
-| 2 Types | clean | |
-| 3 Tests | 1785 passed, 2 skipped | |
-| 4 Lint | one new error, from the typed-length fix (a ref set while rendering); fixed. Then none new | |
-| 5 Build | 1.0.61 built | |
-| 6 Smoke | all clear: L-shape over P1 to P4 shows P4 and Level 4; drawn box goes to Ground to 3rd floor; Draw walls opens the drawing bar | |
-| 7 Website | 360 wide on all three pages; every local link deployed. The data safety table was 484 wide and is fixed | |
-| 8 Nothing that shouldn't ship | none found | |
-| 9 Privacy | F.U.S.E. wording on all three pages; the Play form is step 10 | |
-| 10 Data safety form | **to do by hand** | |
-| 11 `FUSE_ENDPOINT` | **empty in build 60**, so nothing has been sent yet. Set it before running 61 if F.U.S.E. is to send | |
+| 1 Branch | main merged in (3 nightly bench logs), clean, pushed | cloned from the pushed branch at aa09378, `npm ci` |
+| 2 Types | clean | clean |
+| 3 Tests | 1785 passed, 2 skipped | 1785 passed, 2 skipped |
+| 4 Lint | one new error, from the typed-length fix (a ref set while rendering); fixed. Then none new | none new: 5 errors in the changed files, the same 5 as main; 22 errors and 2 warnings in the whole project, the same as main |
+| 5 Build | 1.0.61 built | 1.0.61 built; the bundle carries 1.0.61 |
+| 6 Smoke | all clear: L-shape over P1 to P4 shows P4 and Level 4; drawn box goes to Ground to 3rd floor; Draw walls opens the drawing bar | all clear, same six checks |
+| 7 Website | 360 wide on all three pages; every local link deployed. The data safety table was 484 wide and is fixed | 360 wide on all three pages, no errors, no missing files |
+| 8 Nothing that shouldn't ship | none found | same diff |
+| 9 Privacy | F.U.S.E. wording on all three pages; the Play form is step 10 | F.U.S.E. on all three pages |
+| 10 Data safety form | **to do by hand** | **to do by hand** |
+| 11 `FUSE_ENDPOINT` | **empty in build 60**, so nothing has been sent yet. Set it before running 61 if F.U.S.E. is to send | **to do by hand** |
+
+The hand-done steps (10 to 12) are left. Merging and running the build wait for the go.
