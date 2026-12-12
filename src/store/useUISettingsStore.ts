@@ -170,7 +170,7 @@ export interface UISettings {
  */
 export type NameplateTier = 0 | 1 | 2 | 3
 
-const SETTINGS_REV = 6
+const SETTINGS_REV = 7
 
 export const DEFAULT_UI_SETTINGS: UISettings = {
   // Menus/panels/toolbars default to ALMOST transparent so the workspace stays
@@ -292,6 +292,15 @@ function load(): UISettings {
          Anyone who wants the swing turns Motion back on, and it sticks. */
       if ((saved.settingsRev ?? 0) < 5) {
         stored.logo3DAnimated = false
+      }
+      /* rev 7: nameplates back to OFF on every install (Mitchell, 12 Dec 2026:
+         "default them to off again"). A stored tier from an earlier choice or
+         from the rev 6 translation kept them on, and on a big building the
+         plates and their dots covered the model so nothing could be tapped.
+         Off is one tap back on, from the Names button on the rail or the top
+         of Settings, and that choice sticks from here. */
+      if ((saved.settingsRev ?? 0) < 7) {
+        stored.nameplateTier = 0
       }
       if ((saved.settingsRev ?? 0) < SETTINGS_REV) {
         stored.settingsRev = SETTINGS_REV
