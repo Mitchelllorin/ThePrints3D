@@ -71,33 +71,30 @@ function Toggle({ label, val, onChange }: { label: string; val: boolean; onChang
   return (
     <label className={styles.settingRow} style={{ cursor: 'pointer' }}>
       <span className={styles.settingLabel}>{label}</span>
-      <input type="checkbox" checked={val} onChange={(e) => onChange(e.target.checked)} style={{ accentColor: 'var(--bp-accent, #38bdf8)', width: 16, height: 16 }} />
+      <input type="checkbox" checked={val} onChange={(e) => onChange(e.target.checked)} style={{ accentColor: 'var(--bp-accent, #38bdf8)', width: 22, height: 22, flexShrink: 0 }} />
       <span className={styles.settingVal}>{val ? 'On' : 'Off'}</span>
     </label>
   )
 }
 
-/** Three-or-so mutually exclusive options in the same row idiom as Toggle. */
+/** Three-or-so mutually exclusive options in the same row idiom as Toggle.
+ *  The label sits on its own line and the options share the full width under
+ *  it, each a 48px target: four of them in a row beside a 90px label came out
+ *  as 11px words in 20px boxes. */
 function Choice<T extends string>({ label, val, opts, onChange }: {
   label: string; val: T; opts: { v: T; text: string }[]; onChange: (v: T) => void
 }) {
   return (
-    <div className={styles.settingRow}>
+    <div className={styles.choiceRow} role="group" aria-label={label}>
       <span className={styles.settingLabel}>{label}</span>
-      <div style={{ display: 'flex', gap: 4, marginLeft: 'auto' }}>
+      <div className={styles.choiceOpts}>
         {opts.map((o) => (
           <button
             key={o.v}
             type="button"
             onClick={() => onChange(o.v)}
             aria-pressed={val === o.v}
-            style={{
-              padding: '3px 8px', fontSize: 11, borderRadius: 6, cursor: 'pointer',
-              border: `1px solid ${val === o.v ? 'var(--bp-accent, #38bdf8)' : 'rgba(148,163,184,0.3)'}`,
-              background: val === o.v ? 'var(--bp-accent, #38bdf8)' : 'transparent',
-              color: val === o.v ? '#06121f' : 'var(--bp-text-dim, #97a4b6)',
-              fontWeight: val === o.v ? 700 : 500,
-            }}
+            className={`${styles.choiceBtn} ${val === o.v ? styles.choiceBtnOn : ''}`}
           >
             {o.text}
           </button>
@@ -241,6 +238,24 @@ function SettingsContent() {
           account. Each setting has one home: the old top-bar Display Settings
           modal (a second copy of the colours and grid) was never mounted and is
           gone, and Steel now shows inside Framing only on a steel job. */}
+      {/* ON THE MODEL — first, open, never folded away. Mitchell, 12 Dec 2026:
+          could not find how to turn the nameplates off with his boss watching;
+          the dial was four taps deep under Look → Model labels. The part you
+          pick still reads out in full, so Off still names what you are
+          working on. */}
+      <p className={styles.settingsGroup}>On the model</p>
+      <Choice
+        label="Nameplates"
+        val={String(ui.nameplateTier) as '0' | '1' | '2' | '3'}
+        opts={[
+          { v: '0' as const, text: 'Off' },
+          { v: '1' as const, text: 'Name' },
+          { v: '2' as const, text: 'Name + size' },
+          { v: '3' as const, text: 'Full' },
+        ]}
+        onChange={(v) => setUI({ nameplateTier: Number(v) as 0 | 1 | 2 | 3 })}
+      />
+
       <p className={styles.settingsGroup}>This job</p>
       {/* NEW BUILDING: a multi-family job set up in one place, with the BC
           size check live. See BuildingSetup. */}
@@ -401,20 +416,7 @@ function SettingsContent() {
         <ColorRow label="Label colour" val={ui.labelColor} onChange={(v) => setUI({ labelColor: v })} />
         <Slider label="Label size" val={Math.round(ui.labelScale * 100)} min={50} max={200} step={5} unit="%"
           onChange={(v) => setUI({ labelScale: v / 100 })} />
-        {/* The global nameplate dial: how much every part says at once. The
-            part you pick always reads out in full on top of this, so Off
-            still names the thing you are working on. */}
-        <Choice
-          label="Nameplates"
-          val={String(ui.nameplateTier) as '0' | '1' | '2' | '3'}
-          opts={[
-            { v: '0' as const, text: 'Off' },
-            { v: '1' as const, text: 'Name' },
-            { v: '2' as const, text: 'Name + size' },
-            { v: '3' as const, text: 'Full' },
-          ]}
-          onChange={(v) => setUI({ nameplateTier: Number(v) as 0 | 1 | 2 | 3 })}
-        />
+        <p className={styles.sectionNote}>Nameplates on or off: top of Settings, or Names on the rail.</p>
       </CollapsibleSection>
 
       <CollapsibleSection id="lighting" title="Lighting & background" openId={openId} setOpenId={setOpenId}>
@@ -1560,6 +1562,7 @@ export default function WorkspaceLayout() {
         tabLabel="Settings"
         tabIcon="⚙"
         tourTab="settings-tab"
+        className={styles.settingsDrawer}
         open={settingsDrawerOpen && !traceMode}
         onToggle={() => setDrawerOpen('settings', !settingsDrawerOpen)}
       >

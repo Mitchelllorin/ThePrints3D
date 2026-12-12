@@ -79,3 +79,37 @@ describe('3D wordmark motion', () => {
     expect(useUISettingsStore.getState().logo3DAnimated).toBe(false)
   })
 })
+
+/**
+ * Nameplates back to OFF (Mitchell, 12 Dec 2026: "default them to off again").
+ * A stored tier kept them on, and on a big building the plates and their dots
+ * covered the model. Rev 7 moves every install over once; after that a choice
+ * to turn them on sticks.
+ */
+describe('nameplates default to off', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals()
+    vi.resetModules()
+  })
+
+  it('a fresh install starts with them off', async () => {
+    installStorage()
+    const { useUISettingsStore } = await import('./useUISettingsStore')
+    expect(useUISettingsStore.getState().nameplateTier).toBe(0)
+  })
+
+  it('an install that had them on comes back off once', async () => {
+    installStorage({ settingsRev: 6, nameplateTier: 2, accentColor: '#ff0000' })
+    const { useUISettingsStore } = await import('./useUISettingsStore')
+    const s = useUISettingsStore.getState()
+    expect(s.nameplateTier).toBe(0)
+    expect(s.settingsRev).toBe(7)
+    expect(s.accentColor).toBe('#ff0000')
+  })
+
+  it('turning them on after the update sticks', async () => {
+    installStorage({ settingsRev: 7, nameplateTier: 3 })
+    const { useUISettingsStore } = await import('./useUISettingsStore')
+    expect(useUISettingsStore.getState().nameplateTier).toBe(3)
+  })
+})

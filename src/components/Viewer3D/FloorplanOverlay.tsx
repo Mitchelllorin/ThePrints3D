@@ -24,6 +24,7 @@ import { DRAW, arcWalls, bulgeForRadius, arcOf, curveBayMm, endsOf, isDoubleTap,
 import { circleString } from '../../services/drawItPlan'
 import { formatMeasureMm } from '../../services/unitConverter'
 import { useAppStore } from '../../store/useAppStore'
+import { useUISettingsStore } from '../../store/useUISettingsStore'
 import ScreenDot from './ScreenDot'
 import { useConfigStore } from '../../store/useConfigStore'
 import { useFloorplanLocalStore, defaultWallTypeForRole, FRAMING_TO_WALLTYPE, type DragState } from '../../store/useFloorplanLocalStore'
@@ -382,6 +383,11 @@ export default function FloorplanOverlay() {
   const splitUserWall = useAppStore((s) => s.splitUserWall)
   const deleteUserWallAt = useAppStore((s) => s.deleteUserWall)
   const drawEditing = useFloorplanLocalStore((s) => s.drawEditing)
+  /** The Nameplates switch also governs the lengths printed beside every wall
+   *  in plan view. On a big job (a podium and four storeys of suites) those
+   *  were hundreds of labels, and in Edit each one is a 48px button, so the
+   *  plan was covered in buttons and a tap never reached it. */
+  const nameplateTier = useUISettingsStore((s) => s.nameplateTier)
   const squareOn = useFloorplanLocalStore((s) => s.squareWalls)
   const drawRooms = useFloorplanLocalStore((s) => s.drawRooms)
   const drawStubs = useFloorplanLocalStore((s) => s.drawStubs)
@@ -2867,6 +2873,10 @@ export default function FloorplanOverlay() {
       })
     : []
 
+  const lengthWallIdx = nameplateTier > 0
+    ? levelWallIdx
+    : (drawEditing && editPick != null && levelWallIdx.includes(editPick) ? [editPick] : [])
+
   // ─── render (Three.js only) ────────────────────────────────────────────
 
   return (
@@ -2895,9 +2905,11 @@ export default function FloorplanOverlay() {
       {/* Looking straight down, the workspace is endless graph paper. */}
       {drawing && planView && graphPaper && <GraphPaper y={traceElevation} metric={paperMetric} />}
       {/* Every wall's length while you draw, like the Draw it sheet. */}
-      {drawing?.scaleMmPerPx && planView && traceMode && activeTraceLayer === 'framing' && (
+      {/* Nameplates Off: only the picked wall's length, so it can still be
+          typed. Any other setting: every wall's length, as before. */}
+      {drawing?.scaleMmPerPx && planView && traceMode && activeTraceLayer === 'framing' && lengthWallIdx.length > 0 && (
         <WallLengths
-          walls={levelWallIdx.map((i) => userWalls[i])}
+          walls={lengthWallIdx.map((i) => userWalls[i])}
           toWorld={planeLocalToTrace}
           offsetPx={600 / drawing.scaleMmPerPx}
           minPx={609.6 / drawing.scaleMmPerPx}
@@ -2906,10 +2918,10 @@ export default function FloorplanOverlay() {
             return formatMeasureMm(lenPx * drawing.scaleMmPerPx!, activeUnit, lengthFormat)
           }}
           live={drawEditing ? {
-            typing: lengthTyping != null && lengthTyping === editPick ? levelWallIdx.indexOf(lengthTyping) : null,
+            typing: lengthTyping != null && lengthTyping === editPick ? lengthWallIdx.indexOf(lengthTyping) : null,
             // A tap picks that wall; on the wall already picked, it types.
-            onTap: (k) => { const i = levelWallIdx[k]; setLengthTyping(i === editPick ? i : null); setEditPick(i) },
-            onHold: (k) => { setEditPick(levelWallIdx[k]); setLengthTyping(levelWallIdx[k]) },
+            onTap: (k) => { const i = lengthWallIdx[k]; setLengthTyping(i === editPick ? i : null); setEditPick(i) },
+            onHold: (k) => { setEditPick(lengthWallIdx[k]); setLengthTyping(lengthWallIdx[k]) },
             onTyped: (_k, text) => {
               const ok = editTypedLength(text)
               if (ok) setLengthTyping(null)
