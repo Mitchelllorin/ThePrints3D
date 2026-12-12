@@ -15,7 +15,6 @@
  */
 import { useAppStore } from '../../store/useAppStore'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
-import { planViewCamera } from '../../services/builtScene'
 
 export type CeilingsStart = 'started' | 'no-walls'
 
@@ -32,11 +31,9 @@ export function startCeilingsWorkflow(): CeilingsStart {
   for (const k of ['build', 'settings', 'place', 'ask'] as const) fp.setDrawerOpen(k, false)
   fp.setActiveTraceLayer('framing')
   // Already looking straight down: leave the view as it is (zoomed in on a corner, say).
-  if (!fp.planView) {
-    fp.setPlanView(true)
-    const aspect = window.innerWidth / Math.max(1, window.innerHeight)
-    useAppStore.getState().setCameraPreset(planViewCamera(useAppStore.getState().floorplanOverlay, aspect))
-  }
+  // Only the mode: PrintAutoFrame goes straight down over what you were
+  // looking at, as close as you were, instead of out to the whole sheet.
+  if (!fp.planView) fp.setPlanView(true)
   // setTraceMode(true) clears every sub-mode, so room mode goes on after it.
   fp.setTraceMode(true)
   fp.setDrawRooms(true)

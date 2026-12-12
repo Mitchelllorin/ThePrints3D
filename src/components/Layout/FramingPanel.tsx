@@ -25,7 +25,7 @@ import { useUISettingsStore } from '../../store/useUISettingsStore'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { useAppStore } from '../../store/useAppStore'
 import { MEMBER_KEY } from '../../services/memberColours'
-import { planViewCamera } from '../../services/builtScene'
+import { flatOverCurrentView, viewHold } from '../Viewer3D/flatView'
 import { startCeilingsWorkflow } from './ceilingsWorkflow'
 import styles from './FramingPanel.module.css'
 
@@ -58,9 +58,11 @@ export default function FramingPanel() {
     const on = !topPlatesHidden
     setUI({ topPlatesHidden: on })
     if (on) {
-      if (planView) setPlanView(false)
-      const aspect = window.innerWidth / Math.max(1, window.innerHeight)
-      setCameraPreset(planViewCamera(useAppStore.getState().floorplanOverlay, aspect))
+      // Straight down over what you are looking at, as close as you are — not
+      // out to the whole building. From plan view the camera is already
+      // straight down: it stays put and the model comes up under it.
+      if (planView) { viewHold.once = true; setPlanView(false) }
+      else setCameraPreset(flatOverCurrentView())
     }
   }
 

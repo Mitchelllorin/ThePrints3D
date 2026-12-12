@@ -35,7 +35,6 @@ import { solveStair, stairShapeFromSubtype } from '../../services/stairs'
 import { seatInGap } from '../../services/openingSeat'
 import { isDrawnSheet, parseSizeMm } from '../../services/drawnProject'
 import { usePrintDrop } from '../../services/printPlane'
-import { planViewCamera } from '../../services/builtScene'
 import { freeAnglePoint, squarePointToAxis, wallAngleOffSquareDeg } from '../../services/wallTraceReducer'
 import type { ParsedWall, TracedLine } from '../../types'
 
@@ -480,16 +479,14 @@ export default function FloorplanOverlay() {
    * tool goes flat itself, once, as it starts. The 3D button still takes you
    * out of it if you want to look round.
    */
-  const { size: canvasSize } = useThree()
   useEffect(() => {
     if (!traceMode || activeTraceLayer !== 'framing') return
     const fp = useFloorplanLocalStore.getState()
     if (fp.planView) return
+    // Only the mode: PrintAutoFrame goes straight down over what you were
+    // looking at, as close as you were, instead of out to the whole sheet.
     fp.setPlanView(true)
-    const app = useAppStore.getState()
-    app.setCameraPreset(planViewCamera(app.floorplanOverlay, canvasSize.width / Math.max(1, canvasSize.height)))
   // Only as drawing starts, never again mid-run.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [traceMode, activeTraceLayer])
   /** Floor and roof outlines are for tracing them, not for the built house. */
   const showAreaOutlines = planView || (traceMode && (activeTraceLayer === 'roof' || activeTraceLayer === 'floors'))

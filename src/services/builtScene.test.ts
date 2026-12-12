@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { countBuiltMembers, groupBuiltMembers, type CountNode } from './builtScene'
+import { countBuiltMembers, groupBuiltMembers, flatOverView, planViewCamera, type CountNode } from './builtScene'
 
 const mesh = (info: string | undefined, layer: string, visible = true): CountNode =>
   ({ isMesh: true, visible, userData: info === undefined ? {} : { info, layer } })
@@ -70,5 +70,30 @@ describe('groupBuiltMembers', () => {
     const grouped = groupBuiltMembers(members)
     expect(grouped.map((g) => g.layer)).toEqual(['framing', 'roof'])
     expect(grouped.find((g) => g.layer === 'roof')?.items).toHaveLength(2)
+  })
+})
+
+describe('flatOverView — going flat keeps your place', () => {
+  const sheet = { scale: [10, 8] as [number, number], position: [0, 0] as [number, number] }
+  it('looks straight down at the same point, from as far as you were', () => {
+    const v = flatOverView({ position: [4, 4, 6], target: [2, 0.5, 2] }, sheet, 0.56)
+    expect(v.target).toEqual([2, 0, 2])
+    expect(v.position[0]).toBe(2)
+    expect(v.position[2]).toBeCloseTo(2, 2)
+    expect(v.position[1]).toBeCloseTo(Math.hypot(2, 3.5, 4), 5)
+  })
+  it('never further out than the whole sheet, never closer than 4 m', () => {
+    const whole = planViewCamera(sheet, 0.56)
+    expect(flatOverView({ position: [0, 200, 200], target: [0, 0, 0] }, sheet, 0.56).position[1]).toBeCloseTo(whole.position[1], 5)
+    expect(flatOverView({ position: [0, 1, 1], target: [0, 0, 0] }, sheet, 0.56).position[1]).toBe(4)
+  })
+  it('keeps the point on the sheet and sits on the storey being drawn', () => {
+    const v = flatOverView({ position: [40, 5, 40], target: [30, 0, -30] }, sheet, 1, 5.6)
+    expect(v.target).toEqual([5, 5.6, -4])
+    expect(v.position[1]).toBeGreaterThan(5.6)
+  })
+  it('falls back to the whole sheet on a broken view', () => {
+    const v = flatOverView({ position: [NaN, 0, 0], target: [0, 0, 0] }, sheet, 1)
+    expect(v).toEqual(planViewCamera(sheet, 1))
   })
 })

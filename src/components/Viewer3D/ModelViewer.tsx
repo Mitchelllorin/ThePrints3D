@@ -1,7 +1,8 @@
 import { useRef, useEffect, useState } from 'react'
 import { Canvas, useFrame, useThree, events as r3fEvents } from '@react-three/fiber'
 import { OrbitControls, Grid } from '@react-three/drei'
-import { planViewCamera } from '../../services/builtScene'
+import { planViewCamera, flatOverView } from '../../services/builtScene'
+import { activePlaneY, currentView, viewHold } from './flatView'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import { cameraControls } from './cameraControls'
 import CinemaBridge, { CinemaCaption } from '../../cinema/CinemaBridge'
@@ -459,8 +460,19 @@ function framePrintPreset(
  * and the 3D came back at the starting angle. Now each remembers the view you
  * left it with, for this sheet, and goes back to it; only a sheet it has not
  * shown before (or one that changed size) is framed fresh.
+ *
+ * …EXCEPT WHEN YOU MOVED IN 3D. Zoom in on a corner in 3D, open Build, tap Draw
+ * walls, and the plan came back as you last left it — the whole sheet — so the
+ * corner you went to was gone. If the 3D view was moved since you came into
+ * it, plan view goes straight down over what you are looking at now, as close
+ * as you were (flatOverView). If you only looked and came back, the plan is
+ * where you left it.
  */
 type Pose = { position: [number, number, number]; target: [number, number, number] }
+const copyPose = (p: Pose): Pose => ({ position: [...p.position], target: [...p.target] })
+/** Two views differ by more than a nudge (metres, any axis). */
+const apart = (a: Pose, b: Pose) =>
+  [0, 1, 2].some((i) => Math.abs(a.position[i] - b.position[i]) > 0.05 || Math.abs(a.target[i] - b.target[i]) > 0.05)
 function PrintAutoFrame() {
   const { size } = useThree()
   const drawingId = useAppStore((s) => s.floorplanOverlay.drawingId)
@@ -474,6 +486,8 @@ function PrintAutoFrame() {
   /** The view each mode was left with, for the sheet named in `sheet`. */
   const poses = useRef<{ sheet: string; plan?: Pose; '3d'?: Pose }>({ sheet: '' })
   const mode = useRef<'plan' | '3d'>(planView ? 'plan' : '3d')
+  /** The view each mode was given on the way in, to tell whether you moved it. */
+  const arrived = useRef<{ plan?: Pose; '3d'?: Pose }>({})
 
   // Where the camera is, kept for the mode it is in. Not while a camera move is
   // waiting to be applied: that frame's camera is the one being left.
@@ -526,18 +540,35 @@ function PrintAutoFrame() {
     const key = `${sheet}:${now}`
     if (lastKey.current === key) return
     lastKey.current = key
+    const left = mode.current
     mode.current = now
     // A different sheet, or this one at a new size: the old views do not fit it.
-    if (poses.current.sheet !== sheet) poses.current = { sheet }
+    const sameSheet = poses.current.sheet === sheet
+    if (!sameSheet) { poses.current = { sheet }; arrived.current = {} }
+    const send = (p: Pose) => { arrived.current[now] = copyPose(p); setCameraPreset(copyPose(p)) }
+    // Stud layout from plan view: the camera is already where it is wanted.
+    if (viewHold.once) {
+      viewHold.once = false
+      const here = currentView()
+      if (here) { arrived.current[now] = here; poses.current[now] = copyPose(here); return }
+    }
     const back = poses.current[now]
-    if (back) { setCameraPreset({ position: [...back.position], target: [...back.target] }); return }
+    if (planView && sameSheet && left === '3d') {
+      const from = poses.current['3d']
+      const went = arrived.current['3d']
+      if (from && (!back || !went || apart(from, went))) {
+        send(flatOverView(from, { scale, position }, aspect, activePlaneY()))
+        return
+      }
+    }
+    if (back) { send(back); return }
     // DRAWING IS DONE LOOKING STRAIGHT DOWN. A new sheet (a blank one, or a
     // plan just scaled) used to be framed at an angle here AFTER Draw it had
     // put the camera flat, so you drew on a tilted diamond and could not reach
     // its far corner. In plan view, frame it flat.
-    if (planView) { setCameraPreset(planViewCamera({ scale, position }, aspect)); return }
+    if (planView) { send(planViewCamera({ scale, position }, aspect)); return }
     const mobile = typeof window !== 'undefined' && window.innerWidth < 768
-    setCameraPreset(framePrintPreset(w, d, position, aspect, 55, mobile))
+    send(framePrintPreset(w, d, position, aspect, 55, mobile))
   }, [drawingId, viewKey, scale, position, size.width, size.height, planView, setCameraPreset])
 
   return null

@@ -129,3 +129,40 @@ export function planViewCamera(
   const h = Math.max(6, Math.max(forDepth, forWidth) * 1.18)
   return { position: [px, h, pz + 0.001], target: [px, 0, pz] }
 }
+
+/**
+ * LOOK STRAIGHT DOWN AT WHAT YOU ARE LOOKING AT NOW.
+ *
+ * Every way into drawing goes flat, because walls are drawn looking straight
+ * down. Each of them used to go flat by framing the WHOLE sheet: zoom in on a
+ * corner in 3D, open Build, tap Draw walls, and you were thrown back out to the
+ * whole plan and had to find your corner again. That is the view resetting.
+ *
+ * Going flat now keeps the two things you set: the point in the middle of the
+ * screen, and how close you are to it. Only the tilt goes. Never further out
+ * than the whole sheet, never so close that a wall cannot be seen end to end,
+ * and the point is kept on the sheet so a view of open ground does not go flat
+ * over nothing.
+ */
+export function flatOverView(
+  view: { position: [number, number, number]; target: [number, number, number] },
+  overlay: { scale: [number, number]; position: [number, number] },
+  aspect = 1,
+  /** Height of the plane being drawn on (the storey's floor), metres. */
+  planeY = 0,
+  fovDeg = 55,
+): { position: [number, number, number]; target: [number, number, number] } {
+  const whole = planViewCamera(overlay, aspect, fovDeg)
+  const [cx, cy, cz] = view.position
+  const [tx, ty, tz] = view.target
+  const dist = Math.hypot(cx - tx, cy - ty, cz - tz)
+  if (![dist, tx, tz, planeY].every(Number.isFinite) || dist <= 0) {
+    return { position: [whole.position[0], whole.position[1] + planeY, whole.position[2]], target: [whole.target[0], planeY, whole.target[2]] }
+  }
+  const [w, d] = overlay.scale
+  const [ox, oz] = overlay.position
+  const x = Math.min(ox + w / 2, Math.max(ox - w / 2, tx))
+  const z = Math.min(oz + d / 2, Math.max(oz - d / 2, tz))
+  const h = Math.min(whole.position[1], Math.max(4, dist))
+  return { position: [x, planeY + h, z + 0.001], target: [x, planeY, z] }
+}

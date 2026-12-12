@@ -23,7 +23,6 @@ import ArenaPanel from './ArenaPanel'
 import { useCanBuyPro, useIsPro } from '../Pro/usePro'
 import { sharePicture, type ShareOutcome } from '../../services/sharePicture'
 import { PRO_REASON_GENERAL } from '../Pro/UpgradeSheet'
-import { planViewCamera } from '../../services/builtScene'
 import FamilyDrawer, { FamilyGlyph } from './FamilyDrawer'
 import styles from './RailCascade.module.css'
 
@@ -207,7 +206,6 @@ export default function RailCascade() {
   const editMode = useFloorplanLocalStore((s) => s.editMode)
   const planView = useFloorplanLocalStore((s) => s.planView)
   const setPlanView = useFloorplanLocalStore((s) => s.setPlanView)
-  const setCameraPreset = useAppStore((s) => s.setCameraPreset)
   const setEditMode = useFloorplanLocalStore((s) => s.setEditMode)
   /**
    * EDIT IS ALWAYS THERE ONCE THERE IS A PLAN — no "is there anything to grab
@@ -489,14 +487,10 @@ export default function RailCascade() {
             <button
               className={`${styles.icon} ${planView ? styles.active : ''}`}
               onClick={() => {
-                const next = !planView
-                setPlanView(next)
-                if (next) {
-                  // Frame against the REAL viewport shape — a tall phone needs the
-                  // camera much further back than a square one for the same sheet.
-                  const aspect = window.innerWidth / Math.max(1, window.innerHeight)
-                  setCameraPreset(planViewCamera(useAppStore.getState().floorplanOverlay, aspect))
-                }
+                // Only the mode. PrintAutoFrame keeps each view: back to the
+                // plan as you left it, or, if you moved round in 3D, straight
+                // down over what you are looking at now, as close as you were.
+                setPlanView(!planView)
               }}
               aria-pressed={planView}
               title={planView ? 'Back to 3D' : 'Plan view — look straight down at the drawing'}

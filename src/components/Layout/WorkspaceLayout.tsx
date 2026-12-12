@@ -31,7 +31,6 @@ import DescribeIt from '../Describe/DescribeIt'
 import StudioCredit from './StudioCredit'
 import { versionLabel } from '../../services/appVersion'
 import { useSelectionEdit } from '../Viewer3D/selectionEdit'
-import { planViewCamera } from '../../services/builtScene'
 import UpgradeSheet from '../Pro/UpgradeSheet'
 import ProSection from '../Pro/ProSection'
 import { markToured } from '../../onboarding/firstRun'
@@ -878,9 +877,10 @@ export default function WorkspaceLayout() {
     fp.setTraceStyle('line')
     // Already looking straight down: leave the view as it is (zoomed in on a corner, say).
     if (!fp.planView) {
+      // Only the mode: PrintAutoFrame goes straight down over what you are
+      // looking at, as close as you were. Framing the whole sheet here was the
+      // view resetting every time you went to draw.
       fp.setPlanView(true)
-      const aspect = window.innerWidth / Math.max(1, window.innerHeight)
-      useAppStore.getState().setCameraPreset(planViewCamera(useAppStore.getState().floorplanOverlay, aspect))
     }
     fp.setTraceMode(true)
   }, [])
@@ -1135,9 +1135,10 @@ export default function WorkspaceLayout() {
     fp.setTraceShape('wall')
     // Already looking straight down: leave the view as it is (zoomed in on a corner, say).
     if (!fp.planView) {
+      // Only the mode: PrintAutoFrame goes straight down over what you are
+      // looking at, as close as you were. Framing the whole sheet here was the
+      // view resetting every time you went to draw.
       fp.setPlanView(true)
-      const aspect = window.innerWidth / Math.max(1, window.innerHeight)
-      useAppStore.getState().setCameraPreset(planViewCamera(useAppStore.getState().floorplanOverlay, aspect))
     }
     fp.setTraceMode(true)
   }

@@ -20,7 +20,6 @@ import { pocketConflictsIn } from '../../services/pocketWall'
 import { doorStyle, doorTypeName, isHinged, isSlider, isSuiteEntry, closureRating } from '../../services/doorStyle'
 import { SUITE_ENTRY_DOOR } from '../../services/bcbc/multiFamily'
 import { isDrawnSheet } from '../../services/drawnProject'
-import { planViewCamera } from '../../services/builtScene'
 import {
   TRACE_LAYER_ORDER, LAYER_COLORS, LAYER_LABELS, LAYER_TRACE_HINT, PRO_TRACE_LAYERS,
   PLUMBING_PICKER, ELECTRICAL_PICKER, HVAC_PICKER, FLOORS_PICKER, ROOF_PICKER, levelLabel, levelOptionsFor,
@@ -151,7 +150,6 @@ export default function FloorplanPanel() {
   const wallTypeChosen = useFloorplanLocalStore((s) => s.wallTypeChosen)
   const wallRoleChosen = useFloorplanLocalStore((s) => s.wallRoleChosen)
   const setPlanView    = useFloorplanLocalStore((s) => s.setPlanView)
-  const setCameraPreset = useAppStore((s) => s.setCameraPreset)
   const traceStart     = useFloorplanLocalStore((s) => s.traceStart)
   const setTraceStart  = useFloorplanLocalStore((s) => s.setTraceStart)
   const hoverPixel     = useFloorplanLocalStore((s) => s.hoverPixel)
@@ -481,9 +479,10 @@ export default function FloorplanPanel() {
     setTraceStyle('line')
     // Already looking straight down: leave the view as it is (zoomed in on a corner, say).
     if (!useFloorplanLocalStore.getState().planView) {
+      // Only the mode: PrintAutoFrame goes straight down over what you are
+      // looking at, as close as you were. Framing the whole sheet here was the
+      // view resetting every time you went to draw.
       setPlanView(true)
-      const aspect = window.innerWidth / Math.max(1, window.innerHeight)
-      setCameraPreset(planViewCamera(overlay, aspect))
     }
     confirmWallType()
   }
@@ -1168,7 +1167,9 @@ export default function FloorplanPanel() {
           </button>
           <button className={styles.traceBarChip} onClick={openPicker} title="Change type / level">
             <span className={styles.traceBarDot} style={{ background: LAYER_COLORS[activeTraceLayer] }} />
-            {framingActive ? `${activeLevel > 0 ? `L${activeLevel + 1} · ` : ''}${wallChipLabel(activeWallType, activeWallRole, wallTypeChosen, wallRoleChosen)}` : tradeIndicator}
+            <span className={styles.traceBarChipText}>
+              {framingActive ? `${activeLevel > 0 ? `L${activeLevel + 1} · ` : ''}${wallChipLabel(activeWallType, activeWallRole, wallTypeChosen, wallRoleChosen)}` : tradeIndicator}
+            </span>
           </button>
           {/* "Find the rest" — reachable straight from the slim trace bar (it used
               to live only in the Build panel, which retracts while you trace, so

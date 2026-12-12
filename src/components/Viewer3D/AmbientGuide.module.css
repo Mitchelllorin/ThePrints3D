@@ -768,6 +768,12 @@
   min-width: 0;
 }
 .traceBarChip:hover, .traceBarChip:active { color: #fff; background: rgba(255, 255, 255, 0.1); }
+/* In the scrolling row the chip holds its width like every other button. Its
+   own flex-shrink: 1 (above) came later than the row's no-squash rule and won,
+   so at 360 wide "Auto size & role" was crushed to 44px and read "Au". */
+.traceBarScroll > .traceBarChip { flex-shrink: 0; }
+/* The ellipsis lives on the words: a flex box does not put one on its text. */
+.traceBarChipText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .traceBarDot {
   width: 10px;
   height: 10px;
