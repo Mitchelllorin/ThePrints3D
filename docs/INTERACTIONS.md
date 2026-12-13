@@ -239,6 +239,13 @@ P1 to P3 (levels -1 to -3, services/levels.ts). They sit left of the ground
 floor on the floor bar and isolate the same way. The camera can reach down to
 them and the dropped print goes under the lowest one.
 
+**13 Dec 2026 — party walls.** A floor with party walls (rated walls between
+suites, or a suite and the corridor) goes floor → suite → room. Isolate it and
+its party walls show orange, with a key under the floor numbers, and each
+suite gets a tag (its plan name, "Suite 201", where the building was
+described). Tap a suite to cut down to it; its rooms get tags; Back steps up
+one rung at a time.
+
 X-ray already had card buttons on walls and objects, so it needed nothing.
 
 After pass 1 every displaced function is reachable **two** ways — old gesture and

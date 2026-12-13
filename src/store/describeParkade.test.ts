@@ -47,5 +47,9 @@ describe('Describe it: a parkade below grade', () => {
     expect(walls.some((w) => (w.level ?? 0) < -2)).toBe(false)
     expect(lowestLevelOf(s())).toBe(-2)
     expect(useConfigStore.getState().mfParkadeLevels).toBe(2)
+    // The plan's names go with the drawing, each on its own level.
+    const names = s().drawings[0].planRooms ?? []
+    expect(names.some((r) => r.name === 'Suite 201' && r.level === 1)).toBe(true)
+    expect(names.some((r) => r.name === 'Parkade P2' && r.level === -2)).toBe(true)
   })
 })

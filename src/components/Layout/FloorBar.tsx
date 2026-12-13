@@ -9,6 +9,9 @@
  *
  * Levels below grade, a parkade under a podium, read P1 to P3 (services/levels).
  *
+ * A floor with party walls goes floor → suite → room: its suites get the tags
+ * first, its party walls show orange, and Back steps up one rung at a time.
+ *
  * HOLD A FLOOR to see past it (faded to 15%). That was the first step of a
  * three-tap cycle (normal → faded → isolated), which made the thing people want
  * most, one floor on its own, the slowest to reach. Isolating is the tap now;
@@ -17,6 +20,9 @@
 import { useRef } from 'react'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { levelName, levelSpoken } from '../../services/levels'
+import { isPartyWall } from '../../services/isolateView'
+import { PARTY_WALL_COLOR } from '../Viewer3D/partyWallColor'
+import { useAppStore } from '../../store/useAppStore'
 import styles from './WorkspaceLayout.module.css'
 
 /** How long a press has to be held to fade instead of isolate. */
@@ -30,6 +36,9 @@ export default function FloorBar({ floors }: { floors: number[] }) {
   const setIsolatedRoom = useFloorplanLocalStore((s) => s.setIsolatedRoom)
   const toggleGhostedLevel = useFloorplanLocalStore((s) => s.toggleGhostedLevel)
   const hold = useRef<{ timer: number | null; fired: boolean }>({ timer: null, fired: false })
+  // The isolated floor has party walls: they show orange, so say what orange is.
+  const partyWalls = useAppStore((s) => isolatedFloor !== null && s.drawings.some((d) =>
+    d.parsedWalls.some((w) => (w.level ?? 0) === isolatedFloor && isPartyWall(w))))
 
   const showAll = () => {
     if (isolatedFloor !== null) setIsolatedFloor(null)
@@ -103,14 +112,26 @@ export default function FloorBar({ floors }: { floors: number[] }) {
         // Where you are and the way back up, under the floors. The name is a
         // readout (plain text); Back is the control.
         <div className={styles.floorRoom}>
+          {isolatedRoom.parent && (
+            <span className={styles.floorRoomName} title={isolatedRoom.parent.label}>{isolatedRoom.parent.label}</span>
+          )}
           <span className={styles.floorRoomName} title={isolatedRoom.label}>{isolatedRoom.label}</span>
           <button
             type="button"
             className={styles.floorBtn}
-            onClick={() => setIsolatedRoom(null)}
-            aria-label={`Back to the whole of ${levelSpoken(isolatedRoom.level)}`}
+            // One step back up: a room in a suite goes back to the suite.
+            onClick={() => setIsolatedRoom(isolatedRoom.parent ?? null)}
+            aria-label={isolatedRoom.parent
+              ? `Back to the whole of ${isolatedRoom.parent.label}`
+              : `Back to the whole of ${levelSpoken(isolatedRoom.level)}`}
           >Back</button>
         </div>
+      )}
+      {partyWalls && (
+        <span className={styles.floorKey}>
+          <span className={styles.floorKeySwatch} style={{ background: PARTY_WALL_COLOR }} aria-hidden="true" />
+          Party walls
+        </span>
       )}
     </div>
   )
