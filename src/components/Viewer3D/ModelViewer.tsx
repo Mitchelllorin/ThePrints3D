@@ -33,6 +33,7 @@ import ConstructionWizard from '../ConstructionWizard/ConstructionWizard'
 import FloorplanOverlay from './FloorplanOverlay'
 import FloorplanPanel from './FloorplanPanel'
 import LiveWallsLayer from './LiveWallsLayer'
+import IsolationView from './IsolationView'
 import PlanSheet from './PlanSheet'
 import FloatingNameplates from './FloatingNameplates'
 import NameplateTracker from './NameplateTracker'
@@ -1276,6 +1277,8 @@ export default function ModelViewer() {
         <CameraRig />
         <CloseUpNear closeUp={closeUp} />
         <PrintAutoFrame />
+        {/* One floor or one room on screen: the cut, the camera and the room tags. */}
+        <IsolationView />
         <DrawerRecenter />
         {/* Live workspace background — drives the canvas clear colour. */}
         <color attach="background" args={[scene.bg]} />

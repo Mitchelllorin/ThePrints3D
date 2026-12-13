@@ -173,8 +173,16 @@ export function summarize(spec: DescribeSpec): SummaryItem[] {
       items.push({ key: 'garage-side', step: 'house', text: g.side ? `Garage on the ${g.side}` : 'Garage side', filled: !!g.side })
     }
   }
+  if (!house) {
+    const n = storeysOf(spec)
+    if (n > 1) items.push({ key: 'bldg-storeys', step: 'building', text: `${n} storeys`, filled: true })
+  }
   if (spec.shape) {
-    items.push({ key: 'footprint', step: 'footprint', text: `Footprint: ${spec.shape} (draw it)`, filled: false })
+    items.push({
+      key: 'footprint', step: 'footprint',
+      text: spec.outlineByHand ? `Footprint: ${spec.shape}, you draw it last` : `Footprint: ${spec.shape} (draw it)`,
+      filled: !!spec.outlineByHand,
+    })
   } else {
     items.push({
       key: 'footprint', step: 'footprint',
@@ -248,6 +256,15 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
 /** "Footprint 24 x 30 · Walls 9' · 2x6 @ 16 · Gable 4/12 · Overhead front · Man door left" */
 export function summaryLine(spec: DescribeSpec): string {
   return summarize(spec).filter((i) => i.filled).map((i) => i.text).join(' · ')
+}
+
+/**
+ * How many storeys a building that is neither a house nor laid out as
+ * multi-family stands up: what was said ("4 storey building"), or the storeys
+ * of a multi-family building whose shape has to be drawn. One when not said.
+ */
+export function storeysOf(spec: DescribeSpec): number {
+  return spec.buildingStoreys ?? spec.aptStoreys ?? spec.storeys ?? 1
 }
 
 // ─── A multi-family building ─────────────────────────────────────────────────
@@ -339,6 +356,16 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       options: ['1', '2', '3', '4', '5', '6'].map((v) => ({ value: v, label: v })),
       suggested: '4',
       current: spec.aptStoreys ? String(spec.aptStoreys) : undefined,
+    }
+  }
+  if (key === 'bldg-storeys') {
+    return {
+      id: 'bldg-storeys', step: 'building', kind: 'choice',
+      prompt: 'How many storeys?',
+      because: 'The outside walls are carried up storey over storey, each on its own floor deck, with the roof on the top one.',
+      options: ['1', '2', '3', '4', '5', '6'].map((v) => ({ value: v, label: v })),
+      suggested: '1',
+      current: String(storeysOf(spec)),
     }
   }
   if (key === 'parkade') {
@@ -461,10 +488,11 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
     if (spec.shape) {
       return {
         id: 'footprint', step: 'footprint', kind: 'draw',
-        prompt: `Draw the ${spec.shape} outline with the drawing tools.`,
-        because: 'A description can only lay out a rectangle. Any other shape is drawn, then the rest of what you said is applied.',
-        options: [{ value: 'draw', label: 'Draw it' }, { value: 'rect', label: "It's a rectangle" }],
+        prompt: `The ${spec.shape} outline gets drawn by hand.`,
+        because: 'A description can only lay out a rectangle. Answer the rest first; then you draw the outline, and Frame it puts on the storeys, floor, roof and doors you described.',
+        options: [{ value: 'draw', label: 'Draw it last' }, { value: 'rect', label: "It's a rectangle" }],
         suggested: 'draw',
+        current: spec.outlineByHand ? 'draw' : undefined,
       }
     }
     return {
@@ -565,7 +593,7 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
         { value: 'shed', label: 'Shed' }, { value: 'flat', label: 'Flat' },
       ],
       // A wood mid-rise is almost always a low-slope roof on trusses or joists.
-      suggested: isApartment(spec) ? 'flat' : 'gable',
+      suggested: isApartment(spec) || (!isHouse(spec) && storeysOf(spec) >= 3) ? 'flat' : 'gable',
       current: spec.roofType,
     }
   }
@@ -638,8 +666,8 @@ export function answerQuestion(spec: DescribeSpec, id: string, value: string): D
   const v = value.trim()
   switch (id) {
     case 'footprint': {
-      if (v === 'rect') { delete next.shape; return next }
-      if (v === 'draw') return next
+      if (v === 'rect') { delete next.shape; delete next.outlineByHand; return next }
+      if (v === 'draw') { next.outlineByHand = true; return next }
       const read = parseDescription(/x|by/.test(v) ? v : `${v} x ${v}`)
       if (read.footprint) { next.footprint = read.footprint; delete next.shape }
       return next
@@ -677,6 +705,15 @@ export function answerQuestion(spec: DescribeSpec, id: string, value: string): D
     case 'parkade': { const n = +v; if (n >= 0 && n <= 4) { next.parkadeLevels = n; next.buildingType = next.buildingType ?? 'apartment' } return next }
     case 'apt-shape': { if (v === 'bar' || v === 'L') next.aptShape = v; return next }
     case 'balconies': next.aptBalconies = v !== 'no'; return next
+    case 'bldg-storeys': {
+      const n = +v
+      if (n >= 1 && n <= 6) {
+        next.buildingStoreys = n
+        // A multi-family building drawn by hand keeps its count here instead.
+        if (next.aptStoreys !== undefined) next.aptStoreys = n
+      }
+      return next
+    }
     case 'suites': { const n = +v; if (n >= 2 && n <= 40) { next.suitesPerFloor = n; delete next.suitesTotal } return next }
   }
   const cm = /^opening-count-(\d+)$/.exec(id)
@@ -727,10 +764,18 @@ export interface DescribeBuild {
   }
   /** Joist member for the floor areas, when not the drawn project's 2x10. */
   joistElement?: string
+  /** The floor that was described, for a drawn outline (it is laid after the outline). */
+  floor?: FloorType
   roof?: { element: string; pitch: string }
   openings: OpeningToPlace[]
-  /** The shape is not a rectangle: open the drawing tools instead of standing walls. */
+  /**
+   * The shape is not a rectangle: open the drawing tools instead of standing
+   * walls. Everything else here (storeys, floor, roof, openings) is held and
+   * applied when the drawn outline is framed.
+   */
   drawOutline: boolean
+  /** Storeys the outside walls are carried up, ground included. 1 when not said. */
+  storeys?: number
   /**
    * A house: the laid-out plan (walls, doors, windows, stairs, the storey above,
    * the garage) and where the plan's origin lands on the sheet, in millimetres.
@@ -791,10 +836,15 @@ function buildFor(spec: DescribeSpec): DescribeBuild {
     ? `${titleCase(spec.buildingType)} ${spec.footprint ? footprintText(spec.footprint, looksMetric(spec)) : ''}`.trim()
     : 'New project'
 
+  // The sheet to draw on: never smaller than the plain Draw it sheet (40 x 30),
+  // and room for a mid-rise when one was described (120 x 80).
+  const big = storeysOf(spec) >= 3
+  const pageW = Math.max(fp.widthMm, (big ? 120 : 40) * FT)
+  const pageD = Math.max(fp.depthMm, (big ? 80 : 30) * FT)
   const drawn: DrawnProjectSpec = drawOutline
     ? {
         widthMm: fp.widthMm, depthMm: fp.depthMm, wallTypeKey: wallTypeKey(spec), floor: 'none', name,
-        page: { originMm: { x: 0, y: 0 }, wMm: fp.widthMm, dMm: fp.depthMm }, blank: true,
+        page: { originMm: { x: 0, y: 0 }, wMm: pageW, dMm: pageD }, blank: true,
       }
     : { widthMm: fp.widthMm, depthMm: fp.depthMm, wallTypeKey: wallTypeKey(spec), floor: spec.floor ? floorMap[spec.floor] : 'none', name }
 
@@ -813,8 +863,9 @@ function buildFor(spec: DescribeSpec): DescribeBuild {
     ? { element: ROOF_ELEMENT[spec.roofType], pitch: `${spec.roofType === 'flat' ? 0 : spec.pitch ?? 4}:12` }
     : undefined
 
+  // Worked out for a drawn outline too: they are hung once it is framed.
   const openings: OpeningToPlace[] = []
-  if (!drawOutline) {
+  {
     for (const o of spec.openings) {
       if (!o.wall || o.wall === 'side' || o.count <= 0) continue
       const std = STANDARD[o.kind]
@@ -827,7 +878,7 @@ function buildFor(spec: DescribeSpec): DescribeBuild {
       }
     }
   }
-  return { drawn, config, joistElement, roof, openings, drawOutline }
+  return { drawn, config, joistElement, roof, openings, drawOutline, storeys: storeysOf(spec), floor: spec.floor }
 }
 
 function buildConfig(spec: DescribeSpec): DescribeBuild['config'] {

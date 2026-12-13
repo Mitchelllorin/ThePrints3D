@@ -217,12 +217,22 @@ anything belongs on:
 | Scope | Surface | Actions |
 |---|---|---|
 | one component | selection card | X-ray, explode, delete, properties |
-| one floor | floor bar | fade, isolate |
+| one floor | floor bar | isolate (tap), fade (hold) |
+| one room | room tag on an isolated floor | isolate (section box) |
 
 Fading a floor was a double-tap on a wall or a floor deck — a floor-scoped action
 bound to a component, which is both wrong and undiscoverable. It now lives in the
 floor bar beside isolate, as the same control: tapping a floor cycles
 **normal → faded → isolated → normal**. No new buttons, no new surface.
+
+**13 Dec 2026 — isolate is the tap.** The three-tap cycle made the view people
+want most, one floor on its own, the slowest to reach. Now a tap shows the floor
+alone and swings the camera onto it, and **holding** a floor fades it. Each room
+on an isolated floor gets a tag; tapping it cuts that room out with a section
+box (clipping planes round the room, the floor above cut away) and frames it.
+Back up one step by tapping the floor number again, or Back under it; All goes
+to the whole building. This is the floor → room → detail ladder of a drawing
+set: a detail (wall section, stair, header) is the next box down.
 
 X-ray already had card buttons on walls and objects, so it needed nothing.
 

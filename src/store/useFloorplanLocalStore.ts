@@ -79,6 +79,16 @@ export const FRAMING_TO_WALLTYPE: Record<string, WallType> = {
 /** A hovered/selected element in edit-everything mode. */
 export interface EditTarget { kind: EditKind; id: string }
 
+/** A room cut out of its floor: which floor, where (print px), what to call it. */
+export interface IsolatedRoom {
+  /** Matches FloorRoom.id in services/isolateView. */
+  id: string
+  level: number
+  /** The room's floor rectangle, inside the wall faces, print px. */
+  rect: [number, number, number, number]
+  label: string
+}
+
 /** A drawn wall picked while drawing: what the bottom bar can do to it. */
 export interface WallPick {
   nudge: (dir: 'up' | 'down' | 'left' | 'right') => void
@@ -232,6 +242,10 @@ interface FloorplanLocalState {
   /** When non-null, only this floor level is fully visible; others are hidden.
    *  Toggling the same floor again returns to show-all (null). */
   isolatedFloor: number | null
+  /** One room cut out of its floor (a section box round it), or null. Always on
+   *  the isolated floor: isolating a room isolates its floor too, and leaving
+   *  or changing the floor drops the room. See services/isolateView. */
+  isolatedRoom: IsolatedRoom | null
   /** Set of floor levels that are semi-transparent ("ghosted") via double-tap.
    *  Lets the user see through a level to inspect the one below it. */
   ghostedLevels: number[]
@@ -395,6 +409,8 @@ interface FloorplanLocalState {
   /** Set (or clear) the isolated floor. Passing the currently isolated floor
    *  clears isolation so all floors are visible again. */
   setIsolatedFloor: (v: number | null) => void
+  /** Cut one room out (and isolate its floor), or null to go back to the floor. */
+  setIsolatedRoom: (r: IsolatedRoom | null) => void
   /** Toggle ghost transparency on a floor level (double-tap gesture). */
   toggleGhostedLevel: (level: number) => void
   setDrag: (v: DragState | null) => void
@@ -553,6 +569,7 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   roofSize: ROOF_DEFAULTS.size,
   activeLevel: 0,
   isolatedFloor: null,
+  isolatedRoom: null,
   ghostedLevels: [],
   selectedWallIndex: null,
   placeObjectType: null,
@@ -677,7 +694,18 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   setFloors: (patch) => set(patch),
   setRoof: (patch) => set(patch),
   setActiveLevel: (v) => set({ activeLevel: v }),
-  setIsolatedFloor: (v) => set((s) => ({ isolatedFloor: s.isolatedFloor === v ? null : v })),
+  setIsolatedFloor: (v) => set((s) => {
+    const next = s.isolatedFloor === v ? null : v
+    // A room lives on its floor: going to another floor, or back to all of
+    // them, drops it. Staying on the same floor keeps it.
+    const room = s.isolatedRoom && s.isolatedRoom.level === next ? s.isolatedRoom : null
+    return { isolatedFloor: next, isolatedRoom: room }
+  }),
+  setIsolatedRoom: (r) => set((s) => (r
+    // Cutting a room out shows its floor alone, faded floors and all cleared:
+    // the room is the one thing on screen.
+    ? { isolatedRoom: r, isolatedFloor: r.level, ghostedLevels: s.ghostedLevels.filter((l) => l !== r.level) }
+    : { isolatedRoom: null })),
   toggleGhostedLevel: (level) => set((s) => ({
     ghostedLevels: s.ghostedLevels.includes(level)
       ? s.ghostedLevels.filter((l) => l !== level)

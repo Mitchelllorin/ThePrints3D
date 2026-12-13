@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import FloorBar from './FloorBar'
 import ArenaMark from './ArenaMark'
 import { readTesterUnlock } from '../../services/testerCodes'
 import { useIsPro } from '../Pro/usePro'
@@ -27,7 +28,7 @@ import TutorialCoach from './TutorialCoach'
 import Logo3DBadge from './Logo3DBadge'
 import AnnotationPanel from '../Annotations/AnnotationPanel'
 import AskAI from './AskAI'
-import DescribeIt from '../Describe/DescribeIt'
+import DescribeIt, { DescribeNote } from '../Describe/DescribeIt'
 import StudioCredit from './StudioCredit'
 import { versionLabel } from '../../services/appVersion'
 import { useSelectionEdit } from '../Viewer3D/selectionEdit'
@@ -46,7 +47,6 @@ import { useUISettingsStore } from '../../store/useUISettingsStore'
 import { HEATING_SYSTEMS, type HeatingType } from '../../services/tradeRules'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { useConfigStore, type ActiveUnit } from '../../store/useConfigStore'
-import { levelLabel, levelShort } from '../../data/traceLayers'
 import styles from './WorkspaceLayout.module.css'
 import { MEASURE_TO_OPTIONS, type MeasureTo } from '../../services/wallMeasure'
 
@@ -73,33 +73,30 @@ function Toggle({ label, val, onChange }: { label: string; val: boolean; onChang
   return (
     <label className={styles.settingRow} style={{ cursor: 'pointer' }}>
       <span className={styles.settingLabel}>{label}</span>
-      <input type="checkbox" checked={val} onChange={(e) => onChange(e.target.checked)} style={{ accentColor: 'var(--bp-accent, #38bdf8)', width: 16, height: 16 }} />
+      <input type="checkbox" checked={val} onChange={(e) => onChange(e.target.checked)} style={{ accentColor: 'var(--bp-accent, #38bdf8)', width: 22, height: 22, flexShrink: 0 }} />
       <span className={styles.settingVal}>{val ? 'On' : 'Off'}</span>
     </label>
   )
 }
 
-/** Three-or-so mutually exclusive options in the same row idiom as Toggle. */
+/** Three-or-so mutually exclusive options in the same row idiom as Toggle.
+ *  The label sits on its own line and the options share the full width under
+ *  it, each a 48px target: four of them in a row beside a 90px label came out
+ *  as 11px words in 20px boxes. */
 function Choice<T extends string>({ label, val, opts, onChange }: {
   label: string; val: T; opts: { v: T; text: string }[]; onChange: (v: T) => void
 }) {
   return (
-    <div className={styles.settingRow}>
+    <div className={styles.choiceRow} role="group" aria-label={label}>
       <span className={styles.settingLabel}>{label}</span>
-      <div style={{ display: 'flex', gap: 4, marginLeft: 'auto' }}>
+      <div className={styles.choiceOpts}>
         {opts.map((o) => (
           <button
             key={o.v}
             type="button"
             onClick={() => onChange(o.v)}
             aria-pressed={val === o.v}
-            style={{
-              padding: '3px 8px', fontSize: 11, borderRadius: 6, cursor: 'pointer',
-              border: `1px solid ${val === o.v ? 'var(--bp-accent, #38bdf8)' : 'rgba(148,163,184,0.3)'}`,
-              background: val === o.v ? 'var(--bp-accent, #38bdf8)' : 'transparent',
-              color: val === o.v ? '#06121f' : 'var(--bp-text-dim, #97a4b6)',
-              fontWeight: val === o.v ? 700 : 500,
-            }}
+            className={`${styles.choiceBtn} ${val === o.v ? styles.choiceBtnOn : ''}`}
           >
             {o.text}
           </button>
@@ -244,6 +241,24 @@ function SettingsContent() {
           account. Each setting has one home: the old top-bar Display Settings
           modal (a second copy of the colours and grid) was never mounted and is
           gone, and Steel now shows inside Framing only on a steel job. */}
+      {/* ON THE MODEL — first, open, never folded away. Mitchell, 12 Dec 2026:
+          could not find how to turn the nameplates off with his boss watching;
+          the dial was four taps deep under Look → Model labels. The part you
+          pick still reads out in full, so Off still names what you are
+          working on. */}
+      <p className={styles.settingsGroup}>On the model</p>
+      <Choice
+        label="Nameplates"
+        val={String(ui.nameplateTier) as '0' | '1' | '2' | '3'}
+        opts={[
+          { v: '0' as const, text: 'Off' },
+          { v: '1' as const, text: 'Name' },
+          { v: '2' as const, text: 'Name + size' },
+          { v: '3' as const, text: 'Full' },
+        ]}
+        onChange={(v) => setUI({ nameplateTier: Number(v) as 0 | 1 | 2 | 3 })}
+      />
+
       <p className={styles.settingsGroup}>This job</p>
       {/* NEW BUILDING: a multi-family job set up in one place, with the BC
           size check live. See BuildingSetup. */}
@@ -409,20 +424,7 @@ function SettingsContent() {
         <ColorRow label="Label colour" val={ui.labelColor} onChange={(v) => setUI({ labelColor: v })} />
         <Slider label="Label size" val={Math.round(ui.labelScale * 100)} min={50} max={200} step={5} unit="%"
           onChange={(v) => setUI({ labelScale: v / 100 })} />
-        {/* The global nameplate dial: how much every part says at once. The
-            part you pick always reads out in full on top of this, so Off
-            still names the thing you are working on. */}
-        <Choice
-          label="Nameplates"
-          val={String(ui.nameplateTier) as '0' | '1' | '2' | '3'}
-          opts={[
-            { v: '0' as const, text: 'Off' },
-            { v: '1' as const, text: 'Name' },
-            { v: '2' as const, text: 'Name + size' },
-            { v: '3' as const, text: 'Full' },
-          ]}
-          onChange={(v) => setUI({ nameplateTier: Number(v) as 0 | 1 | 2 | 3 })}
-        />
+        <p className={styles.sectionNote}>Nameplates on or off: top of Settings, or Names on the rail.</p>
       </CollapsibleSection>
 
       <CollapsibleSection id="lighting" title="Lighting & background" openId={openId} setOpenId={setOpenId}>
@@ -761,9 +763,6 @@ export default function WorkspaceLayout() {
     () => (floorKey ? floorKey.split(',').map(Number) : []),
     [floorKey],
   )
-  const isolatedFloor = useFloorplanLocalStore((s) => s.isolatedFloor)
-  const levelNaming = useAppStore((s) => s.levelNaming)
-  const setIsolatedFloor = useFloorplanLocalStore((s) => s.setIsolatedFloor)
   /**
    * THE NEXT STEP, ON THE PERIMETER, ONE AT A TIME.
    *
@@ -1071,8 +1070,6 @@ export default function WorkspaceLayout() {
   const [editStep, setEditStep] = useState(1)
   const activeUnit = useConfigStore((s) => s.activeUnit)
   const stepM = convertLength(editStep, activeUnit, 'mm') / 1000
-  const ghostedLevels = useFloorplanLocalStore((s) => s.ghostedLevels)
-  const toggleGhostedLevel = useFloorplanLocalStore((s) => s.toggleGhostedLevel)
 
   // Single source of truth: the chrome panels are driven by the store's
   // activePanel gate, the same gate every other overlay UI checks.
@@ -1577,6 +1574,7 @@ export default function WorkspaceLayout() {
         tabLabel="Settings"
         tabIcon="⚙"
         tourTab="settings-tab"
+        className={styles.settingsDrawer}
         open={settingsDrawerOpen && !traceMode}
         onToggle={() => setDrawerOpen('settings', !settingsDrawerOpen)}
       >
@@ -1626,6 +1624,7 @@ export default function WorkspaceLayout() {
       {askDrawerOpen && !traceMode && <AskAI />}
 
       {describeOpen && <DescribeIt onClose={() => setDescribeOpen(false)} onDrawOutline={drawIt} />}
+      {!describeOpen && !traceMode && <DescribeNote />}
 
       {/* Onboarding hint — near-invisible, only when no drawings are loaded. The
           grid itself is the drop target, so this is just a whisper + a few chips. */}
@@ -2190,54 +2189,20 @@ export default function WorkspaceLayout() {
           </div>
         )}
 
-        {/* Floor bar — the SEE-PAST LADDER for whole floors (docs/INTERACTIONS.md).
-            Fade and isolate are the same choice at different strengths and the same
-            scope (a floor), so they are one control, not two. Tapping a floor cycles
-            it:  normal → faded (15%, see past it) → isolated (others hidden) → normal.
-            Fading used to be a double-tap on a wall or floor deck, which put a
-            floor-scoped action on a component and left it undiscoverable; it lives
-            here now, beside isolate, adding no new buttons. */}
+        {/* Floor bar — one floor on its own, then one room on it (FloorBar.tsx,
+            docs/INTERACTIONS.md). Tap a floor to show it alone, hold it to fade it.
+            Shown for a one-storey building too: the floor is the way into its
+            rooms. */}
         {/* Stays hidden mid-trace on purpose — you're placing points, not
             inspecting floors, and the workspace stays clear while you tap. */}
         {/* Hidden while the EDIT RAIL is using this slot — the two share the right
             edge and take turns rather than competing for it. */}
-        {hasDrawings && !calibrationMode && !traceMode && availableFloors.length > 1
+        {hasDrawings && !calibrationMode && !traceMode && availableFloors.length > 0
           && !(editMode && selectionEdit) && (
           // More than three floors go two to a row: a 5- or 6-storey column of
           // 48px buttons ran down into the brightness slider.
           // Past seven (a parkade under a six-storey building) three to a row.
-          <div className={`${styles.floorBar} ${availableFloors.length > 3 ? styles.floorBarGrid : ''} ${availableFloors.length > 7 ? styles.floorBarGrid3 : ''}`}>
-            <span className={styles.editRailCaption}>Floor</span>
-            <button
-              className={`${styles.floorBtn} ${isolatedFloor === null && ghostedLevels.length === 0 ? styles.floorBtnActive : ''}`}
-              onClick={() => { setIsolatedFloor(null); ghostedLevels.forEach((l) => toggleGhostedLevel(l)) }}
-              aria-label="Show all floors normally"
-            >All</button>
-            {availableFloors.map((i) => {
-              const faded = ghostedLevels.includes(i)
-              const isolated = isolatedFloor === i
-              const cycle = () => {
-                if (isolated) {                       // isolated → normal
-                  setIsolatedFloor(null)
-                } else if (faded) {                   // faded → isolated
-                  toggleGhostedLevel(i)
-                  setIsolatedFloor(i)
-                } else {                              // normal → faded
-                  if (isolatedFloor !== null) setIsolatedFloor(null)
-                  toggleGhostedLevel(i)
-                }
-              }
-              return (
-                <button
-                  key={i}
-                  className={`${styles.floorBtn} ${isolated ? styles.floorBtnActive : faded ? styles.floorBtnFaded : ''}`}
-                  onClick={cycle}
-                  aria-label={`${levelLabel(i, levelNaming)} — ${isolated ? 'isolated, tap to show all' : faded ? 'faded, tap to isolate' : 'normal, tap to fade'}`}
-                  title={`${levelLabel(i, levelNaming)} · ${isolated ? 'isolated, tap to show all' : faded ? 'faded, tap to isolate' : 'tap to fade this floor'}`}
-                >{levelShort(i, levelNaming)}</button>
-              )
-            })}
-          </div>
+          <FloorBar floors={availableFloors} />
         )}
       </div>
 

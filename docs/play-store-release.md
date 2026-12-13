@@ -124,7 +124,11 @@ PDF, PNG, JPG, TIFF, WebP
 
 ## 6. Updating the App
 
-1. Bump `versionCode` and `versionName` in `android/app/build.gradle`
-2. Run `npm run build:android`
-3. Build a new signed AAB
-4. Upload to Play Console → select track → review → rollout
+Updates go **straight to the Production track, nowhere else** (Mitchell, 12 Dec 2026).
+
+1. Merge the change to `main` (only with Mitchell's go).
+2. Actions → **Build Android AAB** → Run workflow on `main`. The track defaults to
+   `production`; leave it. Version name blank gives `1.0.<run number>`, and the
+   version code is the run number, so it always goes up.
+3. The run signs the bundle and uploads it to Production. Google reviews it before
+   it appears in the store; nothing else is needed in Play Console.

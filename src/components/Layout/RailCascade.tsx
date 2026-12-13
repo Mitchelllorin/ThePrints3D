@@ -14,6 +14,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { useAppStore } from '../../store/useAppStore'
+import { useUISettingsStore, type NameplateTier } from '../../store/useUISettingsStore'
 import { trayItems } from '../../data/objectCatalog'
 import LayersPanel from './LayersPanel'
 import FramingPanel from './FramingPanel'
@@ -113,6 +114,22 @@ function PlanIcon({ flat }: { flat: boolean }) {
   )
 }
 
+/** Nameplates: a small tag on a string, in the rail's thin marks. */
+function TagIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor"
+      strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden
+    >
+      <path d="M3.5 12.2V4.6a1.1 1.1 0 0 1 1.1-1.1h7.6l8.3 8.3a1.1 1.1 0 0 1 0 1.6l-6.8 6.8a1.1 1.1 0 0 1-1.6 0Z" />
+      <circle cx="8" cy="8" r="1.4" />
+    </svg>
+  )
+}
+
+/** The level Names turns back on to: whatever was last on, Name + size first. */
+let lastNameplateTier: NameplateTier = 2
+
 /** Pencil, or a tick once you're in edit mode. Drawn for the same reason as the
  *  bin: the rail is thin monochrome marks and an emoji would be the odd one out. */
 function EditIcon({ done }: { done: boolean }) {
@@ -207,6 +224,7 @@ export default function RailCascade() {
   const planView = useFloorplanLocalStore((s) => s.planView)
   const setPlanView = useFloorplanLocalStore((s) => s.setPlanView)
   const setEditMode = useFloorplanLocalStore((s) => s.setEditMode)
+  const nameplateTier = useUISettingsStore((s) => s.nameplateTier)
   /**
    * EDIT IS ALWAYS THERE ONCE THERE IS A PLAN — no "is there anything to grab
    * yet" test in front of it.
@@ -540,6 +558,29 @@ export default function RailCascade() {
             >
               <span className={styles.glyph}><EditIcon done={editMode} /></span>
               <span className={styles.iconLabel}>{editMode ? 'Done' : 'Edit'}</span>
+            </button>
+          )}
+
+          {/* NAMES — nameplates on or off in one tap, on the model's edge.
+              Mitchell, 12 Dec 2026: showing his boss a podium, the plates
+              covered the building and the only switch was four taps deep in
+              Settings. Off by default; On brings back the last level used
+              (Name + size the first time). The full dial is at the top of
+              Settings. */}
+          {hasDrawings && !traceMode && (
+            <button
+              className={`${styles.icon} ${nameplateTier > 0 ? styles.active : ''}`}
+              onClick={() => {
+                const set = useUISettingsStore.getState().set
+                if (nameplateTier > 0) { lastNameplateTier = nameplateTier; set({ nameplateTier: 0 }) }
+                else set({ nameplateTier: lastNameplateTier })
+              }}
+              aria-pressed={nameplateTier > 0}
+              title={nameplateTier > 0 ? 'Nameplates on. Tap to turn them off' : 'Nameplates off. Tap to turn them on'}
+              data-tour="rail-names"
+            >
+              <span className={styles.glyph}><TagIcon /></span>
+              <span className={styles.iconLabel}>Names</span>
             </button>
           )}
 
