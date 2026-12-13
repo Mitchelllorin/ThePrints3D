@@ -1,0 +1,146 @@
+/* The browser viewer. No panels: plain text over the model with the app's dark
+   outline (--ink-on-model), and outlined text buttons with a 48px touch area. */
+
+.root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #0f172a;
+  color: #f1f5f9;
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  transition: opacity 0.2s;
+}
+
+/* Nothing open, or the link failed: any building from before steps back, so
+   the words in the middle are not read over it as if they were about it. */
+.sceneAway {
+  opacity: 0.2;
+}
+
+/* The top edge: the building's name on the left, the way to the app on the
+   right. Each keeps its own side, so they never sit on each other. */
+.top {
+  position: absolute;
+  top: env(safe-area-inset-top, 0px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 8px 0 12px;
+  height: 56px;
+  pointer-events: none;
+}
+
+.name {
+  min-width: 0;
+  flex: 1 1 auto;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: var(--ink-on-model);
+}
+
+.get {
+  flex: 0 0 auto;
+  pointer-events: auto;
+  box-sizing: border-box;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 14px;
+  color: #f1f5f9;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  text-shadow: var(--ink-on-model);
+  background: none;
+  border: none;
+  border-radius: 6px;
+  /* The outline is drawn inside the 48px touch area, round the label only. */
+  outline: 1.5px solid rgba(241, 245, 249, 0.85);
+  outline-offset: -8px;
+}
+.get:focus-visible {
+  outline-color: #38bdf8;
+}
+
+/* The floors, down the right edge under the top line. */
+.right {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 64px);
+  right: 6px;
+  z-index: 25;
+  max-height: calc(100% - 140px);
+  overflow-y: auto;
+  pointer-events: auto;
+}
+
+/* How to drive it, once, along the bottom edge: clear of the building's
+   middle and of the floors. */
+.hint {
+  position: absolute;
+  left: 12px;
+  right: 64px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+  z-index: 30;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.35;
+  text-shadow: var(--ink-on-model);
+  pointer-events: none;
+}
+
+/* Opening, nothing to open, or a link that did not come through. */
+.middle {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  top: 38%;
+  z-index: 30;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  font-size: 15px;
+  text-shadow: var(--ink-on-model);
+}
+
+.say {
+  margin: 0;
+  max-width: 320px;
+  line-height: 1.4;
+}
+
+.action {
+  min-height: 48px;
+  padding: 0 18px;
+  background: none;
+  color: #f1f5f9;
+  font-size: 15px;
+  font-weight: 700;
+  border: 1.5px solid rgba(241, 245, 249, 0.85);
+  border-radius: 6px;
+  cursor: pointer;
+  text-shadow: var(--ink-on-model);
+}
+
+.small {
+  margin: 0;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.hidden {
+  display: none;
+}

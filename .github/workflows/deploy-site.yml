@@ -1,8 +1,11 @@
 name: Deploy marketing site
 
-# Publishes the public marketing website to theprints3d.com (GitHub Pages).
-# The site is static — just the landing + privacy pages. The app itself is NOT
-# served here; it ships through the Play / Microsoft / Apple stores.
+# Publishes the public website to theprints3d.com (GitHub Pages): the landing,
+# privacy and data safety pages, and the browser viewer at /view/ — a building
+# someone sent, in 3D, with no app to install (view.html, src/viewer). The app
+# itself is NOT served here; it ships through the Play / Microsoft / Apple
+# stores. The viewer is built from the app's own 3D code, so a change to the
+# app's code redeploys it.
 
 on:
   push:
@@ -15,6 +18,12 @@ on:
       - 'public/brand/**'
       - 'public/CNAME'
       - '.github/workflows/deploy-site.yml'
+      # The browser viewer and the app code it is built from.
+      - 'view.html'
+      - 'vite.view.config.ts'
+      - 'src/**'
+      - 'package.json'
+      - 'package-lock.json'
   workflow_dispatch: {}
 
 permissions:
@@ -34,6 +43,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the browser viewer
+        run: npm run build:view
+
       - name: Assemble static marketing site
         run: |
           mkdir -p _site
@@ -46,6 +67,10 @@ jobs:
           # The wordmark's mark in the nav and footer (./brand/mark.svg).
           cp -r public/brand         _site/brand
           cp public/CNAME         _site/CNAME
+          # The browser viewer: theprints3d.com/view/ (its page is view.html).
+          mkdir -p _site/view
+          cp -r dist-view/assets _site/view/assets
+          cp dist-view/view.html _site/view/index.html
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
