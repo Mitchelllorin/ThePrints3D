@@ -666,7 +666,9 @@ interface AppState {
    *  they stand plumb (vertical) AND flush (faces in the same plane) over the
    *  ones below. `exteriorOnly` carries just the exterior-bearing shell — the
    *  smart default for an upper storey (interior layout is traced fresh). */
-  carryWallsUp: (id: string, fromLevel: number, exteriorOnly?: boolean) => void
+  /** @param toLevel where the copy goes: the storey above by default, or the
+   *  level under it to carry a podium's walls down into a parkade. */
+  carryWallsUp: (id: string, fromLevel: number, exteriorOnly?: boolean, toLevel?: number) => void
   clearTracingForDrawing: (id: string) => void
   selectDrawing: (id: string | null) => void
   /** @param pageOverride 1-based sheet to build from, instead of the one the
@@ -819,7 +821,7 @@ interface AppState {
   updateFloorsArea: (id: string, patch: Partial<Pick<TracedLine, 'x1' | 'y1' | 'x2' | 'y2' | 'transparent'>>) => void
   /** Clone the floor area(s) on `fromLevel` up to the next storey — a guaranteed
    *  full upper floor matching the one below (no perspective-prone re-tracing). */
-  carryFloorUp: (fromLevel: number) => void
+  carryFloorUp: (fromLevel: number, toLevel?: number) => void
   /** Wipe a storey back to blank — drop the user walls and user floor/roof areas
    *  on `level`. Backs "Custom": start this floor from scratch instead of the
    *  typical straight-up stack of the one below. */
@@ -1866,14 +1868,14 @@ export const useAppStore = create<AppState>()(
     // EXTERIOR ONLY by default: the shell carries up plumb and inline, but the
     // interior layout does not — an upper storey needs stairs, and that opening
     // alone rearranges the partitions. Pass false to clone every wall.
-    carryWallsUp: (id, fromLevel, exteriorOnly = true) => {
+    carryWallsUp: (id, fromLevel, exteriorOnly = true, to) => {
       pushHistory()
       set((s) => {
         const d = s.drawings.find((dr) => dr.id === id)
         if (!d) return
         const autoWalls = d.parsedWalls.filter((w) => (w.source ?? 'auto') !== 'user')
         const userWalls = d.parsedWalls.filter((w) => w.source === 'user')
-        const toLevel = fromLevel + 1
+        const toLevel = to ?? fromLevel + 1
         const sameFootprint = (a: ParsedWall, b: ParsedWall) =>
           Math.abs(a.x1 - b.x1) < 2 && Math.abs(a.y1 - b.y1) < 2 &&
           Math.abs(a.x2 - b.x2) < 2 && Math.abs(a.y2 - b.y2) < 2
@@ -3263,6 +3265,8 @@ export const useAppStore = create<AppState>()(
         const T = (key: string) => shellThicknessMm(key) / mmPerPx
         const FRAMING: Record<string, { framing: string; role: string; rated?: string }> = {
           podium: { framing: 'concrete', role: 'interior-bearing', rated: '2 h podium (BCBC 3.2.1.2)' },
+          // A parkade level below grade: cast foundation walls all round.
+          foundation: { framing: 'concrete', role: 'exterior-bearing' },
           shell: { framing: apt.woodWallTypeKey, role: 'exterior-bearing' },
           'suite-separation': { framing: 'wood-2x6', role: 'interior-bearing', rated: '1 h fire separation (BCBC 3.3.4.2)' },
           corridor: { framing: 'wood-2x6', role: 'interior-bearing', rated: '1 h corridor separation (BCBC 3.3.4.2)' },
@@ -3287,10 +3291,12 @@ export const useAppStore = create<AppState>()(
               ...(f.rated ? { fireSeparation: f.rated } : {}),
             } as ParsedWall)
           }
-          // Floors: the drawn slab at grade stays; every level above gets its own.
+          // Floors: the drawn slab at grade stays; every other level gets its own,
+          // above it and, under a podium, each parkade level below it.
           for (const fl of plan.floors) {
             if (fl.level === 0) continue
-            const slab = fl.kind === 'suspended-slab'
+            // Concrete either way: a suspended slab, or a parkade's slab on grade.
+            const slab = fl.kind !== 'joists'
             s.floorsAreas.push({
               id: `floor-described-${stamp}-${fl.level}`,
               x1: px(fl.x1, 'x'), y1: px(fl.y1, 'y'), x2: px(fl.x2, 'x'), y2: px(fl.y2, 'y'),
@@ -3307,6 +3313,7 @@ export const useAppStore = create<AppState>()(
           buildType: 'residential-multi',
           mfStoreys: plan.levels - plan.firstWoodLevel,
           mfPodium: plan.firstWoodLevel > 0,
+          mfParkadeLevels: plan.belowGrade,
           mfSuitesPerFloor: Math.round(plan.totalSuites / (plan.levels - plan.firstWoodLevel)),
         })
 
@@ -4040,10 +4047,10 @@ export const useAppStore = create<AppState>()(
       })
     },
 
-    carryFloorUp: (fromLevel) => {
+    carryFloorUp: (fromLevel, to) => {
       pushHistory()
       set((s) => {
-        const toLevel = fromLevel + 1
+        const toLevel = to ?? fromLevel + 1
         const same = (a: TracedLine, b: TracedLine) =>
           Math.abs(a.x1 - b.x1) < 2 && Math.abs(a.y1 - b.y1) < 2 &&
           Math.abs(a.x2 - b.x2) < 2 && Math.abs(a.y2 - b.y2) < 2

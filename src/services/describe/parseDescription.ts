@@ -115,6 +115,8 @@ export interface DescribeSpec {
   aptStoreys?: number
   /** Multi-family: a concrete podium / parkade under the wood storeys. */
   podium?: boolean
+  /** Multi-family: parkade levels below grade under the podium (1 to 3: P1 to P3). */
+  parkadeLevels?: number
   /** Multi-family: suites on each storey ("8 suites a floor"). */
   suitesPerFloor?: number
   /** Multi-family: suites in all ("32 units"), when said instead of per floor. */
@@ -378,6 +380,23 @@ export function parseDescription(raw: string): DescribeSpec {
   if (APT_RE.test(text)) {
     spec.buildingType = spec.buildingType ?? 'apartment'
     r.take(/\b(?:apartments?|condos?|condominiums?|multi\s*-?\s*family|multi\s*-?\s*res(?:idential)?|rental\s+building|walk\s*-?\s*up|mid\s*-?\s*rise)(?:\s+(?:building|block))?\b/, () => { spec.buildingType = 'apartment' })
+    // "a 2 level parkade", "two levels of underground parking", "3 storey
+    // parkade": levels BELOW grade, under the podium. Taken before the storey
+    // count, which would read "2 level" as the building's storeys.
+    const WORD_N: Record<string, number> = { one: 1, two: 2, three: 3, single: 1, double: 2, triple: 3 }
+    const levelsN = (w: string) => WORD_N[w.toLowerCase()] ?? +w
+    r.take(/\b(?:(?:on|over|above)\s+)?(?:an?\s+|the\s+)?(\d|one|two|three|single|double|triple)\s*-?\s*(?:levels?|stor(?:e)?(?:y|ies|ys)|floors?|decks?)\s+(?:of\s+)?(?:an?\s+)?(?:underground\s+|below\s*-?\s*grade\s+)?(?:parkade|parking(?:\s+garage)?|garage)\b/, (m) => {
+      const n = levelsN(m[1])
+      if (n < 1 || n > 3) { note(`${m[0]} (three parkade levels at most)`); return }
+      spec.parkadeLevels = n
+      spec.podium = true
+    })
+    r.take(/\b(?:parkade|underground\s+parking)\s+(\d|one|two|three)\s+(?:levels?|stor(?:e)?(?:y|ies|ys)|floors?)\s+(?:deep|down|below(?:\s+grade)?)\b/, (m) => {
+      const n = levelsN(m[1])
+      if (n < 1 || n > 3) { note(`${m[0]} (three parkade levels at most)`); return }
+      spec.parkadeLevels = n
+      spec.podium = true
+    })
     r.take(/\b(\d{1,2})\s*-?\s*(?:stor(?:e)?(?:y|ies|ys)|levels?|floors?)\b(?!\s+(?:of|on)\b)/, (m) => {
       const n = +m[1]
       if (n < 1 || n > 7) { note(`${m[0]} (six wood storeys at most)`); return }

@@ -230,8 +230,16 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
   const items: SummaryItem[] = [
     { key: 'apt-storeys', step: 'building', text: spec.aptStoreys ? `${spec.aptStoreys} wood storey${spec.aptStoreys > 1 ? 's' : ''}` : 'Storeys', filled: !!spec.aptStoreys },
     { key: 'podium', step: 'building', text: spec.podium === undefined ? 'Podium' : spec.podium ? 'Over a concrete podium' : 'No podium', filled: spec.podium !== undefined },
-    { key: 'suites', step: 'building', text: per ? `${per} suites a floor` : 'Suites a floor', filled: !!per },
   ]
+  // Below the podium: the parkade levels under grade. Asked only over a podium,
+  // and filled from the start (none) so a building that was ready stays ready.
+  if (spec.podium !== false) {
+    const n = spec.parkadeLevels ?? 0
+    items.push({ key: 'parkade', step: 'building', text: n ? `${n} parkade level${n > 1 ? 's' : ''} below grade` : 'No parkade below grade', filled: true })
+  }
+  items.push(
+    { key: 'suites', step: 'building', text: per ? `${per} suites a floor` : 'Suites a floor', filled: !!per },
+  )
   items.push({
     key: 'walls', step: 'walls',
     text: spec.wallHeightMm ? `Walls ${lengthText(spec.wallHeightMm, metric)}` : 'Wall height',
@@ -284,6 +292,7 @@ export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
   return planApartment({
     woodStoreys: spec.aptStoreys ?? 4,
     podium: spec.podium ?? true,
+    parkadeLevels: spec.podium === false ? 0 : spec.parkadeLevels ?? 0,
     suitesPerFloor: suitesPerFloorOf(spec) ?? 8,
     suiteRooms: spec.layout !== 'shell',
     shellThicknessMm: (spec.studSize === '2x4' ? 3.5 : spec.studSize === '2x8' ? 7.25 : 5.5) * MM_PER_IN,
@@ -364,6 +373,16 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       options: [{ value: 'yes', label: 'Concrete podium' }, { value: 'no', label: 'Wood to grade' }],
       suggested: 'yes',
       current: spec.podium === undefined ? undefined : spec.podium ? 'yes' : 'no',
+    }
+  }
+  if (key === 'parkade') {
+    return {
+      id: 'parkade', step: 'building', kind: 'choice',
+      prompt: 'How many parkade levels below grade, under the podium?',
+      because: 'Each one is cast concrete walls round a slab, with the exit stairs and the elevator carried down to the lowest. They show as P1 to P3 on the floor bar.',
+      options: [{ value: '0', label: 'None' }, { value: '1', label: '1 (P1)' }, { value: '2', label: '2 (P1, P2)' }, { value: '3', label: '3 (P1 to P3)' }],
+      suggested: '0',
+      current: String(spec.parkadeLevels ?? 0),
     }
   }
   if (key === 'suites') {
@@ -662,7 +681,13 @@ export function answerQuestion(spec: DescribeSpec, id: string, value: string): D
     case 'garage-side': next.garage = { ...next.garage, side: v === 'right' ? 'right' : 'left' }; return next
     case 'layout': next.layout = v === 'shell' ? 'shell' : 'rooms'; return next
     case 'apt-storeys': { const n = +v; if (n >= 1 && n <= 6) { next.aptStoreys = n; next.buildingType = next.buildingType ?? 'apartment' } return next }
-    case 'podium': next.podium = v === 'yes'; return next
+    case 'podium': next.podium = v === 'yes'; if (!next.podium) delete next.parkadeLevels; return next
+    case 'parkade': {
+      const n = +v
+      if (n === 0) delete next.parkadeLevels
+      else if (n >= 1 && n <= 3) { next.parkadeLevels = n; next.podium = true }
+      return next
+    }
     case 'bldg-storeys': {
       const n = +v
       if (n >= 1 && n <= 6) {

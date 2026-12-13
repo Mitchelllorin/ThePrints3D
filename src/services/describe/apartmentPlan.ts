@@ -36,6 +36,7 @@
  * are centrelines. Pure: no React, no store.
  */
 import type { PlanOpening, PlanRoom } from './housePlan'
+import { MAX_BELOW_GRADE } from '../levels'
 
 const FT = 304.8
 const IN = 25.4
@@ -45,6 +46,11 @@ export interface ApartmentProgram {
   woodStoreys: number
   /** A concrete podium (parkade) under the wood storeys. */
   podium: boolean
+  /**
+   * Parkade levels below grade under the podium: 0 to 3 (P1 to P3). Only with
+   * a podium; each is a level of its own, -1 for P1, -2 for P2, -3 for P3.
+   */
+  parkadeLevels?: number
   /** Suites on each wood storey. */
   suitesPerFloor: number
   /** Lay out rooms inside each suite, or leave the suites open. */
@@ -56,6 +62,8 @@ export interface ApartmentProgram {
 export type AptWallKind =
   /** Cast concrete: the podium's outside walls (the drawn shell) and its stair cores. */
   | 'podium'
+  /** Cast concrete foundation walls round a parkade level below grade. */
+  | 'foundation'
   /** Outside walls of a wood storey above the drawn one. */
   | 'shell'
   /** Between two suites, or a suite and a stair: a fire separation. */
@@ -85,6 +93,8 @@ export interface ApartmentLayout {
   levels: number
   /** The first level that is wood. */
   firstWoodLevel: number
+  /** Parkade levels below grade (levels -1 down to -belowGrade). */
+  belowGrade: number
   walls: AptWall[]
   openings: PlanOpening[]
   rooms: PlanRoom[]
@@ -139,6 +149,8 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
   const s = p.shellThicknessMm / 2
   const firstWood = p.podium ? 1 : 0
   const levels = firstWood + wood
+  // A parkade can only go down under a podium.
+  const below = p.podium ? Math.max(0, Math.min(MAX_BELOW_GRADE, Math.round(p.parkadeLevels ?? 0))) : 0
 
   const walls: AptWall[] = []
   const openings: PlanOpening[] = []
@@ -166,7 +178,8 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
 
   // ── The podium: cast walls (its shell is the drawn project), stair cores, a parkade door. ──
   if (p.podium) {
-    floors.push({ level: 0, x1: 0, y1: 0, x2: W, y2: D, kind: 'slab' })
+    // On grade, or a suspended slab when there is parkade under it.
+    floors.push({ level: 0, x1: 0, y1: 0, x2: W, y2: D, kind: below > 0 ? 'suspended-slab' : 'slab' })
     for (const [x1, x2] of [[s, xL], [xR, W - s]] as const) {
       walls.push({ x1, y1: D - STAIR_D, x2, y2: D - STAIR_D, level: 0, kind: 'podium' })
     }
@@ -187,6 +200,34 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: W - BAY / 2, y: LOBBY_D / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: 0 })
     door(BAY / 2, 0, 'x', 0, DOOR.entry, 'Front entrance (lobby)', 'Hinged Double', true, { x: BAY / 2, y: -OUT })
     rooms.push({ name: 'Parkade', level: 0, x1: 0, y1: 0, x2: W, y2: D - STAIR_D })
+  }
+
+  // ── The parkade below grade: P1 down to P3, each a level of its own. ──
+  // Cast foundation walls round it, the two stair cores and the elevator
+  // carried down, a slab on grade at the bottom and a suspended slab over
+  // every level under it. The stairs and the elevator start at the lowest one.
+  for (let k = 1; k <= below; k++) {
+    const lv = -k
+    floors.push({ level: lv, x1: 0, y1: 0, x2: W, y2: D, kind: k === below ? 'slab' : 'suspended-slab' })
+    walls.push(
+      { x1: s, y1: s, x2: W - s, y2: s, level: lv, kind: 'foundation' },
+      { x1: W - s, y1: s, x2: W - s, y2: D - s, level: lv, kind: 'foundation' },
+      { x1: W - s, y1: D - s, x2: s, y2: D - s, level: lv, kind: 'foundation' },
+      { x1: s, y1: D - s, x2: s, y2: s, level: lv, kind: 'foundation' },
+    )
+    for (const [x1, x2] of [[s, xL], [xR, W - s]] as const) {
+      walls.push({ x1, y1: D - STAIR_D, x2, y2: D - STAIR_D, level: lv, kind: 'podium' })
+    }
+    walls.push({ x1: xL, y1: D - STAIR_D, x2: xL, y2: D - s, level: lv, kind: 'podium' })
+    walls.push({ x1: xR, y1: D - STAIR_D, x2: xR, y2: D - s, level: lv, kind: 'podium' })
+    for (const [x1, x2, side] of [[s, xL, 'west'], [xR, W - s, 'east']] as const) {
+      const cx = (x1 + x2) / 2
+      openings.push({ type: 'stairs', subtype: 'Straight', label: `Exit stair (${side}, P${k})`, x: cx, y: D - STAIR_D / 2, along: 'y', widthMm: STAIR_W, heightMm: 0, level: lv, runMm: STAIR_RUN })
+      door(cx, D - STAIR_D, 'x', lv, DOOR.exit, `Exit stair door (${side}, P${k})`, '45 min rated', false,
+        { x: cx, y: D - STAIR_D / 2 }, { x: side === 'west' ? x1 : x2, y: D - STAIR_D })
+    }
+    openings.push({ type: 'elevator', subtype: '', label: `Elevator (P${k})`, x: W - BAY / 2, y: LOBBY_D / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv })
+    rooms.push({ name: `Parkade P${k}`, level: lv, x1: 0, y1: 0, x2: W, y2: D - STAIR_D })
   }
 
   // ── Every wood storey. ──
@@ -284,10 +325,10 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
   const totalSuites = per * wood
   const ft = (mm: number) => Math.round(mm / FT)
   const summary = [
-    `${wood} wood storey${wood === 1 ? '' : 's'}${p.podium ? ' over a concrete podium (parkade)' : ''}, ${ft(W)}' x ${ft(D)}'`,
+    `${wood} wood storey${wood === 1 ? '' : 's'}${p.podium ? ' over a concrete podium (parkade)' : ''}${below ? `, ${below} parkade level${below === 1 ? '' : 's'} below grade (P1${below > 1 ? ` to P${below}` : ''})` : ''}, ${ft(W)}' x ${ft(D)}'`,
     `${per} suites a floor, ${totalSuites} in all; each 24' x 28' with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
     `${ft(CORRIDOR)}' corridor down the middle, an exit stair at each end, an elevator`,
     'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2): set the rated assembly on them',
   ]
-  return { widthMm: W, depthMm: D, levels, firstWoodLevel: firstWood, walls, openings, rooms, floors, totalSuites, summary }
+  return { widthMm: W, depthMm: D, levels, firstWoodLevel: firstWood, belowGrade: below, walls, openings, rooms, floors, totalSuites, summary }
 }

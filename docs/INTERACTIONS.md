@@ -234,6 +234,11 @@ Back up one step by tapping the floor number again, or Back under it; All goes
 to the whole building. This is the floor → room → detail ladder of a drawing
 set: a detail (wall section, stair, header) is the next box down.
 
+**13 Dec 2026 — below grade.** A parkade under a podium has its own levels,
+P1 to P3 (levels -1 to -3, services/levels.ts). They sit left of the ground
+floor on the floor bar and isolate the same way. The camera can reach down to
+them and the dropped print goes under the lowest one.
+
 X-ray already had card buttons on walls and objects, so it needed nothing.
 
 After pass 1 every displaced function is reachable **two** ways — old gesture and
