@@ -23,6 +23,9 @@
  *     elevator beside one of them. In the parkade both are reached through a
  *     vestibule (3.3.5.4.(1), 3.3.5.7.(4)).
  *   - An electrical room on every floor, stacked, so the risers run straight.
+ *   - The elevator in its own hoistway from the pit to the top storey, rated
+ *     as the floors it passes (3.5.3.1): cast concrete through the parkade,
+ *     rated wood frame above.
  *
  * This writes that building down from a short program and returns it as data:
  * walls with what they are, the openings, the stairs and elevators, the
@@ -85,6 +88,10 @@ export type AptWallKind =
   | 'exit-core'
   /** Between the parkade and a stair or the elevator (3.3.5.4.(1), 3.3.5.6, 3.3.5.7). */
   | 'vestibule'
+  /** The elevator hoistway through the parkade: cast concrete, 2 h (3.5.3.1). */
+  | 'hoistway-core'
+  /** The elevator hoistway through a wood storey: rated wood frame, 1 h (3.5.3.1). */
+  | 'hoistway'
   /** Round the electrical room (3.6.2.1.(6)). */
   | 'service'
   /** Outside walls of a wood storey above the drawn one. */
@@ -172,6 +179,24 @@ const ELEC_D = 8 * FT
 const ELEC_Y = LOBBY_D + 4 * FT
 /** An L's inside corner: the elevator's part of it, from the corridor. */
 const CORE_ELEV_D = 14 * FT
+/**
+ * THE ELEVATOR: a 2500 lb machine-room-less car with a single-slide door.
+ * KONE's catalogue says that car takes the 2010 x 610 mm stretcher BCBC
+ * 3.5.4.1 asks for; a centre-opening door does not. The cab is 6'-8" x 4'-3½"
+ * inside with a 42" side-slide entrance (TK Elevator's stretcher sheet). The
+ * hoistway is about 8'-9" x 5'-9" clear (KONE, 2500 lb at 150 fpm), more in
+ * a seismic zone; the supplier's layout sets the real size. Walls are laid on
+ * their centrelines, so the shaft is laid out 8" bigger each way: half an 8"
+ * wall each side.
+ */
+const HOIST_W = 8 * FT + 9 * IN + 8 * IN
+const HOIST_D = 5 * FT + 9 * IN + 8 * IN
+const CAR_W = 80 * IN
+const CAR_D = 51.5 * IN
+/** Typical pit and overhead for that car (KONE 5'-0" and about 13'-5"; Otis
+ *  Gen2 5'-0" and 12'-7" at the least). For the summary, not drawn. */
+const PIT_FT_IN = `5'-0"`
+const OVERHEAD_FT_IN = `13'-5"`
 /** Sprinklered: the walk from a suite door to an exit (BCBC 3.4.2.5.(1)(c)). */
 const TRAVEL_MAX_M = 45
 const BED_W = 12 * FT
@@ -185,6 +210,7 @@ const DOOR = {
   bath: { w: 28 * IN, h: 80 * IN },
   exit: { w: 36 * IN, h: 80 * IN },
   entry: { w: 72 * IN, h: 84 * IN },
+  elevator: { w: 42 * IN, h: 84 * IN },
   parkade: { w: 16 * FT, h: 8 * FT },
   slider: { w: 72 * IN, h: 80 * IN },
 }
@@ -289,8 +315,33 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       ]
   const uc = (s + BAY) / 2
 
+  // ── The hoistway, the same on every level: its two inside walls (the
+  // others are walls already there), its door, the car in it, and the point
+  // the car's door faces. A bar's is in the east bay's front corner against
+  // the outside walls, its door toward the corridor. An L's is in the back
+  // corner of the inside corner's elevator lobby, its door to wing A's
+  // corridor. ──
+  const ey = cy2 + CORE_ELEV_D
+  const hoist: { walls: Array<[Pt, Pt]>; door: Pt; car: Pt; faces: Pt; room: [Pt, Pt] } = L
+    ? {
+        walls: [[{ x: cx0, y: ey - HOIST_D }, { x: cx0 + HOIST_W, y: ey - HOIST_D }], [{ x: cx0 + HOIST_W, y: ey - HOIST_D }, { x: cx0 + HOIST_W, y: ey }]],
+        door: { x: cx0 + HOIST_W / 2, y: ey - HOIST_D },
+        car: { x: cx0 + HOIST_W / 2, y: ey - HOIST_D / 2 },
+        faces: { x: cx0 + HOIST_W / 2, y: cy2 },
+        room: [{ x: cx0, y: ey - HOIST_D }, { x: cx0 + HOIST_W, y: ey }],
+      }
+    : (() => {
+        const f = bays[1].f
+        return {
+          walls: [[at(f, s + HOIST_W, s), at(f, s + HOIST_W, s + HOIST_D)], [at(f, s, s + HOIST_D), at(f, s + HOIST_W, s + HOIST_D)]],
+          door: at(f, s + HOIST_W / 2, s + HOIST_D),
+          car: at(f, s + HOIST_W / 2, s + HOIST_D / 2),
+          faces: at(f, s + HOIST_W / 2, LOBBY_D),
+          room: [at(f, 0, 0), at(f, s + HOIST_W, s + HOIST_D)],
+        }
+      })()
+
   // ── Every level: the stairs, the elevator and the electrical room, stacked. ──
-  const elevAt: Pt = L ? { x: (cx0 + cx1) / 2, y: cy2 + CORE_ELEV_D / 2 } : { x: W - BAY / 2, y: LOBBY_D / 2 }
   for (let lv = 0; lv < levels; lv++) {
     for (const { f, side } of bays) {
       if (lv < levels - 1) {
@@ -299,14 +350,29 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       }
       room(`Exit stair (${side})`, lv, at(f, 0, D - STAIR_D), at(f, BAY, D))
     }
-    openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: elevAt.x, y: elevAt.y, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv })
+    // The elevator in its hoistway, its door to the lobby or vestibule. The
+    // hoistway is rated as the floor above the storey (3.5.3.1, Table 3.5.3.1):
+    // 2 h through the parkade, under the 2 h podium and parkade slabs; 1 h
+    // through the wood storeys, whose floors are 1 h (3.2.2.51). Its entrance
+    // is the closure in that wall: 1.5 h, or 45 min (Table 3.1.8.4).
+    const core = lv < firstWood
+    const hk: AptWallKind = core ? 'hoistway-core' : 'hoistway'
+    const hoistLabel = core ? `Elevator entrance (${pName(lv)})` : 'Elevator entrance'
+    const hoistType = core ? 'Elevator entrance, 1.5 h rated' : 'Elevator entrance, 45 min rated'
+    openings.push({
+      type: 'elevator', subtype: '', label: 'Elevator', x: hoist.car.x, y: hoist.car.y, along: 'x',
+      widthMm: CAR_W, depthMm: CAR_D, heightMm: 0, level: lv, facing: hoist.faces,
+    })
+    for (const [a, b] of hoist.walls) wall(a, b, lv, hk)
+    door(hoist.door, 'x', lv, DOOR.elevator, hoistLabel, hoistType)
+    room('Elevator hoistway', lv, hoist.room[0], hoist.room[1])
     // The electrical room. A service room for electrical equipment the Safety
     // Standards Act puts in one is a 1 h fire separation (BCBC 3.6.2.1.(6)),
     // so its door is 45 min (Table 3.1.8.4) and self-closing (3.1.8.13).
     const elecLabel = lv < parkade ? `Electrical room door (${pName(lv)})` : 'Electrical room door'
     if (L) {
       // In the inside corner, off wing B's corridor, behind the elevator.
-      const ex = cx1 - ELEC_W, ey = cy2 + CORE_ELEV_D
+      const ex = cx1 - ELEC_W
       wall({ x: ex, y: ey }, { x: cx1, y: ey }, lv, 'service')
       wall({ x: ex, y: ey }, { x: ex, y: D }, lv, 'service')
       if (lv < firstWood) {
@@ -358,19 +424,22 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
         wall(at(f, BAY, s), at(f, BAY, LOBBY_D), lv, 'vestibule')
         door(at(f, BAY / 2, LOBBY_D), axisOf(f.eu), lv, DOOR.exit, `Elevator vestibule door (${P})`, '1 h rated', false,
           at(f, BAY / 2, LOBBY_D / 2), at(f, BAY, LOBBY_D))
-        room('Elevator vestibule', lv, at(f, 0, 0), at(f, BAY, LOBBY_D))
+        room('Elevator vestibule', lv, at(f, 0, s + HOIST_D), at(f, BAY, LOBBY_D))
       }
     }
     if (L) {
       // The elevator in the inside corner, through a vestibule.
-      const ey = cy2 + CORE_ELEV_D
+      // Where the hoistway meets them, the vestibule's walls are the
+      // hoistway's: 2 h, not 1.5 h.
       wall({ x: cx0, y: cy2 }, { x: cx1, y: cy2 }, lv, 'vestibule')
       wall({ x: cx1, y: cy2 }, { x: cx1, y: ey }, lv, 'vestibule')
-      wall({ x: cx0, y: cy2 }, { x: cx0, y: ey }, lv, 'vestibule')
-      wall({ x: cx0, y: ey }, { x: cx1 - ELEC_W, y: ey }, lv, 'vestibule')
+      wall({ x: cx0, y: cy2 }, { x: cx0, y: ey - HOIST_D }, lv, 'vestibule')
+      wall({ x: cx0, y: ey - HOIST_D }, { x: cx0, y: ey }, lv, 'hoistway-core')
+      wall({ x: cx0, y: ey }, { x: cx0 + HOIST_W, y: ey }, lv, 'hoistway-core')
+      wall({ x: cx0 + HOIST_W, y: ey }, { x: cx1 - ELEC_W, y: ey }, lv, 'vestibule')
       door({ x: (cx0 + cx1) / 2, y: cy2 }, 'x', lv, DOOR.exit, `Elevator vestibule door (${P})`, '1 h rated', false,
         { x: (cx0 + cx1) / 2, y: cy2 + CORE_ELEV_D / 2 }, { x: cx0, y: cy2 })
-      room('Elevator vestibule', lv, { x: cx0, y: cy2 }, { x: cx1, y: ey })
+      room('Elevator vestibule', lv, { x: cx0, y: cy2 }, { x: cx1, y: ey - HOIST_D })
       room(`Parkade ${P}`, lv, { x: xL, y: 0 }, { x: cx0, y: D })
       room(`Parkade ${P}`, lv, { x: cx0, y: D }, { x: W, y: H - BAY })
     } else {
@@ -466,7 +535,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
         at(f, uc, D - STAIR_D / 2), at(f, s, D - STAIR_D))
       win(at(f, uc, D), axisOf(f.eu), lv, WIN.stair, `Stair window (${side})`)
       if (front === 'elevator') {
-        room('Elevator', lv, at(f, 0, 0), at(f, BAY, LOBBY_D))
+        room('Elevator lobby', lv, at(f, 0, s + HOIST_D), at(f, BAY, LOBBY_D))
       } else {
         const lobby = front === 'lobby' && ground
         wall(at(f, s, LOBBY_D), at(f, BAY, LOBBY_D), lv, 'partition')
@@ -500,9 +569,10 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       wall({ x: ex, y: cy1 }, { x: ex, y: H - BAY }, lv, 'corridor')
       // The inside corner: the elevator open to the corridor, the electrical
       // room behind it, storage beside that.
-      const ey = cy2 + CORE_ELEV_D
-      wall({ x: cx0, y: ey }, { x: cx1 - ELEC_W, y: ey }, lv, 'partition')
-      room('Elevator', lv, { x: cx0, y: cy2 }, { x: cx1, y: ey })
+      // Behind the hoistway the wall to the storage room is the hoistway's.
+      wall({ x: cx0, y: ey }, { x: cx0 + HOIST_W, y: ey }, lv, 'hoistway')
+      wall({ x: cx0 + HOIST_W, y: ey }, { x: cx1 - ELEC_W, y: ey }, lv, 'partition')
+      room('Elevator lobby', lv, { x: cx0, y: cy2 }, { x: cx1, y: ey - HOIST_D })
       room('Storage', lv, { x: cx0, y: ey }, { x: cx1 - ELEC_W, y: D })
       door({ x: (cx0 + cx1 - ELEC_W) / 2, y: ey }, 'x', lv, DOOR.interior, 'Storage door (corner)', 'Hinged Single', false,
         { x: (cx0 + cx1 - ELEC_W) / 2, y: (ey + D) / 2 })
@@ -541,6 +611,9 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     `${perFloor} suites a floor, ${totalSuites} in all; each about 24' x 28' with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
     `${ft(CORRIDOR)}' corridor ${L ? 'round the L' : 'down the middle'}, an exit stair at each end, an elevator, an electrical room on every floor`,
     'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2), stairs are exit separations (3.4.4.1): set the rated assembly on them',
+    'Elevator: a 2500 lb car with a single-slide door, which takes the 2010 x 610 mm stretcher (3.5.4.1); sign it as that elevator at the main entrance (3.5.4.1.(3))',
+    `Hoistway about 8'-9" x 5'-9" clear, pit about ${PIT_FT_IN} below ${parkade ? `P${parkade}` : 'Level 1'}, about ${OVERHEAD_FT_IN} overhead above Level ${wood}, so it stands above the roof as an overrun. Typical figures: the elevator supplier's layout sets them`,
+    `Hoistway rated as the floors it passes (3.5.3.1): ${parkade ? '2 h cast concrete through the parkade, ' : ''}1 h through the wood storeys; its entrances ${parkade ? '1.5 h and ' : ''}45 min (Table 3.1.8.4)${L ? `. Where it backs onto a suite, that wall needs STC 55 (5.8.1.1.(2))` : ''}`,
     maxTravelM <= TRAVEL_MAX_M
       ? `Longest walk from a suite door to an exit stair about ${maxTravelM} m: within the 45 m allowed sprinklered (3.4.2.5.(1)(c))`
       : `Longest walk from a suite door to an exit stair about ${maxTravelM} m: over the 45 m allowed sprinklered (3.4.2.5.(1)(c)). Shorten the ${L ? 'wings' : 'building'} or add a stair`,

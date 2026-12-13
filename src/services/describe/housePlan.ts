@@ -91,6 +91,10 @@ export interface PlanOpening {
   hingeNear?: { x: number; y: number }
   /** Stairs only: the length of the run. */
   runMm?: number
+  /** Elevators only: the car's depth (widthMm is its width, along `along`). */
+  depthMm?: number
+  /** Elevators only: a point (plan mm) the car's door faces. */
+  facing?: { x: number; y: number }
 }
 
 export interface PlanRoom {

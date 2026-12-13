@@ -3524,6 +3524,8 @@ export const useAppStore = create<AppState>()(
           foundation: { framing: 'concrete', role: 'exterior-bearing' },
           'exit-core': { framing: 'concrete', role: 'interior-bearing', rated: '2 h exit separation (BCBC 3.4.4.1)' },
           vestibule: { framing: 'concrete', role: 'interior-bearing', rated: '1.5 h vestibule, storage garage separation (BCBC 3.3.5.6, 3.3.5.7)' },
+          'hoistway-core': { framing: 'concrete', role: 'interior-bearing', rated: '2 h elevator hoistway, as the 2 h floor above (BCBC 3.5.3.1, Table 3.5.3.1)' },
+          hoistway: { framing: 'wood-2x6', role: 'interior-bearing', rated: '1 h elevator hoistway, as the 1 h floors (BCBC 3.5.3.1, Table 3.5.3.1); STC 55 next to a suite (5.8.1.1.(2))' },
           service: { framing: 'wood-2x6', role: 'interior-non-bearing', rated: '1 h electrical room, where its equipment must be in a service room (BCBC 3.6.2.1.(6))' },
           shell: { framing: apt.woodWallTypeKey, role: 'exterior-bearing' },
           'suite-separation': { framing: 'wood-2x6', role: 'interior-bearing', rated: '1 h fire separation (BCBC 3.3.4.2)' },
@@ -3603,12 +3605,19 @@ export const useAppStore = create<AppState>()(
           const item = getCatalogItem(o.type)
           const baseW = item?.defaultW ?? 0.9144, baseH = item?.defaultH ?? 2.032, baseD = item?.defaultD ?? 0.12
           if (o.type === 'stairs' || o.type === 'elevator') {
+            // An elevator car turns to face its door: local +z is the door's side.
+            let carYaw = 0
+            if (o.type === 'elevator' && o.facing) {
+              const t = toWorld(px(o.facing.x, 'x'), px(o.facing.y, 'y'))
+              carYaw = Math.atan2(t.x - a.x, t.z - a.z)
+            }
+            const sized = o.type === 'stairs' || o.depthMm !== undefined
             get().addPlacedObject({
               id: `described-${o.type}-${genId()}`, type: o.type, label: o.label,
               // An L's second wing runs the other way: its stair turns with it.
-              x: a.x, z: a.z, rotationY: o.type === 'stairs' && o.along === 'x' ? Math.PI / 2 : 0,
-              scaleX: o.type === 'stairs' ? o.widthMm / 1000 / baseW : 1, scaleY: 1,
-              scaleZ: o.type === 'stairs' ? (o.runMm ?? 3600) / 1000 / baseD : 1,
+              x: a.x, z: a.z, rotationY: o.type === 'stairs' ? (o.along === 'x' ? Math.PI / 2 : 0) : carYaw,
+              scaleX: sized ? o.widthMm / 1000 / baseW : 1, scaleY: 1,
+              scaleZ: o.type === 'stairs' ? (o.runMm ?? 3600) / 1000 / baseD : sized ? (o.depthMm ?? 0) / 1000 / baseD : 1,
               pxX, pxY, level: o.level,
             })
             hung++

@@ -51,6 +51,16 @@ describe('doorStyle', () => {
   })
 })
 
+describe('an elevator entrance', () => {
+  it('slides, carries its rating, and is ordered with the elevator', () => {
+    const d = { type: 'door', subtype: 'Elevator entrance, 1.5 h rated', scaleX: 42 * 0.0254 / 0.9144 }
+    expect(doorStyle(d)).toBe('bypass')
+    expect(closureRating(d)).toBe('1.5 h')
+    expect(doorOrderName(d)).toBe('Elevator hoistway entrance, 42" single-slide, 1.5 h rated (with the elevator)')
+    expect(closureRating({ ...d, subtype: 'Elevator entrance, 45 min rated' })).toBe('45 min')
+  })
+})
+
 describe('door presets in Place', () => {
   it('patio and closet doors place as plain doors with their Type set', () => {
     expect(getCatalogItem('patio-door')?.placesAs).toEqual({ type: 'door', subtype: 'Patio Slider' })

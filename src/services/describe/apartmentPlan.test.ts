@@ -20,7 +20,7 @@ describe('planApartment', () => {
       expect(p.walls.filter((w) => w.level === lv && w.kind === 'shell')).toHaveLength(4)
     }
     // The parkade is concrete and the electrical room: no suites, no wood framing.
-    const concrete = new Set(['foundation', 'exit-core', 'vestibule', 'service'])
+    const concrete = new Set(['foundation', 'exit-core', 'vestibule', 'service', 'hoistway-core'])
     expect(p.walls.filter((w) => w.level === 0).every((w) => concrete.has(w.kind))).toBe(true)
     expect(p.rooms.some((r) => r.level === 0 && r.name === 'Parkade P1')).toBe(true)
     // Level 1 on the podium slab, joists above.
@@ -116,6 +116,35 @@ describe('planApartment', () => {
     expect(p.openings.filter((o) => /^Exit door/.test(o.label)).map((o) => o.level)).toEqual([1, 1])
   })
 
+  it('puts the elevator in its own hoistway: 2 h concrete through the parkade, 1 h rated wood above', () => {
+    const p = planApartment({ ...base, parkadeLevels: 2 })
+    const inside = (o: { x: number; y: number }, r: { x1: number; y1: number; x2: number; y2: number }) =>
+      o.x > r.x1 && o.x < r.x2 && o.y > r.y1 && o.y < r.y2
+    for (let lv = 0; lv < p.levels; lv++) {
+      const core = lv < p.firstWoodLevel
+      // Two walls of its own; the outside walls close the other two sides.
+      const hw = p.walls.filter((w) => w.level === lv && w.kind === (core ? 'hoistway-core' : 'hoistway'))
+      expect(hw.map((w) => Math.round(Math.hypot(w.x2 - w.x1, w.y2 - w.y1) / 25.4)).sort((a, b) => a - b)).toEqual([77, 113])
+      const shaft = p.rooms.filter((r) => r.level === lv && r.name === 'Elevator hoistway')
+      expect(shaft).toHaveLength(1)
+      // Its entrance slides and is the closure for that rating (Table 3.1.8.4).
+      const entrance = p.openings.filter((o) => o.level === lv && o.label.startsWith('Elevator entrance'))
+      expect(entrance.map((o) => o.subtype)).toEqual([core ? 'Elevator entrance, 1.5 h rated' : 'Elevator entrance, 45 min rated'])
+      expect(entrance[0].widthMm).toBeCloseTo(42 * 25.4)
+      // The car, 6'-8" x 4'-3½" inside, stands in the shaft and faces its entrance.
+      const car = p.openings.find((o) => o.level === lv && o.type === 'elevator')!
+      expect(inside(car, shaft[0])).toBe(true)
+      expect(car.widthMm).toBeCloseTo(80 * 25.4)
+      expect(car.depthMm).toBeCloseTo(51.5 * 25.4)
+      expect(Math.sign(car.facing!.y - car.y)).toBe(Math.sign(entrance[0].y - car.y))
+    }
+    expect(p.rooms.filter((r) => r.name === 'Elevator vestibule').map((r) => r.level)).toEqual([0, 1])
+    expect(p.rooms.filter((r) => r.name === 'Elevator lobby').map((r) => r.level)).toEqual([2, 3, 4, 5])
+    expect(p.summary.some((l) => l.includes('2010 x 610 mm stretcher (3.5.4.1)'))).toBe(true)
+    expect(p.summary.some((l) => l.includes('pit about 5\'-0" below P2'))).toBe(true)
+    expect(p.summary.some((l) => l.includes('2 h cast concrete through the parkade, 1 h through the wood storeys'))).toBe(true)
+  })
+
   it('without a parkade, Level 1 is wood on a slab with its own front door', () => {
     const p = planApartment({ ...base, parkadeLevels: 0, woodStoreys: 3, suitesPerFloor: 7 })
     expect(p.levels).toBe(3)
@@ -190,6 +219,15 @@ describe('planApartment, an L of two wings', () => {
     // Both stairs reached through a vestibule on every parkade level, the elevator too.
     expect(p.rooms.filter((r) => r.level === 0 && /Vestibule/.test(r.name))).toHaveLength(2)
     expect(p.rooms.filter((r) => r.level === 0 && r.name === 'Elevator vestibule')).toHaveLength(1)
+    // The hoistway in the inside corner: its own two walls, plus where the
+    // vestibule's walls (parkade) or the storage room's (above) are its walls.
+    expect(p.walls.filter((w) => w.level === 0 && w.kind === 'hoistway-core')).toHaveLength(4)
+    expect(p.walls.filter((w) => w.level === 0 && w.kind === 'hoistway')).toHaveLength(0)
+    for (let lv = 1; lv <= 4; lv++) expect(p.walls.filter((w) => w.level === lv && w.kind === 'hoistway')).toHaveLength(3)
+    // Its door faces wing A's corridor, to the north.
+    const car = p.openings.find((o) => o.level === 2 && o.type === 'elevator')!
+    expect(car.facing!.y).toBeLessThan(car.y)
+    expect(p.summary.some((l) => l.includes('STC 55 (5.8.1.1.(2))'))).toBe(true)
   })
 
   it('turns the corridor round the corner with no dead end, and reports the walk to an exit', () => {

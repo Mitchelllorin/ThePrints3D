@@ -35,6 +35,13 @@ export const DOOR_TYPES: { name: string; style: DoorStyle }[] = [
   { name: 'Bypass', style: 'bypass' },
   { name: 'Bifold', style: 'bifold' },
   { name: 'Garage', style: 'garage' },
+  // An elevator's hoistway entrance: a single-slide door, drawn as its sliding
+  // panels (a centre-opening door does not take the code's stretcher). Rated as
+  // the closure in the hoistway's fire separation (Table 3.1.8.4): 45 min in a
+  // 1 h hoistway, 1.5 h in a 2 h one. See describe/apartmentPlan. Listed last,
+  // so a plain bypass still names back as Bypass.
+  { name: 'Elevator entrance, 45 min rated', style: 'bypass' },
+  { name: 'Elevator entrance, 1.5 h rated', style: 'bypass' },
 ]
 
 /** Past this a door is a vehicle opening; the same 7-ft line the 3D always used. */
@@ -52,6 +59,7 @@ export function styleFromSubtype(subtype: string | undefined, widthM: number): D
   const s = (subtype ?? '').toLowerCase()
   if (!s) return null
   if (s.includes('suite')) return 'single'
+  if (s.includes('elevator')) return 'bypass'
   if (s.includes('garage')) return 'garage'
   if (s.includes('pocket')) return 'pocket'
   if (s.includes('patio')) return 'patio'
@@ -79,6 +87,11 @@ export function doorStyle(obj: { type: string; subtype?: string; scaleX: number 
 /** The Type name to show for a door, including one decided by width. */
 export function doorTypeName(style: DoorStyle): string {
   return DOOR_TYPES.find((t) => t.style === style)?.name ?? 'Hinged Single'
+}
+
+/** An elevator's hoistway entrance. The elevator supplier furnishes it with the car. */
+export function isElevatorEntrance(obj: { type: string; subtype?: string }): boolean {
+  return obj.type === 'door' && (obj.subtype ?? '').toLowerCase().includes('elevator')
 }
 
 /** The door from a suite to the public corridor: 20 min rated, self-closing
@@ -142,6 +155,7 @@ export function doorOrderName(obj: { type: string; subtype?: string; scaleX: num
   if (isSuiteEntry(obj)) return `Suite entry door, ${inches}" ${hand}, 20 min rated, self-closing`
   // Every door in a fire separation closes itself (BCBC 3.1.8.13.(1)).
   const rated = closureRating(obj)
+  if (isElevatorEntrance(obj)) return `Elevator hoistway entrance, ${inches}" single-slide${rated ? `, ${rated} rated` : ''} (with the elevator)`
   if (rated && style === 'single') return `Door, ${inches}" ${hand}, ${rated} rated, self-closing`
   if (rated && style === 'double') return `Door pair, ${inches}", ${rated} rated, self-closing`
   switch (style) {
