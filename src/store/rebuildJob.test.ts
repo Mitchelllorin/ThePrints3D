@@ -16,7 +16,8 @@ import { parseDescription } from '../services/describe/parseDescription'
 import { answerQuestion, summarize, toBuild } from '../services/describe/describePlan'
 
 const s = () => useAppStore.getState()
-const topLevel = () => Math.max(...s().drawings[0].parsedWalls.map((w) => w.level ?? 0))
+/** The top storey: the doghouse's roof level above it is not one. */
+const topLevel = () => Math.max(...s().drawings[0].parsedWalls.map((w) => w.level ?? 0).filter((lv) => lv < (s().levelNaming.roofLevel ?? Infinity)))
 const build = (text: string) => {
   let spec = parseDescription(text)
   spec = answerQuestion(spec, 'layout', 'rooms')

@@ -298,6 +298,7 @@ export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
     suiteRooms: spec.layout !== 'shell',
     balconies: spec.aptBalconies !== false,
     shape: spec.aptShape === 'L' ? 'L' : 'bar',
+    roofSlope: (spec.roofType ?? 'flat') === 'flat' ? 0 : spec.pitch ?? 4,
     shellThicknessMm: (spec.studSize === '2x4' ? 3.5 : spec.studSize === '2x8' ? 7.25 : 5.5) * MM_PER_IN,
   })
 }

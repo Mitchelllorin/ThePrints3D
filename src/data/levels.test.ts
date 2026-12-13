@@ -21,6 +21,13 @@ describe('storeys', () => {
     // Every parkade level, Level 1 and Level 2 at least.
     expect(levelOptionsFor(0, 0, n).map((o) => o.label)).toEqual(['P3', 'P2', 'P1', 'Level 1', 'Level 2'])
   })
+  it('the roof level, where a doghouse stands, is Roof: offered, but nothing above it', () => {
+    const n: LevelNaming = { belowGrade: 2, style: 'levels', roofLevel: 6 }
+    expect([1, 2, 5, 6].map((l) => levelLabel(l, n))).toEqual(['P1', 'Level 1', 'Level 4', 'Roof'])
+    expect(levelOptionsFor(6, 0, n).map((o) => o.label).slice(-2)).toEqual(['Level 4', 'Roof'])
+    // Six wood storeys over four parkade levels: the roof sits one past them.
+    expect(levelOptionsFor(10, 0, { belowGrade: 4, style: 'levels', roofLevel: 10 }).at(-1)?.label).toBe('Roof')
+  })
   it('on grade, a multi-family job still counts Level 1, Level 2', () => {
     expect(levelLabel(0, { belowGrade: 0, style: 'levels' })).toBe('Level 1')
     expect(levelLabel(5, { belowGrade: 0, style: 'levels' })).toBe('Level 6')

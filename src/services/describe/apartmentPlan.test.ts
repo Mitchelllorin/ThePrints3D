@@ -109,7 +109,9 @@ describe('planApartment', () => {
   it('has two exit stairs from the parkade to the top floor, and an elevator on every level', () => {
     const p = planApartment(base)
     const stairs = p.openings.filter((o) => o.type === 'stairs')
-    expect(stairs).toHaveLength(2 * 4) // levels 0..3 climb to the next
+    // Levels 0..3 climb to the next; on Level 4 the east one climbs on to the roof.
+    expect(stairs).toHaveLength(2 * 4 + 1)
+    expect(stairs.filter((o) => o.level === 4).map((o) => o.label)).toEqual(['Stair to the roof'])
     expect(p.openings.filter((o) => o.type === 'elevator')).toHaveLength(5)
     // The front door and the stairs' exits are at grade, on Level 1.
     expect(p.openings.find((o) => o.label === 'Front entrance')?.level).toBe(1)
@@ -143,6 +145,29 @@ describe('planApartment', () => {
     expect(p.summary.some((l) => l.includes('2010 x 610 mm stretcher (3.5.4.1)'))).toBe(true)
     expect(p.summary.some((l) => l.includes('pit about 5\'-0" below P2'))).toBe(true)
     expect(p.summary.some((l) => l.includes('2 h cast concrete through the parkade, 1 h through the wood storeys'))).toBe(true)
+  })
+
+  it('over 3 storeys with a flat roof, the east stair climbs on into a doghouse (BCBC 3.2.5.3)', () => {
+    const p = planApartment(base)
+    const area = (r: { x1: number; y1: number; x2: number; y2: number }) => (r.x2 - r.x1) * (r.y2 - r.y1)
+    expect(p.rooftopLevel).toBe(5)
+    // Over the east stair bay: 12 ft by 22 ft, at the back corner.
+    expect(p.doghouse).toMatchObject({ x2: p.widthMm, y2: p.depthMm })
+    expect(p.doghouse!.x2 - p.doghouse!.x1).toBeCloseTo(12 * FT)
+    expect(p.doghouse!.y2 - p.doghouse!.y1).toBeCloseTo(22 * FT)
+    expect(p.walls.filter((w) => w.level === 5).map((w) => w.kind)).toEqual(['rooftop', 'rooftop', 'rooftop', 'rooftop'])
+    expect(p.openings.filter((o) => o.level === 5).map((o) => o.label)).toEqual(['Roof access door'])
+    expect(p.rooms.filter((r) => r.level === 5).map((r) => r.name)).toEqual(['Stair to the roof'])
+    // The main roof leaves the doghouse's bay out, and covers the rest.
+    expect(p.roofRects.reduce((a, r) => a + area(r), 0)).toBeCloseTo(area(p.rects[0]) - area(p.doghouse!))
+    expect(p.summary.some((l) => l.startsWith('Roof access (3.2.5.3'))).toBe(true)
+    // Three storeys, or a roof of 1 in 4 or steeper: no stair to the roof.
+    for (const q of [planApartment({ ...base, woodStoreys: 3 }), planApartment({ ...base, roofSlope: 4 })]) {
+      expect(q.rooftopLevel).toBeUndefined()
+      expect(q.walls.some((w) => w.kind === 'rooftop')).toBe(false)
+      expect(q.openings.some((o) => o.label === 'Stair to the roof')).toBe(false)
+      expect(q.roofRects).toEqual(q.rects)
+    }
   })
 
   it('without a parkade, Level 1 is wood on a slab with its own front door', () => {
@@ -228,6 +253,17 @@ describe('planApartment, an L of two wings', () => {
     const car = p.openings.find((o) => o.level === 2 && o.type === 'elevator')!
     expect(car.facing!.y).toBeLessThan(car.y)
     expect(p.summary.some((l) => l.includes('STC 55 (5.8.1.1.(2))'))).toBe(true)
+  })
+
+  it('climbs to the roof from the south stair, the doghouse inside wing B', () => {
+    const p = planApartment(L)
+    const dh = p.doghouse!
+    expect(p.rooftopLevel).toBe(5)
+    expect(dh.y2).toBeCloseTo(H)
+    expect(dh.x1).toBeCloseTo(W - 62 * FT)
+    expect(p.openings.find((o) => o.label === 'Stair to the roof')?.along).toBe('x')
+    // The roof pieces: wing A whole, wing B less the doghouse.
+    expect(p.roofRects).toHaveLength(3)
   })
 
   it('turns the corridor round the corner with no dead end, and reports the walk to an exit', () => {

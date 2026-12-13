@@ -100,7 +100,8 @@ export const MAX_PARKADE = 4
  *  3.2.2.51 allows (6 storeys, 18 m first floor to top floor). */
 export const MAX_WOOD = 6
 
-/** Most storeys the app draws: six wood storeys over four parkade levels. */
+/** Most storeys the app draws: six wood storeys over four parkade levels. A
+ *  doghouse's roof level may sit one above them: it is not a storey. */
 export const MAX_LEVELS = MAX_WOOD + MAX_PARKADE
 
 /**
@@ -121,6 +122,13 @@ export interface LevelNaming {
   belowGrade: number
   /** house: Ground, 2nd floor. levels: Level 1, Level 2 (and P1 below). */
   style: 'house' | 'levels'
+  /**
+   * The roof, as a level: what stands on it is a rooftop enclosure (the stair
+   * up to the roof in its doghouse), which is not a storey (BCBC 2024
+   * 3.2.1.1.(1)). Named Roof, and never counted as a storey. Absent: no
+   * rooftop enclosure.
+   */
+  roofLevel?: number
 }
 
 export const HOUSE_NAMING: LevelNaming = { belowGrade: 0, style: 'house' }
@@ -133,6 +141,7 @@ function ordinal(n: number): string {
 
 /** The label for a storey: Ground, 2nd floor; or P2, P1, Level 1, Level 2. */
 export function levelLabel(level: number, n: LevelNaming = HOUSE_NAMING): string {
+  if (isRoofLevel(level, n)) return 'Roof'
   const below = Math.max(0, n.belowGrade)
   if (level < below) return `P${below - level}`
   if (n.style === 'levels' || below > 0) return `Level ${level - below + 1}`
@@ -141,10 +150,16 @@ export function levelLabel(level: number, n: LevelNaming = HOUSE_NAMING): string
 
 /** The short name for a 48px button: 1, 2 on a house; P1, L1, L2 on a multi-family job. */
 export function levelShort(level: number, n: LevelNaming = HOUSE_NAMING): string {
+  if (isRoofLevel(level, n)) return 'R'
   const below = Math.max(0, n.belowGrade)
   if (level < below) return `P${below - level}`
   if (n.style === 'levels' || below > 0) return `L${level - below + 1}`
   return String(level + 1)
+}
+
+/** The roof level, where a rooftop enclosure stands: not a storey. */
+export function isRoofLevel(level: number, n: LevelNaming = HOUSE_NAMING): boolean {
+  return n.roofLevel !== undefined && level >= n.roofLevel
 }
 
 /** Which storey is the first storey (Level 1, or Ground): the one at grade. */
@@ -164,7 +179,9 @@ export const LEVEL_OPTIONS: Array<{ value: number; label: string }> =
  * at all.
  */
 export function levelOptionsFor(highestUsed: number, active = 0, n: LevelNaming = HOUSE_NAMING): Array<{ value: number; label: string }> {
-  const top = Math.min(MAX_LEVELS - 1, Math.max(gradeLevel(n) + 1, highestUsed + 1, active))
+  // A building with its roof level named offers up to the roof and no higher.
+  const cap = n.roofLevel ?? MAX_LEVELS - 1
+  const top = Math.min(cap, Math.max(gradeLevel(n) + 1, highestUsed + 1, active))
   return Array.from({ length: top + 1 }, (_, i) => ({ value: i, label: levelLabel(i, n) }))
 }
 

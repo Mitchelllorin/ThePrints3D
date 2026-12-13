@@ -23,6 +23,8 @@ export default function BalconyLayer() {
   const overlay = useAppStore((s) => s.floorplanOverlay)
   const visibleLayers = useAppStore((s) => s.visibleLayers)
   const wizardInputs = useAppStore((s) => s.wizardInputs)
+  // A doghouse on the roof is not a storey: stacked balconies stop below it.
+  const roofLevel = useAppStore((s) => s.levelNaming?.roofLevel)
   const wallHeight = useSceneConfig(wizardInputs).wallHeightM
   const storeyHeight = wallHeight + FLOOR_ASSEMBLY_H
 
@@ -41,7 +43,7 @@ export default function BalconyLayer() {
     const out: THREE.Group[] = []
     if (!walls || balconies.length === 0) return out
     const loc = (p: [number, number]): XZ => [(p[0] / imageWidth - 0.5) * overlayW, (p[1] / imageHeight - 0.5) * overlayD]
-    const topLevel = Math.max(0, ...walls.map((w) => w.level ?? 0))
+    const topLevel = Math.max(0, ...walls.map((w) => w.level ?? 0).filter((lv) => roofLevel === undefined || lv < roofLevel))
     const S = BALCONY_SPEC
     const mats = {
       concrete: new THREE.MeshStandardMaterial({ color: '#b9b4ab', roughness: 0.95 }),
@@ -155,7 +157,7 @@ export default function BalconyLayer() {
       }
     }
     return out
-  }, [walls, balconies, mmPerPx, imageWidth, imageHeight, overlayW, overlayD, storeyHeight])
+  }, [walls, balconies, mmPerPx, imageWidth, imageHeight, overlayW, overlayD, storeyHeight, roofLevel])
 
   useEffect(() => () => built.forEach((g) => g.traverse((o) => {
     if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose() }

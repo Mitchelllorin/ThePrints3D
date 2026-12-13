@@ -79,6 +79,9 @@ export interface ApartmentProgram {
    * corridor, same suites, turned. Bar unless 'L'.
    */
   shape?: 'bar' | 'L'
+  /** The roof's rise in 12: 0 for a flat roof (the default). Under 3 in 12
+   *  (1 in 4) a building over 3 storeys needs roof access (BCBC 3.2.5.3). */
+  roofSlope?: number
 }
 
 export type AptWallKind =
@@ -96,6 +99,8 @@ export type AptWallKind =
   | 'service'
   /** Outside walls of a wood storey above the drawn one. */
   | 'shell'
+  /** The doghouse on the roof round the stair up to it (BCBC 3.2.2.14.(3)). */
+  | 'rooftop'
   /** Between two suites: a fire separation. */
   | 'suite-separation'
   /** A wood storey's stair enclosure: an exit separation (3.4.4.1). */
@@ -139,6 +144,13 @@ export interface ApartmentLayout {
   outlineMm: Array<{ x: number; y: number }>
   /** The footprint as rectangles: one for a bar, two for an L. */
   rects: Array<{ x1: number; y1: number; x2: number; y2: number }>
+  /** The main roof over the top storey: the footprint, less the doghouse. */
+  roofRects: Array<{ x1: number; y1: number; x2: number; y2: number }>
+  /** The roof level, where the doghouse stands: one above the top storey. Not a
+   *  storey (BCBC 3.2.1.1.(1)). Absent when the roof needs no stair to it. */
+  rooftopLevel?: number
+  /** The doghouse, outside face to outside face, on the roof level. */
+  doghouse?: { x1: number; y1: number; x2: number; y2: number }
   /** The longest walk from a suite door to an exit stair door along the
    *  corridor, metres (BCBC 3.4.2.4.(2), 3.4.2.5.(1)(c): 45 m sprinklered). */
   maxTravelM: number
@@ -235,6 +247,20 @@ const at = (f: Frame, u: number, v: number): Pt => ({ x: f.o.x + u * f.eu.x + v 
 const axisOf = (d: Pt): 'x' | 'y' => (Math.abs(d.x) > 0.5 ? 'x' : 'y')
 const slide = (f: Frame, du: number): Frame => ({ ...f, o: at(f, du, 0) })
 
+type Rect = { x1: number; y1: number; x2: number; y2: number }
+/** A rectangle less a smaller one inside it, as up to four rectangles. One
+ *  that is not inside it comes back whole. */
+function cutCorner(r: Rect, c: Rect): Rect[] {
+  const e = 1
+  if (c.x1 < r.x1 - e || c.x2 > r.x2 + e || c.y1 < r.y1 - e || c.y2 > r.y2 + e) return [{ ...r }]
+  const out: Rect[] = []
+  if (c.y1 > r.y1 + e) out.push({ x1: r.x1, y1: r.y1, x2: r.x2, y2: c.y1 })
+  if (c.x1 > r.x1 + e) out.push({ x1: r.x1, y1: c.y1, x2: c.x1, y2: c.y2 })
+  if (c.x2 < r.x2 - e) out.push({ x1: c.x2, y1: c.y1, x2: r.x2, y2: c.y2 })
+  if (c.y2 < r.y2 - e) out.push({ x1: r.x1, y1: c.y2, x2: r.x2, y2: r.y2 })
+  return out
+}
+
 export function planApartment(p: ApartmentProgram): ApartmentLayout {
   const L = p.shape === 'L'
   const wood = Math.max(1, Math.min(APT_MAX_WOOD, Math.round(p.woodStoreys)))
@@ -315,6 +341,16 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       ]
   const uc = (s + BAY) / 2
 
+  // ── ROOF ACCESS. A building over 3 storeys with a roof flatter than 1 in 4
+  // has its roof reached from the floor below, by a stair or by a hatch of at
+  // least 550 x 900 mm with a fixed ladder (BCBC 3.2.5.3). Here, the stair: one
+  // exit stair carries on up into a doghouse on the roof (the one beside the
+  // elevator in a bar). A rooftop enclosure for a stairway used only for
+  // access is not a storey (3.2.1.1.(1)). ──
+  const roofAccess = wood > 3 && (p.roofSlope ?? 0) < 3
+  const rooftopLevel = roofAccess ? levels : undefined
+  const upBay = bays[1]
+
   // ── The hoistway, the same on every level: its two inside walls (the
   // others are walls already there), its door, the car in it, and the point
   // the car's door faces. A bar's is in the east bay's front corner against
@@ -343,10 +379,12 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
 
   // ── Every level: the stairs, the elevator and the electrical room, stacked. ──
   for (let lv = 0; lv < levels; lv++) {
-    for (const { f, side } of bays) {
-      if (lv < levels - 1) {
+    for (const bay of bays) {
+      const { f, side } = bay
+      const toRoof = lv === levels - 1 && roofAccess && bay === upBay
+      if (lv < levels - 1 || toRoof) {
         const q = at(f, uc, D - STAIR_D / 2)
-        openings.push({ type: 'stairs', subtype: 'Straight', label: `Exit stair (${side})`, x: q.x, y: q.y, along: axisOf(f.ev), widthMm: STAIR_W, heightMm: 0, level: lv, runMm: STAIR_RUN })
+        openings.push({ type: 'stairs', subtype: 'Straight', label: toRoof ? 'Stair to the roof' : `Exit stair (${side})`, x: q.x, y: q.y, along: axisOf(f.ev), widthMm: STAIR_W, heightMm: 0, level: lv, runMm: STAIR_RUN })
       }
       room(`Exit stair (${side})`, lv, at(f, 0, D - STAIR_D), at(f, BAY, D))
     }
@@ -587,6 +625,25 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     }
   }
 
+  // ── The doghouse: four walls round the stair bay on the roof level, flush
+  // with the outside walls below, a door out onto the roof where each storey
+  // has its stair door, a floor round the stair coming up, and its own roof.
+  // The main roof leaves its bay out. ──
+  let doghouse: { x1: number; y1: number; x2: number; y2: number } | undefined
+  if (rooftopLevel !== undefined) {
+    const { f } = upBay
+    const lv = rooftopLevel
+    const c = [at(f, s, D - STAIR_D), at(f, BAY, D - STAIR_D), at(f, BAY, D - s), at(f, s, D - s)]
+    c.forEach((a, i) => wall(a, c[(i + 1) % 4], lv, 'rooftop'))
+    door(at(f, uc, D - STAIR_D), axisOf(f.eu), lv, DOOR.exit, 'Roof access door', 'Hinged Single', true,
+      at(f, uc, D - STAIR_D - OUT), at(f, s, D - STAIR_D))
+    const a = at(f, 0, D - STAIR_D), b = at(f, BAY, D)
+    doghouse = { x1: Math.min(a.x, b.x), y1: Math.min(a.y, b.y), x2: Math.max(a.x, b.x), y2: Math.max(a.y, b.y) }
+    room('Stair to the roof', lv, a, b)
+    floors.push({ level: lv, ...doghouse, kind: 'joists' })
+  }
+  const roofRects = doghouse ? rects.flatMap((r) => cutCorner(r, doghouse!)) : rects.map((r) => ({ ...r }))
+
   // ── The walk from each suite door to the nearer exit stair door, along the
   // corridor (BCBC 3.4.2.4.(2) measures from the suite's egress door). ──
   const exits = bays.map(({ f }) => at(f, uc, D - STAIR_D))
@@ -622,12 +679,16 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
   if (withBalconies) {
     summary.push(`A patio off each Level 1 suite${wood > 1 ? `, a balcony off each suite above (Level 2 to Level ${wood}), 1070 mm guard (3.3.1.18); over 610 mm deep they are sprinklered (3.2.5.12.(7))` : ''}`)
   }
+  if (roofAccess) {
+    summary.push(`Roof access (3.2.5.3, over 3 storeys with a flat roof): the ${upBay.side} exit stair carries on up into a doghouse on the roof, which is not a storey (3.2.1.1.(1)). A 550 x 900 mm hatch with a fixed ladder is the other way allowed`)
+  }
   if (parkade) {
     summary.push('Level 1 stands on the podium slab: 2 h noncombustible over the parkade (3.2.1.2). Parkade sprinklered below grade (3.3.5.4.(8)); stairs and elevator through 1.8 m vestibules (3.3.5.4.(1), 3.3.5.7.(4))')
     summary.push('The ramp and the parking layout are not drawn: lay them out where the design puts them')
   }
   return {
-    shape: L ? 'L' : 'bar', widthMm: W, depthMm: H, outlineMm, rects, maxTravelM,
+    shape: L ? 'L' : 'bar', widthMm: W, depthMm: H, outlineMm, rects, roofRects, maxTravelM,
+    ...(rooftopLevel !== undefined ? { rooftopLevel, doghouse } : {}),
     levels, parkadeLevels: parkade, firstWoodLevel: firstWood, walls, openings, rooms, floors, balconies, totalSuites, summary,
   }
 }

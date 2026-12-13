@@ -51,7 +51,7 @@ import { suggestLineSnap } from '../services/lineSnapInference'
 import { autoPlaceOutlets } from '../services/autoPlaceTrades'
 import { useUISettingsStore } from './useUISettingsStore'
 import { detectedOpeningsToFrame } from '../services/detectedOpenings'
-import { pitchToRatio, CEILING_TYPES, HOUSE_NAMING, MAX_PARKADE, MAX_LEVELS, MAX_WOOD, gradeLevel, type LevelNaming } from '../data/traceLayers'
+import { pitchToRatio, CEILING_TYPES, HOUSE_NAMING, MAX_PARKADE, MAX_LEVELS, MAX_WOOD, gradeLevel, isRoofLevel, type LevelNaming } from '../data/traceLayers'
 
 /** A rectangle/segment in image pixels (opposite corners or endpoints). */
 interface InferRect { x1: number; y1: number; x2: number; y2: number }
@@ -1010,6 +1010,15 @@ function computeFloorLevels(drawings: Drawing[]) {
  * How many storeys the building has above grade, read off its walls: Level 1
  * to the highest storey any wall stands on. Null before Level 1 has a wall.
  */
+/** Whether a placed object stands inside the box of the walls on the roof
+ *  level: the stair that climbs into the doghouse. */
+function inRooftop(walls: ParsedWall[], o: PlacedObject, roofLevel: number): boolean {
+  const rw = walls.filter((w) => (w.level ?? 0) === roofLevel)
+  if (rw.length === 0 || o.pxX === undefined || o.pxY === undefined) return false
+  const xs = rw.flatMap((w) => [w.x1, w.x2]), ys = rw.flatMap((w) => [w.y1, w.y2])
+  return o.pxX >= Math.min(...xs) && o.pxX <= Math.max(...xs) && o.pxY >= Math.min(...ys) && o.pxY <= Math.max(...ys)
+}
+
 export function storeysOf(state: Pick<AppState, 'drawings' | 'floorplanOverlay' | 'levelNaming'>): { grade: number; top: number; storeys: number } | null {
   const d = state.drawings.find((x) => x.id === state.floorplanOverlay.drawingId) ?? state.drawings[0]
   if (!d) return null
@@ -1017,7 +1026,8 @@ export function storeysOf(state: Pick<AppState, 'drawings' | 'floorplanOverlay' 
   let top = -1
   for (const w of d.parsedWalls) {
     const lv = w.level ?? 0
-    if (lv >= g) top = Math.max(top, lv)
+    // A doghouse on the roof is not a storey (BCBC 3.2.1.1.(1)).
+    if (lv >= g && !isRoofLevel(lv, state.levelNaming)) top = Math.max(top, lv)
   }
   if (top < g) return null
   return { grade: g, top, storeys: top - g + 1 }
@@ -1774,6 +1784,36 @@ export const useAppStore = create<AppState>()(
       const isStair = (o: PlacedObject) => o.type === 'stairs'
       asOneUndo(() => {
         pushHistory()
+        // THE ROOF GOES WITH THE ROOF. A doghouse on the roof level, with its
+        // floor, roof and ceiling, and the stair that climbs into it from the
+        // top storey, sits on the new top storey. Going up it moves first, out
+        // of the way of the new storeys; going down the storeys come off first,
+        // then it comes down onto the new top.
+        const roofLv = st.levelNaming.roofLevel
+        const isRoofItem = (x: { level?: number }) => roofLv !== undefined && (x.level ?? 0) >= roofLv
+        const roofIds = new Set(st.roofAreas.filter(isRoofItem).map((r) => r.id))
+        const climbing = new Set(roofLv === undefined ? [] : st.placedObjects
+          .filter((o) => isStair(o) && (o.level ?? 0) === roofLv - 1 && inRooftop(d.parsedWalls, o, roofLv))
+          .map((o) => o.id))
+        const moveRoof = () => {
+          if (roofLv === undefined || roofLv === newTop + 1) return
+          const dr = newTop + 1 - roofLv
+          set((s) => {
+            const up = (x: { level?: number }) => { if ((x.level ?? 0) >= roofLv) x.level = (x.level ?? 0) + dr }
+            for (const dd of s.drawings) dd.parsedWalls.forEach(up)
+            for (const o of s.placedObjects) {
+              if (climbing.has(o.id)) o.level = newTop
+              else up(o)
+            }
+            s.floorsAreas.forEach(up)
+            s.roofAreas.forEach(up)
+            s.roomCeilings.forEach(up)
+            s.levelNaming.roofLevel = newTop + 1
+          })
+        }
+        /** The new top storey's stair in the doghouse's bay: it now climbs to the roof. */
+        const toRoof = (o: PlacedObject) => roofLv !== undefined && isStair(o) && (o.level ?? 0) === newTop && inRooftop(d.parsedWalls, o, roofLv)
+        if (want > have.storeys) moveRoof()
         if (want > have.storeys) {
           for (let lv = top; lv < newTop; lv++) {
             const whole = lv > g
@@ -1802,17 +1842,18 @@ export const useAppStore = create<AppState>()(
           }
         } else {
           set((s) => {
-            const keep = <T extends { level?: number }>(list: T[]) => list.filter((x) => (x.level ?? 0) <= newTop)
+            const keep = <T extends { level?: number }>(list: T[]) => list.filter((x) => (x.level ?? 0) <= newTop || isRoofItem(x))
             for (const dr of s.drawings) {
-              dr.parsedWalls = dr.parsedWalls.filter((w) => (w.level ?? 0) <= newTop)
+              dr.parsedWalls = dr.parsedWalls.filter((w) => (w.level ?? 0) <= newTop || isRoofItem(w))
               // A wall that ran up through the storeys that went stops at the top.
               for (const w of dr.parsedWalls) {
                 const span = w.spanLevels ?? 1
                 if ((w.level ?? 0) + span - 1 > newTop) w.spanLevels = newTop - (w.level ?? 0) + 1
               }
             }
-            // A stair from the new top storey leads nowhere now.
-            s.placedObjects = keep(s.placedObjects).filter((o) => !(isStair(o) && (o.level ?? 0) === newTop))
+            // A stair from the new top storey leads nowhere now, but the one up
+            // to the roof.
+            s.placedObjects = keep(s.placedObjects).filter((o) => !climbing.has(o.id) && (!(isStair(o) && (o.level ?? 0) === newTop) || toRoof(o as PlacedObject)))
             s.floorsAreas = keep(s.floorsAreas)
             s.roomCeilings = keep(s.roomCeilings)
             s.balconies = keep(s.balconies)
@@ -1820,13 +1861,15 @@ export const useAppStore = create<AppState>()(
             s.electricalLines = keep(s.electricalLines)
             s.hvacLines = keep(s.hvacLines)
           })
+          moveRoof()
         }
         // The roof sits on the top storey, wherever that is now. One roof per
-        // footprint: a roof already on the new top is not doubled.
+        // footprint: a roof already on the new top is not doubled. The
+        // doghouse's roof stays on the doghouse.
         set((s) => {
           const same = (a: TracedLine, b: TracedLine) =>
             Math.abs(a.x1 - b.x1) < 2 && Math.abs(a.y1 - b.y1) < 2 && Math.abs(a.x2 - b.x2) < 2 && Math.abs(a.y2 - b.y2) < 2
-          const moving = s.roofAreas.filter((r) => (r.level ?? 0) === top || (r.level ?? 0) > newTop)
+          const moving = s.roofAreas.filter((r) => ((r.level ?? 0) === top || (r.level ?? 0) > newTop) && !roofIds.has(r.id))
           for (const r of moving) r.level = newTop
           s.roofAreas = s.roofAreas.filter((r, i, all) => !all.some((q, j) => j < i && (q.level ?? 0) === (r.level ?? 0) && same(q, r)))
         })
@@ -1842,16 +1885,19 @@ export const useAppStore = create<AppState>()(
       // Never past the storeys the app draws: the top storey in use stays.
       let top = 0
       const st = get()
-      for (const d of st.drawings) for (const w of d.parsedWalls) top = Math.max(top, (w.level ?? 0) + (w.spanLevels ?? 1) - 1)
-      for (const o of st.placedObjects) top = Math.max(top, o.level ?? 0)
-      for (const a of [...st.floorsAreas, ...st.roofAreas]) top = Math.max(top, a.level ?? 0)
+      // The roof level is not a storey: it moves with the rest.
+      const roofLv = st.levelNaming.roofLevel
+      const storey = (lv: number) => roofLv === undefined || lv < roofLv
+      for (const d of st.drawings) for (const w of d.parsedWalls) if (storey(w.level ?? 0)) top = Math.max(top, (w.level ?? 0) + (w.spanLevels ?? 1) - 1)
+      for (const o of st.placedObjects) if (storey(o.level ?? 0)) top = Math.max(top, o.level ?? 0)
+      for (const a of [...st.floorsAreas, ...st.roofAreas]) if (storey(a.level ?? 0)) top = Math.max(top, a.level ?? 0)
       const room = MAX_LEVELS - 1 - top + was
       const want = Math.max(0, Math.min(MAX_PARKADE, room, Math.round(n)))
       const delta = want - was
       if (delta === 0) return
       pushHistory()
       set((s) => {
-        s.levelNaming = { belowGrade: want, style: 'levels' }
+        s.levelNaming = { belowGrade: want, style: 'levels', ...(roofLv !== undefined ? { roofLevel: roofLv + delta } : {}) }
         // Every storey moves by the same amount, so each keeps its name. The
         // deepest levels go when parkade levels are taken away.
         const shift = <T extends { level?: number }>(list: T[]): T[] => {
@@ -1905,7 +1951,7 @@ export const useAppStore = create<AppState>()(
       })
       // The storey being worked on keeps its name too.
       const ls = useFloorplanLocalStore.getState()
-      const mv = (l: number) => Math.max(0, Math.min(MAX_LEVELS - 1, l + delta))
+      const mv = (l: number) => Math.max(0, Math.min(MAX_LEVELS, l + delta))
       useFloorplanLocalStore.setState({
         activeLevel: mv(ls.activeLevel),
         isolatedFloor: ls.isolatedFloor == null ? null : mv(ls.isolatedFloor),
@@ -3528,6 +3574,7 @@ export const useAppStore = create<AppState>()(
           hoistway: { framing: 'wood-2x6', role: 'interior-bearing', rated: '1 h elevator hoistway, as the 1 h floors (BCBC 3.5.3.1, Table 3.5.3.1); STC 55 next to a suite (5.8.1.1.(2))' },
           service: { framing: 'wood-2x6', role: 'interior-non-bearing', rated: '1 h electrical room, where its equipment must be in a service room (BCBC 3.6.2.1.(6))' },
           shell: { framing: apt.woodWallTypeKey, role: 'exterior-bearing' },
+          rooftop: { framing: apt.woodWallTypeKey, role: 'exterior-bearing' },
           'suite-separation': { framing: 'wood-2x6', role: 'interior-bearing', rated: '1 h fire separation (BCBC 3.3.4.2)' },
           'exit-separation': { framing: 'wood-2x6', role: 'interior-bearing', rated: '1 h exit separation (BCBC 3.4.4.1)' },
           corridor: { framing: 'wood-2x6', role: 'interior-bearing', rated: '1 h corridor separation (BCBC 3.3.4.2)' },
@@ -3539,7 +3586,9 @@ export const useAppStore = create<AppState>()(
           // The drawn project is the deepest level's outside walls: cast
           // foundation walls under a parkade, Level 1's wood shell without one.
           // Every storey is named as the drawing set names it: P2, P1, Level 1.
-          s.levelNaming = { belowGrade: plan.parkadeLevels, style: 'levels' }
+          // The roof level, where the doghouse stands, is named Roof and is not
+          // counted as a storey.
+          s.levelNaming = { belowGrade: plan.parkadeLevels, style: 'levels', ...(plan.rooftopLevel !== undefined ? { roofLevel: plan.rooftopLevel } : {}) }
           for (const w of plan.walls) {
             const f = FRAMING[w.kind]
             d.parsedWalls.push({
@@ -3642,12 +3691,22 @@ export const useAppStore = create<AppState>()(
           const roof = b.roof
           set((s) => {
             s.roofAreas = s.roofAreas.filter((r) => !r.id.startsWith('auto-'))
-            // One roof area per wing: a bar is one, an L two.
-            plan.rects.forEach((r, i) => s.roofAreas.push({
+            // One roof area per wing (a bar is one, an L two), less the
+            // doghouse's bay, which has its own roof on the roof level.
+            const mains = plan.roofRects ?? plan.rects
+            mains.forEach((r, i) => s.roofAreas.push({
               id: `roof-described-${stamp}-apt${i ? `-${i}` : ''}`,
               x1: px(r.x1, 'x'), y1: px(r.y1, 'y'), x2: px(r.x2, 'x'), y2: px(r.y2, 'y'),
               elementType: roof.element, size: roof.pitch, material: '', level: plan.levels - 1,
             } as TracedLine))
+            if (plan.doghouse && plan.rooftopLevel !== undefined) {
+              const r = plan.doghouse
+              s.roofAreas.push({
+                id: `roof-described-${stamp}-doghouse`,
+                x1: px(r.x1, 'x'), y1: px(r.y1, 'y'), x2: px(r.x2, 'x'), y2: px(r.y2, 'y'),
+                elementType: roof.element, size: roof.pitch, material: '', level: plan.rooftopLevel,
+              } as TracedLine)
+            }
           })
         }
         get().putCeilingOn()
