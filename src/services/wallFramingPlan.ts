@@ -349,7 +349,8 @@ export function planWalls(input: WallPlanInput): PlannedWall[] {
         length,
         height: wallHeightM(wall, input.ceilingM, input.storeyM),
         thickness: thicknessM,
-        spacingM,
+        // A wall with its own spacing frames at it; the rest at the job's.
+        spacingM: wall.studSpacingIn ? wall.studSpacingIn * 0.0254 : spacingM,
         material: spec ? spec.material : input.framingMaterial,
         heavyDuty: wall.wallRole === 'exterior-bearing' || wall.wallRole === 'interior-bearing',
         steelGauge: spec?.gauge ?? input.steelGauge,

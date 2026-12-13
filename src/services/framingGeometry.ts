@@ -295,7 +295,8 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     depthWrite: opacity >= 1,
   })
   const depth = Math.max(STUD_WIDTH_M, thickness)
-  const sizeLabel = thickness >= 0.18 ? '2×8' : thickness >= 0.13 ? '2×6' : '2×4'
+  const sizeLabel = thickness >= 0.28 ? '2×12' : thickness >= 0.23 ? '2×10'
+    : thickness >= 0.18 ? '2×8' : thickness >= 0.13 ? '2×6' : '2×4'
   // EVERY MEMBER IN A WALL IS NOT A STUD.
   //
   // This label is what the hover nameplate reads out and what the takeoff
@@ -305,13 +306,15 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
   // and get one line, "2×4 wood stud × 396", which is not a list anybody can
   // order from. Naming each member costs nothing and is the whole difference
   // between a picture of a wall and a wall you can price.
-  const memberInfo = (member: string) =>
-    steel ? `${steelGauge}ga steel ${member}` : `${sizeLabel} ${member}`
-  const framingInfo = steel ? memberInfo('stud') : `${sizeLabel} wood stud`
   // The stock each member is cut from, named the way it is ordered.
   const depthIn = depth / 0.0254
   const STEEL_WEBS: Array<[number, string]> = [[1.625, '1-5/8'], [2.5, '2-1/2'], [3.625, '3-5/8'], [6, '6'], [8, '8']]
   const web = STEEL_WEBS.reduce((b, w) => (Math.abs(w[0] - depthIn) < Math.abs(b[0] - depthIn) ? w : b))[1]
+  // Steel says its web as well as its gauge: a 3-5/8" and a 6" stud of the same
+  // gauge are different members, and the plate has to say which one you pointed at.
+  const memberInfo = (member: string) =>
+    steel ? `${web}" ${steelGauge}ga steel ${member}` : `${sizeLabel} ${member}`
+  const framingInfo = steel ? memberInfo('stud') : `${sizeLabel} wood stud`
   const studStock = steel ? `${web}" ${steelGauge}ga steel stud` : sizeLabel
   const trackStock = `${web}" ${steelGauge}ga steel track`
   const add = (geo: THREE.BufferGeometry, x: number, y: number, z = 0, info: string = framingInfo, cutAs?: MemberCut) => {

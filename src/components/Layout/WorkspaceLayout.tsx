@@ -46,7 +46,7 @@ import { useAppStore } from '../../store/useAppStore'
 import { useUISettingsStore } from '../../store/useUISettingsStore'
 import { HEATING_SYSTEMS, type HeatingType } from '../../services/tradeRules'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
-import { useConfigStore, type ActiveUnit } from '../../store/useConfigStore'
+import { useConfigStore, type ActiveUnit, type StudSpacingIn } from '../../store/useConfigStore'
 import styles from './WorkspaceLayout.module.css'
 
 /** Edit rail steps. One tap = one of these, and one undo entry. */
@@ -271,7 +271,7 @@ function SettingsContent() {
 
       <CollapsibleSection id="framing" title="Framing" openId={openId} setOpenId={setOpenId}>
         <Select label="Material" val={cfg.framingMaterial} options={[{ value: 'wood', label: 'Wood' }, { value: 'steel', label: 'Steel (CFS)' }]} onChange={(v) => setCfg({ framingMaterial: v as 'wood' | 'steel' })} />
-        <Select label="Stud spacing" val={String(cfg.studSpacingIn)} options={[{ value: '16', label: '16" OC' }, { value: '24', label: '24" OC' }]} onChange={(v) => setCfg({ studSpacingIn: Number(v) as 16 | 24 })} />
+        <Select label="Stud spacing" val={String(cfg.studSpacingIn)} options={[{ value: '16', label: '16" OC' }, { value: '24', label: '24" OC' }, { value: '8', label: '8" OC' }]} onChange={(v) => setCfg({ studSpacingIn: Number(v) as StudSpacingIn })} />
         <Select label="Wall depth" val={cfg.defaultStudSize} options={[{ value: '2x4', label: '2×4 (3-1/2")' }, { value: '2x6', label: '2×6 (5-1/2")' }]} onChange={(v) => setCfg({ defaultStudSize: v as '2x4' | '2x6' })} />
         <Select label="Corner" val={cfg.cornerType} options={[{ value: 'three-stud', label: 'Three-stud' }, { value: 'california', label: 'California (2-stud)' }]} onChange={(v) => setCfg({ cornerType: v as 'three-stud' | 'california' })} />
         {/* STEEL. Its own section used to show on every wood job too: five

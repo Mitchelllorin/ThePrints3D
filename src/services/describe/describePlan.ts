@@ -28,6 +28,7 @@ import {
   type SteelWidth,
   type WallRef,
 } from './parseDescription'
+import { getMember, getWallType } from '../../data/members'
 
 const MM_PER_FT = 304.8
 const MM_PER_IN = 25.4
@@ -305,7 +306,7 @@ export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
     parkadeLevels: spec.podium === false ? 0 : spec.parkadeLevels ?? 0,
     suitesPerFloor: suitesPerFloorOf(spec) ?? 8,
     suiteRooms: spec.layout !== 'shell',
-    shellThicknessMm: (spec.studSize === '2x4' ? 3.5 : spec.studSize === '2x8' ? 7.25 : 5.5) * MM_PER_IN,
+    shellThicknessMm: wallDepthMm(spec),
     shape: aptShapeOf(spec.shape),
   })
 }
@@ -331,7 +332,7 @@ export function housePlanFor(spec: DescribeSpec): HouseLayout {
     garageCars: spec.garage?.cars ?? 0,
     garageSide: spec.garage?.side ?? 'left',
     footprint: spec.footprint,
-    shellThicknessMm: (spec.material === 'steel' ? 3.625 : spec.studSize === '2x4' ? 3.5 : spec.studSize === '2x8' ? 7.25 : 5.5) * MM_PER_IN,
+    shellThicknessMm: wallDepthMm(spec),
   })
 }
 
@@ -535,28 +536,32 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
         prompt: 'Which steel stud?',
         because: 'The stud width sets the wall thickness.',
         options: [
-          { value: '3-5/8', label: '3-5/8"' }, { value: '6', label: '6"' },
-          { value: '1-5/8', label: '1-5/8"' }, { value: '8', label: '8"' },
+          { value: '3-5/8', label: '3-5/8"' }, { value: '6', label: '6"' }, { value: '8', label: '8"' },
+          { value: '2-1/2', label: '2-1/2"' }, { value: '1-5/8', label: '1-5/8"' },
         ],
-        suggested: '3-5/8',
+        suggested: isApartment(spec) ? '6' : '3-5/8',
       }
     }
     if ((spec.studSize || spec.material === 'steel') && !spec.studSpacingIn) {
       return {
         id: 'framing-spacing', step: 'framing', kind: 'choice',
-        prompt: 'Studs at 16 or 24?',
+        prompt: 'Stud spacing?',
         because: 'Sets the stud count and where the sheathing breaks.',
-        options: [{ value: '16', label: '16" OC' }, { value: '24', label: '24" OC' }],
+        options: [{ value: '16', label: '16" OC' }, { value: '24', label: '24" OC' }, { value: '8', label: '8" OC' }],
         suggested: '16',
       }
     }
     if (spec.material !== 'steel' && !spec.studSize && spec.studSpacingIn) {
       return {
         id: 'framing-size', step: 'framing', kind: 'choice',
-        prompt: '2x4 or 2x6 walls?',
+        prompt: 'What size are the outside walls?',
         because: 'Sets the wall thickness and the plates.',
-        options: [{ value: '2x4', label: '2x4' }, { value: '2x6', label: '2x6' }, { value: '2x8', label: '2x8' }],
-        suggested: spec.buildingType && OUTBUILDING.test(spec.buildingType) ? '2x6' : '2x4',
+        options: [
+          { value: '2x4', label: '2x4' }, { value: '2x6', label: '2x6' }, { value: '2x8', label: '2x8' },
+          { value: '2x10', label: '2x10' }, { value: '2x12', label: '2x12' },
+        ],
+        // Multi-family exteriors are usually 2x8.
+        suggested: isApartment(spec) ? '2x8' : spec.buildingType && OUTBUILDING.test(spec.buildingType) ? '2x6' : '2x4',
       }
     }
     return {
@@ -565,9 +570,11 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       because: 'Sets the wall thickness, the stud count and the cut list.',
       options: [
         { value: '2x4@16', label: '2x4 @ 16' }, { value: '2x6@16', label: '2x6 @ 16' },
-        { value: '2x6@24', label: '2x6 @ 24' }, { value: 'steel3-5/8@16', label: 'Steel 3-5/8 @ 16' },
+        { value: '2x8@16', label: '2x8 @ 16' }, { value: '2x6@24', label: '2x6 @ 24' },
+        { value: 'steel3-5/8@16', label: 'Steel 3-5/8 @ 16' }, { value: 'steel6@16', label: 'Steel 6 @ 16' },
       ],
-      suggested: '2x6@16',
+      // Multi-family exteriors are usually 2x8.
+      suggested: isApartment(spec) ? '2x8@16' : '2x6@16',
       current: framingComplete(spec) ? framingValue(spec) : undefined,
     }
   }
@@ -689,15 +696,15 @@ export function answerQuestion(spec: DescribeSpec, id: string, value: string): D
       return next
     }
     case 'framing': {
-      const m = /^(2x[468]|steel([\d/-]+))@(16|24)$/.exec(v)
+      const m = /^(2x(?:4|6|8|10|12)|steel([\d/-]+))@(8|16|24)$/.exec(v)
       if (!m) return next
       if (m[2]) { next.material = 'steel'; next.steelWidth = m[2] as SteelWidth; delete next.studSize }
       else { next.material = 'wood'; next.studSize = m[1] as DescribeSpec['studSize']; delete next.steelWidth }
-      next.studSpacingIn = +m[3] as 16 | 24
+      next.studSpacingIn = +m[3] as 8 | 16 | 24
       return next
     }
     case 'framing-steel': next.steelWidth = v as SteelWidth; return next
-    case 'framing-spacing': next.studSpacingIn = (+v === 24 ? 24 : 16); return next
+    case 'framing-spacing': next.studSpacingIn = (+v === 24 ? 24 : +v === 8 ? 8 : 16); return next
     case 'framing-size': next.studSize = v as DescribeSpec['studSize']; next.material = 'wood'; return next
     case 'floor': next.floor = v as FloorType; if (v !== 'joists') delete next.joistSize; return next
     case 'roof': next.roofType = v as RoofType; return next
@@ -788,7 +795,7 @@ export interface DescribeBuild {
   drawn: DrawnProjectSpec
   config: {
     ceilingHeightM?: number
-    studSpacingIn?: 16 | 24
+    studSpacingIn?: 8 | 16 | 24
     defaultStudSize?: '2x4' | '2x6'
     framingMaterial?: 'wood' | 'steel'
     steelWidth?: SteelWidth
@@ -828,9 +835,15 @@ const STANDARD: Record<OpeningKind, { type: 'door' | 'window'; subtype: string; 
   window: { type: 'window', subtype: 'Single-hung', w: 1200, h: 1200 },
 }
 
+/** The outside walls' real stud depth, mm, off the member catalogue. */
+function wallDepthMm(spec: DescribeSpec): number {
+  const t = getWallType(wallTypeKey(spec))
+  return (getMember(t?.studMemberId ?? 'sawn-2x6')?.depthIn ?? 5.5) * MM_PER_IN
+}
+
 function wallTypeKey(spec: DescribeSpec): string {
   if (spec.material === 'steel') {
-    return { '1-5/8': 'steel-1-5-8', '3-5/8': 'steel-3-5-8', '6': 'steel-6', '8': 'steel-8' }[spec.steelWidth ?? '3-5/8']
+    return { '1-5/8': 'steel-1-5-8', '2-1/2': 'steel-2-1-2', '3-5/8': 'steel-3-5-8', '6': 'steel-6', '8': 'steel-8' }[spec.steelWidth ?? '3-5/8']
   }
   return `wood-${spec.studSize ?? '2x6'}`
 }

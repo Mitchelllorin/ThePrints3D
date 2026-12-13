@@ -93,8 +93,11 @@ export const MEMBERS: readonly MemberSpec[] = [
   sawn('2×4', 1.5, 3.5, ['stud', 'plate', 'blocking', 'header', 'furring'], STUD_LENGTHS),
   sawn('2×6', 1.5, 5.5, ['stud', 'plate', 'blocking', 'header', 'joist', 'rafter', 'ledger']),
   sawn('2×8', 1.5, 7.25, ['stud', 'plate', 'blocking', 'header', 'joist', 'rafter', 'rim', 'ledger']),
-  sawn('2×10', 1.5, 9.25, ['header', 'joist', 'rafter', 'rim', 'blocking', 'ledger', 'beam']),
-  sawn('2×12', 1.5, 11.25, ['header', 'joist', 'rafter', 'rim', 'blocking', 'ledger', 'beam']),
+  // 2x10 and 2x12 frame walls too: deep exterior and tall walls on multi-family
+  // jobs, where the wall has to carry more insulation or a longer stud. Mitchell,
+  // 13 Dec 2026: every size from 2x4 to 2x12 has to be on offer for a wall.
+  sawn('2×10', 1.5, 9.25, ['stud', 'plate', 'header', 'joist', 'rafter', 'rim', 'blocking', 'ledger', 'beam']),
+  sawn('2×12', 1.5, 11.25, ['stud', 'plate', 'header', 'joist', 'rafter', 'rim', 'blocking', 'ledger', 'beam']),
   sawn('4×4', 3.5, 3.5, ['post']),
   sawn('4×6', 3.5, 5.5, ['post', 'header', 'beam']),
   sawn('6×6', 5.5, 5.5, ['post']),
@@ -242,17 +245,23 @@ export interface WallTypeSpec {
   /** The stud this wall is framed with. */
   studMemberId: string
   material: 'wood' | 'steel'
-  /** The stud-size key the framing builders read ('2x4' | '2x6' | '2x8'). */
+  /** The stud-size key the framing builders read ('2x4' … '2x12'). Steel
+   *  carries the nearest wood size; its real width is `steelWidth`. */
   studSize: string
   steelWidth?: string
   isMasonry?: boolean
 }
 
 export const WALL_TYPES: readonly WallTypeSpec[] = [
-  { key: 'wood-2x4',    label: 'Wood 2×4 (3.5")',        short: 'Wood 2×4',  studMemberId: 'sawn-2x4', material: 'wood',  studSize: '2x4' },
-  { key: 'wood-2x6',    label: 'Wood 2×6 (5.5")',        short: 'Wood 2×6',  studMemberId: 'sawn-2x6', material: 'wood',  studSize: '2x6' },
+  // Every wall size used on a multi-family job, wood and steel (Mitchell, 13 Dec
+  // 2026). Labels name the material first so wood and steel never read alike.
+  { key: 'wood-2x4',    label: 'Wood 2×4 (3-1/2")',      short: 'Wood 2×4',  studMemberId: 'sawn-2x4', material: 'wood',  studSize: '2x4' },
+  { key: 'wood-2x6',    label: 'Wood 2×6 (5-1/2")',      short: 'Wood 2×6',  studMemberId: 'sawn-2x6', material: 'wood',  studSize: '2x6' },
   { key: 'wood-2x8',    label: 'Wood 2×8 (7-1/4")',      short: 'Wood 2×8',  studMemberId: 'sawn-2x8', material: 'wood',  studSize: '2x8' },
+  { key: 'wood-2x10',   label: 'Wood 2×10 (9-1/4")',     short: 'Wood 2×10', studMemberId: 'sawn-2x10', material: 'wood', studSize: '2x10' },
+  { key: 'wood-2x12',   label: 'Wood 2×12 (11-1/4")',    short: 'Wood 2×12', studMemberId: 'sawn-2x12', material: 'wood', studSize: '2x12' },
   { key: 'steel-1-5-8', label: 'Steel 1-5/8" (furring)', short: 'Steel 1⅝"', studMemberId: 'steel-stud-1-5_8', material: 'steel', studSize: '2x4', steelWidth: '1-5/8' },
+  { key: 'steel-2-1-2', label: 'Steel 2-1/2"',           short: 'Steel 2½"', studMemberId: 'steel-stud-2-1_2', material: 'steel', studSize: '2x4', steelWidth: '2-1/2' },
   { key: 'steel-3-5-8', label: 'Steel 3-5/8"',           short: 'Steel 3⅝"', studMemberId: 'steel-stud-3-5_8', material: 'steel', studSize: '2x4', steelWidth: '3-5/8' },
   { key: 'steel-6',     label: 'Steel 6"',               short: 'Steel 6"',  studMemberId: 'steel-stud-6', material: 'steel', studSize: '2x6', steelWidth: '6' },
   { key: 'steel-8',     label: 'Steel 8" (heavy)',       short: 'Steel 8"',  studMemberId: 'steel-stud-8', material: 'steel', studSize: '2x8', steelWidth: '8' },
@@ -260,6 +269,29 @@ export const WALL_TYPES: readonly WallTypeSpec[] = [
   { key: 'concrete',    label: 'Cast concrete 8"',       short: 'Concrete',  studMemberId: 'cmu-8', material: 'wood', studSize: '2x6', isMasonry: true },
   { key: 'brick',       label: 'Brick',                  short: 'Brick',     studMemberId: 'cmu-8', material: 'wood', studSize: '2x6', isMasonry: true },
 ]
+
+/** The stud-framed wall types of one material, smallest first — for pickers
+ *  that show wood and steel as their own rows. */
+export function wallTypesOf(material: 'wood' | 'steel'): WallTypeSpec[] {
+  return WALL_TYPES.filter((t) => !t.isMasonry && t.material === material)
+}
+
+/** Block, brick or cast concrete, for pickers. */
+export function masonryWallTypes(): WallTypeSpec[] {
+  return WALL_TYPES.filter((t) => t.isMasonry)
+}
+
+/**
+ * The actual stud depth of a wall type, in metres — the wall's framed
+ * thickness. Read off the catalogue member, so a new size needs no second table.
+ * Undefined for masonry, whose thickness is its block or pour, not a stud.
+ */
+export function wallTypeDepthM(key: string | undefined): number | undefined {
+  const t = getWallType(key)
+  if (!t || t.isMasonry) return undefined
+  const m = getMember(t.studMemberId)
+  return m ? m.depthIn * IN_TO_M : undefined
+}
 
 /** Block, brick or cast concrete: no studs, its own assembly. */
 export function isMasonryFraming(key: string | undefined): boolean {

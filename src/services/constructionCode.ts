@@ -13,7 +13,10 @@ export const WALL_THICKNESS_M: Record<string, number> = {
   // wall in the app — wood-2x8 is the default exterior type — framed a quarter
   // inch too thick, and the sheathing and board on it followed.
   'wood-2x8': 0.18415,  // 7-1/4"
+  'wood-2x10': 0.23495, // 9-1/4"
+  'wood-2x12': 0.28575, // 11-1/4"
   'steel-1-5-8': 0.0413, // 1-5/8" furring channel (towers: furr out for space)
+  'steel-2-1-2': 0.0635, // 2-1/2"
   'steel-3-5-8': 0.0921, // 3-5/8"
   'steel-6': 0.1524,    // 6"
   'steel-8': 0.2032,    // 8" heavy-gauge (structural / truss-like exterior, roofs, ceilings)
@@ -423,7 +426,7 @@ export const FLASHING_UPTURN_M = 0.203
 
 export interface WallFramingSpec {
   material: 'wood' | 'steel'
-  /** Stud-size key ('2x4' | '2x6' | '2x8'). */
+  /** Stud-size key ('2x4' … '2x12'). */
   studSize: string
   /** Nominal steel web width (e.g. '3-5/8' | '6'); undefined for wood. */
   steelWidth?: string
@@ -443,6 +446,7 @@ const ROLE_GAUGE: Record<string, string> = {
   'exterior-bearing':     '16',
   'interior-bearing':     '18',
   'interior-non-bearing': '20',
+  'interior-plumbing':    '20',
   'partition':            '25',
 }
 export const DEFAULT_STEEL_GAUGE = '20'
