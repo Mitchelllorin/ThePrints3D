@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import FloorBar from './FloorBar'
 import ArenaMark from './ArenaMark'
 import { readTesterUnlock } from '../../services/testerCodes'
 import { useIsPro } from '../Pro/usePro'
@@ -755,8 +756,6 @@ export default function WorkspaceLayout() {
     () => (floorKey ? floorKey.split(',').map(Number) : []),
     [floorKey],
   )
-  const isolatedFloor = useFloorplanLocalStore((s) => s.isolatedFloor)
-  const setIsolatedFloor = useFloorplanLocalStore((s) => s.setIsolatedFloor)
   /**
    * THE NEXT STEP, ON THE PERIMETER, ONE AT A TIME.
    *
@@ -1060,8 +1059,6 @@ export default function WorkspaceLayout() {
   const [editStep, setEditStep] = useState(1)
   const activeUnit = useConfigStore((s) => s.activeUnit)
   const stepM = convertLength(editStep, activeUnit, 'mm') / 1000
-  const ghostedLevels = useFloorplanLocalStore((s) => s.ghostedLevels)
-  const toggleGhostedLevel = useFloorplanLocalStore((s) => s.toggleGhostedLevel)
 
   // Single source of truth: the chrome panels are driven by the store's
   // activePanel gate, the same gate every other overlay UI checks.
@@ -2177,53 +2174,19 @@ export default function WorkspaceLayout() {
           </div>
         )}
 
-        {/* Floor bar — the SEE-PAST LADDER for whole floors (docs/INTERACTIONS.md).
-            Fade and isolate are the same choice at different strengths and the same
-            scope (a floor), so they are one control, not two. Tapping a floor cycles
-            it:  normal → faded (15%, see past it) → isolated (others hidden) → normal.
-            Fading used to be a double-tap on a wall or floor deck, which put a
-            floor-scoped action on a component and left it undiscoverable; it lives
-            here now, beside isolate, adding no new buttons. */}
+        {/* Floor bar — one floor on its own, then one room on it (FloorBar.tsx,
+            docs/INTERACTIONS.md). Tap a floor to show it alone, hold it to fade it.
+            Shown for a one-storey building too: the floor is the way into its
+            rooms. */}
         {/* Stays hidden mid-trace on purpose — you're placing points, not
             inspecting floors, and the workspace stays clear while you tap. */}
         {/* Hidden while the EDIT RAIL is using this slot — the two share the right
             edge and take turns rather than competing for it. */}
-        {hasDrawings && !calibrationMode && !traceMode && availableFloors.length > 1
+        {hasDrawings && !calibrationMode && !traceMode && availableFloors.length > 0
           && !(editMode && selectionEdit) && (
           // More than three floors go two to a row: a 5- or 6-storey column of
           // 48px buttons ran down into the brightness slider.
-          <div className={`${styles.floorBar} ${availableFloors.length > 3 ? styles.floorBarGrid : ''}`}>
-            <span className={styles.editRailCaption}>Floor</span>
-            <button
-              className={`${styles.floorBtn} ${isolatedFloor === null && ghostedLevels.length === 0 ? styles.floorBtnActive : ''}`}
-              onClick={() => { setIsolatedFloor(null); ghostedLevels.forEach((l) => toggleGhostedLevel(l)) }}
-              aria-label="Show all floors normally"
-            >All</button>
-            {availableFloors.map((i) => {
-              const faded = ghostedLevels.includes(i)
-              const isolated = isolatedFloor === i
-              const cycle = () => {
-                if (isolated) {                       // isolated → normal
-                  setIsolatedFloor(null)
-                } else if (faded) {                   // faded → isolated
-                  toggleGhostedLevel(i)
-                  setIsolatedFloor(i)
-                } else {                              // normal → faded
-                  if (isolatedFloor !== null) setIsolatedFloor(null)
-                  toggleGhostedLevel(i)
-                }
-              }
-              return (
-                <button
-                  key={i}
-                  className={`${styles.floorBtn} ${isolated ? styles.floorBtnActive : faded ? styles.floorBtnFaded : ''}`}
-                  onClick={cycle}
-                  aria-label={`Floor ${i + 1} — ${isolated ? 'isolated, tap to show all' : faded ? 'faded, tap to isolate' : 'normal, tap to fade'}`}
-                  title={isolated ? 'Isolated · tap to show all' : faded ? 'Faded · tap to isolate' : 'Tap to fade this floor'}
-                >{i + 1}</button>
-              )
-            })}
-          </div>
+          <FloorBar floors={availableFloors} />
         )}
       </div>
 

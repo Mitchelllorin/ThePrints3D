@@ -1,0 +1,165 @@
+/**
+ * ONE FLOOR OR ONE ROOM ON SCREEN — the scene half of isolation.
+ *
+ * The floor bar picks a floor; this cuts the building down to it, swings the
+ * camera onto it, and puts a tag in each room you can tap to cut down to that
+ * room. Back out with the floor bar: the floor number goes back to the whole
+ * floor, All goes back to the whole building. The maths is in
+ * services/isolateView, where a test can reach it.
+ *
+ * WHY A CUT AND NOT MORE PER-LAYER HIDING. Each layer that draws a storey was
+ * taught to hide the others separately, and the roof, drywall, ceilings, doors,
+ * windows, balconies and trades never were. Clipping planes on the renderer cut
+ * every one of them at once, and they are the same thing a section box or a
+ * detail callout is on a drawing: a box round the part you want to look at.
+ * The per-layer hiding stays as it was; this only adds to it.
+ *
+ * Exploded, the pieces fly out past any box, so while the model is exploded the
+ * cut stands down and the per-layer hiding carries on alone.
+ */
+import { useEffect, useMemo, useRef } from 'react'
+import { useThree } from '@react-three/fiber'
+import { Html } from '@react-three/drei'
+import { applySectionCut } from './sectionCut'
+import { useAppStore } from '../../store/useAppStore'
+import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
+import { useUISettingsStore } from '../../store/useUISettingsStore'
+import { useSceneConfig } from '../../store/useSceneConfig'
+import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
+import { overlayPixelToWorld } from '../../services/wallFramingPlan'
+import { modelWalls } from '../../services/modelWalls'
+import {
+  buildingBox, floorBox, floorCut, frameBox, levelsWithWalls, roomCut, roomsOnFloor,
+  type SectionCut, type Storeys,
+} from '../../services/isolateView'
+import styles from './IsolationView.module.css'
+
+/** The walls the model stands up, and the print-to-world transform for them. */
+function useIsolationInputs() {
+  const drawings = useAppStore((s) => s.drawings)
+  const overlay = useAppStore((s) => s.floorplanOverlay)
+  const wizardInputs = useAppStore((s) => s.wizardInputs)
+  const tracedOnly = useUISettingsStore((s) => s.traceOwnWalls)
+  const ceilingM = useSceneConfig(wizardInputs).wallHeightM
+  return useMemo(() => {
+    const drawing = drawings.find((d) => d.id === overlay.drawingId) ?? drawings[0] ?? null
+    const toWorld = overlayPixelToWorld(overlay, drawing?.rasterWidth ?? 1400, drawing?.rasterHeight ?? 900)
+    const walls = modelWalls([...drawings], { tracedOnly }).map((m) => m.wall)
+    const storeys: Storeys = { ceilingM, storeyM: ceilingM + FLOOR_ASSEMBLY_H }
+    return { drawing, toWorld, walls, storeys }
+  }, [drawings, overlay, tracedOnly, ceilingM])
+}
+
+/** How far a room's cut reaches past its floor: the thickest wall round it. */
+function wallPadPx(walls: { level?: number; thickness: number }[], level: number): number {
+  let t = 0
+  for (const w of walls) if ((w.level ?? 0) === level && Number.isFinite(w.thickness)) t = Math.max(t, w.thickness)
+  return t + 2
+}
+
+export default function IsolationView() {
+  const isolatedFloor = useFloorplanLocalStore((s) => s.isolatedFloor)
+  const isolatedRoom = useFloorplanLocalStore((s) => s.isolatedRoom)
+  const traceMode = useFloorplanLocalStore((s) => s.traceMode)
+  const explodeAmount = useAppStore((s) => s.explodeAmount)
+  const setCameraPreset = useAppStore((s) => s.setCameraPreset)
+  const planView = useFloorplanLocalStore((s) => s.planView)
+  const { gl, size } = useThree()
+  const { toWorld, walls, storeys } = useIsolationInputs()
+
+  const cut: SectionCut | null = useMemo(() => {
+    if (isolatedRoom) {
+      return roomCut(isolatedRoom.rect, isolatedRoom.level, toWorld, storeys,
+        wallPadPx(walls, isolatedRoom.level), FLOOR_ASSEMBLY_H + 0.02)
+    }
+    if (isolatedFloor !== null) {
+      const levels = levelsWithWalls(walls)
+      const lowest = levels.length === 0 || isolatedFloor <= levels[0]
+      return floorCut(isolatedFloor, storeys, FLOOR_ASSEMBLY_H, lowest)
+    }
+    return null
+  }, [isolatedRoom, isolatedFloor, toWorld, storeys, walls])
+
+  // THE CUT. Off while tracing (you are drawing on the plan, it has to be all
+  // there) and while exploded (the pieces leave the box).
+  const cutting = cut !== null && !traceMode && explodeAmount < 0.01
+  useEffect(() => {
+    applySectionCut(gl, cutting && cut ? cut.planes : null)
+    return () => applySectionCut(gl, null)
+  }, [gl, cut, cutting])
+
+  // THE CAMERA. Swings onto the floor or room when you pick it, and back out
+  // to the whole building when you go back to All. Edge-triggered on what is
+  // isolated, so it never fights you while you orbit round it.
+  const key = isolatedRoom ? `room:${isolatedRoom.id}` : isolatedFloor !== null ? `floor:${isolatedFloor}` : 'all'
+  const lastKey = useRef(key)
+  useEffect(() => {
+    if (lastKey.current === key) return
+    lastKey.current = key
+    if (!size.width || !size.height || traceMode) return
+    const box = isolatedRoom
+      ? cut?.box ?? null
+      : isolatedFloor !== null
+        ? floorBox(walls, isolatedFloor, toWorld, storeys)
+        : buildingBox(walls, toWorld, storeys)
+    if (!box || !box.min.every(Number.isFinite) || !box.max.every(Number.isFinite)) return
+    const aspect = size.width / size.height
+    const mobile = typeof window !== 'undefined' && window.innerWidth < 768
+    if (planView) {
+      // Drawing flat stays flat: straight down onto the floor or room.
+      const pose = frameBox(box, aspect, 55, mobile)
+      const [tx, ty, tz] = pose.target
+      const dist = Math.hypot(pose.position[0] - tx, pose.position[1] - ty, pose.position[2] - tz)
+      setCameraPreset({ position: [tx, ty + dist, tz + 0.001], target: pose.target })
+      return
+    }
+    setCameraPreset(frameBox(box, aspect, 55, mobile))
+  }, [key, isolatedRoom, isolatedFloor, cut, walls, toWorld, storeys, size.width, size.height, traceMode, planView, setCameraPreset])
+
+  return <RoomTags />
+}
+
+/**
+ * A TAG IN EVERY ROOM of the isolated floor — tap one to cut down to it. Plain
+ * text over the model (no plate), its own 48px target. Gone while a room is
+ * already cut out, while tracing or editing (taps belong to the model then),
+ * and while exploded.
+ */
+function RoomTags() {
+  const isolatedFloor = useFloorplanLocalStore((s) => s.isolatedFloor)
+  const isolatedRoom = useFloorplanLocalStore((s) => s.isolatedRoom)
+  const setIsolatedRoom = useFloorplanLocalStore((s) => s.setIsolatedRoom)
+  const traceMode = useFloorplanLocalStore((s) => s.traceMode)
+  const editMode = useFloorplanLocalStore((s) => s.editMode)
+  const explodeAmount = useAppStore((s) => s.explodeAmount)
+  const { drawing, toWorld, walls, storeys } = useIsolationInputs()
+
+  const rooms = useMemo(() => {
+    if (isolatedFloor === null) return []
+    // Names off the print belong to the floor that print is of.
+    const named = (drawing?.floorNumber ?? 0) === isolatedFloor ? drawing?.parsedRooms ?? [] : []
+    return roomsOnFloor(walls, isolatedFloor, drawing?.scaleMmPerPx ?? null, named)
+  }, [isolatedFloor, walls, drawing])
+
+  if (isolatedFloor === null || isolatedRoom || traceMode || editMode || explodeAmount > 0.01) return null
+  const y = isolatedFloor * storeys.storeyM + 0.1
+  return (
+    <>
+      {rooms.map((r) => {
+        const p = toWorld(r.seed.x, r.seed.y)
+        // Unnamed rooms go by number alone: short tags overlap less.
+        const text = r.named ? r.label : r.label.replace(/^Room /, '')
+        return (
+          <Html key={r.id} position={[p.x, y, p.z]} center zIndexRange={[10, 10]}>
+            <button
+              type="button"
+              className={styles.roomTag}
+              onClick={() => setIsolatedRoom({ id: r.id, level: r.level, rect: r.rect, label: r.label })}
+              aria-label={`Show ${r.label} on its own`}
+            >{text}</button>
+          </Html>
+        )
+      })}
+    </>
+  )
+}
