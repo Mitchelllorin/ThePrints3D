@@ -26,7 +26,7 @@ import TutorialCoach from './TutorialCoach'
 import Logo3DBadge from './Logo3DBadge'
 import AnnotationPanel from '../Annotations/AnnotationPanel'
 import AskAI from './AskAI'
-import DescribeIt from '../Describe/DescribeIt'
+import DescribeIt, { DescribeNote } from '../Describe/DescribeIt'
 import StudioCredit from './StudioCredit'
 import { versionLabel } from '../../services/appVersion'
 import { useSelectionEdit } from '../Viewer3D/selectionEdit'
@@ -1612,6 +1612,7 @@ export default function WorkspaceLayout() {
       {askDrawerOpen && !traceMode && <AskAI />}
 
       {describeOpen && <DescribeIt onClose={() => setDescribeOpen(false)} onDrawOutline={drawIt} />}
+      {!describeOpen && !traceMode && <DescribeNote />}
 
       {/* Onboarding hint — near-invisible, only when no drawings are loaded. The
           grid itself is the drop target, so this is just a whisper + a few chips. */}

@@ -93,7 +93,10 @@ export default function DescribeIt({ onClose, onDrawOutline }: Props) {
 
   const answer = (value: string) => {
     if (!spec || !question) return
-    if (question.kind === 'draw' && value === 'draw') { build(spec); return }
+    // "Draw it last" no longer builds on the spot: that stranded the user on a
+    // bare outline with every other answer thrown away. It settles the
+    // footprint step and the General carries on; the outline is drawn at the
+    // end and everything else goes on when it is framed.
     const next = answerQuestion(spec, question.id, value)
     setSpec(next)
     if (phase === 'edit') { setPhase('summary'); setQuestion(null); return }
@@ -229,8 +232,26 @@ export default function DescribeIt({ onClose, onDrawOutline }: Props) {
       <div className={styles.actions}>
         <button className={styles.textBtn} onClick={() => setPhase('input')}>Change text</button>
         <button className={styles.textBtnStrong} onClick={() => carryOn(spec)}>
-          {missing ? `Confirm · ${missing} to ask` : 'Confirm and build'}
+          {missing ? `Confirm · ${missing} to ask` : spec.shape && spec.outlineByHand ? 'Confirm, then draw it' : 'Confirm and build'}
         </button>
+      </div>
+    </section>
+  )
+}
+
+/**
+ * What Describe it still has to say after a drawn outline was framed (a door
+ * that did not fit, say). Same bottom strip as Describe it; one OK clears it.
+ */
+export function DescribeNote() {
+  const note = useAppStore((s) => s.describeNote)
+  const clear = useAppStore((s) => s.clearDescribeNote)
+  if (!note) return null
+  return (
+    <section className={styles.dock} aria-label="Describe it">
+      <p className={styles.note}>{note}</p>
+      <div className={styles.actions}>
+        <button className={styles.textBtnStrong} onClick={clear}>OK</button>
       </div>
     </section>
   )
