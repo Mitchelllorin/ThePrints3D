@@ -37,6 +37,7 @@
  */
 import type { PlanOpening, PlanRoom } from './housePlan'
 import { MAX_BELOW_GRADE } from '../levels'
+import { footprintOutline, insetOutline, type FootprintBox, type Rect } from '../footprint'
 
 const FT = 304.8
 const IN = 25.4
@@ -57,6 +58,20 @@ export interface ApartmentProgram {
   suiteRooms: boolean
   /** Outside wall thickness, so inside walls end on the shell's centreline. */
   shellThicknessMm: number
+  /**
+   * An L, U or T building: wings of suites round a core, instead of one
+   * straight bar. Left out, the plain rectangle.
+   */
+  shape?: AptShape
+}
+
+/** The shapes a multi-family building is laid out in, other than a straight bar. */
+export type AptShape = 'L' | 'U' | 'T'
+
+/** "l shaped", "U-shape", "t shaped" to the shape; anything else (an octagon) to none. */
+export function aptShapeOf(shape?: string): AptShape | undefined {
+  const m = /^\s*([lut])(?:\s|-|$)/i.exec(shape ?? '')
+  return m ? (m[1].toUpperCase() as AptShape) : undefined
 }
 
 export type AptWallKind =
@@ -101,6 +116,13 @@ export interface ApartmentLayout {
   floors: AptFloor[]
   totalSuites: number
   summary: string[]
+  /**
+   * The boxes the building is made of, main box first, the way a drawn project
+   * takes them (see drawnProject's wings). Left out, one box widthMm x depthMm.
+   */
+  boxes?: FootprintBox[]
+  /** Where each box sits, the main box's top-left at the origin. */
+  rects?: Rect[]
 }
 
 // ─── Standard sizes ──────────────────────────────────────────────────────────
@@ -138,6 +160,7 @@ const WIN = {
 export const APT_MAX_WOOD = 6
 
 export function planApartment(p: ApartmentProgram): ApartmentLayout {
+  if (p.shape) return planShapedApartment(p, p.shape)
   const wood = Math.max(1, Math.min(APT_MAX_WOOD, Math.round(p.woodStoreys)))
   const per = Math.max(2, Math.min(40, Math.round(p.suitesPerFloor)))
   const nFront = Math.ceil(per / 2)
@@ -331,4 +354,334 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2): set the rated assembly on them',
   ]
   return { widthMm: W, depthMm: D, levels, firstWoodLevel: firstWood, belowGrade: below, walls, openings, rooms, floors, totalSuites, summary }
+}
+
+// ─── L, U and T buildings ────────────────────────────────────────────────────
+
+/**
+ * AN L, A U OR A T: WINGS ROUND A CORE.
+ *
+ * A shaped mid-rise is the same double-loaded corridor, bent. Each straight
+ * run is a WING: suites either side of the corridor, exactly as the plain bar
+ * lays them out, with an exit stair in an end bay at its far end. Where two
+ * wings meet there is a CORE, a square as deep as a wing, that the corridor
+ * turns through: the lobby on the front (the building's front door on the
+ * first wood storey), the elevator and a garbage / storage room in the two
+ * corners the corridor leaves.
+ *
+ *   L                     U                         T
+ *   | wing A | core |     | core | base | core |    | wing W | core | wing E |
+ *            | wing |     | wing |      | wing |             | stem |
+ *            |  B   |     |  L   |      |  R   |             |      |
+ *
+ * Every wing ends in an exit stair, so an L or a U has two and a T has three,
+ * and no one is ever dead-ended. Over a podium the stair cores and the elevator
+ * go down to the parkade, and the parkade levels below grade follow the
+ * building's outline.
+ *
+ * Every wing is drawn in its own frame, u along the corridor and v across it
+ * (v = 0 its front outside face), then turned and placed. Same sizes as the
+ * bar, so a suite in an L is the same 24 x 28 as one in a rectangle.
+ */
+function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLayout {
+  const wood = Math.max(1, Math.min(APT_MAX_WOOD, Math.round(p.woodStoreys)))
+  const nWings = shape === 'L' ? 2 : 3
+  // Two suites a wing at least: one each side of its corridor.
+  const per = Math.max(2 * nWings, Math.min(40, Math.round(p.suitesPerFloor)))
+  const D = 2 * SUITE_D + CORRIDOR
+  const a = SUITE_D, b = SUITE_D + CORRIDOR
+  const s = p.shellThicknessMm / 2
+  const firstWood = p.podium ? 1 : 0
+  const levels = firstWood + wood
+  const below = p.podium ? Math.max(0, Math.min(MAX_BELOW_GRADE, Math.round(p.parkadeLevels ?? 0))) : 0
+
+  type Pt = { x: number; y: number }
+  interface Wing {
+    name: string
+    suites: number
+    /** Length along the corridor. */
+    len: number
+    /** An end bay with an exit stair at u = 0, at u = len. */
+    bayStart: boolean
+    bayEnd: boolean
+    /** Local (u, v) to the sheet. */
+    at: (u: number, v: number) => Pt
+    /** True when u runs across the sheet (x), false when it runs down (y). */
+    uAlongX: boolean
+  }
+  interface Core { x: number; open: { w: boolean; e: boolean } }
+
+  const wingLen = (suites: number, bays: number) => bays * BAY + Math.ceil(suites / 2) * SUITE_W
+  // Share the suites out: the bar along the front gets the odd one.
+  const share = (n: number, k: number): number[] => {
+    const base = Math.floor(n / k)
+    return Array.from({ length: k }, (_, i) => base + (i < n % k ? 1 : 0))
+  }
+
+  const wings: Wing[] = []
+  const cores: Core[] = []
+  const rects: Rect[] = []
+  const boxes: FootprintBox[] = []
+  if (shape === 'L') {
+    const [nA, nB] = share(per, 2)
+    const LA = wingLen(nA, 1), LB = wingLen(nB, 1)
+    wings.push({ name: 'west wing', suites: nA, len: LA, bayStart: true, bayEnd: false, at: (u, v) => ({ x: u, y: v }), uAlongX: true })
+    cores.push({ x: LA, open: { w: true, e: false } })
+    // Down from the core, its front row on the outside (east) face.
+    wings.push({ name: 'south wing', suites: nB, len: LB, bayStart: false, bayEnd: true, at: (u, v) => ({ x: LA + D - v, y: D + u }), uAlongX: false })
+    rects.push({ x1: 0, y1: 0, x2: LA + D, y2: D }, { x1: LA, y1: D, x2: LA + D, y2: D + LB })
+    boxes.push({ widthMm: LA + D, depthMm: D }, { widthMm: D, depthMm: LB, attach: { side: 'bottom', offsetMm: LA } })
+  } else if (shape === 'U') {
+    const [nBase, nL, nR] = share(per, 3)
+    const L0 = wingLen(nBase, 0), LL = wingLen(nL, 1), LR = wingLen(nR, 1)
+    cores.push({ x: 0, open: { w: false, e: true } })
+    wings.push({ name: 'front wing', suites: nBase, len: L0, bayStart: false, bayEnd: false, at: (u, v) => ({ x: D + u, y: v }), uAlongX: true })
+    cores.push({ x: D + L0, open: { w: true, e: false } })
+    wings.push({ name: 'west wing', suites: nL, len: LL, bayStart: false, bayEnd: true, at: (u, v) => ({ x: v, y: D + u }), uAlongX: false })
+    wings.push({ name: 'east wing', suites: nR, len: LR, bayStart: false, bayEnd: true, at: (u, v) => ({ x: 2 * D + L0 - v, y: D + u }), uAlongX: false })
+    rects.push({ x1: 0, y1: 0, x2: 2 * D + L0, y2: D }, { x1: 0, y1: D, x2: D, y2: D + LL }, { x1: D + L0, y1: D, x2: 2 * D + L0, y2: D + LR })
+    boxes.push(
+      { widthMm: 2 * D + L0, depthMm: D },
+      { widthMm: D, depthMm: LL, attach: { side: 'bottom', offsetMm: 0 } },
+      { widthMm: D, depthMm: LR, attach: { side: 'bottom', offsetMm: D + L0 } },
+    )
+  } else {
+    const [nW, nE, nS] = share(per, 3)
+    const LW = wingLen(nW, 1), LE = wingLen(nE, 1), LS = wingLen(nS, 1)
+    wings.push({ name: 'west wing', suites: nW, len: LW, bayStart: true, bayEnd: false, at: (u, v) => ({ x: u, y: v }), uAlongX: true })
+    cores.push({ x: LW, open: { w: true, e: true } })
+    wings.push({ name: 'east wing', suites: nE, len: LE, bayStart: false, bayEnd: true, at: (u, v) => ({ x: LW + D + u, y: v }), uAlongX: true })
+    wings.push({ name: 'south wing', suites: nS, len: LS, bayStart: false, bayEnd: true, at: (u, v) => ({ x: LW + v, y: D + u }), uAlongX: false })
+    rects.push({ x1: 0, y1: 0, x2: LW + D + LE, y2: D }, { x1: LW, y1: D, x2: LW + D, y2: D + LS })
+    boxes.push({ widthMm: LW + D + LE, depthMm: D }, { widthMm: D, depthMm: LS, attach: { side: 'bottom', offsetMm: LW } })
+  }
+  const W = Math.max(...rects.map((r) => r.x2))
+  const Dtot = Math.max(...rects.map((r) => r.y2))
+  // The shell's centreline, all the way round.
+  const shellLine = insetOutline(footprintOutline(rects), s)
+
+  const walls: AptWall[] = []
+  const openings: PlanOpening[] = []
+  const rooms: PlanRoom[] = []
+  const floors: AptFloor[] = []
+  const OUT = 1000
+
+  // ── Pieces in a wing's own frame. ──
+  const along = (w: Wing, l: 'x' | 'y'): 'x' | 'y' => (l === 'x') === w.uAlongX ? 'x' : 'y'
+  const wWall = (w: Wing, u1: number, v1: number, u2: number, v2: number, level: number, kind: AptWallKind) => {
+    const A = w.at(u1, v1), B = w.at(u2, v2)
+    walls.push({ x1: A.x, y1: A.y, x2: B.x, y2: B.y, level, kind })
+  }
+  const wRect = (w: Wing, u1: number, v1: number, u2: number, v2: number) => {
+    const A = w.at(u1, v1), B = w.at(u2, v2)
+    return { x1: Math.min(A.x, B.x), y1: Math.min(A.y, B.y), x2: Math.max(A.x, B.x), y2: Math.max(A.y, B.y) }
+  }
+  const wDoor = (w: Wing, u: number, v: number, l: 'x' | 'y', level: number, d: { w: number; h: number }, label: string,
+    subtype = 'Hinged Single', exterior = false, into?: [number, number], hinge?: [number, number]) => {
+    const P = w.at(u, v)
+    openings.push({
+      type: 'door', subtype, label, x: P.x, y: P.y, along: along(w, l), widthMm: d.w, heightMm: d.h, level,
+      ...(exterior ? { exterior: true } : {}),
+      ...(into ? { swingInto: w.at(into[0], into[1]) } : {}),
+      ...(hinge ? { hingeNear: w.at(hinge[0], hinge[1]) } : {}),
+    })
+  }
+  const wWin = (w: Wing, u: number, v: number, l: 'x' | 'y', level: number, k: { w: number; h: number; sill: number }, label: string) => {
+    const P = w.at(u, v)
+    openings.push({ type: 'window', subtype: 'Single Hung', label, x: P.x, y: P.y, along: along(w, l), widthMm: k.w, heightMm: k.h, level, sillM: k.sill })
+  }
+  /** The end bays of a wing: [u from, u to, the outside end's u]. */
+  const baysOf = (w: Wing): Array<[number, number, number]> => [
+    ...(w.bayStart ? [[s, BAY, s] as [number, number, number]] : []),
+    ...(w.bayEnd ? [[w.len - BAY, w.len - s, w.len - s] as [number, number, number]] : []),
+  ]
+  const stairAt = (w: Wing, u1: number, u2: number, level: number, label: string) => {
+    const P = w.at((u1 + u2) / 2, D - STAIR_D / 2)
+    openings.push({ type: 'stairs', subtype: 'Straight', label, x: P.x, y: P.y, along: along(w, 'y'), widthMm: STAIR_W, heightMm: 0, level, runMm: STAIR_RUN })
+  }
+  /** A stair core cast in concrete, under a wing's end bay. */
+  const stairCore = (w: Wing, level: number, tag: string) => {
+    for (const [u1, u2, end] of baysOf(w)) {
+      const inner = end === s ? u2 : u1
+      wWall(w, u1, D - STAIR_D, u2, D - STAIR_D, level, 'podium')
+      wWall(w, inner, D - STAIR_D, inner, D - s, level, 'podium')
+      const cu = (u1 + u2) / 2
+      stairAt(w, u1, u2, level, `Exit stair (${w.name}${tag})`)
+      wDoor(w, cu, D - STAIR_D, 'x', level, DOOR.exit, `Exit stair door (${w.name}${tag})`, '45 min rated', false,
+        [cu, D - STAIR_D / 2], [end === s ? u1 : u2, D - STAIR_D])
+    }
+  }
+  const outsideExits = (w: Wing, level: number) => {
+    for (const [, , end] of baysOf(w)) {
+      wDoor(w, end, D - STAIR_D / 2, 'y', level, DOOR.exit, `Exit door (${w.name})`, 'Hinged Single', true,
+        [end === s ? -OUT : w.len + OUT, D - STAIR_D / 2], [end, D])
+    }
+  }
+
+  // ── The core, in sheet millimetres. ──
+  const coreLevel = (c: Core, i: number, lv: number, ground: boolean) => {
+    const x = c.x
+    // The corridor turning through it: its front wall right across, the back
+    // wall of each run that comes in from the side, and the two walls of the
+    // run that goes down to the wing below.
+    walls.push({ x1: x + a, y1: a, x2: x + b, y2: a, level: lv, kind: 'corridor' })
+    walls.push({ x1: x, y1: a, x2: x + a, y2: a, level: lv, kind: c.open.w ? 'corridor' : 'partition' })
+    walls.push({ x1: x + b, y1: a, x2: x + D, y2: a, level: lv, kind: c.open.e ? 'corridor' : 'partition' })
+    if (c.open.w) walls.push({ x1: x, y1: b, x2: x + a, y2: b, level: lv, kind: 'corridor' })
+    if (c.open.e) walls.push({ x1: x + b, y1: b, x2: x + D, y2: b, level: lv, kind: 'corridor' })
+    const topL = c.open.w ? b : a, topR = c.open.e ? b : a
+    walls.push({ x1: x + a, y1: topL, x2: x + a, y2: D, level: lv, kind: 'corridor' })
+    walls.push({ x1: x + b, y1: topR, x2: x + b, y2: D, level: lv, kind: 'corridor' })
+    // The front: the lobby on the first wood storey of the first core.
+    const lobby = i === 0 && ground
+    const front = lobby ? 'Lobby' : 'Common room'
+    rooms.push({ name: cores.length > 1 ? `${front}${lobby ? '' : ` ${i + 1}`}` : front, level: lv, x1: x, y1: 0, x2: x + D, y2: a })
+    door(x + (a + b) / 2, a, 'x', lv, DOOR.exit, `${front} door${i ? ` ${i + 1}` : ''}`, 'Hinged Single', false, { x: x + (a + b) / 2, y: a / 2 })
+    win(x + D / 4, 0, 'x', lv, WIN.living, `${front} window (west)${i ? ` ${i + 1}` : ''}`)
+    win(x + (3 * D) / 4, 0, 'x', lv, WIN.living, `${front} window (east)${i ? ` ${i + 1}` : ''}`)
+    if (lobby && !p.podium) door(x + D / 2, 0, 'x', lv, DOOR.entry, 'Front entrance', 'Hinged Double', true, { x: x + D / 2, y: -OUT })
+    // The two back corners: the elevator in the first core, storage otherwise.
+    const right = { x1: x + b, y1: topR, x2: x + D, y2: D }
+    const left = { x1: x, y1: topL, x2: x + a, y2: D }
+    if (i === 0) {
+      openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: (right.x1 + right.x2) / 2, y: (right.y1 + right.y2) / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv })
+      rooms.push({ name: 'Elevator', level: lv, ...right })
+    } else {
+      rooms.push({ name: `Storage ${i + 1}`, level: lv, ...right })
+    }
+    door(x + b, (right.y1 + D) / 2, 'y', lv, DOOR.interior, i === 0 ? 'Elevator lobby door' : `Storage door ${i + 1}`, 'Hinged Single', false,
+      { x: (right.x1 + right.x2) / 2, y: (right.y1 + D) / 2 })
+    rooms.push({ name: i === 0 ? 'Garbage / storage' : `Garbage / storage ${i + 1}`, level: lv, ...left })
+    door(x + a, (left.y1 + D) / 2, 'y', lv, DOOR.interior, i === 0 ? 'Garbage room door' : `Garbage room door ${i + 1}`, 'Hinged Single', false,
+      { x: (left.x1 + left.x2) / 2, y: (left.y1 + D) / 2 })
+  }
+  // The core and the plain bar share these.
+  function door(x: number, y: number, l: 'x' | 'y', level: number, d: { w: number; h: number }, label: string, subtype = 'Hinged Single', exterior = false, into?: Pt, hinge?: Pt) {
+    openings.push({
+      type: 'door', subtype, label, x, y, along: l, widthMm: d.w, heightMm: d.h, level,
+      ...(exterior ? { exterior: true } : {}),
+      ...(into ? { swingInto: into } : {}),
+      ...(hinge ? { hingeNear: hinge } : {}),
+    })
+  }
+  function win(x: number, y: number, l: 'x' | 'y', level: number, k: { w: number; h: number; sill: number }, label: string) {
+    openings.push({ type: 'window', subtype: 'Single Hung', label, x, y, along: l, widthMm: k.w, heightMm: k.h, level, sillM: k.sill })
+  }
+  const outline = (lv: number, kind: AptWallKind) => {
+    for (let i = 0; i < shellLine.length; i++) {
+      const A = shellLine[i], B = shellLine[(i + 1) % shellLine.length]
+      walls.push({ x1: A.x, y1: A.y, x2: B.x, y2: B.y, level: lv, kind })
+    }
+  }
+  const everyBox = (lv: number, kind: AptFloor['kind']) => {
+    for (const r of rects) floors.push({ level: lv, ...r, kind })
+  }
+
+  // ── The podium at grade: stair cores, the elevator, the doors in. ──
+  if (p.podium) {
+    everyBox(0, below > 0 ? 'suspended-slab' : 'slab')
+    for (const w of wings) { stairCore(w, 0, ', parkade'); outsideExits(w, 0) }
+    const c0 = cores[0]
+    openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: c0.x + (b + D) / 2, y: (b + D) / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: 0 })
+    door(c0.x + D / 2, 0, 'x', 0, DOOR.entry, 'Front entrance (lobby)', 'Hinged Double', true, { x: c0.x + D / 2, y: -OUT })
+    // The parkade door: in the middle of the first wing's front.
+    const w0 = wings[0]
+    wDoor(w0, w0.len / 2, 0, 'x', 0, DOOR.parkade, 'Parkade door', 'Garage', true)
+    rects.forEach((r, i) => rooms.push({ name: rects.length > 1 ? `Parkade ${i + 1}` : 'Parkade', level: 0, ...r }))
+  }
+
+  // ── Below grade: P1 down, the outline in cast concrete. ──
+  for (let k = 1; k <= below; k++) {
+    const lv = -k
+    everyBox(lv, k === below ? 'slab' : 'suspended-slab')
+    outline(lv, 'foundation')
+    for (const w of wings) stairCore(w, lv, `, P${k}`)
+    const c0 = cores[0]
+    openings.push({ type: 'elevator', subtype: '', label: `Elevator (P${k})`, x: c0.x + (b + D) / 2, y: (b + D) / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv })
+    rects.forEach((r, i) => rooms.push({ name: `Parkade P${k}${rects.length > 1 ? `.${i + 1}` : ''}`, level: lv, ...r }))
+  }
+
+  // ── Every wood storey. ──
+  for (let lv = firstWood; lv < levels; lv++) {
+    const ground = lv === firstWood
+    if (lv > 0) {
+      outline(lv, 'shell')
+      everyBox(lv, ground && p.podium ? 'suspended-slab' : 'joists')
+    } else {
+      everyBox(0, 'slab')
+    }
+    cores.forEach((c, i) => coreLevel(c, i, lv, ground))
+
+    let n = 0
+    for (const w of wings) {
+      const xL = w.bayStart ? BAY : 0
+      const xR = w.len - (w.bayEnd ? BAY : 0)
+      const nFront = Math.ceil(w.suites / 2)
+      const nBack = w.suites - nFront
+      const backW = (xR - xL) / nBack
+
+      // Corridor walls, end to end (a core end is open: the corridor turns there).
+      wWall(w, xL, a, xR, a, lv, 'corridor')
+      wWall(w, xL, b, xR, b, lv, 'corridor')
+      for (let i = 0; i <= nFront; i++) wWall(w, xL + i * SUITE_W, s, xL + i * SUITE_W, a, lv, 'suite-separation')
+      for (let i = 0; i <= nBack; i++) wWall(w, xL + i * backW, b, xL + i * backW, D - s, lv, 'suite-separation')
+
+      // End bays: the exit stair at the back, storage at the front.
+      for (const [u1, u2, end] of baysOf(w)) {
+        wWall(w, u1, D - STAIR_D, u2, D - STAIR_D, lv, 'suite-separation')
+        wWall(w, u1, LOBBY_D, u2, LOBBY_D, lv, 'partition')
+        const cu = (u1 + u2) / 2
+        wDoor(w, cu, D - STAIR_D, 'x', lv, DOOR.exit, `Exit stair door (${w.name})`, '45 min rated', false,
+          [cu, D - STAIR_D / 2], [end === s ? u1 : u2, D - STAIR_D])
+        if (lv < levels - 1) stairAt(w, u1, u2, lv, `Exit stair (${w.name})`)
+        wWin(w, cu, D, 'x', lv, WIN.stair, `Stair window (${w.name})`)
+        rooms.push({ name: `Exit stair (${w.name})`, level: lv, ...wRect(w, u1, D - STAIR_D, u2, D) })
+        rooms.push({ name: `Storage (${w.name})`, level: lv, ...wRect(w, u1, 0, u2, LOBBY_D) })
+        wDoor(w, cu, LOBBY_D, 'x', lv, DOOR.interior, `Storage door (${w.name})`, 'Hinged Single', false, [cu, LOBBY_D / 2])
+      }
+      if (ground && !p.podium) outsideExits(w, lv)
+
+      // The suites: the same 24 x 28 module as the bar, numbered right round.
+      const suite = (u1: number, u2: number, front: boolean) => {
+        n++
+        const name = `Suite ${lv + 1}${String(n).padStart(2, '0')}`
+        const outV = front ? 0 : D
+        const corrV = front ? a : b
+        const dir = front ? 1 : -1
+        rooms.push({ name, level: lv, ...wRect(w, u1, outV, u2, corrV) })
+        const entryU = u2 - BATH_W - DOOR.suite.w / 2 - 6 * IN
+        wDoor(w, entryU, corrV, 'x', lv, DOOR.suite, `${name} entry`, 'Suite Entry (20 min)', false,
+          [entryU, (outV + corrV) / 2], [u2 - BATH_W, corrV])
+        wWin(w, u1 + BED_W / 2, outV, 'x', lv, WIN.bedroom, `${name} bedroom window`)
+        wWin(w, u1 + BED_W + (u2 - u1 - BED_W) / 2, outV, 'x', lv, WIN.living, `${name} living window`)
+        if (!p.suiteRooms) return
+        const edge = front ? s : D - s
+        const bedV = edge + dir * BED_D
+        wWall(w, u1 + BED_W, edge, u1 + BED_W, bedV, lv, 'partition')
+        wWall(w, u1, bedV, u1 + BED_W, bedV, lv, 'partition')
+        const bedDoorU = u1 + BED_W - DOOR.interior.w / 2 - 6 * IN
+        wDoor(w, bedDoorU, bedV, 'x', lv, DOOR.interior, `${name} bedroom door`, 'Hinged Single', false,
+          [bedDoorU, bedV - dir * BED_D / 2], [u1 + BED_W, bedV])
+        const bathV = corrV - dir * BATH_D
+        wWall(w, u2 - BATH_W, corrV, u2 - BATH_W, bathV, lv, 'partition')
+        wWall(w, u2 - BATH_W, bathV, u2, bathV, lv, 'partition')
+        const bathDoorU = u2 - BATH_W + DOOR.bath.w / 2 + 6 * IN
+        wDoor(w, bathDoorU, bathV, 'x', lv, DOOR.bath, `${name} bath door`, 'Hinged Single', false,
+          [bathDoorU, bathV + dir * BATH_D / 2], [u2 - BATH_W, bathV])
+      }
+      for (let i = 0; i < nFront; i++) suite(xL + i * SUITE_W, xL + (i + 1) * SUITE_W, true)
+      for (let i = 0; i < nBack; i++) suite(xL + i * backW, xL + (i + 1) * backW, false)
+    }
+  }
+
+  const totalSuites = per * wood
+  const ft = (mm: number) => Math.round(mm / FT)
+  const wingText = wings.map((w) => `${w.suites} on the ${w.name}`).join(', ')
+  const summary = [
+    `${wood} wood storey${wood === 1 ? '' : 's'}${p.podium ? ' over a concrete podium (parkade)' : ''}${below ? `, ${below} parkade level${below === 1 ? '' : 's'} below grade (P1${below > 1 ? ` to P${below}` : ''})` : ''}, ${shape}-shaped, ${ft(W)}' x ${ft(Dtot)}' overall`,
+    `${per} suites a floor (${wingText}), ${totalSuites} in all; each 24' x 28' with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
+    `${ft(CORRIDOR)}' corridor turning through ${cores.length === 1 ? 'a core' : 'two cores'} with the lobby and the elevator, an exit stair at the end of every wing`,
+    'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2): set the rated assembly on them',
+  ]
+  return { widthMm: W, depthMm: Dtot, levels, firstWoodLevel: firstWood, belowGrade: below, walls, openings, rooms, floors, totalSuites, summary, boxes, rects }
 }

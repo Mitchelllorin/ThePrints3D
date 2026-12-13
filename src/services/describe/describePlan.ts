@@ -17,7 +17,7 @@
  */
 import { DRAWN_MARGIN_MM, type DrawnProjectSpec, type FloorChoice } from '../drawnProject'
 import { planHouse, type HouseLayout } from './housePlan'
-import { planApartment, type ApartmentLayout } from './apartmentPlan'
+import { planApartment, aptShapeOf, type ApartmentLayout } from './apartmentPlan'
 import {
   parseDescription,
   type DescribeSpec,
@@ -176,6 +176,12 @@ export function summarize(spec: DescribeSpec): SummaryItem[] {
   if (!house) {
     const n = storeysOf(spec)
     if (n > 1) items.push({ key: 'bldg-storeys', step: 'building', text: `${n} storeys`, filled: true })
+    // Three storeys and up, and not a shop or a barn: suites, or open floors?
+    // Asked before the footprint, because suites lay the footprint out.
+    const t = spec.buildingType ?? ''
+    if (n >= 3 && t !== 'apartment' && !OUTBUILDING.test(t) && !SHED.test(t)) {
+      items.push({ key: 'bldg-use', step: 'building', text: spec.bldgUse === 'open' ? 'Open floors, no suites' : "What's inside", filled: spec.bldgUse === 'open' })
+    }
   }
   if (spec.shape) {
     items.push({
@@ -240,6 +246,9 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
   items.push(
     { key: 'suites', step: 'building', text: per ? `${per} suites a floor` : 'Suites a floor', filled: !!per },
   )
+  // The shape is laid out, not drawn: a bar, or wings round a core.
+  const shape = aptShapeOf(spec.shape)
+  items.push({ key: 'apt-shape', step: 'building', text: shape ? `${shape}-shaped, wings round a core` : 'Straight, one corridor', filled: true })
   items.push({
     key: 'walls', step: 'walls',
     text: spec.wallHeightMm ? `Walls ${lengthText(spec.wallHeightMm, metric)}` : 'Wall height',
@@ -276,7 +285,8 @@ export function storeysOf(spec: DescribeSpec): number {
 
 /** Apartments, condos, a podium, suites: the multi-family questions. */
 export function isApartment(spec: DescribeSpec): boolean {
-  if (spec.shape) return false
+  // An L, U or T is laid out as wings round a core; any other shape is drawn by hand.
+  if (spec.shape && !aptShapeOf(spec.shape)) return false
   return spec.buildingType === 'apartment' || spec.aptStoreys !== undefined || spec.podium !== undefined
     || spec.suitesPerFloor !== undefined || spec.suitesTotal !== undefined
 }
@@ -296,6 +306,7 @@ export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
     suitesPerFloor: suitesPerFloorOf(spec) ?? 8,
     suiteRooms: spec.layout !== 'shell',
     shellThicknessMm: (spec.studSize === '2x4' ? 3.5 : spec.studSize === '2x8' ? 7.25 : 5.5) * MM_PER_IN,
+    shape: aptShapeOf(spec.shape),
   })
 }
 
@@ -393,6 +404,26 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       options: ['4', '6', '8', '10', '12', '16'].map((v) => ({ value: v, label: v })),
       suggested: '8',
       current: suitesPerFloorOf(spec) ? String(suitesPerFloorOf(spec)) : undefined,
+    }
+  }
+  if (key === 'bldg-use') {
+    return {
+      id: 'bldg-use', step: 'building', kind: 'choice',
+      prompt: "What's on each floor?",
+      because: 'Suites lays out a corridor with suites either side, exit stairs and an elevator on every floor. Open floors stands the outside walls only.',
+      options: [{ value: 'suites', label: 'Suites (apartments)' }, { value: 'open', label: 'Open floors' }],
+      suggested: 'suites',
+      current: spec.bldgUse,
+    }
+  }
+  if (key === 'apt-shape') {
+    return {
+      id: 'apt-shape', step: 'building', kind: 'choice',
+      prompt: 'What shape is the building?',
+      because: 'A straight bar has one corridor down the middle. An L, U or T is wings of suites round a core with the lobby and elevator, an exit stair at the end of every wing.',
+      options: [{ value: 'bar', label: 'Straight' }, { value: 'L', label: 'L' }, { value: 'U', label: 'U' }, { value: 'T', label: 'T' }],
+      suggested: 'bar',
+      current: aptShapeOf(spec.shape) ?? 'bar',
     }
   }
   if (key === 'layout' && isApartment(spec)) {
@@ -697,6 +728,23 @@ export function answerQuestion(spec: DescribeSpec, id: string, value: string): D
       }
       return next
     }
+    case 'bldg-use': {
+      if (v === 'open') { next.bldgUse = 'open'; return next }
+      if (v !== 'suites') return next
+      // Suites: the multi-family questions from here, the storeys carried over.
+      next.buildingType = 'apartment'
+      next.aptStoreys = Math.max(1, Math.min(6, storeysOf(spec)))
+      delete next.buildingStoreys
+      delete next.bldgUse
+      if (next.shape && aptShapeOf(next.shape)) delete next.outlineByHand
+      return next
+    }
+    case 'apt-shape': {
+      delete next.outlineByHand
+      if (v === 'L' || v === 'U' || v === 'T') next.shape = `${v.toLowerCase()} shaped`
+      else delete next.shape
+      return next
+    }
     case 'suites': { const n = +v; if (n >= 2 && n <= 40) { next.suitesPerFloor = n; delete next.suitesTotal } return next }
   }
   const cm = /^opening-count-(\d+)$/.exec(id)
@@ -915,9 +963,12 @@ function toApartmentBuild(spec: DescribeSpec): DescribeBuild {
   const plan = apartmentPlanFor(spec)
   const metric = looksMetric(spec)
   const wood = wallTypeKey(spec)
-  const name = `Apartment ${footprintText({ widthMm: plan.widthMm, depthMm: plan.depthMm }, metric)}`
+  const shape = aptShapeOf(spec.shape)
+  const name = `Apartment ${shape ? `${shape}-shaped ` : ''}${footprintText({ widthMm: plan.widthMm, depthMm: plan.depthMm }, metric)}`
+  const main = plan.boxes?.[0] ?? { widthMm: plan.widthMm, depthMm: plan.depthMm }
   const drawn: DrawnProjectSpec = {
-    widthMm: plan.widthMm, depthMm: plan.depthMm,
+    widthMm: main.widthMm, depthMm: main.depthMm,
+    ...(plan.boxes && plan.boxes.length > 1 ? { wings: plan.boxes.slice(1) } : {}),
     wallTypeKey: spec.podium === false ? wood : 'concrete',
     floor: 'slab',
     name,

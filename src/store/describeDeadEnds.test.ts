@@ -57,7 +57,8 @@ describe('Describe it: storeys are kept', () => {
   })
 
   it('stands a described rectangle up four storeys with the roof on the top one', () => {
-    const spec = answerAll(parseDescription('4 storey building 60 x 120, 10 ft walls, 2x6 at 16, slab, flat roof'))
+    // Open floors: the suites are their own job (describeSuites.test).
+    const spec = answerAll(answerQuestion(parseDescription('4 storey building 60 x 120, 10 ft walls, 2x6 at 16, slab, flat roof'), 'bldg-use', 'open'))
     const build = toBuild(spec)
     expect(build.drawOutline).toBe(false)
     expect(build.storeys).toBe(4)
@@ -70,7 +71,8 @@ describe('Describe it: storeys are kept', () => {
 
 describe('Describe it: a drawn shape is not a dead end', () => {
   it('keeps asking after "Draw it last" and holds every answer for the outline', () => {
-    let spec = parseDescription('L-shaped 4 storey apartment building')
+    // An L apartment is laid out now (describeSuites.test); an octagon is drawn.
+    let spec = parseDescription('octagon 4 storey apartment building')
     const q = nextQuestion(spec)
     expect(q?.kind).toBe('draw')
     spec = answerQuestion(spec, q!.id, 'draw')
@@ -85,7 +87,7 @@ describe('Describe it: a drawn shape is not a dead end', () => {
   })
 
   it('Frame it on the drawn outline carries it up the storeys and puts the roof on', () => {
-    const spec = answerAll(answerQuestion(parseDescription('L-shaped 4 storey building, 10 ft walls, 2x6 at 16, slab, flat roof'), 'footprint', 'draw'))
+    const spec = answerAll(answerQuestion(answerQuestion(parseDescription('L-shaped 4 storey building, 10 ft walls, 2x6 at 16, slab, flat roof'), 'bldg-use', 'open'), 'footprint', 'draw'))
     s().buildFromDescription(toBuild(spec))
     // Nothing stood yet: the user draws the outline first.
     expect(s().describePending?.storeys).toBe(4)
@@ -115,7 +117,7 @@ describe('Describe it: a drawn shape is not a dead end', () => {
   })
 
   it('a held description never lands on a different sheet', () => {
-    const spec = answerAll(answerQuestion(parseDescription('L-shaped 3 storey building, 9 ft walls, 2x4 at 16, slab, gable 4/12'), 'footprint', 'draw'))
+    const spec = answerAll(answerQuestion(answerQuestion(parseDescription('L-shaped 3 storey building, 9 ft walls, 2x4 at 16, slab, gable 4/12'), 'bldg-use', 'open'), 'footprint', 'draw'))
     s().buildFromDescription(toBuild(spec))
     expect(s().describePending).not.toBeNull()
     useAppStore.setState((st) => { st.floorplanOverlay.drawingId = 'some-other-sheet'; return st })
