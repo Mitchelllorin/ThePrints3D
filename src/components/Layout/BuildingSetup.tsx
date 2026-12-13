@@ -16,6 +16,7 @@ import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
 import { checkGroupC6Storey, PODIUM, SUITE_SEPARATION, GROUP_C_6_STOREY_ASSEMBLIES } from '../../services/bcbc/multiFamily'
 import { MAX_LEVELS, levelLabel } from '../../data/traceLayers'
+import { MAX_BELOW_GRADE } from '../../services/levels'
 import styles from './WorkspaceLayout.module.css'
 
 /** Footprint of the ground floor from its walls, m², or null without a scale. */
@@ -70,6 +71,7 @@ export default function BuildingSetup() {
     storeys: cfg.mfStoreys, heightM, buildingAreaM2: area ?? 0, sprinklered: cfg.mfSprinklered,
   }).filter((f) => area != null || !f.ref.endsWith('(d)'))
   const levels = cfg.mfStoreys + (cfg.mfPodium ? 1 : 0)
+  const below = cfg.mfPodium ? cfg.mfParkadeLevels ?? 0 : 0
   const hasWalls = useAppStore((s) => {
     const d = s.drawings.find((x) => x.id === s.floorplanOverlay.drawingId) ?? s.drawings[0]
     return (d?.parsedWalls ?? []).some((w) => (w.level ?? 0) === 0)
@@ -85,6 +87,12 @@ export default function BuildingSetup() {
       useAppStore.getState().carryWallsUp(d.id, lv)
       useAppStore.getState().carryFloorUp?.(lv)
     }
+    // And down: the podium's outside walls carried into each parkade level
+    // below grade, P1 first.
+    for (let lv = 0; lv > -below; lv--) {
+      useAppStore.getState().carryWallsUp(d.id, lv, true, lv - 1)
+      useAppStore.getState().carryFloorUp?.(lv, lv - 1)
+    }
     useFloorplanLocalStore.getState().setActiveLevel(0)
   }
 
@@ -92,6 +100,9 @@ export default function BuildingSetup() {
     <>
       <Stepper label="Wood storeys" val={cfg.mfStoreys} min={1} max={MAX_LEVELS - (cfg.mfPodium ? 1 : 0)} onChange={(v) => set({ mfStoreys: v })} />
       <Check label="Concrete podium under them" val={cfg.mfPodium} onChange={(v) => set({ mfPodium: v, mfStoreys: Math.min(cfg.mfStoreys, MAX_LEVELS - (v ? 1 : 0)) })} />
+      {cfg.mfPodium && (
+        <Stepper label="Parkade levels below grade" val={below} min={0} max={MAX_BELOW_GRADE} onChange={(v) => set({ mfParkadeLevels: v })} />
+      )}
       <Check label="Sprinklered throughout" val={cfg.mfSprinklered} onChange={(v) => set({ mfSprinklered: v })} />
       <Stepper label="Suites per floor" val={cfg.mfSuitesPerFloor} min={1} max={60} onChange={(v) => set({ mfSuitesPerFloor: v })} />
 
@@ -119,7 +130,7 @@ export default function BuildingSetup() {
       </p>
 
       <button className={styles.specBtn} onClick={setUpFloors} disabled={!hasWalls}>
-        Stack the walls up: {levelLabel(0)} to {levelLabel(levels - 1)}
+        Stack the walls up: {levelLabel(0)} to {levelLabel(levels - 1)}{below > 0 ? `, and down to P${below}` : ''}
       </button>
       {!hasWalls && <p className={styles.sectionNote}>Draw the ground floor's outside walls first; this stacks them up through every storey.</p>}
     </>

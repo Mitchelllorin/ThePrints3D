@@ -34,6 +34,9 @@
  */
 import { useAppStore } from '../store/useAppStore'
 import { useFloorplanLocalStore } from '../store/useFloorplanLocalStore'
+import { useSceneConfig } from '../store/useSceneConfig'
+import { FLOOR_ASSEMBLY_H } from './framingGeometry'
+import { lowestLevelOf } from './levels'
 
 /**
  * How far the print drops below grade once a building stands on it, in metres.
@@ -46,13 +49,20 @@ import { useFloorplanLocalStore } from '../store/useFloorplanLocalStore'
 export const PRINT_DROP_M = 1.1
 
 /**
- * The print's current vertical offset, in metres (0 or -PRINT_DROP_M).
+ * The print's current vertical offset, in metres: 0, or -PRINT_DROP_M below the
+ * lowest level (grade, or the bottom of a parkade).
  *
  * Every surface that draws on the print reads this — the print image itself and
  * the plan symbols in PlacedObjectsLayer — so the sheet and its marks can never
  * end up on different planes.
  */
 export function usePrintDrop(): number {
+  // UNDER THE PARKADE. A building with levels below grade (a parkade under a
+  // podium) would stand its P1 right where the dropped print lies; the print
+  // goes on down past the lowest level so the sheet stays clear of it.
+  const lowest = useAppStore((s) => lowestLevelOf(s))
+  const wizardInputs = useAppStore((s) => s.wizardInputs)
+  const storeyM = useSceneConfig(wizardInputs).wallHeightM + FLOOR_ASSEMBLY_H
   const modelReady = useAppStore((s) => s.model.status === 'ready')
   const traceMode = useFloorplanLocalStore((s) => s.traceMode)
   const calibrationMode = useAppStore((s) => s.floorplanOverlay.calibrationMode)
@@ -60,5 +70,5 @@ export function usePrintDrop(): number {
   // under either and the tap lands where the sheet USED to be — a stray wall,
   // or a calibration that silently sets the wrong scale.
   if (!modelReady || traceMode || calibrationMode) return 0
-  return -PRINT_DROP_M
+  return -PRINT_DROP_M + lowest * storeyM
 }

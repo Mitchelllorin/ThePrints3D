@@ -279,8 +279,12 @@ export default function FloorJoistsLayer() {
     const circ = placedObjects.filter((o) => VERTICAL_CIRCULATION.has(o.type))
     if (circ.length === 0) return map
     const cos = Math.cos(rotRad), sin = Math.sin(rotRad)
+    // The deck on grade has no shaft under it: the ground storey's, or the
+    // bottom parkade level's when the building goes below grade. Every deck
+    // over it — the podium slab and each parkade slab over another — is cut.
+    const bottom = Math.min(0, ...floorsAreas.map((a) => a.level ?? 0))
     for (const area of floorsAreas) {
-      if ((area.level ?? 0) < 1) continue   // ground deck sits on grade — no shaft below
+      if ((area.level ?? 0) <= bottom) continue
       const { lenX, lenZ, centre } = areaDims(area, pixelToWorld, imageWidth, imageHeight, overlayW, overlayD)
       const hs: FloorHole[] = []
       for (const o of circ) {

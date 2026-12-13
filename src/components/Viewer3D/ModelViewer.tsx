@@ -12,6 +12,8 @@ import '../../cinema/cinema.css'
 import { cinema } from '../../cinema/cinemaRuntime'
 import * as THREE from 'three'
 import { useAppStore } from '../../store/useAppStore'
+import { useSceneConfig } from '../../store/useSceneConfig'
+import { lowestLevelOf } from '../../services/levels'
 import { useUISettingsStore } from '../../store/useUISettingsStore'
 import { useConfigStore } from '../../store/useConfigStore'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
@@ -374,6 +376,12 @@ function IdleSpin({ controlsRef, allowed, force }: {
  */
 function CameraTether({ controlsRef }: { controlsRef: React.MutableRefObject<OrbitControlsImpl | null> }) {
   const overlay = useAppStore((s) => s.floorplanOverlay)
+  // The floor of the target: a metre under grade, or under the lowest parkade
+  // level when the building goes below grade, so P1 to P3 can be looked at.
+  const lowest = useAppStore((s) => lowestLevelOf(s))
+  const wizardInputs = useAppStore((s) => s.wizardInputs)
+  const storeyM = useSceneConfig(wizardInputs).wallHeightM + FLOOR_ASSEMBLY_DEPTH
+  const floorY = lowest * storeyM - 1
   useFrame(() => {
     const ctrl = controlsRef.current
     if (!ctrl) return
@@ -397,7 +405,7 @@ function CameraTether({ controlsRef }: { controlsRef: React.MutableRefObject<Orb
       ctrl.target.z = cz + dz * k
       clamped = true
     }
-    if (ctrl.target.y < -1) { ctrl.target.y = -1; clamped = true }
+    if (ctrl.target.y < floorY) { ctrl.target.y = floorY; clamped = true }
     else if (ctrl.target.y > 20) { ctrl.target.y = 20; clamped = true }
     // Only re-sync when we actually pulled it back, so normal orbiting keeps
     // its damping untouched and this costs nothing on a free camera.

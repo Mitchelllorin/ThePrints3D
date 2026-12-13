@@ -7,6 +7,8 @@
  * to go back up a step (from a room to its floor, from a floor to the whole
  * building). All always goes back to the whole building.
  *
+ * Levels below grade, a parkade under a podium, read P1 to P3 (services/levels).
+ *
  * HOLD A FLOOR to see past it (faded to 15%). That was the first step of a
  * three-tap cycle (normal → faded → isolated), which made the thing people want
  * most, one floor on its own, the slowest to reach. Isolating is the tap now;
@@ -14,6 +16,7 @@
  */
 import { useRef } from 'react'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
+import { levelName, levelSpoken } from '../../services/levels'
 import styles from './WorkspaceLayout.module.css'
 
 /** How long a press has to be held to fade instead of isolate. */
@@ -91,9 +94,9 @@ export default function FloorBar({ floors }: { floors: number[] }) {
               if (hold.current.fired) { hold.current.fired = false; return }
               tap(i)
             }}
-            aria-label={`Floor ${i + 1}, ${state}`}
+            aria-label={`${levelSpoken(i)}, ${state}`}
             title={isolated ? 'Tap to go back' : 'Tap to show on its own · hold to fade'}
-          >{i + 1}</button>
+          >{levelName(i)}</button>
         )
       })}
       {isolatedRoom && (
@@ -105,7 +108,7 @@ export default function FloorBar({ floors }: { floors: number[] }) {
             type="button"
             className={styles.floorBtn}
             onClick={() => setIsolatedRoom(null)}
-            aria-label={`Back to the whole of floor ${isolatedRoom.level + 1}`}
+            aria-label={`Back to the whole of ${levelSpoken(isolatedRoom.level)}`}
           >Back</button>
         </div>
       )}
