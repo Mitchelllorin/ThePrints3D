@@ -21,6 +21,7 @@ import { useUISettingsStore } from '../../store/useUISettingsStore'
 import { useConfigStore } from '../../store/useConfigStore'
 import { wallFigure, wallNameplate, wallTitle } from '../../services/nameplate'
 import { useNameplateSource } from './nameplateRegistry'
+import { useHeavyModel, useMergedDisplay } from './useMergedDisplay'
 
 
 interface WallMeshProps {
@@ -34,12 +35,14 @@ interface WallMeshProps {
   detailExplode?: boolean
   /** This is the picked wall: its plate opens to full. */
   selected: boolean
+  /** The model is too big to draw stick by stick: show this wall merged. */
+  merge: boolean
 }
 
 /** Inches to mm — stud spacing is stored as the 16 or 24 people say out loud. */
 const IN_MM = 25.4
 
-function WallMesh({ plan, opacity, storeyHeight, detailExplode, selected }: WallMeshProps) {
+function WallMesh({ plan, opacity, storeyHeight, detailExplode, selected, merge }: WallMeshProps) {
   const toggleGhostedLevel = useFloorplanLocalStore((s) => s.toggleGhostedLevel)
   const { opts, length, angle, cx, cz, level, isMasonry, masonryKind } = plan
 
@@ -93,6 +96,17 @@ function WallMesh({ plan, opacity, storeyHeight, detailExplode, selected }: Wall
   const topPlatesHidden = useUISettingsStore((s) => s.topPlatesHidden)
   useLayoutEffect(() => { applyTopPlatesHidden(framing, topPlatesHidden) }, [framing, topPlatesHidden])
 
+  // A big building is drawn a wall at a time rather than a stick at a time —
+  // see mergeForDisplay. The picked wall, and one pulled apart to show its
+  // assembly, keep every member so each one can still be pointed at.
+  const display = useMergedDisplay(
+    framing,
+    merge && !selected && !detailExplode && !isMasonry,
+    { info: `${wallTitle(plan.wall.wallRole)} wall framing`, layer: 'framing' },
+    `${memberColours}|${topPlatesHidden}`,
+    (f) => { applyMemberColours(f, memberColours); applyTopPlatesHidden(f, topPlatesHidden) },
+  )
+
   // Detail explode — spread this wall's framing members apart (plates lift, the
   // faces/layers pull out through the thickness) so you can see the assembly;
   // snaps back when off. Studs keep their place along the length.
@@ -120,7 +134,7 @@ function WallMesh({ plan, opacity, storeyHeight, detailExplode, selected }: Wall
     lengthFormat,
   }), [plan.wall.framingType, plan.wall.wallRole, length, studSpacingIn, activeUnit, lengthFormat])
   useNameplateSource(`wall:${plan.index}`, length < 0.05 || opacity === 0 ? null : {
-    object: framing,
+    object: display,
     title: wallTitle(plan.wall.wallRole),
     figure: wallFigure(fields),
     fields,
@@ -136,7 +150,7 @@ function WallMesh({ plan, opacity, storeyHeight, detailExplode, selected }: Wall
   return (
     <>
       <primitive
-        object={framing}
+        object={display}
         position={[cx, baseY, cz]}
         rotation={[0, -angle, 0]}
         onDoubleClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); toggleGhostedLevel(level) }}
@@ -169,6 +183,7 @@ export default function LiveWallsLayer() {
   // Traced walls AND detected ones, with their corners, tees, openings and
   // packs — all worked out in wallFramingPlan, where the cut list reaches it too.
   const plans = useWallPlans()
+  const heavy = useHeavyModel()
 
   // The traced walls ARE the build: instead of BuildingModel re-rendering them
   // through a different (engine) path that drops detail, the ghost walls persist
@@ -203,6 +218,7 @@ export default function LiveWallsLayer() {
           storeyHeight={storeyHeight}
           detailExplode={wallDetailExplode && i === selectedWallIndex}
           selected={plan.index === selectedWallIndex}
+          merge={heavy}
         />
       ))}
     </group>

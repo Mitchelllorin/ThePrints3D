@@ -26,6 +26,7 @@ import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { useSceneConfig } from '../../store/useSceneConfig'
 import { XRAY_OPACITY } from './editHelpers'
 import { modelWalls } from '../../services/modelWalls'
+import { useHeavyModel, useMergedDisplay } from './useMergedDisplay'
 import { buildWallEnvelope, buildWallCladding, buildVeneerSupport, FLOOR_ASSEMBLY_H, type WallOpening } from '../../services/framingGeometry'
 import {
   sheathingLayer, wrbLayer, wallMayTakeEnvelope, wallFramingSpec, renderWallThicknessM, wallHeightM,
@@ -57,9 +58,11 @@ interface SkinProps {
    *  solid skin still hanging on it. */
   ghostOpacity: number
   openings: WallOpening[]
+  /** Big model: draw each of this wall's skins as one piece. See mergeForDisplay. */
+  merge: boolean
 }
 
-function WallSkin({ wall, pixelToWorld, wallHeight, skinHeight, storeyHeight, outward, wrapVisible, wrbKind, woodSheathing, sheathe, cladding, ghostOpacity, openings }: SkinProps) {
+function WallSkin({ wall, pixelToWorld, wallHeight, skinHeight, storeyHeight, outward, wrapVisible, wrbKind, woodSheathing, sheathe, cladding, ghostOpacity, openings, merge }: SkinProps) {
   const p1 = pixelToWorld(wall.x1, wall.y1)
   const p2 = pixelToWorld(wall.x2, wall.y2)
   const dx = p2.x - p1.x
@@ -140,19 +143,24 @@ function WallSkin({ wall, pixelToWorld, wallHeight, skinHeight, storeyHeight, ou
     })
   }, [clad])
 
+  const skinShown = useMergedDisplay(skin, merge)
+  const cladShown = useMergedDisplay(clad, merge)
+  const ledgeShown = useMergedDisplay(ledge, merge)
+
   if (length < 0.05) return null
   const baseY = (wall.level ?? 0) * storeyHeight
   return (
     <>
-      {skin && <primitive object={skin} position={[cx, baseY, cz]} rotation={[0, -angle, 0]} />}
-      {clad && <primitive object={clad} position={[cx, baseY, cz]} rotation={[0, -angle, 0]} />}
-      {ledge && <primitive object={ledge} position={[cx, baseY, cz]} rotation={[0, -angle, 0]} />}
+      {skinShown && <primitive object={skinShown} position={[cx, baseY, cz]} rotation={[0, -angle, 0]} />}
+      {cladShown && <primitive object={cladShown} position={[cx, baseY, cz]} rotation={[0, -angle, 0]} />}
+      {ledgeShown && <primitive object={ledgeShown} position={[cx, baseY, cz]} rotation={[0, -angle, 0]} />}
     </>
   )
 }
 
 export default function EnvelopeLayer() {
   const drawings = useAppStore((s) => s.drawings)
+  const heavy = useHeavyModel()
   const overlay = useAppStore((s) => s.floorplanOverlay)
   const placedObjects = useAppStore((s) => s.placedObjects)
   const wizardInputs = useAppStore((s) => s.wizardInputs)
@@ -347,6 +355,7 @@ export default function EnvelopeLayer() {
             cladding={cladding}
             ghostOpacity={ghostOpacity}
             openings={openingsByWall[i]}
+            merge={heavy}
           />
         )
       })}
