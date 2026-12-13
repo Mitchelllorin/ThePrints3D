@@ -18,6 +18,7 @@
 import { DRAWN_MARGIN_MM, type DrawnProjectSpec, type FloorChoice } from '../drawnProject'
 import { planHouse, type HouseLayout } from './housePlan'
 import { planApartment, aptShapeOf, type ApartmentLayout } from './apartmentPlan'
+import { HOUSE_STYLES, applyHouseStyle, houseStyle, removeHouseStyle, type HouseStyleId } from './houseStyles'
 import {
   parseDescription,
   type DescribeSpec,
@@ -154,8 +155,9 @@ function roofComplete(spec: DescribeSpec): boolean {
 export function summarize(spec: DescribeSpec): SummaryItem[] {
   const metric = looksMetric(spec)
   const items: SummaryItem[] = []
-  if (isApartment(spec)) return summarizeApartment(spec)
+  if (isApartment(spec)) return [...styleItem(spec, false), ...summarizeApartment(spec)]
   const house = isHouse(spec)
+  items.push(...styleItem(spec, house))
   if (house) {
     items.push({ key: 'storeys', step: 'house', text: spec.storeys ? `${spec.storeys === 2 ? 'Two' : 'One'} storey` : 'Storeys', filled: !!spec.storeys })
     items.push({
@@ -224,6 +226,17 @@ export function summarize(spec: DescribeSpec): SummaryItem[] {
     items.push({ key: `opening-${i}`, step: 'openings', text: openingText(o), filled: !!o.wall && o.wall !== 'side' && o.count > 0 })
   })
   return items
+}
+
+/**
+ * The house style, first on the list: what the template built, tap to pick
+ * another or none. Shown on a house even with no style named, so a style can
+ * be picked from the summary; never asked, so it holds nothing up.
+ */
+function styleItem(spec: DescribeSpec, house: boolean): SummaryItem[] {
+  const s = houseStyle(spec.style)
+  if (!s && !house) return []
+  return [{ key: 'style', step: 'house', text: s ? `${s.label} template` : 'No house style', filled: true }]
 }
 
 /**
@@ -356,6 +369,19 @@ const WALL_OPTIONS: DescribeOption[] = [
 /** The question that fills — or edits — one item. */
 export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion | null {
   const metric = looksMetric(spec)
+  if (key === 'style') {
+    const s = houseStyle(spec.style)
+    return {
+      id: 'style', step: 'house', kind: 'choice',
+      prompt: 'Which house style?',
+      because: s
+        ? `${s.label}: ${s.frame}.${s.notDrawn ? ` Not drawn: ${s.notDrawn}.` : ''} Anything you said yourself stays as you said it.`
+        : 'A style fills in the storeys, roof, pitch and wall height a framer would expect. Anything you said yourself stays as you said it.',
+      options: [...HOUSE_STYLES.map((h) => ({ value: h.id, label: h.label })), { value: 'none', label: 'No style' }],
+      suggested: 'none',
+      current: spec.style ?? 'none',
+    }
+  }
   if (key === 'apt-storeys') {
     return {
       id: 'apt-storeys', step: 'building', kind: 'choice',
@@ -672,6 +698,22 @@ export function remainingCount(spec: DescribeSpec): number {
  * the description.
  */
 export function answerQuestion(spec: DescribeSpec, id: string, value: string): DescribeSpec {
+  if (id === 'style') {
+    const v = value.trim()
+    const bare = removeHouseStyle(spec)
+    if (v === 'none' || !houseStyle(v as HouseStyleId)) return bare
+    return applyHouseStyle(bare, v as HouseStyleId)
+  }
+  const next = answerOne(spec, id, value)
+  // An answer overrules the style: what the user set is theirs now, so a
+  // change of style later leaves it alone.
+  if (next.styleFilled) {
+    next.styleFilled = next.styleFilled.filter((k) => next[k] === spec[k])
+  }
+  return next
+}
+
+function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec {
   const next: DescribeSpec = { ...spec, openings: spec.openings.map((o) => ({ ...o })), unclear: [...spec.unclear] }
   const v = value.trim()
   switch (id) {
@@ -855,8 +897,9 @@ export function toBuild(spec: DescribeSpec): DescribeBuild {
   const fp = spec.footprint ?? { widthMm: 24 * FT, depthMm: 30 * FT }
   const drawOutline = !!spec.shape || !spec.footprint
   const floorMap: Record<FloorType, FloorChoice> = { slab: 'slab', joists: 'joists', 'i-joist': 'joists', skids: 'skids', none: 'none' }
-  const name = spec.buildingType
-    ? `${titleCase(spec.buildingType)} ${spec.footprint ? footprintText(spec.footprint, looksMetric(spec)) : ''}`.trim()
+  const kindName = houseStyle(spec.style)?.label ?? (spec.buildingType ? titleCase(spec.buildingType) : undefined)
+  const name = kindName
+    ? `${kindName} ${spec.footprint ? footprintText(spec.footprint, looksMetric(spec)) : ''}`.trim()
     : 'New project'
 
   // The sheet to draw on: never smaller than the plain Draw it sheet (40 x 30),
@@ -931,7 +974,8 @@ function toHouseBuild(spec: DescribeSpec): DescribeBuild {
   const floorMap: Record<FloorType, FloorChoice> = { slab: 'slab', joists: 'joists', 'i-joist': 'joists', skids: 'skids', none: 'none' }
   const storeys = spec.storeys ?? 1
   const metric = looksMetric(spec)
-  const name = `${titleCase(spec.buildingType && HOUSE.test(spec.buildingType) ? spec.buildingType : 'house')} ${footprintText({ widthMm: full.widthMm, depthMm: full.depthMm }, metric)}`
+  const kind = houseStyle(spec.style)?.label ?? titleCase(spec.buildingType && HOUSE.test(spec.buildingType) ? spec.buildingType : 'house')
+  const name = `${kind} ${footprintText({ widthMm: full.widthMm, depthMm: full.depthMm }, metric)}`
   const drawn: DrawnProjectSpec = {
     widthMm: full.widthMm, depthMm: full.depthMm,
     wings: full.garage ? [full.garage] : undefined,

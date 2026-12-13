@@ -68,7 +68,8 @@ describe('Describe it, a house', () => {
   it('asks the house questions first, suggests a size, and builds the plan', () => {
     let s = parseDescription('two-story three bedroom house with the garage')
     const keys = summarize(s).map((i) => i.key)
-    expect(keys.slice(0, 5)).toEqual(['storeys', 'bedrooms', 'garage', 'footprint', 'walls'])
+    // The house style row is first, never asked: a style can be picked from it.
+    expect(keys.slice(0, 6)).toEqual(['style', 'storeys', 'bedrooms', 'garage', 'footprint', 'walls'])
     expect(keys).toContain('layout')
     for (let i = 0; i < 20; i++) {
       const q = nextQuestion(s)
