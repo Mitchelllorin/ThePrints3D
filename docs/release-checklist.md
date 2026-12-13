@@ -43,7 +43,15 @@ What a merge to main does, and doesn't:
 12. **The go**, then: merge to main, and run *Build Android AAB* with the
     production track.
 
-## Build 61, 12 December 2026
+## Next build: run 65
+
+Runs 61 to 64 were built from main on 12 and 13 December (64 to production)
+before this branch was merged, so none of the work below is in them: the view
+fix, the parkade levels, L-shaped and podium buildings, the F.U.S.E. privacy
+line, and the browser viewer. Run 64 still had `FUSE_ENDPOINT` empty. The next
+build from this branch is versionCode 65; the whole checklist is run again for it.
+
+## Build 61, 12 December 2026 (not built from this branch: see above)
 
 Branch `ccr-e6b64ed4-qhu4yo`. The last build was run 60 (production, from main,
 10 December), so the next run is versionCode 61.
