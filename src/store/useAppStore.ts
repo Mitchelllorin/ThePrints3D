@@ -223,7 +223,7 @@ import {
   TYPICAL_OBJECT_FIELDS, TYPICAL_WALL_FIELDS, groupBySize, markPrefix, nextMark,
   objectShared, objectsLikeThis, sharedPatch, wallShared, wallsLikeThis,
 } from '../services/typical'
-import { spaceAlongWall, type DescribeBuild, type SheetSide } from '../services/describe/describePlan'
+import { spaceAlongWall, type DescribeBuild, type OpeningToPlace, type SheetSide } from '../services/describe/describePlan'
 import { overlayPixelToWorld } from '../services/wallFramingPlan'
 import { planRegisters, planSource, planRuns, TRADE_LINES, type Trade, type PlannedObject } from '../services/mepWorkflow'
 import { createPresetDrawing, type PresetDifficulty } from '../services/presetDrawings'
@@ -254,6 +254,16 @@ import {
  * whether they change too. Mitchell expected it to ask, and it waited for
  * someone to find TYP at the bottom of the rail.
  */
+/** What a described building still needs once its hand-drawn outline is framed. */
+export interface DescribePending {
+  drawingId: string
+  storeys: number
+  floor?: 'slab' | 'joists' | 'i-joist' | 'skids' | 'none'
+  joistElement?: string
+  roof?: { element: string; pitch: string }
+  openings: OpeningToPlace[]
+}
+
 export interface TypicalAsk {
   kind: 'object' | 'wall'
   /** The object's id, or `${drawingId}:${userIndex}` for a drawn wall. */
@@ -626,6 +636,15 @@ interface AppState {
   updateUserWall: (id: string, userIndex: number, patch: Partial<ParsedWall>) => void
   /** The open TYP. question, if a change to a door, window or wall has one. */
   typicalAsk: TypicalAsk | null
+  /**
+   * Describe it, with a shape that had to be drawn: what the description
+   * settled beyond the outline (storeys, floor, roof, doors and windows),
+   * held until the drawn outline is framed. Tied to the sheet it was made for.
+   */
+  describePending: DescribePending | null
+  /** Something Describe it has to tell the user after the outline was framed. */
+  describeNote: string | null
+  clearDescribeNote: () => void
   /** All: the others take this one's size and type and join its mark (or, if
    *  they already followed, keep it). Just this one: the others stay as they
    *  were and this one leaves the mark. One undo either way. */
@@ -749,6 +768,10 @@ interface AppState {
    *  finished asking about — framing settings, floor, openings hung, walls
    *  stood, roof on. One undo step. Returns the openings that did not fit. */
   buildFromDescription: (build: DescribeBuild) => { placed: number; unplaced: string[] }
+  /** Hang described doors and windows on the outside wall each one names. */
+  hangDescribedOpenings: (openings: OpeningToPlace[]) => { placed: number; unplaced: string[] }
+  /** Carry the ground storey's walls straight up until there are `storeys`. */
+  stackDescribedStoreys: (storeys: number) => void
   /** Run the General's electrical pass on a storey. Returns how many devices
    *  it placed, so the caller can say so. One undo step. */
   autoPlaceElectrical: (level?: number) => number
@@ -881,6 +904,18 @@ function stampWallsToFloor(d: Drawing, floor: number): void {
     return
   }
   for (const w of d.parsedWalls) w.level = (w.level ?? was) + delta
+}
+
+/**
+ * HOW MANY STOREYS THE SHELL HAS: one per sheet, or one per storey of walls
+ * stacked on a single sheet, whichever is more. A building carried up on one
+ * sheet (Describe it's "4 storey building", or a storey carried up by hand)
+ * has one sheet and walls on four levels; counting sheets alone put its roof
+ * and its only ceiling on the ground storey, inside the walls.
+ */
+function storeyCount(sheetLevels: number | undefined, walls: ParsedWall[]): number {
+  const top = walls.reduce((m, w) => Math.max(m, w.level ?? 0), 0)
+  return Math.max(1, sheetLevels ?? 1, top + 1)
 }
 
 function computeFloorLevels(drawings: Drawing[]) {
@@ -1191,6 +1226,8 @@ export const useAppStore = create<AppState>()(
     annotateMode: false,
     cameraPreset: null,
     typicalAsk: null,
+    describePending: null,
+    describeNote: null,
     productCatalog: [],
     productPlacements: [],
     placedObjects: [],
@@ -2880,7 +2917,7 @@ export const useAppStore = create<AppState>()(
       const walls = s.drawings.flatMap((d) => d.parsedWalls)
       if (walls.length === 0) return 0
 
-      const levels = Math.max(1, s.model.floorLevels?.length ?? 1)
+      const levels = storeyCount(s.model.floorLevels?.length, walls)
       const shell = deriveBuildAreas(walls, {
         levels,
         makeId: (role, level) => `auto-${role}-${level}-${genId()}`,
@@ -3336,7 +3373,22 @@ export const useAppStore = create<AppState>()(
       let placed = 0
       asOneUndo(() => {
         get().startDrawnProject(build.drawn)
-        if (build.drawOutline) return
+        if (build.drawOutline) {
+          // A shape that has to be drawn. Hold everything else the description
+          // settled for the sheet just made; Frame it applies it (standWalls).
+          const sheet = get().floorplanOverlay.drawingId
+          set((s) => {
+            s.describePending = sheet ? {
+              drawingId: sheet,
+              storeys: Math.max(1, Math.min(6, build.storeys ?? 1)),
+              floor: build.floor,
+              joistElement: build.joistElement,
+              roof: build.roof,
+              openings: build.openings,
+            } : null
+          })
+          return
+        }
         if (build.house) { placed = hangHousePlan(build); return }
         if (build.apartment) { placed = hangApartmentPlan(build); return }
 
@@ -3345,64 +3397,119 @@ export const useAppStore = create<AppState>()(
           set((s) => { for (const a of s.floorsAreas) if (a.elementType === '2x10') a.elementType = el })
         }
 
-        const st = get()
-        const drawing = st.drawings.find((d) => d.id === st.floorplanOverlay.drawingId)
-        if (drawing && build.openings.length) {
-          const mmPerPx = drawing.scaleMmPerPx ?? 10
-          const toWorld = overlayPixelToWorld(st.floorplanOverlay, drawing.rasterWidth ?? 1400, drawing.rasterHeight ?? 900)
-          const horiz = drawing.parsedWalls.filter((w) => Math.abs(w.y2 - w.y1) < 1)
-          const vert = drawing.parsedWalls.filter((w) => Math.abs(w.x2 - w.x1) < 1)
-          const pick = (list: ParsedWall[], key: (w: ParsedWall) => number, max: boolean) =>
-            list.reduce<ParsedWall | null>((a, w) => (!a || (max ? key(w) > key(a) : key(w) < key(a)) ? w : a), null)
-          const wallFor: Record<SheetSide, ParsedWall | null> = {
-            top: pick(horiz, (w) => w.y1, false),
-            bottom: pick(horiz, (w) => w.y1, true),
-            left: pick(vert, (w) => w.x1, false),
-            right: pick(vert, (w) => w.x1, true),
-          }
-          for (const side of ['top', 'bottom', 'left', 'right'] as const) {
-            const here = build.openings.filter((o) => o.side === side)
-            const wall = wallFor[side]
-            if (!here.length) continue
-            if (!wall) { unplaced.push(...here.map((o) => o.label)); continue }
-            // Run every wall the same way — left to right, top to bottom — so a
-            // door's yaw means the same thing on every side.
-            const flip = side === 'top' || side === 'bottom' ? wall.x2 < wall.x1 : wall.y2 < wall.y1
-            const ax = flip ? wall.x2 : wall.x1, ay = flip ? wall.y2 : wall.y1
-            const bx = flip ? wall.x1 : wall.x2, by = flip ? wall.y1 : wall.y2
-            const lenPx = Math.hypot(bx - ax, by - ay)
-            const lenM = (lenPx * mmPerPx) / 1000
-            const { centres, unplaced: miss } = spaceAlongWall(lenM, here.map((o) => o.widthM))
-            for (const i of miss) unplaced.push(here[i].label)
-            const a = toWorld(ax, ay), b = toWorld(bx, by)
-            const yaw = -Math.atan2(b.z - a.z, b.x - a.x)
-            here.forEach((o, i) => {
-              if (!Number.isFinite(centres[i])) return
-              const t = centres[i] / lenM
-              const pxX = ax + (bx - ax) * t, pxY = ay + (by - ay) * t
-              const { x, z } = toWorld(pxX, pxY)
-              const item = getCatalogItem(o.type)
-              const baseW = item?.defaultW ?? 0.9144, baseH = item?.defaultH ?? 2.032
-              st.addPlacedObject({
-                id: `described-${o.type}-${genId()}`,
-                type: o.type, subtype: o.subtype,
-                x, z, rotationY: yaw,
-                scaleX: o.widthM / baseW, scaleY: o.heightM / baseH, scaleZ: 1,
-                label: o.label, pxX, pxY, level: 0,
-                ...(o.type === 'door' ? { swingSide: 'in' as const } : {}),
-              })
-              placed++
-            })
-          }
-        }
+        // Openings first, on the ground storey, then the storeys above.
+        const hung = get().hangDescribedOpenings(build.openings)
+        placed += hung.placed
+        unplaced.push(...hung.unplaced)
+        get().stackDescribedStoreys(build.storeys ?? 1)
         get().standWalls()
         if (build.roof) get().putRoofOn(build.roof)
       })
       return { placed, unplaced }
     },
 
+    hangDescribedOpenings: (openings) => {
+      const unplaced: string[] = []
+      let placed = 0
+      const st = get()
+      const drawing = st.drawings.find((d) => d.id === st.floorplanOverlay.drawingId)
+      if (drawing && openings.length) {
+        const mmPerPx = drawing.scaleMmPerPx ?? 10
+        const toWorld = overlayPixelToWorld(st.floorplanOverlay, drawing.rasterWidth ?? 1400, drawing.rasterHeight ?? 900)
+        // The ground storey's walls: the storeys above stand on the same lines.
+        const ground = drawing.parsedWalls.filter((w) => (w.level ?? 0) === 0)
+        const horiz = ground.filter((w) => Math.abs(w.y2 - w.y1) < 1)
+        const vert = ground.filter((w) => Math.abs(w.x2 - w.x1) < 1)
+        const pick = (list: ParsedWall[], key: (w: ParsedWall) => number, max: boolean) =>
+          list.reduce<ParsedWall | null>((a, w) => (!a || (max ? key(w) > key(a) : key(w) < key(a)) ? w : a), null)
+        const wallFor: Record<SheetSide, ParsedWall | null> = {
+          top: pick(horiz, (w) => w.y1, false),
+          bottom: pick(horiz, (w) => w.y1, true),
+          left: pick(vert, (w) => w.x1, false),
+          right: pick(vert, (w) => w.x1, true),
+        }
+        for (const side of ['top', 'bottom', 'left', 'right'] as const) {
+          const here = openings.filter((o) => o.side === side)
+          const wall = wallFor[side]
+          if (!here.length) continue
+          if (!wall) { unplaced.push(...here.map((o) => o.label)); continue }
+          // Run every wall the same way — left to right, top to bottom — so a
+          // door's yaw means the same thing on every side.
+          const flip = side === 'top' || side === 'bottom' ? wall.x2 < wall.x1 : wall.y2 < wall.y1
+          const ax = flip ? wall.x2 : wall.x1, ay = flip ? wall.y2 : wall.y1
+          const bx = flip ? wall.x1 : wall.x2, by = flip ? wall.y1 : wall.y2
+          const lenPx = Math.hypot(bx - ax, by - ay)
+          const lenM = (lenPx * mmPerPx) / 1000
+          const { centres, unplaced: miss } = spaceAlongWall(lenM, here.map((o) => o.widthM))
+          for (const i of miss) unplaced.push(here[i].label)
+          const a = toWorld(ax, ay), b = toWorld(bx, by)
+          const yaw = -Math.atan2(b.z - a.z, b.x - a.x)
+          here.forEach((o, i) => {
+            if (!Number.isFinite(centres[i])) return
+            const t = centres[i] / lenM
+            const pxX = ax + (bx - ax) * t, pxY = ay + (by - ay) * t
+            const { x, z } = toWorld(pxX, pxY)
+            const item = getCatalogItem(o.type)
+            const baseW = item?.defaultW ?? 0.9144, baseH = item?.defaultH ?? 2.032
+            st.addPlacedObject({
+              id: `described-${o.type}-${genId()}`,
+              type: o.type, subtype: o.subtype,
+              x, z, rotationY: yaw,
+              scaleX: o.widthM / baseW, scaleY: o.heightM / baseH, scaleZ: 1,
+              label: o.label, pxX, pxY, level: 0,
+              ...(o.type === 'door' ? { swingSide: 'in' as const } : {}),
+            })
+            placed++
+          })
+        }
+      }
+      return { placed, unplaced }
+    },
+
+    stackDescribedStoreys: (storeys) => {
+      const st = get()
+      const drawing = st.drawings.find((d) => d.id === st.floorplanOverlay.drawingId) ?? st.drawings[0]
+      const n = Math.max(1, Math.min(6, Math.round(storeys)))
+      if (!drawing || n < 2) return
+      asOneUndo(() => {
+        // Every wall on the storey below goes up, not just the ones on the
+        // bounding box: an L's inside corner is outside wall too.
+        for (let lv = 0; lv < n - 1; lv++) get().carryWallsUp(drawing.id, lv, false)
+        set((s) => {
+          if (s.wizardInputs) s.wizardInputs.set1BuildingBasics = s.wizardInputs.set1BuildingBasics.replace(/\b1 floor\b/, `${n} floors`)
+        })
+      })
+    },
+
+    clearDescribeNote: () => set((s) => { s.describeNote = null }),
+
     standWalls: () => {
       asOneUndo(() => {
+        // DESCRIBE IT, FINISHED. A described building whose shape had to be
+        // drawn is held until its outline is framed; this is that moment. Hang
+        // the doors and windows it named, carry the outline up the storeys it
+        // was said to have, and (below) lay its floor and put its roof on.
+        // Without this, framing the outline framed the outline and nothing
+        // else: every other answer was thrown away.
+        const pend = get().describePending
+        let applied: DescribePending | null = null
+        if (pend) {
+          const st0 = get()
+          const sheet = st0.drawings.find((d) => d.id === pend.drawingId)
+          const ground = sheet?.parsedWalls.filter((w) => w.source === 'user' && (w.level ?? 0) === 0) ?? []
+          if (!sheet || st0.floorplanOverlay.drawingId !== pend.drawingId) {
+            set((s) => { s.describePending = null })
+          } else if (ground.length >= 3) {
+            applied = pend
+            set((s) => { s.describePending = null })
+            const hung = get().hangDescribedOpenings(pend.openings)
+            get().stackDescribedStoreys(pend.storeys)
+            if (hung.unplaced.length) {
+              const n = hung.unplaced.length
+              set((s) => { s.describeNote = `No room on the wall for: ${hung.unplaced.join(', ')}. Add ${n === 1 ? 'it' : 'them'} from Place.` })
+            }
+          }
+        }
         // INSIDE OR OUTSIDE, FROM THE WHOLE FLOOR. A wall's role is read when it
         // is drawn, but a wall drawn before the outline closed cannot know yet,
         // so read them again now the floor is done. Roles and sizes picked by
@@ -3433,6 +3540,24 @@ export const useAppStore = create<AppState>()(
         app.finishShell({ roof: false })
         app.buildForMe()
         get().finishShell({ roof: false })
+        if (applied) {
+          const done = applied
+          // The ground floor that was described, in place of the slab the
+          // shell lays by default.
+          if (done.floor === 'none') {
+            set((s) => { s.floorsAreas = s.floorsAreas.filter((a) => !(a.id.startsWith('auto-slab') && (a.level ?? 0) === 0)) })
+          } else if (done.floor === 'joists' || done.floor === 'i-joist') {
+            const el = done.joistElement ?? (done.floor === 'i-joist' ? 'I-Joist' : '2x10')
+            set((s) => {
+              for (const a of s.floorsAreas) {
+                if (!a.id.startsWith('auto-slab') || (a.level ?? 0) !== 0) continue
+                a.elementType = el; a.size = el; a.material = 'Wood'
+              }
+            })
+          }
+          if (done.roof) get().putRoofOn(done.roof)
+          get().putCeilingOn()
+        }
       })
     },
 
@@ -3454,7 +3579,7 @@ export const useAppStore = create<AppState>()(
       const walls = s.drawings.flatMap((d) => d.parsedWalls)
       if (walls.length === 0) return 0
       const shell = deriveBuildAreas(walls, {
-        levels: Math.max(1, s.model.floorLevels?.length ?? 1),
+        levels: storeyCount(s.model.floorLevels?.length, walls),
         makeId: (role, level) => `auto-${role}-${level}-${genId()}`,
         roofElement: roof?.element,
         roofPitch: roof?.pitch,

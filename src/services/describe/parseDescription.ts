@@ -68,6 +68,17 @@ export interface DescribeSpec {
    * Rectangles are all a description can build; anything else is drawn.
    */
   shape?: string
+  /**
+   * The user chose to draw that shape. The rest of the questions carry on and
+   * everything they settle is applied when the drawn outline is framed.
+   */
+  outlineByHand?: boolean
+  /**
+   * A building that is neither a house nor multi-family, said to have more
+   * than two storeys ("4 storey building"). Its shell is carried up that many
+   * storeys, each on its own deck.
+   */
+  buildingStoreys?: number
   wallHeightMm?: number
   material?: 'wood' | 'steel'
   /** Dimensional lumber stud size. */
@@ -576,10 +587,17 @@ export function parseDescription(raw: string): DescribeSpec {
     spec.storeys = 1
     if (/bungalow|ranch/.test(m[0])) spec.buildingType = spec.buildingType ?? 'house'
   })
-  r.take(/\b(\d)\s+(?:stor(?:e)?(?:y|ies|ys)|levels?)\b/, (m) => {
+  r.take(/\b(\d{1,2})\s*-?\s*(?:stor(?:e)?(?:y|ies|ys)|levels?)\b/, (m) => {
     const n = +m[1]
     if (n === 1 || n === 2) { spec.storeys = n; return }
-    note(`${m[0]} (two storeys at most from a description; add more after)`)
+    // A house is laid out on one or two storeys. Any other building stands
+    // its shell up as many storeys as were said, up to six (BCBC wood frame).
+    if (/\b(?:house|home|cabin|cottage|bungalow|ranch(?:er)?|\d\s*(?:bed(?:room)?s?|br|bdrms?))\b/.test(text)) {
+      note(`${m[0]} (a house is two storeys at most from a description; add more after)`)
+      return
+    }
+    if (n >= 3 && n <= 6) { spec.buildingStoreys = n; return }
+    note(`${m[0]} (six storeys at most from a description)`)
   })
   r.take(/\b(\d)\s*(?:bed(?:room)?s?|br|bdrms?)\b/, (m) => {
     const n = +m[1]
