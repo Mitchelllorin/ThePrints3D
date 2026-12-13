@@ -17,6 +17,7 @@ import {
 } from '../../services/describe/describePlan'
 import { listen, voiceAvailable, type Listening } from '../../services/describe/voice'
 import { useAppStore } from '../../store/useAppStore'
+import { newJob } from '../../services/currentJob'
 import styles from './DescribeIt.module.css'
 
 type Phase = 'input' | 'summary' | 'ask' | 'edit' | 'done'
@@ -72,8 +73,12 @@ export default function DescribeIt({ onClose, onDrawOutline }: Props) {
     setPhase(q ? mode : 'summary')
   }
 
-  const build = (s: DescribeSpec) => {
+  const build = async (s: DescribeSpec) => {
     const plan = toBuild(s)
+    // A described building is a new job. Building it on top of whatever was
+    // open wrote it into that saved job, and the last build's floors and doors
+    // came along with it. The open one is saved first and stays in Jobs.
+    await newJob()
     const { unplaced } = useAppStore.getState().buildFromDescription(plan)
     if (plan.drawOutline) { onDrawOutline(); onClose(); return }
     if (unplaced.length) {
@@ -88,7 +93,7 @@ export default function DescribeIt({ onClose, onDrawOutline }: Props) {
   const carryOn = (s: DescribeSpec) => {
     const q = nextQuestion(s)
     if (q) ask(q, 'ask')
-    else build(s)
+    else void build(s)
   }
 
   const answer = (value: string) => {

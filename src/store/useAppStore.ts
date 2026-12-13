@@ -2276,6 +2276,23 @@ export const useAppStore = create<AppState>()(
         // own came up wearing last night's house, print and rooms included.
         s.drawings = [drawing]
         s.selectedDrawingId = drawing.id
+        // ...and nothing built on the last job stays either. The floors, roofs,
+        // ceilings, doors, stairs and runs of whatever was on the table before
+        // used to stay where they were, so a second Describe in a session came
+        // up wearing the first one's slabs and roof, and its doors hung in air.
+        s.placedObjects = []
+        s.floorsAreas = []
+        s.roofAreas = []
+        s.roomCeilings = []
+        s.balconies = []
+        s.plumbingLines = []
+        s.electricalLines = []
+        s.hvacLines = []
+        s.circuits = []
+        s.buildResult = null
+        s.constructionDecisions = []
+        s.describePending = null
+        s.describeNote = null
         s.floorplanOverlay = {
           ...deepCopy(DEFAULT_FLOORPLAN_OVERLAY),
           drawingId: drawing.id,
@@ -3356,11 +3373,13 @@ export const useAppStore = create<AppState>()(
           const roof = b.roof
           set((s) => {
             s.roofAreas = s.roofAreas.filter((r) => !r.id.startsWith('auto-'))
-            s.roofAreas.push({
-              id: `roof-described-${stamp}-apt`,
-              x1: px(0, 'x'), y1: px(0, 'y'), x2: px(plan.widthMm, 'x'), y2: px(plan.depthMm, 'y'),
+            // One roof area a box: an L is two, not one over the whole yard.
+            const boxes = plan.rects ?? [{ x1: 0, y1: 0, x2: plan.widthMm, y2: plan.depthMm }]
+            boxes.forEach((r, i) => s.roofAreas.push({
+              id: `roof-described-${stamp}-apt${boxes.length > 1 ? `-${i}` : ''}`,
+              x1: px(r.x1, 'x'), y1: px(r.y1, 'y'), x2: px(r.x2, 'x'), y2: px(r.y2, 'y'),
               elementType: roof.element, size: roof.pitch, material: '', level: plan.levels - 1,
-            } as TracedLine)
+            } as TracedLine))
           })
         }
         get().putCeilingOn()

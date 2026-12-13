@@ -79,6 +79,12 @@ export interface DescribeSpec {
    * storeys, each on its own deck.
    */
   buildingStoreys?: number
+  /**
+   * A building of three storeys or more that is not a house: 'open' when the
+   * user said its floors stay open (no suites). Asked, because "4 storey
+   * building" on a job site nearly always means suites.
+   */
+  bldgUse?: 'open'
   wallHeightMm?: number
   material?: 'wood' | 'steel'
   /** Dimensional lumber stud size. */
@@ -376,7 +382,7 @@ export function parseDescription(raw: string): DescribeSpec {
 
   // ── 0b. A multi-family building: before the house rules, which stop at two
   // storeys, and before openings, so "suite entry doors" is not read as one. ──
-  const APT_RE = /\b(?:apartments?|condos?|condominiums?|multi\s*-?\s*family|multi\s*-?\s*res(?:idential)?|rental\s+building|walk\s*-?\s*up|mid\s*-?\s*rise|(?:four|six|eight)plex|suites?|units?\s+(?:a|per)\s+(?:floor|storey|level)|podium|parkade)\b/
+  const APT_RE = /\b(?:apartments?|condos?|condominiums?|multi\s*-?\s*family|multi\s*-?\s*res(?:idential)?|rental\s+building|walk\s*-?\s*up|mid\s*-?\s*rise|(?:four|six|eight)plex|suites?|units?\s+(?:a|per)\s+(?:floor|storey|level)|\d{1,3}\s+(?:rental\s+)?units?|podium|parkade)\b/
   if (APT_RE.test(text)) {
     spec.buildingType = spec.buildingType ?? 'apartment'
     r.take(/\b(?:apartments?|condos?|condominiums?|multi\s*-?\s*family|multi\s*-?\s*res(?:idential)?|rental\s+building|walk\s*-?\s*up|mid\s*-?\s*rise)(?:\s+(?:building|block))?\b/, () => { spec.buildingType = 'apartment' })
