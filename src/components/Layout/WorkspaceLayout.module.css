@@ -864,7 +864,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 0;
   padding: 0;
   /* No box — floats over the model. */
   background: none;
@@ -1289,11 +1289,19 @@
   font-weight: 600;
   cursor: pointer;
   /* Square-ish and centred: they stack vertically now, so a fixed width keeps
-     the column straight whether the label is "All" or "2". */
-  width: 26px;
-  padding: 3px 0;
+     the column straight whether the label is "All" or "2".
+     48px to the finger, 26px to the eye: the padding is the touch target and
+     the fill (when a floor is on) stays on the label, not a 48px block. */
+  box-sizing: border-box;
+  width: 48px;
+  height: 48px;
+  padding: 12px 11px;
+  background-clip: content-box;
   text-align: center;
   border-radius: 4px;
+  -webkit-touch-callout: none;
+  user-select: none;
+  touch-action: manipulation;
   text-shadow: var(--ink-on-model);
   transition: background 0.12s, color 0.12s;
 }
@@ -1646,6 +1654,29 @@
 }
 .floorBarGrid > :nth-child(-n + 2) {
   grid-column: 1 / -1;
+}
+.floorBarGrid > .floorRoom { grid-column: 1 / -1; }
+
+/* A room cut out of its floor: its name as a readout, and Back. Under the
+   floor numbers, same container-less language. */
+.floorRoom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 4px;
+}
+.floorRoomName {
+  max-width: 88px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  text-align: center;
+  color: #e8eef5;
+  text-shadow: var(--ink-on-model);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A ceiling light with no ceiling over it. Plain words over the model and two
