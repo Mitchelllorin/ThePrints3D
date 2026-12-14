@@ -184,6 +184,10 @@ export function stairIssues(s: StairSolution, headroomM?: number): StairIssue[] 
  * least MIN_HEADROOM_M, which is `headroom / riser` treads back from the top.
  */
 export function stairOpeningM(s: StairSolution, floorAssemblyM = 0.32): { lengthM: number; widthM: number } {
+  // A stair that doubles back has its mid landing half a storey under the
+  // floor above, which leaves well under headroom: the whole footprint, both
+  // flights and the landing, is open. The floor landing is the floor itself.
+  if (s.shape === 'switchback' || s.shape === 'u-shaped') return { ...s.footprint }
   const clearNeeded = MIN_HEADROOM_M + floorAssemblyM
   const treadsBack = Math.ceil(clearNeeded / Math.max(0.01, s.riserM))
   const lengthM = Math.min(s.footprint.lengthM, treadsBack * s.treadM)

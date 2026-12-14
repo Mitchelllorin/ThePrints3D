@@ -389,6 +389,7 @@ export default function PlacedObjectsLayer() {
             type={obj.type} w={w} h={h} d={d} color={color} subtype={obj.subtype}
             stair={{ treadM: obj.treadM, widthM: obj.stairWidthM, targetRiserM: obj.targetRiserM, landingM: obj.landingM }}
             elevator={obj.type === 'elevator' ? { storeyM: storeyHeight, ...(stops.get(obj.id) ?? { bottom: true, top: true }), show: elevatorShow } : undefined}
+            storeyM={obj.type === 'standpipe' ? storeyHeight : undefined}
           />
         )
         return (

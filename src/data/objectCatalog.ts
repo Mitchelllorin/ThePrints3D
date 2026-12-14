@@ -107,6 +107,10 @@ export const OBJECT_CATALOG: ObjectCatalogItem[] = [
   // A 5 lb ABC extinguisher on its wall bracket: one or two a floor in a
   // multi-family building, and on every parkade level.
   { type: 'fire-extinguisher', label: 'Fire Extinguisher', short: 'Extinguisher', icon: '🧯', defaultW: 0.23, defaultD: 0.18, defaultH: 0.5, color: '#dc2626' },
+  // A 6" combined sprinkler and standpipe riser in an exit stair: one length a
+  // storey, floor to floor, with its 2-1/2" fire department hose valve at the
+  // mid landing. Stacked, the lengths make one riser top to bottom.
+  { type: 'standpipe', label: 'Standpipe (6")', short: 'Standpipe', icon: '🚒', defaultW: 0.168, defaultD: 0.168, defaultH: 2.76, color: '#dc2626' },
   // ── Electrical rough-in boxes (installed first, then wired) ──
   { type: 'device-box',     label: 'Device Box (1-gang)', short: 'Dev Box',  icon: '⬛', defaultW: 0.07, defaultD: 0.06, defaultH: 0.11, color: '#64748b' },
   { type: 'junction-box',   label: 'Junction Box',        short: 'J-Box',    icon: '⬛', defaultW: 0.10, defaultD: 0.06, defaultH: 0.10, color: '#64748b' },

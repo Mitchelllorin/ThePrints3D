@@ -16,7 +16,7 @@ describe('the core and the exit stairs', () => {
   for (const g of grounds) {
     const name = g.ground ?? (g.podium ? 'concrete podium' : 'wood')
     const p = planApartment({ ...base, ...g })
-    const W = p.widthMm, D = p.depthMm
+    const W = p.widthMm
 
     it(`puts the elevator in the middle on every level (${name})`, () => {
       const lifts = p.openings.filter((o) => o.type === 'elevator')
@@ -24,21 +24,28 @@ describe('the core and the exit stairs', () => {
       for (const l of lifts) expect(Math.abs(l.x - W / 2)).toBeLessThan(W * 0.1)
     })
 
-    it(`puts one stair at each end, diagonally opposite (${name})`, () => {
+    // Mitchell, 14 Dec 2026: the stairs go the same way as the hallway that
+    // leads to them, so a stair sits at each end in the corridor's line.
+    const corridorY = (28 * FT + 34 * FT) / 2
+    it(`puts one stair at each end, in the corridor's line (${name})`, () => {
       for (let lv = -p.belowGrade; lv < p.levels - 1; lv++) {
         const st = p.openings.filter((o) => o.type === 'stairs' && o.level === lv)
         expect(st).toHaveLength(2)
         const [west, east] = [...st].sort((a, b) => a.x - b.x)
-        expect(west.x).toBeLessThan(12 * FT)
-        expect(east.x).toBeGreaterThan(W - 12 * FT)
-        expect(west.y).toBeGreaterThan(D / 2) // west at the back
-        expect(east.y).toBeLessThan(D / 2)   // east at the front
+        expect(west.x).toBeLessThan(16 * FT)
+        expect(east.x).toBeGreaterThan(W - 16 * FT)
+        for (const s of st) expect(s.y).toBeCloseTo(corridorY, 0)
       }
     })
 
     it(`casts both stair shafts in concrete on every level (${name})`, () => {
       for (let lv = -p.belowGrade; lv < p.levels; lv++) {
-        expect(p.walls.filter((w) => w.level === lv && w.kind === 'stair-core'), `level ${lv}`).toHaveLength(4)
+        const cores = p.walls.filter((w) => w.level === lv && w.kind === 'stair-core')
+        // Each shaft: its two long walls either side of the corridor's line and the wall with the door in it.
+        for (const inner of [16 * FT, W - 16 * FT]) {
+          expect(cores.some((w) => w.x1 === inner && w.x2 === inner), `level ${lv}`).toBe(true)
+        }
+        expect(cores.filter((w) => w.y1 === w.y2 && Math.abs(w.y1 - corridorY) < 6 * FT), `level ${lv}`).toHaveLength(4)
       }
       expect(p.walls.some((w) => w.kind === 'stair-core' && w.steel)).toBe(false)
     })
@@ -46,7 +53,7 @@ describe('the core and the exit stairs', () => {
     it(`keeps every gate and door clear of the stair shafts (${name})`, () => {
       const gates = p.openings.filter((o) => o.label === 'Parkade gate')
       for (const gt of gates) {
-        expect(gt.y - gt.widthMm / 2).toBeGreaterThan(22 * FT)       // past the east stair
+        expect(gt.y - gt.widthMm / 2).toBeGreaterThan(corridorY + 4.5 * FT) // past the east stair
         expect(gt.x).toBeGreaterThan(W - 1000)                        // in the east wall
       }
       // A suite separation never runs along a stair shaft's own wall.

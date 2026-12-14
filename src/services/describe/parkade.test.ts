@@ -15,7 +15,7 @@ describe('parkade levels below grade', () => {
     for (const lv of [-1, -2]) {
       expect(p.walls.filter((w) => w.level === lv && w.kind === 'foundation')).toHaveLength(4)
       // The two concrete stair shafts carried down.
-      expect(p.walls.filter((w) => w.level === lv && w.kind === 'stair-core')).toHaveLength(4)
+      expect(p.walls.filter((w) => w.level === lv && w.kind === 'stair-core')).toHaveLength(6)
       expect(p.openings.filter((o) => o.level === lv && o.type === 'stairs')).toHaveLength(2)
       expect(p.openings.filter((o) => o.level === lv && o.type === 'elevator')).toHaveLength(1)
     }

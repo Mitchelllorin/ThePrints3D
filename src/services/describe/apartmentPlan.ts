@@ -12,10 +12,13 @@
  *     the corridor and its windows on the outside wall.
  *   - The walls between suites and between a suite and the corridor are fire
  *     separations (BCBC 3.3.1.1, 3.3.4.2).
- *   - Two exit stairs, one at each end of the building and on opposite sides
- *     of the corridor (diagonally opposite), so they are as far apart as the
- *     building allows and no one is ever dead-ended. Each is a concrete shaft
- *     from the bottom of the parkade to the top floor.
+ *   - Two exit stairs, one at each end of the building, at the end of the
+ *     corridor, so they are as far apart as the building allows and no one is
+ *     ever dead-ended. Each is a concrete shaft from the bottom of the parkade
+ *     to the top floor: two flights a floor running the way the corridor
+ *     does, doubling back at a mid landing against the end wall, with a
+ *     window and the standpipe there (Mitchell, 14 Dec 2026). At grade each
+ *     lets out through a short exit passage, diagonally opposite.
  *   - The elevator in a core in the middle of the front, with everything laid
  *     out round it (Mitchell, 14 Dec 2026: "the elevator shaft should be in
  *     the center like everything's built around it ... the stairwells ... are
@@ -29,16 +32,17 @@
  *
  * THE PLAN (front at the top of the sheet, y = 0), every wood storey:
  *
- *   | lobby / | suite | suite | elev. | suite | suite |  stair  |
- *   |  entry  |-------+-------| core  |-------+-------|  (east) |
- *   |=========  corridor  =====================================    |
- *   |  stair  | suite | suite | suite | suite | suite | garbage/ |
- *   |  (west) |       |       |       |       |       | storage  |
+ *   | lobby / | suite | suite | elev. | suite | suite | storage |
+ *   |  entry  |-------+-------| core  |-------+-------|---------|
+ *   | stair  ]==========  corridor  ======================[  stair |
+ *   |---------| suite | suite | suite | suite | suite |---------|
+ *   | storage |       |       |       |       |       | storage |
  *
- * End bays hold the stairs, diagonally opposite: the west one at the back, the
- * east one at the front. The lobby (front left: the building's front door on
- * the first wood storey) and a garbage / storage room (back right) fill the
- * other two corners. Inside each suite: a bedroom on the outside wall and a
+ * End bays, 20 ft, hold the stairs, one at each end in the corridor's line:
+ * the corridor runs on to the stair door and the flights run the same way.
+ * A room either side of that last stretch: the lobby front left (the
+ * building's front door on the first storey of suites) and storage in the
+ * other three. Inside each suite: a bedroom on the outside wall and a
  * bathroom by the entry.
  *
  * Coordinates are millimetres, outside top-left corner at the origin. Walls
@@ -49,6 +53,7 @@ import { MAX_BELOW_GRADE } from '../levels'
 import { footprintOutline, insetOutline, type FootprintBox, type Rect } from '../footprint'
 import { suiteFitOut, patioOf, FIT, type Facing } from './suiteFitOut'
 import { HOISTWAY_OUTSIDE_M } from '../elevatorShaft'
+import { solveStair } from '../stairs'
 
 const FT = 304.8
 const IN = 25.4
@@ -218,6 +223,32 @@ const BAY = 12 * FT
 const STAIR_D = 22 * FT
 const STAIR_W = 44 * IN
 const STAIR_RUN = 10 * FT
+/**
+ * THE EXIT STAIRS RUN THE WAY THE CORRIDOR DOES (Mitchell, 14 Dec 2026: "they
+ * usually go the same direction as the hallway that leads to them ... each
+ * floor is two sets of stairs and a landing at that landing is the window").
+ *
+ * Each end bay of the straight bar is 20 ft. The corridor carries on 4 ft past
+ * the last suites to the stair door, straight ahead in the corridor's line,
+ * and the shaft fills the 16 ft to the end wall: two 44" flights side by side
+ * that double back, the floor landing inside the door and the mid landing
+ * against the end wall, where the window is. 9 ft across, centre to centre.
+ */
+const END_BAY = 20 * FT
+const SHAFT_L = 16 * FT
+const SHAFT_W = 9 * FT
+/** An exit stair's run, BCBC 3.4.6.8: 280 mm at the least. */
+const STAIR_TREAD = 280
+/** At grade, the exit passage from the stair out through the end wall. */
+const PASS_W = 4 * FT
+/** The storey the stairs are laid out for: an 8 ft ceiling and the floor over it. */
+const NOMINAL_STOREY_M = 2.44 + 0.32
+/** Both flights and the mid landing, end to end: the floor landing is the floor inside the door. */
+const STAIR_LEN = Math.round(solveStair({
+  totalRiseM: NOMINAL_STOREY_M, shape: 'switchback', treadM: STAIR_TREAD / 1000, widthM: STAIR_W / 1000,
+}).footprint.lengthM * 1000)
+/** The standpipe: a 6" combined sprinkler and standpipe riser (NFPA 14), 168 mm outside. */
+const STANDPIPE_OD = 168
 const LOBBY_D = 20 * FT
 /** The parkade's electrical and mechanical rooms: each this deep across the west end bay. */
 const SVC_D = 10 * FT
@@ -246,6 +277,9 @@ const WIN = {
   bedroom: { w: 36 * IN, h: 48 * IN, sill: 0.61 },
   living: { w: 72 * IN, h: 60 * IN, sill: 0.46 },
   stair: { w: 24 * IN, h: 48 * IN, sill: 0.91 },
+  // At the mid landing, half a storey up (about 1.38 m on an 8 ft ceiling):
+  // the sill just over the landing, the head under the ceiling.
+  landing: { w: 36 * IN, h: 30 * IN, sill: 1.5 },
 }
 
 export const APT_MAX_WOOD = 6
@@ -340,10 +374,10 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
   // The elevator is in the middle of the building, in a core between the front
   // suites, whatever it stands on; the parkade ramps run past it.
   const nL = Math.floor(nFront / 2)
-  const W = 3 * BAY + nFront * SUITE_W
+  const W = 2 * END_BAY + BAY + nFront * SUITE_W
   const D = 2 * SUITE_D + CORRIDOR
   // The back row has one suite fewer when the count is odd: those suites are wider.
-  const backW = (W - 2 * BAY) / nBack
+  const backW = (W - 2 * END_BAY) / nBack
   const s = p.shellThicknessMm / 2
   // Wood starts one up over a podium or a steel ground floor.
   const firstWood = ground === 'wood' ? 0 : 1
@@ -353,17 +387,17 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
   // A parkade can only go down under a podium or a steel ground floor.
   const below = ground !== 'wood' ? Math.max(0, Math.min(MAX_BELOW_GRADE, Math.round(p.parkadeLevels ?? 0))) : 0
   // The core in the middle of the front row, and the shaft at its outside end.
-  const coreX1 = BAY + nL * SUITE_W, coreX2 = coreX1 + BAY, coreCx = (coreX1 + coreX2) / 2
+  const coreX1 = END_BAY + nL * SUITE_W, coreX2 = coreX1 + BAY, coreCx = (coreX1 + coreX2) / 2
   const hoistD = HOISTWAY_OUTSIDE_M.d * 1000
   const lift = { x: coreCx, y: s + hoistD / 2 + 6 * IN, face: { x: coreCx, y: SUITE_D } }
   const elevator = (level: number, label: string): PlanOpening =>
     ({ type: 'elevator', subtype: '', label, x: lift.x, y: lift.y, along: 'x', widthMm: 7 * FT, heightMm: 0, level, faceTo: lift.face })
   // The front row's suites, either side of the core when there is one.
   const frontSpans: Array<[number, number]> = Array.from({ length: nFront }, (_, i) => {
-    const x1 = i >= nL ? coreX2 + (i - nL) * SUITE_W : BAY + i * SUITE_W
+    const x1 = i >= nL ? coreX2 + (i - nL) * SUITE_W : END_BAY + i * SUITE_W
     return [x1, x1 + SUITE_W]
   })
-  const frontLines = [...new Set([...frontSpans.flat(), BAY, W - BAY, coreX1, coreX2])].sort((m, n) => m - n)
+  const frontLines = [...new Set([...frontSpans.flat(), END_BAY, W - END_BAY, coreX1, coreX2])].sort((m, n) => m - n)
 
   const walls: AptWall[] = []
   const openings: PlanOpening[] = []
@@ -376,35 +410,81 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
 
   const cy1 = SUITE_D          // corridor, front face line
   const cy2 = SUITE_D + CORRIDOR
-  const xL = BAY, xR = W - BAY // the suites run between these
+  const xL = END_BAY, xR = W - END_BAY // the suites run between these
 
-  // THE EXIT STAIRS, diagonally opposite: west at the back, east at the front.
-  // `cross` is the shaft wall across the end bay, `out` the outside wall it
-  // runs to, `mid` the middle of the run, `face` the outside face line.
+  // THE EXIT STAIRS, one at each end, in the corridor's line. `inner` is the
+  // shaft's wall with the door in it, `end` the end wall the mid landing is
+  // against, `dir` the way from the door to the end wall. At grade each lets
+  // out through an exit passage, diagonally opposite: the west one at the
+  // back, the east one at the front.
+  const cyc = (cy1 + cy2) / 2
+  const yA = cyc - SHAFT_W / 2, yB = cyc + SHAFT_W / 2
   const stairs = [
-    { side: 'west', x1: s, x2: xL, inner: xL, end: s, cross: D - STAIR_D, out: D - s, mid: D - STAIR_D / 2, face: D },
-    { side: 'east', x1: xR, x2: W - s, inner: xR, end: W - s, cross: STAIR_D, out: s, mid: STAIR_D / 2, face: 0 },
+    { side: 'west', inner: SHAFT_L, end: s, dir: -1, face: 2 * s, exitY: yB, passY: yB + PASS_W },
+    { side: 'east', inner: W - SHAFT_L, end: W - s, dir: 1, face: W - 2 * s, exitY: yA, passY: yA - PASS_W },
   ] as const
-  /** The shaft's two inside walls, in concrete, on one level. */
+  type Stair = typeof stairs[number]
+  /** From the end wall to the shaft's inner wall, in plan order. */
+  const span = (st: Stair): [number, number] => st.dir < 0 ? [s, st.inner] : [st.inner, W - s]
+  /** The shaft's three inside walls, in concrete, on one level. */
   const stairShaft = (lv: number) => {
     for (const st of stairs) {
-      walls.push({ x1: st.x1, y1: st.cross, x2: st.x2, y2: st.cross, level: lv, kind: 'stair-core' })
-      walls.push({ x1: st.inner, y1: st.cross, x2: st.inner, y2: st.out, level: lv, kind: 'stair-core' })
+      const [a, b] = span(st)
+      walls.push({ x1: a, y1: yA, x2: b, y2: yA, level: lv, kind: 'stair-core' })
+      walls.push({ x1: a, y1: yB, x2: b, y2: yB, level: lv, kind: 'stair-core' })
+      walls.push({ x1: st.inner, y1: yA, x2: st.inner, y2: yB, level: lv, kind: 'stair-core' })
     }
   }
-  const stairDoor = (st: typeof stairs[number], lv: number, label: string) => {
-    const cx = (st.x1 + st.x2) / 2
-    door(cx, st.cross, 'x', lv, DOOR.exit, label, '45 min rated', false,
-      { x: cx, y: st.mid }, { x: st.side === 'west' ? st.x1 : st.x2, y: st.cross })
+  /** The door at the end of the corridor, straight on into the stair. */
+  const stairDoor = (st: Stair, lv: number, label: string) =>
+    door(st.inner, cyc, 'y', lv, DOOR.exit, label, '45 min rated', false,
+      { x: st.inner + st.dir * 3 * FT, y: cyc }, { x: st.inner, y: yA })
+  /**
+   * One storey of stair: two flights doubling back side by side, running the
+   * way the corridor does, the mid landing against the end wall.
+   */
+  const stairRun = (st: Stair, lv: number, label: string) =>
+    openings.push({
+      type: 'stairs', subtype: 'Switchback', label,
+      x: st.face - st.dir * (STAIR_LEN / 2 + 20), y: cyc, along: 'x',
+      widthMm: 2 * STAIR_W + 40, heightMm: 0, level: lv, runMm: STAIR_LEN,
+      flightWidthMm: STAIR_W, treadMm: STAIR_TREAD, faceTo: { x: st.end, y: cyc },
+    })
+  /** The window at the mid landing, in the end wall. */
+  const landingWindow = (st: Stair, lv: number) =>
+    win(st.end, cyc, 'y', lv, WIN.landing, `Stair landing window (${st.side})`)
+  /**
+   * THE STANDPIPE (Mitchell, 14 Dec 2026: "the big sprinkler stack that goes
+   * through from top to bottom ... right at that middle landing each floor"):
+   * one length a level in the corner of the mid landing, so the levels stack
+   * into one riser from the bottom of the parkade to the top floor.
+   */
+  const standpipe = (st: Stair, lv: number) => fixtures.push({
+    type: 'standpipe', label: `Standpipe (${st.side}, ${lv < 0 ? `P${-lv}` : `floor ${lv + 1}`})`,
+    x: st.face - st.dir * (STANDPIPE_OD / 2 + 40), y: yA + 100 + STANDPIPE_OD / 2 + 40,
+    faceX: -st.dir, faceY: 0, wMm: STANDPIPE_OD, dMm: STANDPIPE_OD, level: lv, suite: '',
+  })
+  /**
+   * At grade the stair lets out to the outside: from its floor landing through
+   * the shaft wall into a short exit passage, and out through the end wall.
+   */
+  const stairExit = (st: Stair, lv: number, cast: boolean) => {
+    const kind: AptWallKind = cast ? 'stair-core' : 'corridor'
+    const [a, b] = span(st)
+    const ey = st.exitY, py = st.passY, my = (ey + py) / 2
+    walls.push(
+      { x1: a, y1: py, x2: b, y2: py, level: lv, kind },
+      { x1: st.inner, y1: ey, x2: st.inner, y2: py, level: lv, kind },
+    )
+    rooms.push({ name: `Exit passage (${st.side})`, level: lv, x1: st.dir < 0 ? 0 : st.inner, y1: Math.min(ey, py), x2: st.dir < 0 ? st.inner : W, y2: Math.max(ey, py) })
+    const dx = st.inner + st.dir * (100 + STAIR_W / 2)
+    door(dx, ey, 'x', lv, DOOR.exit, `Exit stair door (${st.side}, to exit passage)`, '45 min rated', false,
+      { x: dx, y: my }, { x: st.inner, y: ey })
+    door(st.end, my, 'y', lv, DOOR.exit, `Exit door (${st.side})`, 'Hinged Single', true,
+      { x: st.end + st.dir * OUT, y: my }, { x: st.end, y: py })
   }
-  const stairRun = (st: typeof stairs[number], lv: number, label: string) =>
-    openings.push({ type: 'stairs', subtype: 'Straight', label, x: (st.x1 + st.x2) / 2, y: st.mid, along: 'y', widthMm: STAIR_W, heightMm: 0, level: lv, runMm: STAIR_RUN })
-  /** At grade each stair lets out to the outside through the end wall. */
-  const stairExit = (st: typeof stairs[number], lv: number) =>
-    door(st.end, st.mid, 'y', lv, DOOR.exit, `Exit door (${st.side})`, 'Hinged Single', true,
-      { x: st.side === 'west' ? -OUT : W + OUT, y: st.mid }, { x: st.end, y: st.face })
-  /** The parkade gate in the east wall, clear of the east stair at the front. */
-  const gateY = (STAIR_D + D - s) / 2
+  /** The parkade gate in the east wall, behind the east stair. */
+  const gateY = (yB + D - s) / 2
 
   // SERVICES (Mitchell, 14 Dec 2026: "are the electrical closets in on each
   // floor there's also a fire extinguisher per floor or 2 and a mechanical and
@@ -412,14 +492,13 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
   /** A fire extinguisher on a wall, its back on the wall's face. */
   const extinguisher = (x: number, y: number, faceX: number, faceY: number, level: number, label: string) =>
     fixtures.push({ type: 'fire-extinguisher', label, x: x + faceX * EXT_OFF, y: y + faceY * EXT_OFF, faceX, faceY, wMm: 230, dMm: 180, level, suite: '' })
-  /** Two on a parkade level: on each stair shaft's parkade face, by its door. */
+  /** Two on a parkade level: on each stair shaft's parkade face, beside its door. */
   const parkadeExtinguishers = (lv: number, tag: string) => {
-    extinguisher(xL, D - STAIR_D + 3 * FT, 1, 0, lv, `Fire extinguisher (west${tag})`)
-    extinguisher(xR, STAIR_D - 3 * FT, -1, 0, lv, `Fire extinguisher (east${tag})`)
+    for (const st of stairs) extinguisher(st.inner, cyc - st.dir * 3 * FT, -st.dir, 0, lv, `Fire extinguisher (${st.side}${tag})`)
   }
-  /** The parkade's electrical and mechanical rooms: block rooms in the west end bay, between the front and the west stair. */
+  /** The parkade's electrical and mechanical rooms: block rooms in the back of the west end bay, behind the west stair. */
   const serviceRooms = (lv: number) => {
-    const y1 = LOBBY_D, ym = LOBBY_D + SVC_D, y2 = D - STAIR_D
+    const y2 = D - s, ym = y2 - SVC_D, y1 = ym - SVC_D
     walls.push(
       { x1: s, y1, x2: xL, y2: y1, level: lv, kind: 'service-room' },
       { x1: s, y1: ym, x2: xL, y2: ym, level: lv, kind: 'service-room' },
@@ -477,10 +556,11 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     for (const st of stairs) {
       stairRun(st, 0, `Exit stair (${st.side})`)
       stairDoor(st, 0, `Exit stair door (${st.side}, parkade)`)
-      stairExit(st, 0)
+      landingWindow(st, 0)
+      stairExit(st, 0, true)
     }
     openings.push(elevator(0, 'Elevator'))
-    door(BAY / 2, 0, 'x', 0, DOOR.entry, 'Front entrance (lobby)', 'Hinged Double', true, { x: BAY / 2, y: -OUT })
+    door(xL / 2, 0, 'x', 0, DOOR.entry, 'Front entrance (lobby)', 'Hinged Double', true, { x: xL / 2, y: -OUT })
     rooms.push({ name: 'Parkade', level: 0, x1: xL, y1: 0, x2: xR, y2: D })
     serviceRooms(0)
     parkadeExtinguishers(0, ', parkade')
@@ -546,38 +626,42 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     walls.push({ x1: xL, y1: cy2, x2: xR, y2: cy2, level: lv, kind: 'corridor' })
 
     // Suite separations: across each row, from the outside wall to the corridor.
-    // Where one runs along a stair shaft, the shaft's concrete wall is that
-    // stretch: the east stair is at the front, the west one at the back.
     // Laid out by hand, only the ones round the end bays and the core: the
     // rest of each row is open for the walls between suites to be drawn.
     const keep = new Set([xL, xR, coreX1, coreX2])
-    for (const x of frontLines) if (!p.suitesByHand || keep.has(x)) walls.push({ x1: x, y1: x === xR ? STAIR_D : s, x2: x, y2: cy1, level: lv, kind: 'suite-separation' })
+    for (const x of frontLines) if (!p.suitesByHand || keep.has(x)) walls.push({ x1: x, y1: s, x2: x, y2: cy1, level: lv, kind: 'suite-separation' })
     for (let i = 0; i <= nBack; i++) {
       if (p.suitesByHand && i !== 0 && i !== nBack) continue
       const x = xL + i * backW
-      walls.push({ x1: x, y1: cy2, x2: x, y2: i === 0 ? D - STAIR_D : D - s, level: lv, kind: 'suite-separation' })
+      walls.push({ x1: x, y1: cy2, x2: x, y2: D - s, level: lv, kind: 'suite-separation' })
     }
 
-    // End bays: the stairs in concrete shafts, diagonally opposite; the lobby
-    // front left and storage back right in the other two corners.
+    // End bays: a stair at each end in a concrete shaft, the corridor carried
+    // on to its door; a room either side of that short run, the lobby front
+    // left on the first storey of suites.
     stairShaft(lv)
     for (const st of stairs) {
       stairDoor(st, lv, `Exit stair door (${st.side})`)
-      if (lv < levels - 1) stairRun(st, lv, `Exit stair (${st.side})`)
-      win((st.x1 + st.x2) / 2, st.face, 'x', lv, WIN.stair, `Stair window (${st.side})`)
-      rooms.push({ name: `Exit stair (${st.side})`, level: lv, x1: st.x1, y1: Math.min(st.cross, st.face), x2: st.x2, y2: Math.max(st.cross, st.face) })
+      if (lv < levels - 1) {
+        stairRun(st, lv, `Exit stair (${st.side})`)
+        landingWindow(st, lv)
+      }
+      rooms.push({ name: `Exit stair (${st.side})`, level: lv, x1: st.dir < 0 ? 0 : st.inner, y1: yA, x2: st.dir < 0 ? st.inner : W, y2: yB })
+      // The corridor's last 4 ft, to the stair door: its sides are the shaft's lines.
+      const [v1, v2] = st.dir < 0 ? [st.inner, xL] : [xR, st.inner]
+      walls.push({ x1: v1, y1: yA, x2: v2, y2: yA, level: lv, kind: 'corridor' })
+      walls.push({ x1: v1, y1: yB, x2: v2, y2: yB, level: lv, kind: 'corridor' })
+      const vx = (v1 + v2) / 2
+      const [bx1, bx2] = st.dir < 0 ? [0, xL] : [xR, W]
+      const front = st.dir < 0 ? (firstSuite ? 'Lobby' : 'Storage') : 'Storage (east, front)'
+      const back = st.dir < 0 ? 'Storage (west)' : 'Storage (east)'
+      rooms.push({ name: front, level: lv, x1: bx1, y1: 0, x2: bx2, y2: yA })
+      rooms.push({ name: back, level: lv, x1: bx1, y1: yB, x2: bx2, y2: D })
+      const frontDoor = st.dir < 0 ? (firstSuite ? 'Lobby door' : 'Storage door') : 'Storage door (east, front)'
+      door(vx, yA, 'x', lv, DOOR.interior, frontDoor, 'Hinged Single', false, { x: vx, y: yA / 2 })
+      door(vx, yB, 'x', lv, DOOR.interior, `Storage door (${st.side})`, 'Hinged Single', false, { x: vx, y: (yB + D) / 2 })
     }
-    // Front left: the lobby, with the building's front door on the first wood storey.
-    walls.push({ x1: s, y1: LOBBY_D, x2: xL, y2: LOBBY_D, level: lv, kind: 'partition' })
-    rooms.push({ name: firstSuite ? 'Lobby' : 'Storage', level: lv, x1: 0, y1: 0, x2: xL, y2: LOBBY_D })
-    door(xL / 2, LOBBY_D, 'x', lv, DOOR.interior, firstSuite ? 'Lobby door' : 'Storage door', 'Hinged Single', false,
-      { x: xL / 2, y: LOBBY_D / 2 })
     if (firstSuite && !concrete) door(xL / 2, 0, 'x', lv, DOOR.entry, 'Front entrance', 'Hinged Double', true, { x: xL / 2, y: -OUT })
-    // Back right: storage (garbage at grade), opposite the lobby.
-    walls.push({ x1: xR, y1: D - LOBBY_D, x2: W - s, y2: D - LOBBY_D, level: lv, kind: 'partition' })
-    rooms.push({ name: 'Storage (east)', level: lv, x1: xR, y1: D - LOBBY_D, x2: W, y2: D })
-    door(W - BAY / 2, D - LOBBY_D, 'x', lv, DOOR.interior, 'Storage door (east)', 'Hinged Single', false,
-      { x: W - BAY / 2, y: D - LOBBY_D / 2 })
     // The core in the middle: the shaft at its outside end, a lobby in front of
     // the landing door, and the door through to the corridor.
     openings.push(elevator(lv, 'Elevator'))
@@ -588,7 +672,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     extinguisher(xL + 3 * FT, cy1, 0, 1, lv, `Fire extinguisher (west, floor ${lv + 1})`)
     extinguisher(xR - 3 * FT, cy2, 0, -1, lv, `Fire extinguisher (east, floor ${lv + 1})`)
     // At grade, each stair lets out to the outside.
-    if (firstSuite && !concrete) for (const st of stairs) stairExit(st, lv)
+    if (firstSuite && !concrete) for (const st of stairs) stairExit(st, lv, false)
 
     // ── The suites. ──
     let n = 0
@@ -636,6 +720,8 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     for (const [x1, x2] of frontSpans) suite(x1, x2, true)
     for (let i = 0; i < nBack; i++) suite(xL + i * backW, xL + (i + 1) * backW, false)
   }
+  // The standpipe in each stair, every level from the bottom of the parkade to the top floor.
+  for (let lv = 0 - below; lv < levels; lv++) for (const st of stairs) standpipe(st, lv)
   // The stair shafts stay concrete over a steel ground floor.
   if (steel) for (const w of walls) if (w.level === 0 && w.kind !== 'stair-core') w.steel = true
 
@@ -646,7 +732,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     p.suitesByHand
       ? `Sized for about ${per} suites a floor, left open for you to lay out: draw the walls between suites, then ▦ Suite puts a studio, a one-bed or a two-bed in each space`
       : `${per} suites a floor, ${totalSuites} in all; each 24' x 28' with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
-    `${ft(CORRIDOR)}' corridor down the middle, an exit stair at each end in a concrete shaft${below || concrete ? ' from the parkade up' : ''}, diagonally opposite, the elevator in a core in the middle`,
+    `${ft(CORRIDOR)}' corridor down the middle, an exit stair at the end of it at each end, in a concrete shaft${below || concrete ? ' from the parkade up' : ''}: two flights a floor running the corridor's way, a window and the standpipe at the mid landing; the elevator in a core in the middle`,
     'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2): set the rated assembly on them',
   ]
   if (steel && below) summary.push(parkadeText(below, 'east'))

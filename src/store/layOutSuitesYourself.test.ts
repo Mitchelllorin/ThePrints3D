@@ -105,7 +105,7 @@ describe('Describe asks who lays out the suites', () => {
 describe('laying out the suites yourself on a described condo', () => {
   /**
    * The bar over a steel ground floor, 8 suites a floor: the front row runs
-   * from the west end bay (12') to the elevator core at 60', 0 to 28' deep.
+   * from the west end bay (20') to the elevator core at 68', 0 to 28' deep.
    */
   function openCondo() {
     const g = build(answer('4 storey apartment building'))
@@ -113,7 +113,7 @@ describe('laying out the suites yourself on a described condo', () => {
     const t = 165 / g.k
     useAppStore.setState((st) => {
       st.drawings[0].parsedWalls.push({
-        x1: g.p(46), y1: g.p(0.25), x2: g.p(46), y2: g.p(28), thickness: t, source: 'user', level: 0,
+        x1: g.p(54), y1: g.p(0.25), x2: g.p(54), y2: g.p(28), thickness: t, source: 'user', level: 0,
         framingType: 'wood-2x4-double', wallRole: 'interior-bearing',
       } as ParsedWall)
     })
@@ -122,9 +122,9 @@ describe('laying out the suites yourself on a described condo', () => {
 
   it('a two-bed goes in the space you tap, on every floor up, with the wall you drew carried up', () => {
     const { at, p } = openCondo()
-    const before = (lv: number) => onLevel(lv).filter((w) => Math.abs(w.x1 - p(46)) < 1 && Math.abs(w.x2 - p(46)) < 1).length
+    const before = (lv: number) => onLevel(lv).filter((w) => Math.abs(w.x1 - p(54)) < 1 && Math.abs(w.x2 - p(54)) < 1).length
     expect(before(3)).toBe(0)
-    const r = s().layOutSuiteAt(0, at(29, 14), { kind: '2bed' })
+    const r = s().layOutSuiteAt(0, at(37, 14), { kind: '2bed' })
     expect(r.note).toMatch(/two-bed/)
     expect(r.floors).toBe(5)
     for (let lv = 0; lv <= 4; lv++) {
@@ -136,12 +136,12 @@ describe('laying out the suites yourself on a described condo', () => {
       expect(before(lv), `wall carried to ${lv}`).toBe(1)
     }
     // The wall carried up is a rated suite separation.
-    expect(onLevel(3).find((w) => Math.abs(w.x1 - p(46)) < 1)?.fireSeparation).toMatch(/1 h/)
+    expect(onLevel(3).find((w) => Math.abs(w.x1 - p(54)) < 1)?.fireSeparation).toMatch(/1 h/)
   })
 
   it('This floor: the suite goes on the floor you tap and nowhere else', () => {
     const { at } = openCondo()
-    const r = s().layOutSuiteAt(0, at(29, 14), { kind: 'studio', everyFloor: false })
+    const r = s().layOutSuiteAt(0, at(37, 14), { kind: 'studio', everyFloor: false })
     expect(r.floors).toBe(1)
     expect(r.note).toMatch(/studio/)
     expect(labelsOn(0).some((l) => / patio door$/.test(l))).toBe(true)
@@ -152,8 +152,8 @@ describe('laying out the suites yourself on a described condo', () => {
 
   it('tapping it again with another kind lays it out fresh, nothing left over', () => {
     const { at } = openCondo()
-    s().layOutSuiteAt(0, at(29, 14), { kind: '2bed' })
-    const r = s().layOutSuiteAt(0, at(29, 14), { kind: '1bed' })
+    s().layOutSuiteAt(0, at(37, 14), { kind: '2bed' })
+    const r = s().layOutSuiteAt(0, at(37, 14), { kind: '1bed' })
     expect(r.floors).toBe(5)
     for (let lv = 0; lv <= 4; lv++) {
       expect(labelsOn(lv).some((l) => /bedroom 2/.test(l)), `no bedroom 2 on ${lv}`).toBe(false)
@@ -165,7 +165,7 @@ describe('laying out the suites yourself on a described condo', () => {
   it('says which kind fits when the one picked does not', () => {
     const { at } = openCondo()
     // The 14' left over past the wall: too narrow for a two-bed or a one-bed.
-    const r = s().layOutSuiteAt(0, at(53, 14), { kind: '2bed' })
+    const r = s().layOutSuiteAt(0, at(61, 14), { kind: '2bed' })
     expect(r.floors).toBe(0)
     expect(r.note).toMatch(/too small for a two-bed/)
   })

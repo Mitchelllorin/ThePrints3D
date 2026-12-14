@@ -12,10 +12,12 @@ describe('planApartment', () => {
     expect(p.levels).toBe(5)
     expect(p.firstWoodLevel).toBe(1)
     expect(p.totalSuites).toBe(32)
-    expect(p.widthMm).toBeCloseTo((3 * 12 + 4 * 24) * FT) // two end bays and the core
+    expect(p.widthMm).toBeCloseTo((2 * 20 + 12 + 4 * 24) * FT) // two 20' end bays (the stairs) and the core
     expect(p.depthMm).toBeCloseTo((2 * 28 + 6) * FT)
     for (let lv = 1; lv <= 4; lv++) {
-      expect(p.walls.filter((w) => w.level === lv && w.kind === 'corridor')).toHaveLength(2)
+      // The corridor's two walls end to end, and its last 4 ft to each stair door.
+      expect(p.walls.filter((w) => w.level === lv && w.kind === 'corridor' && Math.abs(w.x2 - w.x1) > 20 * FT)).toHaveLength(2)
+      expect(p.walls.filter((w) => w.level === lv && w.kind === 'corridor' && Math.abs(w.x2 - w.x1) <= 4 * FT + 1)).toHaveLength(4)
       expect(p.walls.filter((w) => w.level === lv && w.kind === 'shell')).toHaveLength(4)
     }
     // The podium is concrete only: no suites, no wood; the stair shafts are cast too.
