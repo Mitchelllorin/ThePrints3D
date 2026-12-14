@@ -1,3 +1,4 @@
+import { fireSeparationOf } from '../../services/isolateView'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import FloorBar from './FloorBar'
 import ArenaMark from './ArenaMark'
@@ -1052,7 +1053,7 @@ export default function WorkspaceLayout() {
   const wallRating = useMemo(() => {
     if (editSelected?.kind !== 'wall' || !typDrawing) return null
     const w = typDrawing.parsedWalls.filter((x) => x.source === 'user')[Number(editSelected.id)]
-    return w?.fireSeparation ?? null
+    return w ? fireSeparationOf(w) : null
   }, [editSelected, typDrawing])
   // Move step, in the active unit. Mirrors the wall D-pad's 1/6/12 so a step
   // means the same thing wherever you nudge from.

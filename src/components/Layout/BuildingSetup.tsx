@@ -1,7 +1,8 @@
 /**
  * NEW BUILDING — a multi-family job set up in one place.
  *
- * How many wood storeys, a concrete podium under them or not, sprinklered,
+ * How many wood storeys, a podium under them or not (cast concrete, or a
+ * steel stud ground floor with suites at grade, as Describe it builds), sprinklered,
  * suites per floor. The BC Building Code size check runs as you change them
  * (BCBC 2024 3.2.2.51: 6 storeys, 18 m, building area by storeys), and one
  * button stacks the ground floor's exterior walls up through every storey, so
@@ -87,11 +88,13 @@ export default function BuildingSetup() {
       useAppStore.getState().carryWallsUp(d.id, lv)
       useAppStore.getState().carryFloorUp?.(lv)
     }
-    // And down: the podium's outside walls carried into each parkade level
-    // below grade, P1 first.
-    for (let lv = 0; lv > -below; lv--) {
-      useAppStore.getState().carryWallsUp(d.id, lv, true, lv - 1)
-      useAppStore.getState().carryFloorUp?.(lv, lv - 1)
+    // Over a podium: the ground storey made concrete or steel stud, and the
+    // outline cast as foundation walls down through each parkade level. The
+    // same step Describe it takes, so a building drawn by hand comes out the same.
+    if (cfg.mfPodium) {
+      useAppStore.getState().standDrawnMultiFamily(d.id, {
+        podium: true, parkadeLevels: below, woodStoreys: cfg.mfStoreys, ground: cfg.mfGround,
+      })
     }
     useFloorplanLocalStore.getState().setActiveLevel(0)
   }
@@ -99,7 +102,26 @@ export default function BuildingSetup() {
   return (
     <>
       <Stepper label="Wood storeys" val={cfg.mfStoreys} min={1} max={MAX_LEVELS - (cfg.mfPodium ? 1 : 0)} onChange={(v) => set({ mfStoreys: v })} />
-      <Check label="Concrete podium under them" val={cfg.mfPodium} onChange={(v) => set({ mfPodium: v, mfStoreys: Math.min(cfg.mfStoreys, MAX_LEVELS - (v ? 1 : 0)) })} />
+      <Check label="Podium under them (not wood)" val={cfg.mfPodium} onChange={(v) => set({ mfPodium: v, mfStoreys: Math.min(cfg.mfStoreys, MAX_LEVELS - (v ? 1 : 0)) })} />
+      {cfg.mfPodium && (
+        <div className={styles.choiceRow} role="radiogroup" aria-label="Ground floor">
+          <span className={styles.settingLabel}>Ground floor</span>
+          <span className={styles.choiceOpts}>
+            {([['concrete', 'Cast concrete'], ['steel', 'Steel stud, suites']] as const).map(([v, label]) => (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={cfg.mfGround === v}
+                className={`${styles.choiceBtn} ${cfg.mfGround === v ? styles.choiceBtnOn : ''}`}
+                onClick={() => set({ mfGround: v })}
+              >
+                {label}
+              </button>
+            ))}
+          </span>
+        </div>
+      )}
       {cfg.mfPodium && (
         <Stepper label="Parkade levels below grade" val={below} min={0} max={MAX_BELOW_GRADE} onChange={(v) => set({ mfParkadeLevels: v })} />
       )}
@@ -120,7 +142,7 @@ export default function BuildingSetup() {
       <p className={styles.sectionNote}>
         {cfg.mfStoreys * cfg.mfSuitesPerFloor} suites. {SUITE_SEPARATION.text} ({SUITE_SEPARATION.ref})
       </p>
-      {cfg.mfPodium && (
+      {cfg.mfPodium && cfg.mfGround === 'concrete' && (
         <p className={styles.sectionNote}>
           Podium: {PODIUM.rules[0].text} ({PODIUM.rules[0].ref})
         </p>
