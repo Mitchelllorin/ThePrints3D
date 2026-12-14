@@ -12,6 +12,7 @@ import { useFloorplanLocalStore } from './store/useFloorplanLocalStore'
 import { useUISettingsStore } from './store/useUISettingsStore'
 import { useConfigStore } from './store/useConfigStore'
 import { startCorpusCapture } from './services/corpusWiring'
+import { startSetHeights } from './services/setHeightsWiring'
 
 // Dev-only: expose the stores so verification scripts can inject state (e.g. a
 // roof area) and read it back without driving the full trace UI. Stripped in prod.
@@ -138,6 +139,13 @@ extend(THREE as any) // eslint-disable-line @typescript-eslint/no-explicit-any
  * swallowed, so it cannot delay or break the workspace. See `corpus`.
  */
 startCorpusCapture()
+
+/**
+ * HEIGHTS FROM THE WHOLE SET. A drawing set's sections and notes say how tall
+ * the walls are; when the user has not set a height, that one goes on. See
+ * services/setHeights.
+ */
+startSetHeights()
 
 /**
  * THE JOB LIST AND THE AUTOSAVE BEHIND IT. Reopens nothing: a cold start is a

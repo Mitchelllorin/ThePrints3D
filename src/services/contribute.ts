@@ -29,7 +29,7 @@
  * Only prints the user actually fixed are sent: an untouched print's walls are
  * the app's own guess and would teach the model nothing.
  */
-import type { CorpusSheet, CorpusCorrection } from './corpus'
+import { truthIsUseful, type CorpusSheet, type CorpusCorrection } from './corpus'
 
 const TEACH_URL = ((import.meta.env?.VITE_TEACH_URL as string | undefined) ?? '').trim()
 
@@ -113,7 +113,7 @@ function markSent(sheetId: string, at: number): void {
 /** Has this print been fixed since it was last sent? */
 export function needsSending(sheet: CorpusSheet, sent: Record<string, number> = sentMap()): boolean {
   const t = sheet.truth
-  if (!t || !t.userWallCount || !sheet.raster) return false
+  if (!t || !truthIsUseful(t) || !sheet.raster) return false
   return (sent[sheet.id] ?? -1) < t.at
 }
 
@@ -121,7 +121,7 @@ export function needsSending(sheet: CorpusSheet, sent: Record<string, number> = 
 function geometryOnly(items: unknown[] | undefined): Record<string, number | string | boolean>[] {
   const KEEP = new Set([
     'x1', 'y1', 'x2', 'y2', 'thickness', 'confidence', 'source', 'isReturn',
-    'x', 'y', 'width', 'height', 'kind', 'type', 'angle', 'wallId', 'offset',
+    'x', 'y', 'width', 'widthPx', 'height', 'kind', 'type', 'angle', 'wallId', 'offset',
   ])
   const out: Record<string, number | string | boolean>[] = []
   for (const it of items ?? []) {
@@ -175,7 +175,13 @@ export function buildContribution(
         openings: geometryOnly(sheet.detected?.openings),
       },
       truth: sheet.truth
-        ? { walls: geometryOnly(sheet.truth.walls), userWallCount: sheet.truth.userWallCount, at: sheet.truth.at }
+        ? {
+            walls: geometryOnly(sheet.truth.walls),
+            userWallCount: sheet.truth.userWallCount,
+            removedCount: sheet.truth.removedCount ?? 0,
+            openings: geometryOnly(sheet.truth.openings),
+            at: sheet.truth.at,
+          }
         : null,
       rasterDataUrl,
     }],

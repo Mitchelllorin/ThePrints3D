@@ -1089,18 +1089,18 @@ function sizeOverlayToDrawing(s: AppState, id: string): void {
   }
 }
 
-function computeFramingResult(
-  drawings: AppState['drawings'],
-  placedObjects: PlacedObject[] = [],
-): ReturnType<typeof buildFraming> | null {
-  const allParsed = drawings.filter((d) => d.parsedWalls.length > 0)
-  if (allParsed.length === 0) return null
-  const ref = allParsed.reduce((a, b) => (a.parsedWalls.length > b.parsedWalls.length ? a : b))
-  const scaleMmPerPx = ref.scaleMmPerPx ?? 23.5
-  const allWalls = allParsed.flatMap((d) => d.parsedWalls)
-  // Detected openings + the doors/windows the user placed (so the engine frames
-  // king/jack studs + a header around each and skips studs through the opening).
-  const placedOpenings: ParsedOpening[] = placedObjects
+/**
+ * The doors and windows someone placed, as openings on the print.
+ *
+ * The framing engine frames around these, and the corpus keeps them as the
+ * user's answer for where the doors and windows on a sheet really are — one
+ * conversion for both, so what gets learned from is what got built.
+ */
+export function placedOpeningsOnPrint(
+  placedObjects: readonly PlacedObject[],
+  scaleMmPerPx: number,
+): ParsedOpening[] {
+  return placedObjects
     .filter((o) => (o.type === 'door' || o.type === 'window') && o.pxX != null && o.pxY != null)
     .map((o) => {
       const item = getCatalogItem(o.type)
@@ -1140,6 +1140,20 @@ function computeFramingResult(
         type: o.type as 'door' | 'window',
       } satisfies ParsedOpening
     })
+}
+
+function computeFramingResult(
+  drawings: AppState['drawings'],
+  placedObjects: PlacedObject[] = [],
+): ReturnType<typeof buildFraming> | null {
+  const allParsed = drawings.filter((d) => d.parsedWalls.length > 0)
+  if (allParsed.length === 0) return null
+  const ref = allParsed.reduce((a, b) => (a.parsedWalls.length > b.parsedWalls.length ? a : b))
+  const scaleMmPerPx = ref.scaleMmPerPx ?? 23.5
+  const allWalls = allParsed.flatMap((d) => d.parsedWalls)
+  // Detected openings + the doors/windows the user placed (so the engine frames
+  // king/jack studs + a header around each and skips studs through the opening).
+  const placedOpenings = placedOpeningsOnPrint(placedObjects, scaleMmPerPx)
   const tracedOnly = useUISettingsStore.getState().traceOwnWalls
   const allOpenings = [...allParsed.flatMap((d) => detectedOpeningsToFrame(d, { tracedOnly })), ...placedOpenings]
   const cfg = useConfigStore.getState()
@@ -1699,10 +1713,35 @@ export const useAppStore = create<AppState>()(
         if (i < 0) return
         const d = s.drawings[i]
         const drop = new Set(indices)
-        const kept = d.parsedWalls.filter((w, at) =>
-          !(drop.has(at) && (w.source ?? 'auto') !== 'user'))
-        if (kept.length === d.parsedWalls.length) return
+        const dropped = d.parsedWalls.filter((w, at) =>
+          drop.has(at) && (w.source ?? 'auto') !== 'user')
+        if (dropped.length === 0) return
+        const kept = d.parsedWalls.filter((w) => !dropped.includes(w))
         s.drawings = s.drawings.map((x, xi) => (xi === i ? { ...d, parsedWalls: kept } : x))
+        // Each wall deleted here is one the reader made up — the only evidence
+        // that it reads too loosely. Without these records the on-phone tuning
+        // could only ever learn to find more walls, never fewer. A wall drawn in
+        // from a room's outline was never read off the ink, so deleting it says
+        // nothing about the reader and is left out.
+        for (const wall of dropped) {
+          if (wall.roomDerived) continue
+          s.corrections = appendCorrection(s.corrections, {
+            id: `corr-rm-${id}-${s.corrections.length}`,
+            at: Date.now(),
+            kind: 'wall-removed',
+            drawingId: id,
+            predicted: wall.wallType ?? 'wall',
+            actual: 'not-a-wall',
+            confidence: wall.detectionConfidence,
+            evidence: {
+              thicknessPx: wall.thickness,
+              scaleMmPerPx: d.scaleMmPerPx ?? null,
+              scaleConfidence: d.scaleConfidence ?? null,
+              x: wall.x1,
+              y: wall.y1,
+            },
+          })
+        }
       })
     },
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { CorpusSheet, CorpusTruth } from './corpus'
+import { truthIsUseful, wallsReviewed, type CorpusSheet, type CorpusTruth } from './corpus'
 
 /**
  * The corpus was designed as training data from the start — its own header says
@@ -46,5 +46,25 @@ describe('CorpusTruth', () => {
               roomCount: 0, openingCount: 0, symbolCount: 0, textCount: 0 },
     } satisfies CorpusSheet
     expect(old.truth).toBeUndefined()
+  })
+
+  it('counts deleting the made-up walls as checking the walls', () => {
+    const onlyDeleted: CorpusTruth = { walls: [1, 2], userWallCount: 0, removedCount: 3, at: 1 }
+    expect(wallsReviewed(onlyDeleted)).toBe(true)
+    expect(truthIsUseful(onlyDeleted)).toBe(true)
+  })
+
+  it('keeps placed doors without pretending the walls were checked', () => {
+    const doorsOnly: CorpusTruth = {
+      walls: [1, 2, 3], userWallCount: 0, at: 1,
+      openings: [{ type: 'door', x: 10, y: 20, widthPx: 30, angle: 0 }],
+    }
+    expect(wallsReviewed(doorsOnly)).toBe(false)
+    expect(truthIsUseful(doorsOnly)).toBe(true)
+  })
+
+  it('learns nothing from a print nobody touched', () => {
+    expect(truthIsUseful({ walls: [1], userWallCount: 0, at: 1 })).toBe(false)
+    expect(truthIsUseful(undefined)).toBe(false)
   })
 })

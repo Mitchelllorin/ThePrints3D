@@ -23,9 +23,10 @@
  * Everything here is fire-and-forget and every failure is swallowed. Recording
  * the work must never be able to interrupt the work.
  */
-import { useAppStore } from '../store/useAppStore'
+import { placedOpeningsOnPrint, useAppStore } from '../store/useAppStore'
 import {
-  allCorrections, captureSheet, correctionsForSheet, listSheets, rememberCorrections, rememberTruth,
+  allCorrections, captureSheet, correctionsForSheet, listSheets, rememberCorrections,
+  rememberOpeningsTruth, rememberTruth,
 } from './corpus'
 import { deriveTuning, evidenceFromCorrections, setDetectorTuning } from './detectorTuning'
 import { sendPending, sharingOn } from './contribute'
@@ -134,6 +135,26 @@ export async function learnFromCorpus(): Promise<void> {
   }
 }
 
+/** How many walls the user has deleted off one drawing as the reader's mistakes. */
+function removalsOn(corrections: readonly { kind: string; drawingId: string }[], drawingId: string): number {
+  let n = 0
+  for (const c of corrections) if (c.kind === 'wall-removed' && c.drawingId === drawingId) n++
+  return n
+}
+
+/**
+ * The drawing placed doors and windows are measured against: the one with the
+ * most walls, the same rule the framing uses to pick its reference.
+ */
+function sheetForPlacedObjects<D extends { id: string; parsedWalls: unknown[] }>(drawings: readonly D[]): D | null {
+  let best: D | null = null
+  for (const d of drawings) {
+    if (d.parsedWalls.length === 0) continue
+    if (!best || d.parsedWalls.length > best.parsedWalls.length) best = d
+  }
+  return best
+}
+
 let learnTimer: ReturnType<typeof setTimeout> | null = null
 function learnSoon(): void {
   if (learnTimer) clearTimeout(learnTimer)
@@ -180,17 +201,48 @@ export function startCorpusCapture(): () => void {
       const sheetId = sheetIdByDrawing.get(d.id)
       if (!sheetId) continue
       // Only the user's hand counts as truth. A re-detect is another guess.
+      // Deleting a wall the reader made up is the user's hand too.
       const userWallCount = d.parsedWalls.filter((w) => w.source === 'user').length
       const beforeUser = before.parsedWalls.filter((w) => w.source === 'user').length
-      if (userWallCount === 0 && userWallCount === beforeUser) continue
+      const removedCount = removalsOn(state.corrections, d.id)
+      const removedBefore = removalsOn(prev.corrections, d.id)
+      if (userWallCount === 0 && userWallCount === beforeUser && removedCount === removedBefore) continue
       clearTimeout(truthTimers.get(d.id))
       truthTimers.set(d.id, setTimeout(() => {
         truthTimers.delete(d.id)
         const now = useAppStore.getState().drawings.find((x) => x.id === d.id)
         if (!now) return
-        void rememberTruth(sheetId, now.parsedWalls, userWallCount).then(learnSoon)
+        const st = useAppStore.getState()
+        const nowUser = now.parsedWalls.filter((w) => w.source === 'user').length
+        void rememberTruth(sheetId, now.parsedWalls, nowUser, {
+          removedCount: removalsOn(st.corrections, d.id),
+        }).then(learnSoon)
       }, 1500))
     }
+  })
+
+  /**
+   * THE DOORS AND WINDOWS ARE AN ANSWER TOO.
+   *
+   * Placing a door on the print says where the doorway really is, which is
+   * what a reader of doors and windows would have to learn. Kept on the sheet
+   * the doors were placed against: the one the framing reads them from.
+   */
+  let openingsTimer: ReturnType<typeof setTimeout> | null = null
+  const unsubOpenings = useAppStore.subscribe((state, prev) => {
+    if (state.placedObjects === prev.placedObjects) return
+    if (openingsTimer) clearTimeout(openingsTimer)
+    openingsTimer = setTimeout(() => {
+      openingsTimer = null
+      const st = useAppStore.getState()
+      const ref = sheetForPlacedObjects(st.drawings)
+      if (!ref) return
+      const sheetId = sheetIdByDrawing.get(ref.id)
+      if (!sheetId) return
+      const openings = placedOpeningsOnPrint(st.placedObjects, ref.scaleMmPerPx ?? 23.5)
+        .map((o) => ({ type: o.type, x: o.x, y: o.y, widthPx: o.widthPx, angle: o.angle ?? 0 }))
+      void rememberOpeningsTruth(sheetId, openings, ref.parsedWalls)
+    }, 1500)
   })
 
   const unsubCorrections = useAppStore.subscribe((state, prev) => {
@@ -216,6 +268,9 @@ export function startCorpusCapture(): () => void {
     learnTimer = null
     for (const t of truthTimers.values()) clearTimeout(t)
     truthTimers.clear()
+    if (openingsTimer) clearTimeout(openingsTimer)
+    openingsTimer = null
+    unsubOpenings()
     unsubTruth()
     unsubDrawings()
     unsubCorrections()

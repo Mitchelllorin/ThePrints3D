@@ -20,6 +20,7 @@ import {
   rankPlanPages, scorePlanSheet, thumbnailScale, type PlanSheetScore,
 } from './planSheet'
 import { readSheetTitle } from './sheetTitle'
+import { NO_SET_HEIGHTS, readSetHeights, type SetHeights } from './setHeights'
 
 // Configure worker once
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
@@ -51,6 +52,9 @@ export interface RasterResult {
   scaleConfidence: 'parsed' | 'fallback'
   /** Text tokens extracted from PDF text layer (empty for image uploads). */
   textTokens: RasterTextToken[]
+  /** Ceiling and floor-to-floor heights read off EVERY page's text, not just
+   *  the plan's: the heights live on the sections and elevations. */
+  setHeights: SetHeights
 }
 
 export interface RasterTextToken {
@@ -125,9 +129,21 @@ export async function rasterizePDF(
   let pageNum = 1
   let pageRanking: Array<{ page: number } & PlanSheetScore> = []
   let pagePickWeak = false
+  /** Every page's words, for the heights the sections and elevations carry. */
+  const setTexts: string[] = []
 
   if (pageOverride && pageOverride >= 1 && pageOverride <= pdf.numPages) {
     pageNum = pageOverride
+    // The sheet is chosen, but the heights are still on the others. Text only:
+    // no page is rendered for this.
+    for (let p = 1; p <= pdf.numPages && pdf.numPages > 1; p++) {
+      try {
+        const content = await (await pdf.getPage(p)).getTextContent()
+        setTexts.push(content.items.map((i) => ('str' in i ? i.str : '')).join(' '))
+      } catch {
+        // A page with no text layer adds nothing, as everywhere else here.
+      }
+    }
   } else if (pdf.numPages > 1) {
     // SCORED FROM PIXELS, deliberately, having tried the faster way.
     //
@@ -171,6 +187,7 @@ export async function rasterizePDF(
         const content = await page.getTextContent()
         const text = content.items.map((i) => ('str' in i ? i.str : '')).join(' ')
         weight = readSheetTitle(text).weight
+        setTexts.push(text)
       } catch {
         // No text layer, or a page that will not give one up. Neutral, which
         // leaves the pixel score to decide exactly as it did before.
@@ -216,6 +233,7 @@ export async function rasterizePDF(
       }
       const fullText = parts.join(' ')
       scaleNotation = pickBestScaleNotation(fullText)
+      if (pdf.numPages === 1) setTexts.push(fullText)
     } catch {
       // Text extraction is best-effort
     }
@@ -246,6 +264,7 @@ export async function rasterizePDF(
     scaleNotation,
     scaleConfidence: scaleNotation !== null ? 'parsed' : 'fallback',
     textTokens,
+    setHeights: readSetHeights(setTexts.join(' \n ')),
   }
 }
 
@@ -314,6 +333,7 @@ export async function rasterizeImage(
     scaleNotation: null,
     scaleConfidence: 'fallback' as const,
     textTokens: [],
+    setHeights: NO_SET_HEIGHTS,
   }
 }
 

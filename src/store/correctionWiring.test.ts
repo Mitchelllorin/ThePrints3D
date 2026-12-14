@@ -22,6 +22,7 @@ vi.mock('../services/pdfRasterizer', () => ({
 
 import { useAppStore } from './useAppStore'
 import type { Drawing, ParsedWall, WallType, DetectedWallType } from '../types'
+import { deriveTuning, evidenceFromCorrections } from '../services/detectorTuning'
 
 const s = () => useAppStore.getState()
 
@@ -138,6 +139,44 @@ describe('correctElement writes the mistake down', () => {
     expect(lesson.body.factor).toBeCloseTo(TRUE_FACTOR, 2)
     expect(lesson.body.scaleMmPerPx).toBeCloseTo(SCALE_IN_FORCE * TRUE_FACTOR, 2)
     expect(lesson.body.samples).toBe(3)
+  })
+})
+
+describe('deleting a wall the reader made up writes the mistake down', () => {
+  it('records one removal per deleted wall, with its pixels', () => {
+    s().removeDetectedWalls('d1', [0, 2])
+
+    expect(s().drawings[0].parsedWalls).toHaveLength(1)
+    const recs = s().corrections
+    expect(recs).toHaveLength(2)
+    expect(recs.every((r) => r.kind === 'wall-removed' && r.actual === 'not-a-wall')).toBe(true)
+    expect(recs[0].drawingId).toBe('d1')
+    expect(recs[0].confidence).toBe(0.8)
+    expect(recs[0].evidence?.thicknessPx).toBeCloseTo(WALLS[0].thickness, 6)
+    expect(recs[0].evidence?.x).toBe(10)
+    expect(recs[1].evidence?.x).toBe(30)
+  })
+
+  it('leaves out a wall that was drawn from a room outline, not read off the ink', () => {
+    useAppStore.setState({
+      drawings: [{ ...drawing(), parsedWalls: [{ ...WALLS[0], roomDerived: true }, WALLS[1]] }],
+    })
+    s().removeDetectedWalls('d1', [0])
+    expect(s().drawings[0].parsedWalls).toHaveLength(1)
+    expect(s().corrections).toHaveLength(0)
+  })
+
+  it('records nothing when nothing was deleted', () => {
+    s().removeDetectedWalls('d1', [])
+    expect(s().corrections).toHaveLength(0)
+  })
+
+  it('is what teaches the phone to read more strictly', () => {
+    s().removeDetectedWalls('d1', [0, 1, 2])
+    const onSheet = s().corrections.map((c) => ({ sheetId: 'sheet-1', kind: c.kind }))
+    const tuning = deriveTuning(evidenceFromCorrections(onSheet, new Map([['sheet-1', 3]])))
+    expect(tuning.strictness).toBeGreaterThan(0)
+    expect(tuning.aiThreshold).toBeGreaterThan(0.5)
   })
 })
 
