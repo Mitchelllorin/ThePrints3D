@@ -24,7 +24,11 @@
  * the work must never be able to interrupt the work.
  */
 import { useAppStore } from '../store/useAppStore'
-import { captureSheet, correctionsForSheet, rememberCorrections, rememberTruth } from './corpus'
+import {
+  allCorrections, captureSheet, correctionsForSheet, listSheets, rememberCorrections, rememberTruth,
+} from './corpus'
+import { deriveTuning, evidenceFromCorrections, setDetectorTuning } from './detectorTuning'
+import { sendPending, sharingOn } from './contribute'
 
 /** in-session drawing id → the sheet's content hash in the corpus. */
 const sheetIdByDrawing = new Map<string, string>()
@@ -113,9 +117,36 @@ async function captureDrawing(drawingId: string): Promise<void> {
  * Start watching. Idempotent, and returns the unsubscribe so a test or a teardown
  * can stop it.
  */
+/**
+ * LEARN FROM EVERY PRINT ON THE PHONE, NOT JUST THIS ONE.
+ *
+ * Re-reads every correction the corpus holds and sets how strict the wall
+ * reader is on the next print — see `detectorTuning`. Cheap: counts, no pixels.
+ */
+export async function learnFromCorpus(): Promise<void> {
+  const [sheets, corrections] = await Promise.all([listSheets(), allCorrections()])
+  const detected = new Map(sheets.map((s) => [s.id, s.read?.wallCount ?? 0]))
+  setDetectorTuning(deriveTuning(evidenceFromCorrections(corrections, detected)))
+  // Only if this build has somewhere to send to AND the user turned it on.
+  if (sharingOn()) {
+    const bySheet = (id: string) => Promise.resolve(corrections.filter((c) => c.sheetId === id))
+    void sendPending(sheets, bySheet)
+  }
+}
+
+let learnTimer: ReturnType<typeof setTimeout> | null = null
+function learnSoon(): void {
+  if (learnTimer) clearTimeout(learnTimer)
+  learnTimer = setTimeout(() => {
+    learnTimer = null
+    void learnFromCorpus()
+  }, 2000)
+}
+
 export function startCorpusCapture(): () => void {
   if (started) return stop
   started = true
+  void learnFromCorpus()
 
   const unsubDrawings = useAppStore.subscribe((state, prev) => {
     if (state.drawings === prev.drawings) return
@@ -157,7 +188,7 @@ export function startCorpusCapture(): () => void {
         truthTimers.delete(d.id)
         const now = useAppStore.getState().drawings.find((x) => x.id === d.id)
         if (!now) return
-        void rememberTruth(sheetId, now.parsedWalls, userWallCount)
+        void rememberTruth(sheetId, now.parsedWalls, userWallCount).then(learnSoon)
       }, 1500))
     }
   })
@@ -175,12 +206,14 @@ export function startCorpusCapture(): () => void {
       list.push(c)
       bySheet.set(sheetId, list)
     }
-    for (const [sheetId, records] of bySheet) {
-      void rememberCorrections(sheetId, records)
-    }
+    void Promise.all(
+      [...bySheet].map(([sheetId, records]) => rememberCorrections(sheetId, records)),
+    ).then(learnSoon)
   })
 
   stop = () => {
+    if (learnTimer) clearTimeout(learnTimer)
+    learnTimer = null
     for (const t of truthTimers.values()) clearTimeout(t)
     truthTimers.clear()
     unsubTruth()

@@ -1,9 +1,14 @@
 import { detectWalls, type DetectWallsResult } from './wallDetector'
 import { buildJunctionSkeleton, type JunctionSegment } from './junctionGraph'
 import type { ParsedWall } from '../types'
+import { getDetectorTuning, tunedLength } from './detectorTuning'
 
 const MODEL_URL = '/models/floorplan-wall-segmentation.onnx'
 const MODEL_INPUT_SIZE = 256
+/**
+ * The shipped cut-off. The one in force comes from `detectorTuning`, which moves
+ * it a little either way from the walls this user has added and deleted.
+ */
 const AI_THRESHOLD = 0.5
 
 /**
@@ -210,6 +215,7 @@ function maskToImageData(
   maskH: number,
   outW: number,
   outH: number,
+  threshold: number = AI_THRESHOLD,
 ): ImageData {
   const canvas = document.createElement('canvas')
   canvas.width = maskW
@@ -218,7 +224,7 @@ function maskToImageData(
   if (!ctx) throw new Error('Could not create canvas context for AI postprocessing')
   const data = new Uint8ClampedArray(maskW * maskH * 4)
   for (let i = 0; i < maskW * maskH; i++) {
-    const wall = mask[i] >= AI_THRESHOLD
+    const wall = mask[i] >= threshold
     const px = wall ? 0 : 255
     data[i * 4] = px
     data[i * 4 + 1] = px
@@ -329,10 +335,12 @@ export async function detectWallsWithAI(
     // mean the same thing on a 3888px permit sheet as on a 732px screenshot —
     // see VECTORIZE_LONG_EDGE.
     const work = vectorizeSize(imageData.width, imageData.height)
-    const maskImage = maskToImageData(mask, width, height, work.width, work.height)
+    // Read with what this phone has learned from the user's own fixes.
+    const tuning = getDetectorTuning()
+    const maskImage = maskToImageData(mask, width, height, work.width, work.height, tuning.aiThreshold)
     const aiResult = detectWalls(maskImage, {
       edgeThreshold: 8,
-      minWallLengthPx: 36,
+      minWallLengthPx: tunedLength(36, tuning),
       minWallThicknessPx: 2,
       maxWallThicknessPx: 80,
       requirePairedEdges: false,

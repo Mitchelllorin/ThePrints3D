@@ -15,6 +15,7 @@ import { parseDescription, type DescribeSpec } from '../../services/describe/par
 import {
   answerQuestion, nextQuestion, questionFor, remainingCount, summarize, toBuild, type DescribeQuestion,
 } from '../../services/describe/describePlan'
+import { rememberAnswer, withLearnedSuggestion } from '../../services/describe/describeMemory'
 import { listen, voiceAvailable, type Listening } from '../../services/describe/voice'
 import { useAppStore } from '../../store/useAppStore'
 import { newJob } from '../../services/currentJob'
@@ -67,7 +68,9 @@ export default function DescribeIt({ onClose, onDrawOutline }: Props) {
     setListening(h)
   }
 
-  const ask = (q: DescribeQuestion | null, mode: 'ask' | 'edit') => {
+  const ask = (asked: DescribeQuestion | null, mode: 'ask' | 'edit', s: DescribeSpec | null = spec) => {
+    // Pre-fill what this user usually answers for this kind of building.
+    const q = withLearnedSuggestion(asked, s?.buildingType)
     setQuestion(q)
     setDraft(q?.current ?? q?.suggested ?? '')
     setPhase(q ? mode : 'summary')
@@ -92,7 +95,7 @@ export default function DescribeIt({ onClose, onDrawOutline }: Props) {
   /** Confirm: the General asks what is missing, or builds if nothing is. */
   const carryOn = (s: DescribeSpec) => {
     const q = nextQuestion(s)
-    if (q) ask(q, 'ask')
+    if (q) ask(q, 'ask', s)
     else void build(s)
   }
 
@@ -103,6 +106,8 @@ export default function DescribeIt({ onClose, onDrawOutline }: Props) {
     // footprint step and the General carries on; the outline is drawn at the
     // end and everything else goes on when it is framed.
     const next = answerQuestion(spec, question.id, value)
+    // Kept against the kind of building, so the next one of these starts there.
+    if (question.kind !== 'draw') rememberAnswer(next.buildingType ?? spec.buildingType, question.id, value)
     setSpec(next)
     if (phase === 'edit') { setPhase('summary'); setQuestion(null); return }
     carryOn(next)

@@ -112,6 +112,39 @@ python ops/train/train.py \
 | Add more data  | Mix in RPLAN, Rent3D, or proprietary floor plans |
 | `--img-size 512` | Higher resolution input; increases memory usage 4× |
 
+## Retrain from real, corrected prints
+
+The app keeps every print it reads on the phone, with the walls the user ended
+up with after fixing it. Those are the only real labelled prints this model has
+ever had, and they are the way it gets better from use.
+
+1. In the app, open the panel that shows what the phone keeps and tap
+   **Export for training, with pictures**. That saves a JSON file on the phone.
+   Nothing is uploaded.
+2. Turn the exports into training pairs next to the synthetic corpus:
+
+   ```bash
+   python ops/train/synth.py --out data/synth --count 3000 --augment   # once
+   python ops/train/corpus_import.py exports/*.json --out data/synth --repeat 20
+   ```
+
+   Prints the user never touched are skipped: their walls are the detector's
+   own guess. Real prints are split into train and val by print, never by crop.
+3. Fine-tune the current model rather than starting over:
+
+   ```bash
+   python ops/train/train.py --data data/synth --init checkpoints/best.pth \
+       --epochs 10 --out checkpoints/field/
+   python ops/train/export.py --checkpoint checkpoints/field/best.pth
+   ```
+
+4. Score the new model against the print set before it ships
+   (`npm run score`, `npm run gate`). Ship only if it reads better.
+
+Between retrains the app still learns on the phone: `src/services/detectorTuning.ts`
+moves the model's cut-off and the shortest wall it accepts from the walls the
+user adds and deletes, across every print on that phone.
+
 ## CI workflow
 
 A manual `workflow_dispatch` workflow is provided at

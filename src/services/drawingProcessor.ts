@@ -1,4 +1,5 @@
 import { rasterizeFile } from './pdfRasterizer'
+import { tunedLength } from './detectorTuning'
 import { detectWallsOffThread, abandonDetection, DetectTimeout } from './detectOffThread'
 import { inferFloorNumber } from './sheetParser'
 import { deriveScaleFromNotation } from './scaleParser'
@@ -226,7 +227,7 @@ export async function processDrawing(
         // Strict: reduces annotation noise (text, dimension lines).
         {
           edgeThreshold: isRasterPhoto ? 30 : 34,
-          minWallLengthPx: isRasterPhoto ? 55 : 70,
+          minWallLengthPx: tunedLength(isRasterPhoto ? 55 : 70),
           minWallThicknessPx: 3,
           maxWallThicknessPx: 60,
           requirePairedEdges: true,
@@ -235,7 +236,7 @@ export async function processDrawing(
         // Looser: noisy scans and photos, where strict pairing can miss walls.
         {
           edgeThreshold: isRasterPhoto ? 26 : 30,
-          minWallLengthPx: isRasterPhoto ? 40 : 55,
+          minWallLengthPx: tunedLength(isRasterPhoto ? 40 : 55),
           minWallThicknessPx: 2,
           maxWallThicknessPx: 72,
           requirePairedEdges: false,
@@ -244,7 +245,7 @@ export async function processDrawing(
         // Very lenient: degraded scans, low-contrast prints, hand drawings.
         {
           edgeThreshold: isRasterPhoto ? 16 : 20,
-          minWallLengthPx: isRasterPhoto ? 28 : 38,
+          minWallLengthPx: tunedLength(isRasterPhoto ? 28 : 38),
           minWallThicknessPx: 2,
           maxWallThicknessPx: 120,
           requirePairedEdges: false,
@@ -283,7 +284,7 @@ export async function processDrawing(
       stats: result.stats,
       imageWidth: detectImage.width,
       imageHeight: detectImage.height,
-      minWallLengthPx: isRasterPhoto ? 40 : 55,
+      minWallLengthPx: tunedLength(isRasterPhoto ? 40 : 55),
     })
     /**
      * AND NOW THE RETURNS — see `wallReturns`.
