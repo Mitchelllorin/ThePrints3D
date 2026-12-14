@@ -474,6 +474,20 @@ export default function ObjectModel({ type, w, h, d, color, subtype, stair, elev
         </>
       )
     }
+    case 'parkade-ramp': {
+      // A cast slab sloping up from its low end (+Z) to its high end (-Z), a
+      // curb along each side. Rise h over run d.
+      const slope = Math.atan2(h, d)
+      const len = Math.hypot(h, d)
+      const t = 0.2, curbW = 0.2, curbH = 0.3
+      return (
+        <group position={[0, floor + h / 2, 0]} rotation={[slope, 0, 0]}>
+          <Box args={[w, t, len]} pos={[0, -t / 2, 0]} color={body} rough={0.9} />
+          <Box args={[curbW, curbH, len]} pos={[-w / 2 + curbW / 2, curbH / 2, 0]} color={dark} rough={0.9} />
+          <Box args={[curbW, curbH, len]} pos={[w / 2 - curbW / 2, curbH / 2, 0]} color={dark} rough={0.9} />
+        </group>
+      )
+    }
     case 'stacked-washer-dryer': {
       // Washer below, dryer on top, each with its door; a control strip on each.
       const half = h / 2

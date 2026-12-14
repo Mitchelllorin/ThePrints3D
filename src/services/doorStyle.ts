@@ -29,6 +29,9 @@ export const DOOR_TYPES: { name: string; style: DoorStyle }[] = [
   { name: 'Bypass', style: 'bypass' },
   { name: 'Bifold', style: 'bifold' },
   { name: 'Garage', style: 'garage' },
+  // A parkade's way in: a rolling grille or slat gate, far wider than a house's
+  // garage door, coiled on a drum over the opening.
+  { name: 'Roll-up Gate', style: 'garage' },
 ]
 
 /** Past this a door is a vehicle opening; the same 7-ft line the 3D always used. */
@@ -46,7 +49,7 @@ export function styleFromSubtype(subtype: string | undefined, widthM: number): D
   const s = (subtype ?? '').toLowerCase()
   if (!s) return null
   if (s.includes('suite')) return 'single'
-  if (s.includes('garage')) return 'garage'
+  if (s.includes('garage') || s.includes('roll-up') || s.includes('gate')) return 'garage'
   if (s.includes('pocket')) return 'pocket'
   if (s.includes('patio')) return 'patio'
   if (s.includes('bypass')) return 'bypass'
@@ -73,6 +76,11 @@ export function doorStyle(obj: { type: string; subtype?: string; scaleX: number 
 /** The Type name to show for a door, including one decided by width. */
 export function doorTypeName(style: DoorStyle): string {
   return DOOR_TYPES.find((t) => t.style === style)?.name ?? 'Hinged Single'
+}
+
+/** A parkade's roll-up gate: drawn and framed as an overhead door, named as itself. */
+export function isRollUpGate(obj: { type: string; subtype?: string }): boolean {
+  return obj.type === 'door' && /roll-?up|gate/i.test(obj.subtype ?? '')
 }
 
 /** The door from a suite to the public corridor: 20 min rated, self-closing
@@ -128,7 +136,7 @@ export function doorOrderName(obj: { type: string; subtype?: string; scaleX: num
     case 'patio': return `Patio slider, ${ftIn}`
     case 'bypass': return `Bypass closet door, ${inches}"`
     case 'bifold': return `Bifold closet door, ${inches}"`
-    case 'garage': return `Garage door, ${ftIn}`
+    case 'garage': return /roll-up|gate/i.test(obj.subtype ?? '') ? `Roll-up parkade gate, ${ftIn}` : `Garage door, ${ftIn}`
     case 'double': return `Door pair, ${inches}"`
     case 'single': return `Door, ${inches}" ${hand}`
   }

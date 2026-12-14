@@ -66,9 +66,10 @@ describe('Describe it lays out suites, whatever the shape', () => {
     expect(wallsOn(3)).toHaveLength(4)
   })
 
-  it('"32 units" is suites', () => {
-    const { build } = describeAndBuild('4 storey building 32 units')
-    expect(build.apartment?.plan.totalSuites).toBe(32)
+  it('"40 units" is suites, spread over the steel ground floor and the 4 wood storeys', () => {
+    const { build } = describeAndBuild('4 storey building 40 units')
+    expect(build.apartment?.plan.ground).toBe('steel')
+    expect(build.apartment?.plan.totalSuites).toBe(40)
   })
 
   for (const [text, shape, boxes] of [
@@ -83,8 +84,10 @@ describe('Describe it lays out suites, whatever the shape', () => {
       expect(build.drawn.wings).toHaveLength(boxes - 1)
       const plan = build.apartment!.plan
       const top = plan.levels - 1
-      for (let lv = plan.firstWoodLevel; lv <= top; lv++) {
-        expect(plan.rooms.filter((r) => r.level === lv && r.name.startsWith('Suite ')).length).toBe(plan.totalSuites / (top - plan.firstWoodLevel + 1))
+      // Suites from the ground floor up: it is steel stud, not a concrete podium.
+      const first = plan.ground === 'concrete' ? plan.firstWoodLevel : 0
+      for (let lv = first; lv <= top; lv++) {
+        expect(plan.rooms.filter((r) => r.level === lv && r.name.startsWith('Suite ')).length).toBe(plan.totalSuites / (top - first + 1))
         expect(wallsOn(lv).filter((w) => w.fireSeparation?.startsWith('1 h')).length).toBeGreaterThan(10)
       }
       // The ground storey's shell is the shape, not a rectangle: 6 sides an L

@@ -205,7 +205,7 @@ export default function PlacedObjectsLayer() {
 
   const shown = allSuiteLayersOn(suiteLayers) ? placedObjects : placedObjects.filter((o) => objectShown(o, suiteLayers))
   const asBlock = (o: PlacedObject) => heavy
-    && o.type !== 'door' && o.type !== 'window' && o.type !== 'stairs' && o.type !== 'elevator'
+    && o.type !== 'door' && o.type !== 'window' && o.type !== 'stairs' && o.type !== 'elevator' && o.type !== 'parkade-ramp'
     && o.id !== selectedObjectId && o.id !== detailExplodeId && !o.transparent
     && (isolatedFloor === null || (o.level ?? 0) !== isolatedFloor)
   const blocks = heavy ? shown.filter(asBlock) : []

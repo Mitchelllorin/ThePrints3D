@@ -39,6 +39,7 @@ import type { PlanOpening, PlanRoom } from './housePlan'
 import { MAX_BELOW_GRADE } from '../levels'
 import { footprintOutline, insetOutline, type FootprintBox, type Rect } from '../footprint'
 import { suiteFitOut, patioOf, FIT, type Facing } from './suiteFitOut'
+import { HOISTWAY_OUTSIDE_M } from '../elevatorShaft'
 
 const FT = 304.8
 const IN = 25.4
@@ -48,6 +49,15 @@ export interface ApartmentProgram {
   woodStoreys: number
   /** A concrete podium (parkade) under the wood storeys. */
   podium: boolean
+  /**
+   * What the ground floor is. steel: a storey of suites framed in steel stud,
+   * the wood storeys over it and the parkade under it, the elevator in the
+   * middle of the building (Mitchell, 14 Dec 2026: "often the first floor of
+   * these lo-rises ... are steel stud framed then the 4 lvls or 5 of wood").
+   * concrete: a cast podium at grade. wood: wood to grade. Left out, concrete
+   * with a podium and wood without.
+   */
+  ground?: AptGround
   /**
    * Parkade levels below grade under the podium: 0 to 3 (P1 to P3). Only with
    * a podium; each is a level of its own, -1 for P1, -2 for P2, -3 for P3.
@@ -64,6 +74,14 @@ export interface ApartmentProgram {
    * straight bar. Left out, the plain rectangle.
    */
   shape?: AptShape
+}
+
+/** What a multi-family building's ground floor is: see ApartmentProgram.ground. */
+export type AptGround = 'steel' | 'concrete' | 'wood'
+
+/** The ground floor a program asks for. */
+export function groundOf(p: Pick<ApartmentProgram, 'podium' | 'ground'>): AptGround {
+  return p.ground ?? (p.podium ? 'concrete' : 'wood')
 }
 
 /** The shapes a multi-family building is laid out in, other than a straight bar. */
@@ -93,6 +111,8 @@ export interface AptWall {
   x1: number; y1: number; x2: number; y2: number
   level: number
   kind: AptWallKind
+  /** Framed in steel stud rather than wood: the walls of a steel ground floor. */
+  steel?: boolean
 }
 
 export interface AptFloor {
@@ -138,6 +158,8 @@ export interface ApartmentLayout {
   levels: number
   /** The first level that is wood. */
   firstWoodLevel: number
+  /** What the ground floor is. */
+  ground: AptGround
   /** Parkade levels below grade (levels -1 down to -belowGrade). */
   belowGrade: number
   walls: AptWall[]
@@ -183,8 +205,12 @@ const DOOR = {
   bath: { w: 28 * IN, h: 80 * IN },
   exit: { w: 36 * IN, h: 80 * IN },
   entry: { w: 72 * IN, h: 84 * IN },
-  parkade: { w: 16 * FT, h: 8 * FT },
+  // A parkade's way in is a roll-up gate, two cars wide: far wider than a
+  // house's garage door (Mitchell, 14 Dec 2026).
+  parkade: { w: 20 * FT, h: 8 * FT },
 }
+/** A two-way parkade ramp: 20' wide, and 66' long to climb a storey at about 15%. */
+const RAMP = { w: 20 * FT, run: 66 * FT }
 const WIN = {
   bedroom: { w: 36 * IN, h: 48 * IN, sill: 0.61 },
   living: { w: 72 * IN, h: 60 * IN, sill: 0.46 },
@@ -272,15 +298,38 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
   const per = Math.max(2, Math.min(40, Math.round(p.suitesPerFloor)))
   const nFront = Math.ceil(per / 2)
   const nBack = per - nFront
-  const W = 2 * BAY + nFront * SUITE_W
+  const ground = groundOf(p)
+  const concrete = ground === 'concrete', steel = ground === 'steel'
+  // Over a steel ground floor the elevator is in the middle of the building,
+  // in a core between the front suites, and the parkade ramps run past it.
+  const centre = steel
+  const nL = Math.floor(nFront / 2)
+  const W = 2 * BAY + nFront * SUITE_W + (centre ? BAY : 0)
   const D = 2 * SUITE_D + CORRIDOR
   // The back row has one suite fewer when the count is odd: those suites are wider.
   const backW = (W - 2 * BAY) / nBack
   const s = p.shellThicknessMm / 2
-  const firstWood = p.podium ? 1 : 0
+  // Wood starts one up over a podium or a steel ground floor.
+  const firstWood = ground === 'wood' ? 0 : 1
   const levels = firstWood + wood
-  // A parkade can only go down under a podium.
-  const below = p.podium ? Math.max(0, Math.min(MAX_BELOW_GRADE, Math.round(p.parkadeLevels ?? 0))) : 0
+  // Suites start at grade unless a concrete podium is there.
+  const suiteStart = concrete ? 1 : 0
+  // A parkade can only go down under a podium or a steel ground floor.
+  const below = ground !== 'wood' ? Math.max(0, Math.min(MAX_BELOW_GRADE, Math.round(p.parkadeLevels ?? 0))) : 0
+  // The core in the middle of the front row, and the shaft at its outside end.
+  const coreX1 = BAY + nL * SUITE_W, coreX2 = coreX1 + BAY, coreCx = (coreX1 + coreX2) / 2
+  const hoistD = HOISTWAY_OUTSIDE_M.d * 1000
+  const lift = centre
+    ? { x: coreCx, y: s + hoistD / 2 + 6 * IN, face: { x: coreCx, y: SUITE_D } }
+    : { x: W - BAY / 2, y: LOBBY_D / 2, face: { x: W - BAY / 2, y: LOBBY_D } }
+  const elevator = (level: number, label: string): PlanOpening =>
+    ({ type: 'elevator', subtype: '', label, x: lift.x, y: lift.y, along: 'x', widthMm: 7 * FT, heightMm: 0, level, faceTo: lift.face })
+  // The front row's suites, either side of the core when there is one.
+  const frontSpans: Array<[number, number]> = Array.from({ length: nFront }, (_, i) => {
+    const x1 = centre && i >= nL ? coreX2 + (i - nL) * SUITE_W : BAY + i * SUITE_W
+    return [x1, x1 + SUITE_W]
+  })
+  const frontLines = [...new Set([...frontSpans.flat(), BAY, W - BAY, ...(centre ? [coreX1, coreX2] : [])])].sort((m, n) => m - n)
 
   const walls: AptWall[] = []
   const openings: PlanOpening[] = []
@@ -310,7 +359,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     openings.push({ type: 'window', subtype: 'Single Hung', label, x, y, along, widthMm: w.w, heightMm: w.h, level, sillM: w.sill })
 
   // ── The podium: cast walls (its shell is the drawn project), stair cores, a parkade door. ──
-  if (p.podium) {
+  if (concrete) {
     // On grade, or a suspended slab when there is parkade under it.
     floors.push({ level: 0, x1: 0, y1: 0, x2: W, y2: D, kind: below > 0 ? 'suspended-slab' : 'slab' })
     for (const [x1, x2] of [[s, xL], [xR, W - s]] as const) {
@@ -318,7 +367,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     }
     walls.push({ x1: xL, y1: D - STAIR_D, x2: xL, y2: D - s, level: 0, kind: 'podium' })
     walls.push({ x1: xR, y1: D - STAIR_D, x2: xR, y2: D - s, level: 0, kind: 'podium' })
-    door(W / 2, 0, 'x', 0, DOOR.parkade, 'Parkade door', 'Garage', true)
+    door(W / 2, 0, 'x', 0, DOOR.parkade, 'Parkade gate', 'Roll-up Gate', true)
     // The exit stairs and the elevator start at the parkade floor; each stair
     // lets out to the outside at grade, and the lobby door is the front door.
     for (const [x1, x2, side] of [[s, xL, 'west'], [xR, W - s, 'east']] as const) {
@@ -330,7 +379,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       door(side === 'west' ? s : W - s, D - STAIR_D / 2, 'y', 0, DOOR.exit, `Exit door (${side})`, 'Hinged Single', true,
         { x: side === 'west' ? -OUT : W + OUT, y: D - STAIR_D / 2 }, { x: side === 'west' ? s : W - s, y: D })
     }
-    openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: W - BAY / 2, y: LOBBY_D / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: 0, faceTo: { x: W - BAY / 2, y: LOBBY_D } })
+    openings.push(elevator(0, 'Elevator'))
     door(BAY / 2, 0, 'x', 0, DOOR.entry, 'Front entrance (lobby)', 'Hinged Double', true, { x: BAY / 2, y: -OUT })
     rooms.push({ name: 'Parkade', level: 0, x1: 0, y1: 0, x2: W, y2: D - STAIR_D })
   }
@@ -359,13 +408,28 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       door(cx, D - STAIR_D, 'x', lv, DOOR.exit, `Exit stair door (${side}, P${k})`, '45 min rated', false,
         { x: cx, y: D - STAIR_D / 2 }, { x: side === 'west' ? x1 : x2, y: D - STAIR_D })
     }
-    openings.push({ type: 'elevator', subtype: '', label: `Elevator (P${k})`, x: W - BAY / 2, y: LOBBY_D / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv, faceTo: { x: W - BAY / 2, y: LOBBY_D } })
+    openings.push(elevator(lv, `Elevator (P${k})`))
     rooms.push({ name: `Parkade P${k}`, level: lv, x1: 0, y1: 0, x2: W, y2: D - STAIR_D })
+    if (!steel) continue
+    if (k === 1) {
+      // THE WAY IN, under a steel ground floor: a roll-up gate in the east
+      // foundation wall, clear of the stair core, off a ramp down from grade.
+      // The ramp is outside the building, because the ground floor over the
+      // parkade is suites; it is an object, so it moves and turns like one.
+      const gy = (s + D - STAIR_D) / 2
+      door(W - s, gy, 'y', lv, DOOR.parkade, 'Parkade gate', 'Roll-up Gate', true)
+      openings.push({ type: 'ramp', subtype: '', label: 'Parkade entry ramp', x: W + RAMP.run / 2, y: gy, along: 'x', widthMm: RAMP.w, heightMm: 0, level: lv, runMm: RAMP.run, faceTo: { x: W, y: gy } })
+    } else {
+      // Down a level: the ramp runs past the elevator shaft in the middle.
+      const run = Math.min(RAMP.run, W - 2 * BAY - 2 * FT)
+      const ry = s + hoistD + RAMP.w / 2 + 2 * FT
+      openings.push({ type: 'ramp', subtype: '', label: `Parkade ramp (P${k - 1} to P${k})`, x: coreCx, y: ry, along: 'x', widthMm: RAMP.w, heightMm: 0, level: lv, runMm: run, faceTo: { x: coreCx - run / 2 - 1000, y: ry } })
+    }
   }
 
-  // ── Every wood storey. ──
-  for (let lv = firstWood; lv < levels; lv++) {
-    const ground = lv === firstWood
+  // ── Every storey of suites: wood, and steel at grade over a steel ground floor. ──
+  for (let lv = suiteStart; lv < levels; lv++) {
+    const firstSuite = lv === suiteStart
     if (lv > 0) {
       // The outside walls of a storey above the drawn one.
       walls.push(
@@ -374,9 +438,9 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
         { x1: W - s, y1: D - s, x2: s, y2: D - s, level: lv, kind: 'shell' },
         { x1: s, y1: D - s, x2: s, y2: s, level: lv, kind: 'shell' },
       )
-      floors.push({ level: lv, x1: 0, y1: 0, x2: W, y2: D, kind: ground && p.podium ? 'suspended-slab' : 'joists' })
+      floors.push({ level: lv, x1: 0, y1: 0, x2: W, y2: D, kind: firstSuite && concrete ? 'suspended-slab' : 'joists' })
     } else {
-      floors.push({ level: 0, x1: 0, y1: 0, x2: W, y2: D, kind: 'slab' })
+      floors.push({ level: 0, x1: 0, y1: 0, x2: W, y2: D, kind: below > 0 ? 'suspended-slab' : 'slab' })
     }
 
     // Corridor walls, end bay to end bay.
@@ -384,7 +448,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     walls.push({ x1: xL, y1: cy2, x2: xR, y2: cy2, level: lv, kind: 'corridor' })
 
     // Suite separations: across each row, from the outside wall to the corridor.
-    for (let i = 0; i <= nFront; i++) walls.push({ x1: xL + i * SUITE_W, y1: s, x2: xL + i * SUITE_W, y2: cy1, level: lv, kind: 'suite-separation' })
+    for (const x of frontLines) walls.push({ x1: x, y1: s, x2: x, y2: cy1, level: lv, kind: 'suite-separation' })
     for (let i = 0; i <= nBack; i++) walls.push({ x1: xL + i * backW, y1: cy2, x2: xL + i * backW, y2: D - s, level: lv, kind: 'suite-separation' })
 
     // End bays: the stairs at the back, the lobby and elevator at the front.
@@ -401,18 +465,28 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       rooms.push({ name: `Exit stair (${side})`, level: lv, x1, y1: D - STAIR_D, x2, y2: D })
     }
     // Front left: the lobby, with the building's front door on the first wood storey.
-    rooms.push({ name: ground ? 'Lobby' : 'Storage', level: lv, x1: 0, y1: 0, x2: xL, y2: LOBBY_D })
-    door(xL / 2, LOBBY_D, 'x', lv, DOOR.interior, ground ? 'Lobby door' : 'Storage door', 'Hinged Single', false,
+    rooms.push({ name: firstSuite ? 'Lobby' : 'Storage', level: lv, x1: 0, y1: 0, x2: xL, y2: LOBBY_D })
+    door(xL / 2, LOBBY_D, 'x', lv, DOOR.interior, firstSuite ? 'Lobby door' : 'Storage door', 'Hinged Single', false,
       { x: xL / 2, y: LOBBY_D / 2 })
-    if (ground && !p.podium) door(xL / 2, 0, 'x', lv, DOOR.entry, 'Front entrance', 'Hinged Double', true, { x: xL / 2, y: -OUT })
-    // Front right: the elevator.
-    openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: W - BAY / 2, y: LOBBY_D / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv, faceTo: { x: W - BAY / 2, y: LOBBY_D } })
-    rooms.push({ name: 'Elevator', level: lv, x1: xR, y1: 0, x2: W, y2: LOBBY_D })
-    // Its landing door faces the hall, so the hall gets a door through to it.
-    door(W - BAY / 2, LOBBY_D, 'x', lv, DOOR.exit, 'Elevator lobby door', 'Hinged Single', false,
-      { x: W - BAY / 2, y: LOBBY_D / 2 })
+    if (firstSuite && !concrete) door(xL / 2, 0, 'x', lv, DOOR.entry, 'Front entrance', 'Hinged Double', true, { x: xL / 2, y: -OUT })
+    openings.push(elevator(lv, 'Elevator'))
+    if (centre) {
+      // The core in the middle: the shaft at its outside end, a lobby in
+      // front of the landing door, and the door through to the corridor.
+      rooms.push({ name: 'Elevator lobby', level: lv, x1: coreX1, y1: 0, x2: coreX2, y2: cy1 })
+      door(coreCx, cy1, 'x', lv, DOOR.exit, 'Elevator lobby door', 'Hinged Single', false, { x: coreCx, y: cy1 - 3 * FT })
+      // Front right is storage, as front left is above the lobby.
+      rooms.push({ name: 'Storage (east)', level: lv, x1: xR, y1: 0, x2: W, y2: LOBBY_D })
+      door(W - BAY / 2, LOBBY_D, 'x', lv, DOOR.interior, 'Storage door (east)', 'Hinged Single', false, { x: W - BAY / 2, y: LOBBY_D / 2 })
+    } else {
+      // Front right: the elevator.
+      rooms.push({ name: 'Elevator', level: lv, x1: xR, y1: 0, x2: W, y2: LOBBY_D })
+      // Its landing door faces the hall, so the hall gets a door through to it.
+      door(W - BAY / 2, LOBBY_D, 'x', lv, DOOR.exit, 'Elevator lobby door', 'Hinged Single', false,
+        { x: W - BAY / 2, y: LOBBY_D / 2 })
+    }
     // At grade, each stair lets out to the outside.
-    if (ground && !p.podium) {
+    if (firstSuite && !concrete) {
       door(s, D - STAIR_D / 2, 'y', lv, DOOR.exit, 'Exit door (west)', 'Hinged Single', true,
         { x: -OUT, y: D - STAIR_D / 2 }, { x: s, y: D })
       door(W - s, D - STAIR_D / 2, 'y', lv, DOOR.exit, 'Exit door (east)', 'Hinged Single', true,
@@ -461,20 +535,22 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       door(bathDoorX, bathY, 'x', lv, DOOR.bath, `${name} bath door`, 'Hinged Single', false,
         { x: bathDoorX, y: bathY + dir * BATH_D / 2 }, { x: x2 - BATH_W, y: bathY })
     }
-    for (let i = 0; i < nFront; i++) suite(xL + i * SUITE_W, xL + (i + 1) * SUITE_W, true)
+    for (const [x1, x2] of frontSpans) suite(x1, x2, true)
     for (let i = 0; i < nBack; i++) suite(xL + i * backW, xL + (i + 1) * backW, false)
   }
+  if (steel) for (const w of walls) if (w.level === 0) w.steel = true
 
-  const totalSuites = per * wood
+  const totalSuites = per * (levels - suiteStart)
   const ft = (mm: number) => Math.round(mm / FT)
   const summary = [
-    `${wood} wood storey${wood === 1 ? '' : 's'}${p.podium ? ' over a concrete podium (parkade)' : ''}${below ? `, ${below} parkade level${below === 1 ? '' : 's'} below grade (P1${below > 1 ? ` to P${below}` : ''})` : ''}, ${ft(W)}' x ${ft(D)}'`,
+    `${wood} wood storey${wood === 1 ? '' : 's'}${groundText(ground)}${below ? `, ${below} parkade level${below === 1 ? '' : 's'} below grade (P1${below > 1 ? ` to P${below}` : ''})` : ''}, ${ft(W)}' x ${ft(D)}'`,
     `${per} suites a floor, ${totalSuites} in all; each 24' x 28' with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
-    `${ft(CORRIDOR)}' corridor down the middle, an exit stair at each end, an elevator`,
+    `${ft(CORRIDOR)}' corridor down the middle, an exit stair at each end, ${centre ? 'the elevator in a core in the middle' : 'an elevator'}`,
     'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2): set the rated assembly on them',
   ]
+  if (steel && below) summary.push(parkadeText(below, 'east'))
   if (fixtures.length || balconies.length) summary.splice(2, 0, fitOutSummary(p.suiteRooms))
-  return { widthMm: W, depthMm: D, levels, firstWoodLevel: firstWood, belowGrade: below, walls, openings, rooms, floors, totalSuites, summary, fixtures, balconies }
+  return { widthMm: W, depthMm: D, levels, firstWoodLevel: firstWood, ground, belowGrade: below, walls, openings, rooms, floors, totalSuites, summary, fixtures, balconies }
 }
 
 // ─── L, U and T buildings ────────────────────────────────────────────────────
@@ -512,9 +588,12 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
   const D = 2 * SUITE_D + CORRIDOR
   const a = SUITE_D, b = SUITE_D + CORRIDOR
   const s = p.shellThicknessMm / 2
-  const firstWood = p.podium ? 1 : 0
+  const ground = groundOf(p)
+  const concrete = ground === 'concrete', steel = ground === 'steel'
+  const firstWood = ground === 'wood' ? 0 : 1
   const levels = firstWood + wood
-  const below = p.podium ? Math.max(0, Math.min(MAX_BELOW_GRADE, Math.round(p.parkadeLevels ?? 0))) : 0
+  const suiteStart = concrete ? 1 : 0
+  const below = ground !== 'wood' ? Math.max(0, Math.min(MAX_BELOW_GRADE, Math.round(p.parkadeLevels ?? 0))) : 0
 
   type Pt = { x: number; y: number }
   interface Wing {
@@ -663,7 +742,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     door(x + (a + b) / 2, a, 'x', lv, DOOR.exit, `${front} door${i ? ` ${i + 1}` : ''}`, 'Hinged Single', false, { x: x + (a + b) / 2, y: a / 2 })
     win(x + D / 4, 0, 'x', lv, WIN.living, `${front} window (west)${i ? ` ${i + 1}` : ''}`)
     win(x + (3 * D) / 4, 0, 'x', lv, WIN.living, `${front} window (east)${i ? ` ${i + 1}` : ''}`)
-    if (lobby && !p.podium) door(x + D / 2, 0, 'x', lv, DOOR.entry, 'Front entrance', 'Hinged Double', true, { x: x + D / 2, y: -OUT })
+    if (lobby && !concrete) door(x + D / 2, 0, 'x', lv, DOOR.entry, 'Front entrance', 'Hinged Double', true, { x: x + D / 2, y: -OUT })
     // The two back corners: the elevator in the first core, storage otherwise.
     const right = { x1: x + b, y1: topR, x2: x + D, y2: D }
     const left = { x1: x, y1: topL, x2: x + a, y2: D }
@@ -702,7 +781,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
   }
 
   // ── The podium at grade: stair cores, the elevator, the doors in. ──
-  if (p.podium) {
+  if (concrete) {
     everyBox(0, below > 0 ? 'suspended-slab' : 'slab')
     for (const w of wings) { stairCore(w, 0, ', parkade'); outsideExits(w, 0) }
     const c0 = cores[0]
@@ -710,7 +789,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     door(c0.x + D / 2, 0, 'x', 0, DOOR.entry, 'Front entrance (lobby)', 'Hinged Double', true, { x: c0.x + D / 2, y: -OUT })
     // The parkade door: in the middle of the first wing's front.
     const w0 = wings[0]
-    wDoor(w0, w0.len / 2, 0, 'x', 0, DOOR.parkade, 'Parkade door', 'Garage', true)
+    wDoor(w0, w0.len / 2, 0, 'x', 0, DOOR.parkade, 'Parkade gate', 'Roll-up Gate', true)
     rects.forEach((r, i) => rooms.push({ name: rects.length > 1 ? `Parkade ${i + 1}` : 'Parkade', level: 0, ...r }))
   }
 
@@ -723,18 +802,31 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     const c0 = cores[0]
     openings.push({ type: 'elevator', subtype: '', label: `Elevator (P${k})`, x: c0.x + (b + D) / 2, y: (b + D) / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv, faceTo: { x: c0.x + b, y: (b + D) / 2 } })
     rects.forEach((r, i) => rooms.push({ name: `Parkade P${k}${rects.length > 1 ? `.${i + 1}` : ''}`, level: lv, ...r }))
+    if (!steel) continue
+    if (k === 1) {
+      // The way in under a steel ground floor: a roll-up gate in the west
+      // foundation wall, clear of the stair core, off a ramp down from grade.
+      const gy = (s + D - STAIR_D) / 2
+      door(s, gy, 'y', lv, DOOR.parkade, 'Parkade gate', 'Roll-up Gate', true)
+      openings.push({ type: 'ramp', subtype: '', label: 'Parkade entry ramp', x: -RAMP.run / 2, y: gy, along: 'x', widthMm: RAMP.w, heightMm: 0, level: lv, runMm: RAMP.run, faceTo: { x: 0, y: gy } })
+    } else {
+      // Down a level: the ramp runs past the elevator's core.
+      const ry = SUITE_D / 2
+      const cx = c0.x + D / 2
+      openings.push({ type: 'ramp', subtype: '', label: `Parkade ramp (P${k - 1} to P${k})`, x: cx, y: ry, along: 'x', widthMm: RAMP.w, heightMm: 0, level: lv, runMm: RAMP.run, faceTo: { x: cx - RAMP.run / 2 - 1000, y: ry } })
+    }
   }
 
-  // ── Every wood storey. ──
-  for (let lv = firstWood; lv < levels; lv++) {
-    const ground = lv === firstWood
+  // ── Every storey of suites: wood, and steel at grade over a steel ground floor. ──
+  for (let lv = suiteStart; lv < levels; lv++) {
+    const firstSuite = lv === suiteStart
     if (lv > 0) {
       outline(lv, 'shell')
-      everyBox(lv, ground && p.podium ? 'suspended-slab' : 'joists')
+      everyBox(lv, firstSuite && concrete ? 'suspended-slab' : 'joists')
     } else {
-      everyBox(0, 'slab')
+      everyBox(0, below > 0 ? 'suspended-slab' : 'slab')
     }
-    cores.forEach((c, i) => coreLevel(c, i, lv, ground))
+    cores.forEach((c, i) => coreLevel(c, i, lv, firstSuite))
 
     let n = 0
     for (const w of wings) {
@@ -763,7 +855,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
         rooms.push({ name: `Storage (${w.name})`, level: lv, ...wRect(w, u1, 0, u2, LOBBY_D) })
         wDoor(w, cu, LOBBY_D, 'x', lv, DOOR.interior, `Storage door (${w.name})`, 'Hinged Single', false, [cu, LOBBY_D / 2])
       }
-      if (ground && !p.podium) outsideExits(w, lv)
+      if (firstSuite && !concrete) outsideExits(w, lv)
 
       // The suites: the same 24 x 28 module as the bar, numbered right round.
       const suite = (u1: number, u2: number, front: boolean) => {
@@ -803,17 +895,29 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     }
   }
 
-  const totalSuites = per * wood
+  if (steel) for (const w of walls) if (w.level === 0) w.steel = true
+
+  const totalSuites = per * (levels - suiteStart)
   const ft = (mm: number) => Math.round(mm / FT)
   const wingText = wings.map((w) => `${w.suites} on the ${w.name}`).join(', ')
   const summary = [
-    `${wood} wood storey${wood === 1 ? '' : 's'}${p.podium ? ' over a concrete podium (parkade)' : ''}${below ? `, ${below} parkade level${below === 1 ? '' : 's'} below grade (P1${below > 1 ? ` to P${below}` : ''})` : ''}, ${shape}-shaped, ${ft(W)}' x ${ft(Dtot)}' overall`,
+    `${wood} wood storey${wood === 1 ? '' : 's'}${groundText(ground)}${below ? `, ${below} parkade level${below === 1 ? '' : 's'} below grade (P1${below > 1 ? ` to P${below}` : ''})` : ''}, ${shape}-shaped, ${ft(W)}' x ${ft(Dtot)}' overall`,
     `${per} suites a floor (${wingText}), ${totalSuites} in all; each 24' x 28' with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
     `${ft(CORRIDOR)}' corridor turning through ${cores.length === 1 ? 'a core' : 'two cores'} with the lobby and the elevator, an exit stair at the end of every wing`,
     'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2): set the rated assembly on them',
   ]
+  if (steel && below) summary.push(parkadeText(below, 'west'))
   if (fixtures.length || balconies.length) summary.splice(2, 0, fitOutSummary(p.suiteRooms))
-  return { widthMm: W, depthMm: Dtot, levels, firstWoodLevel: firstWood, belowGrade: below, walls, openings, rooms, floors, totalSuites, summary, boxes, rects, fixtures, balconies }
+  return { widthMm: W, depthMm: Dtot, levels, firstWoodLevel: firstWood, ground, belowGrade: below, walls, openings, rooms, floors, totalSuites, summary, boxes, rects, fixtures, balconies }
+}
+
+/** What the wood stands on, for the first line of a summary. */
+function groundText(g: AptGround): string {
+  return g === 'concrete' ? ' over a concrete podium (parkade)' : g === 'steel' ? ' over a steel stud ground floor of suites' : ''
+}
+
+function parkadeText(below: number, end: 'east' | 'west'): string {
+  return `Into the parkade: a 20' roll-up gate at P1 in the ${end} foundation wall, off a 20' ramp down from grade${below > 1 ? ', and a ramp down to each level below past the elevator shaft' : ''}`
 }
 
 function fitOutSummary(rooms: boolean): string {

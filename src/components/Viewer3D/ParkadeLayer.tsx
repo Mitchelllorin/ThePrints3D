@@ -21,7 +21,7 @@ import { useSceneConfig } from '../../store/useSceneConfig'
 import { FLOOR_ASSEMBLY_H, SLAB_T } from '../../services/framingGeometry'
 import { explodeRuntime, FLOOR_SEP } from './explodeRuntime'
 import { mergeForDisplay, disposeMerged } from '../../services/mergeForDisplay'
-import { PARKADE, parkadeLevels, levelParkade, levelObstacles, type PlanFrame } from '../../services/parkadeLayout'
+import { PARKADE, parkadeLevels, levelParkade, levelObstacles, type PlanFrame, type PlacedRamp } from '../../services/parkadeLayout'
 import type { TracedLine } from '../../types'
 
 const LINE_W = 0.1      // painted stall line, 4"
@@ -36,12 +36,14 @@ interface LevelProps {
   frame: PlanFrame
   walls: { x1: number; y1: number; x2: number; y2: number; thickness: number }[]
   keep: { pxX: number; pxY: number; r: number }[]
+  /** Ramps placed on this level as objects: the level lays out none of its own. */
+  ramps: PlacedRamp[]
   /** World centre of an area, and the print's turn on the ground. */
   centreOf: (area: TracedLine) => THREE.Vector3
   rotRad: number
 }
 
-function ParkadeLevel({ level, areas, rise, storeyHeight, frame, walls, keep, centreOf, rotRad }: LevelProps) {
+function ParkadeLevel({ level, areas, rise, storeyHeight, frame, walls, keep, ramps, centreOf, rotRad }: LevelProps) {
   const ref = useRef<THREE.Group>(null)
   const baseY = level * storeyHeight
 
@@ -51,7 +53,7 @@ function ParkadeLevel({ level, areas, rise, storeyHeight, frame, walls, keep, ce
     const paint = new THREE.MeshStandardMaterial({ color: new THREE.Color('#f4f1e8'), roughness: 0.6, metalness: 0 })
     const rampMat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#8f8b84'), roughness: 0.95, metalness: 0 })
     const colH = Math.max(0.5, storeyHeight - SLAB_T)
-    const plans = levelParkade(areas, frame, { walls, keep }, rise)
+    const plans = levelParkade(areas, frame, { walls, keep, ramps }, rise, rotRad)
     areas.forEach((area, i) => {
       const plan = plans[i]
       const centre = centreOf(area)
@@ -98,7 +100,7 @@ function ParkadeLevel({ level, areas, rise, storeyHeight, frame, walls, keep, ce
     merged.userData.level = level
     root.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose() })
     return { merged, mats: [concrete, paint, rampMat] }
-  }, [areas, rise, storeyHeight, frame, walls, keep, centreOf, rotRad, level])
+  }, [areas, rise, storeyHeight, frame, walls, keep, ramps, centreOf, rotRad, level])
 
   useEffect(() => () => { disposeMerged(display.merged); display.mats.forEach((m) => m.dispose()) }, [display])
 
@@ -151,7 +153,7 @@ export default function ParkadeLayer() {
   // kept clear of anyway) and the spots to keep clear (doors, stairs, the lift).
   const perLevel = useMemo(() => {
     const walls = drawings.flatMap((d) => d.parsedWalls)
-    const out = new Map<number, { walls: LevelProps['walls']; keep: LevelProps['keep'] }>()
+    const out = new Map<number, { walls: LevelProps['walls']; keep: LevelProps['keep']; ramps: LevelProps['ramps'] }>()
     for (const lv of levels.keys()) out.set(lv, levelObstacles(lv, walls, placedObjects))
     return out
   }, [drawings, placedObjects, levels])
@@ -175,6 +177,7 @@ export default function ParkadeLayer() {
             centreOf={centreOf}
             walls={pl.walls}
             keep={pl.keep}
+            ramps={pl.ramps}
             rotRad={rotRad}
           />
         )

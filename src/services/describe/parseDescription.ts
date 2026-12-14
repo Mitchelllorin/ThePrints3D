@@ -123,6 +123,11 @@ export interface DescribeSpec {
   aptStoreys?: number
   /** Multi-family: a concrete podium / parkade under the wood storeys. */
   podium?: boolean
+  /**
+   * Multi-family, unless podium is false: the ground floor is a storey of
+   * suites in steel stud (the default) or a cast concrete podium.
+   */
+  groundFloor?: 'steel' | 'concrete'
   /** Multi-family: parkade levels below grade under the podium (1 to 3: P1 to P3). */
   parkadeLevels?: number
   /** Multi-family: suites on each storey ("8 suites a floor"). */
@@ -435,7 +440,10 @@ export function parseDescription(raw: string): DescribeSpec {
     // A parkade named with no count is one level below grade: asking for a
     // parkade and getting none drew nothing under the podium.
     r.take(/\b(?:(?:on|over|above)\s+)?(?:an?\s+|the\s+)?(?:concrete\s+)?(?:parkade|underground\s+(?:parking|garage)|parking\s+garage)\b/, () => { spec.podium = true; spec.parkadeLevels = spec.parkadeLevels ?? 1 })
-    r.take(/\b(?:(?:on|over|above)\s+)?(?:an?\s+|the\s+)?(?:concrete\s+)?(?:podium|concrete\s+base)\b/, () => { spec.podium = true })
+    // "steel stud ground floor", "first floor steel stud": suites in steel at
+    // grade, the wood storeys over them.
+    r.take(/\b(?:steel\s*-?\s*(?:stud|framed?)|steel)\s+(?:ground|first|main|bottom)\s+(?:floor|storey|story|level)\b|\b(?:ground|first|main|bottom)\s+(?:floor|storey|story|level)\s+(?:(?:is|in|of)\s+)?steel(?:\s*-?\s*(?:stud|framed?))?\b/, () => { spec.podium = true; spec.groundFloor = 'steel' })
+    r.take(/\b(?:(?:on|over|above)\s+)?(?:an?\s+|the\s+)?(?:concrete\s+)?(?:podium|concrete\s+base)\b/, () => { spec.podium = true; spec.groundFloor = 'concrete' })
     r.take(/\b(\d{1,2})\s+(?:suites?|units?|apartments?|doors?)\s+(?:a|per|each|on\s+each|every)\s+(?:floor|storey|story|level)\b/, (m) => { spec.suitesPerFloor = +m[1] })
     r.take(/\b(\d{1,3})\s+(?:suites?|units?)\b/, (m) => { spec.suitesTotal = +m[1] })
     // "wood frame" on a mid-rise is the default; take it so it is not unclear.

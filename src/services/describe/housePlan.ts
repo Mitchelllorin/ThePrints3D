@@ -68,7 +68,8 @@ export interface PlanWall {
 }
 
 export interface PlanOpening {
-  type: 'door' | 'window' | 'stairs' | 'elevator'
+  /** ramp: a parkade's drive ramp (runMm its length, faceTo its low end). */
+  type: 'door' | 'window' | 'stairs' | 'elevator' | 'ramp'
   subtype: string
   label: string
   /** Centre, on the wall's centreline. For stairs, the centre of the flight. */
@@ -89,10 +90,11 @@ export interface PlanOpening {
   /** A hinged door: a point (plan mm) nearer the jamb the hinges go on, most
    *  often the corner it opens back against. */
   hingeNear?: { x: number; y: number }
-  /** Stairs only: the length of the run. */
+  /** Stairs and ramps: the length of the run. */
   runMm?: number
   /** Elevators: a point (plan mm) its landing door faces. The shaft is drawn
-   *  at its built size, see services/elevatorShaft. */
+   *  at its built size, see services/elevatorShaft. Ramps: a point past its
+   *  low end. */
   faceTo?: { x: number; y: number }
 }
 
