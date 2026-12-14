@@ -42,8 +42,9 @@ describe('suiteFitOut', () => {
     expect(footprint(t).u1 - vanity.u2).toBeGreaterThanOrEqual(21 * IN)
   })
 
-  it('puts no two fixtures in the same place, except what hangs over a counter', () => {
-    const floor = f.fixtures.filter((x) => !['upper cabinet', 'range hood', 'kitchen sink'].includes(x.name))
+  it('puts no two fixtures in the same place, except what hangs over a counter or from the ceiling', () => {
+    const floor = f.fixtures.filter((x) => !['upper cabinet', 'range hood', 'kitchen sink'].includes(x.name)
+      && x.type !== 'bulkhead' && x.type !== 'sprinkler-head')
     for (let i = 0; i < floor.length; i++) for (let j = i + 1; j < floor.length; j++) {
       expect(overlap(footprint(floor[i]), footprint(floor[j])), `${floor[i].name} / ${floor[j].name}`).toBe(false)
     }

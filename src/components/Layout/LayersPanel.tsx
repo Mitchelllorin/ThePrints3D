@@ -40,6 +40,7 @@ interface FlagRow {
   kind: 'flag'
   key: 'sheathingVisible' | 'wrapVisible' | 'claddingVisible' | 'drywallVisible'
     | 'gridVisible' | keyof SuiteLayerFlags
+    | 'elevatorWallsVisible' | 'elevatorSteelVisible' | 'elevatorCarVisible'
   label: string
   color: string
 }
@@ -88,6 +89,18 @@ const GROUPS: Group[] = [
       { kind: 'flag', key: 'kitchensVisible', label: 'Kitchens & laundry', color: '#94a3b8' },
       { kind: 'flag', key: 'bathFixturesVisible', label: 'Bath fixtures', color: '#f1f5f9' },
       { kind: 'flag', key: 'balconiesVisible', label: 'Balconies', color: '#9ca3af' },
+      { kind: 'flag', key: 'bulkheadsVisible', label: 'Bulkheads', color: '#e5e7eb' },
+      { kind: 'flag', key: 'sprinklersVisible', label: 'Sprinkler heads', color: '#dc2626' },
+    ],
+  },
+  // THE ELEVATOR, pulled apart: the grouted block shaft and its pit, the steel
+  // (rebar, lintel and sill angles, rail brackets, rails), the car and doors.
+  {
+    title: 'Elevator',
+    rows: [
+      { kind: 'flag', key: 'elevatorWallsVisible', label: 'Shaft walls & pit', color: '#a8a39a' },
+      { kind: 'flag', key: 'elevatorSteelVisible', label: 'Shaft steel & rebar', color: '#b45309' },
+      { kind: 'flag', key: 'elevatorCarVisible', label: 'Car & doors', color: '#94a3b8' },
     ],
   },
   {

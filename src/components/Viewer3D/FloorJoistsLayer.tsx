@@ -16,6 +16,8 @@ import { explodeRuntime } from './explodeRuntime'
 import { useAppStore } from '../../store/useAppStore'
 import { useNameplateSource } from './nameplateRegistry'
 import { useHeavyModel, useMergedDisplay } from './useMergedDisplay'
+import { useUISettingsStore } from '../../store/useUISettingsStore'
+import { applyMemberColours, ownedMaterial } from '../../services/memberColours'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { useSceneConfig } from '../../store/useSceneConfig'
 import {
@@ -70,7 +72,12 @@ function useInstallReveal(group: THREE.Group, phase: number, delay = 0, enabled 
 
 function disposeGroup(group: THREE.Group) {
   group.traverse((o) => {
-    if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose() }
+    if (o instanceof THREE.Mesh) {
+      o.geometry.dispose()
+      // Never a shared colour-by-member material: other floors use it too.
+      const m = ownedMaterial(o)
+      if (Array.isArray(m)) m.forEach((x) => x.dispose()); else m?.dispose()
+    }
   })
 }
 
@@ -169,10 +176,14 @@ function JoistPart({ area, pixelToWorld, imageWidth, imageHeight, overlayW, over
   useInstallReveal(joists, JOIST_PHASE, 0, !merge)
   // The picked floor keeps every joist so each can still be tapped.
   const pickedJoists = useFloorplanLocalStore((s) => s.selectedArea?.kind === 'floor' && s.selectedArea.id === area.id)
-  const joistsShown = useMergedDisplay(joists, merge && !pickedJoists)
-  // Apply ghost opacity whenever it changes.
-  useEffect(() => {
-    joists.traverse((o) => {
+  // Colour by member takes in the floor's joists, rim, beams and opening
+  // framing too. Ghosting changes the joists' own materials, so the colours
+  // come off first and go back on after: the shared colour materials are
+  // keyed by opacity and are never changed in place.
+  const memberColours = useUISettingsStore((s) => s.memberColours)
+  const paint = (g: THREE.Group) => {
+    applyMemberColours(g, false)
+    g.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         const m = o.material as THREE.MeshStandardMaterial
         const base: number = (o.userData.baseMaterialOpacity ??= m.opacity)
@@ -180,7 +191,11 @@ function JoistPart({ area, pixelToWorld, imageWidth, imageHeight, overlayW, over
         m.opacity = ghostOpacity ?? base
       }
     })
-  }, [joists, ghostOpacity])
+    applyMemberColours(g, memberColours)
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => paint(joists), [joists, memberColours, ghostOpacity])
+  const joistsShown = useMergedDisplay(joists, merge && !pickedJoists, {}, `${memberColours}|${ghostOpacity ?? 1}`, paint)
   if (lenX < 0.1 || lenZ < 0.1) return null
   return (
     <group ref={ref}>

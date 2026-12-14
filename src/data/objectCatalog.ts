@@ -93,6 +93,10 @@ export const OBJECT_CATALOG: ObjectCatalogItem[] = [
   // ── Vertical circulation — H defaults to one storey rise; scale to fit. ──
   { type: 'stairs',         label: 'Stairs',          short: 'Stairs',   icon: '🪜', defaultW: 1.0,  defaultD: 3.6,  defaultH: 2.9,  color: '#a16207' },
   { type: 'elevator',       label: 'Elevator',        short: 'Lift',     icon: '🛗', defaultW: 1.7,  defaultD: 1.7,  defaultH: 2.9,  color: '#94a3b8' },
+  // Ceiling details a suite's prints show: a framed drop round a duct run or
+  // over the uppers, and a residential sprinkler head (services/describe/suiteFitOut).
+  { type: 'bulkhead',       label: 'Bulkhead',        short: 'Bulkhead', icon: '▭',  defaultW: 1.2,  defaultD: 0.61, defaultH: 0.305, color: '#e5e7eb' },
+  { type: 'sprinkler-head', label: 'Sprinkler Head',  short: 'Sprinkler', icon: '💧', defaultW: 0.07, defaultD: 0.07, defaultH: 0.06, color: '#dc2626' },
   // ── Electrical rough-in boxes (installed first, then wired) ──
   { type: 'device-box',     label: 'Device Box (1-gang)', short: 'Dev Box',  icon: '⬛', defaultW: 0.07, defaultD: 0.06, defaultH: 0.11, color: '#64748b' },
   { type: 'junction-box',   label: 'Junction Box',        short: 'J-Box',    icon: '⬛', defaultW: 0.10, defaultD: 0.06, defaultH: 0.10, color: '#64748b' },
@@ -172,9 +176,13 @@ export const CEILING_DEVICES = new Set([
  * the finished floor. Wall devices use code-typical heights (receptacles ~12",
  * switches ~48"); ceiling fixtures hang just below the ceiling. Returns null for
  * furniture, which just sits on the floor (caller renders at height/2).
+ * `h` is the object's own height, for things hung off the ceiling.
  */
-export function deviceMountHeightM(type: string, ceilingM = 2.4): number | null {
+export function deviceMountHeightM(type: string, ceilingM = 2.4, h?: number): number | null {
   switch (type) {
+    // Hung off the ceiling: its top at the ceiling, whatever its drop.
+    case 'bulkhead':       return ceilingM - (h ?? 0.305) / 2
+    case 'sprinkler-head': return ceilingM - (h ?? 0.06) / 2
     case 'duplex-outlet':
     case 'gfci-outlet':
     case 'device-box':   return 0.35   // ~12-14" to box centre

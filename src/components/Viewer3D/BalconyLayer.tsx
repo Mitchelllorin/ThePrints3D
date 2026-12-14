@@ -1,11 +1,18 @@
 /**
  * BalconyLayer — each balcony built: a concrete slab carried out through the
- * wall on a thermal break, or 2x10 joists cantilevered past the wall with a rim
- * and decking; and a 42" guard round its three open sides, glass panels or
- * pickets under 4" apart. A stacked balcony repeats on every floor up to the
- * top storey.
+ * wall on a thermal break, or a framed wood balcony; and a 42" guard round its
+ * three open sides, glass panels or pickets under 4" apart. A stacked balcony
+ * repeats on every floor up to the top storey.
+ *
+ * THE WOOD BALCONY, FRAMED (Mitchell, 14 Dec 2026: "the balconies need the
+ * proper framing"). How a wood-frame mid-rise builds one: pressure-treated
+ * 2x10 joists at 16" cantilevered out past the wall, each running back into
+ * the floor at least twice as far as it reaches out (the back-span), where a
+ * doubled header picks up their ends; solid blocking between them in the
+ * wall line; a rim joist across their outer ends; 3/4" plywood on top and a
+ * walkable waterproof membrane over it. See services/balconyFraming.
  */
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useExplodeChildren } from './explodeRuntime'
@@ -14,6 +21,8 @@ import { useSceneConfig } from '../../store/useSceneConfig'
 import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
 import { balconyShape, postsAlong, BALCONY_SPEC } from '../../services/balconies'
 import { footprintLoopPx } from '../../services/autoBuildAreas'
+import { balconyFraming, FRAMING_INFO } from '../../services/balconyFraming'
+import { applyMemberColours, ownedMaterial } from '../../services/memberColours'
 import { useUISettingsStore } from '../../store/useUISettingsStore'
 
 type XZ = [number, number]
@@ -44,13 +53,18 @@ export default function BalconyLayer() {
     const out: THREE.Group[] = []
     if (!walls || balconies.length === 0) return out
     const loc = (p: [number, number]): XZ => [(p[0] / imageWidth - 0.5) * overlayW, (p[1] / imageHeight - 0.5) * overlayD]
+    const mPerPx = overlayW / imageWidth
     const topLevel = Math.max(0, ...walls.map((w) => w.level ?? 0))
     const S = BALCONY_SPEC
     const mats = {
       concrete: new THREE.MeshStandardMaterial({ color: '#b9b4ab', roughness: 0.95 }),
       breakM: new THREE.MeshStandardMaterial({ color: '#2b2f36', roughness: 0.8 }),
-      wood: new THREE.MeshStandardMaterial({ color: '#c9a56c', roughness: 0.75 }),
-      deck: new THREE.MeshStandardMaterial({ color: '#a77d4f', roughness: 0.8 }),
+      joist: new THREE.MeshStandardMaterial({ color: '#b9a06a', roughness: 0.75 }),
+      rim: new THREE.MeshStandardMaterial({ color: '#b9a06a', roughness: 0.75 }),
+      header: new THREE.MeshStandardMaterial({ color: '#b9a06a', roughness: 0.75 }),
+      blocking: new THREE.MeshStandardMaterial({ color: '#b9a06a', roughness: 0.75 }),
+      sheathing: new THREE.MeshStandardMaterial({ color: '#c9a273', roughness: 0.85 }),
+      membrane: new THREE.MeshStandardMaterial({ color: '#4b5563', roughness: 0.6 }),
       metal: new THREE.MeshStandardMaterial({ color: '#3a3f47', roughness: 0.4, metalness: 0.7 }),
       glass: new THREE.MeshStandardMaterial({ color: '#9fd3e6', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.35, depthWrite: false }),
     }
@@ -78,7 +92,7 @@ export default function BalconyLayer() {
     const byLevel = new Map<number, Parts>()
     const partsFor = (level: number): Parts => {
       let p = byLevel.get(level)
-      if (!p) byLevel.set(level, (p = { concrete: [], breakM: [], wood: [], deck: [], metal: [], glass: [] }))
+      if (!p) byLevel.set(level, (p = { concrete: [], breakM: [], joist: [], rim: [], header: [], blocking: [], sheathing: [], membrane: [], metal: [], glass: [] }))
       return p
     }
     const floorOf = new Map<number, { walls: typeof walls; outline: ReturnType<typeof footprintLoopPx> }>()
@@ -113,20 +127,20 @@ export default function BalconyLayer() {
           add('breakM', run(lerp(A, a2, 0.5), lerp(B, b2, 0.5), breakW, S.concreteM, top - S.concreteM))
           add('concrete', run(lerp(a2, D, 0.5), lerp(b2, C, 0.5), deep - breakW, S.concreteM, top - S.concreteM))
         } else {
-          // 2x10 joists at 16" out past the wall, a rim across their ends, a
-          // ledger on the wall, 5/4 decking across the top.
-          const joistD = 0.235, joistW = 0.038, deckT = 0.025
-          const y = top - deckT - joistD
+          // The framing, member by member (services/balconyFraming), in the
+          // balcony's own frame: s along the wall face from A, n out from it.
           const along = Math.hypot(B[0] - A[0], B[1] - A[1])
-          const n = Math.max(1, Math.ceil(along / 0.406))
-          for (let i = 0; i <= n; i++) {
-            const t = Math.min(1, Math.max(0, (i / n) * (along - joistW) / along + (joistW / 2) / along))
-            const s0 = lerp(A, B, t)
-            add('wood', run(s0, [s0[0] + o[0] * (deep - joistW), s0[1] + o[1] * (deep - joistW)], joistW, joistD, y))
+          const wallTm = shape.wallT * mPerPx
+          const at = (s: number, n: number): XZ => {
+            const p = lerp(A, B, along ? s / along : 0)
+            return [p[0] + o[0] * n, p[1] + o[1] * n]
           }
-          add('wood', run([D[0] - o[0] * joistW / 2, D[1] - o[1] * joistW / 2], [C[0] - o[0] * joistW / 2, C[1] - o[1] * joistW / 2], joistW, joistD, y))
-          add('wood', run([A[0] + o[0] * joistW / 2, A[1] + o[1] * joistW / 2], [B[0] + o[0] * joistW / 2, B[1] + o[1] * joistW / 2], joistW, joistD, y))
-          add('deck', run(lerp(A, D, 0.5), lerp(B, C, 0.5), deep, deckT, top - deckT))
+          for (const m of balconyFraming({ alongM: along, deepM: deep, wallTM: wallTm })) {
+            const g = m.dir === 'out'
+              ? run(at(m.s, m.n0), at(m.s, m.n1), m.width, m.depth, top - m.topDown - m.depth)
+              : run(at(m.s0, m.n), at(m.s1, m.n), m.width, m.depth, top - m.topDown - m.depth)
+            add(m.kind, g)
+          }
         }
         // THE GUARD: two ends and the front, posts no more than 1.5 m apart.
         const sides: Array<[XZ, XZ]> = [[A, D], [D, C], [C, B]]
@@ -175,8 +189,7 @@ export default function BalconyLayer() {
         m.userData.layer = 'floors'
         m.userData.info = k === 'concrete' ? 'Balcony slab, concrete'
           : k === 'breakM' ? 'Thermal break'
-          : k === 'wood' ? '2x10 balcony joists, 16" o.c., rim and ledger'
-          : k === 'deck' ? '5/4 decking'
+          : k in FRAMING_INFO ? FRAMING_INFO[k as keyof typeof FRAMING_INFO]
           : k === 'glass' ? 'Glass guard panel, 42"'
           : guards.size === 1 && guards.has('glass') ? 'Guard posts and top rail, 42"'
           : guards.size === 1 ? 'Picket guard, 42", balusters under 4" apart'
@@ -189,8 +202,16 @@ export default function BalconyLayer() {
   }, [walls, balconies, mmPerPx, imageWidth, imageHeight, overlayW, overlayD, storeyHeight])
 
   useEffect(() => () => built.forEach((g) => g.traverse((o) => {
-    if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose() }
+    if (o instanceof THREE.Mesh) {
+      o.geometry.dispose()
+      const m = ownedMaterial(o)
+      if (Array.isArray(m)) m.forEach((x) => x.dispose()); else m?.dispose()
+    }
   })), [built])
+
+  // The framing takes the colour-by-member colours with the walls' framing.
+  const memberColours = useUISettingsStore((s) => s.memberColours)
+  useLayoutEffect(() => { built.forEach((g) => applyMemberColours(g, memberColours)) }, [built, memberColours])
 
   if (!visibleLayers.has('floors') || !balconiesVisible || built.length === 0) return null
   return (

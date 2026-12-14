@@ -1182,6 +1182,8 @@ export function buildFloorJoists(opts: {
     m.userData.info = info
     m.userData.id = `${idPrefix}-${memberNo++}`
     m.userData.label = info
+    // A field joist's label is its size and spacing; colour by member reads this.
+    if (info === joistInfo) m.userData.member = 'joist'
     g.add(m)
   }
   // Joists span the shorter dimension; the row of them runs along the longer.
