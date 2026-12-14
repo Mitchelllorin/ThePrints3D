@@ -27,7 +27,7 @@ import { useSceneConfig } from '../../store/useSceneConfig'
 import { XRAY_OPACITY } from './editHelpers'
 import { modelWalls } from '../../services/modelWalls'
 import { useHeavyModel, useMergedDisplay } from './useMergedDisplay'
-import { buildWallEnvelope, buildWallCladding, buildVeneerSupport, FLOOR_ASSEMBLY_H, type WallOpening } from '../../services/framingGeometry'
+import { buildWallEnvelope, buildWallCladding, buildVeneerSupport, buildWallFlashing, FLOOR_ASSEMBLY_H, type WallOpening } from '../../services/framingGeometry'
 import {
   sheathingLayer, wrbLayer, wallMayTakeEnvelope, wallFramingSpec, renderWallThicknessM, wallHeightM,
   claddingSpec, finishesVisible,
@@ -60,9 +60,15 @@ interface SkinProps {
   openings: WallOpening[]
   /** Big model: draw each of this wall's skins as one piece. See mergeForDisplay. */
   merge: boolean
+  /** Casing and corner boards on the cladding. */
+  trim: boolean
+  /** Head, floor-line and base flashing on the cladding. */
+  flashing: boolean
+  /** A storey stands on this wall: a Z-flashing where its cladding starts. */
+  floorLine: boolean
 }
 
-function WallSkin({ wall, pixelToWorld, wallHeight, skinHeight, storeyHeight, outward, wrapVisible, wrbKind, woodSheathing, sheathe, cladding, ghostOpacity, openings, merge }: SkinProps) {
+function WallSkin({ wall, pixelToWorld, wallHeight, skinHeight, storeyHeight, outward, wrapVisible, wrbKind, woodSheathing, sheathe, cladding, ghostOpacity, openings, merge, trim, flashing, floorLine }: SkinProps) {
   const p1 = pixelToWorld(wall.x1, wall.y1)
   const p2 = pixelToWorld(wall.x2, wall.y2)
   const dx = p2.x - p1.x
@@ -110,11 +116,34 @@ function WallSkin({ wall, pixelToWorld, wallHeight, skinHeight, storeyHeight, ou
     const g = buildWallCladding({
       length, height: skinHeight,
       standoff: Math.max(0.038, thickness) / 2 + skinM + cs.gapM,
-      outward, spec: cs, openings, opacity: ghostOpacity,
+      outward, spec: cs, openings, opacity: ghostOpacity, trim,
     })
     g.userData.level = wall.level ?? 0
     return g
-  }, [cladding, length, skinHeight, thickness, skinM, outward, openings, wall.level, ghostOpacity])
+  }, [cladding, length, skinHeight, thickness, skinM, outward, openings, wall.level, ghostOpacity, trim])
+
+  // Flashing sits on the cladding's face: over every opening, across the floor
+  // line where the next storey's cladding starts, and along the base of a wall
+  // that has no masonry ledge under it.
+  const flash = useMemo(() => {
+    const cs = claddingSpec(cladding)
+    if (!cs || !flashing) return null
+    const g = buildWallFlashing({
+      length, height: skinHeight,
+      face: Math.max(0.038, thickness) / 2 + skinM + cs.gapM + cs.thicknessM,
+      outward, openings, opacity: ghostOpacity,
+      floorLine,
+      base: (wall.level ?? 0) === 0 && !cs.needsLedge,
+    })
+    g.userData.level = wall.level ?? 0
+    return g
+  }, [cladding, flashing, length, skinHeight, thickness, skinM, outward, openings, ghostOpacity, floorLine, wall.level])
+
+  useEffect(() => () => {
+    flash?.traverse((o) => {
+      if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose() }
+    })
+  }, [flash])
 
   // What a masonry veneer stands on: ledge, flashing, weeps and ties. Only the
   // GROUND storey gets it — the shelf is cast into the foundation, so a veneer on
@@ -146,6 +175,7 @@ function WallSkin({ wall, pixelToWorld, wallHeight, skinHeight, storeyHeight, ou
   const skinShown = useMergedDisplay(skin, merge)
   const cladShown = useMergedDisplay(clad, merge)
   const ledgeShown = useMergedDisplay(ledge, merge)
+  const flashShown = useMergedDisplay(flash, merge)
 
   if (length < 0.05) return null
   const baseY = (wall.level ?? 0) * storeyHeight
@@ -154,6 +184,7 @@ function WallSkin({ wall, pixelToWorld, wallHeight, skinHeight, storeyHeight, ou
       {skinShown && <primitive object={skinShown} position={[cx, baseY, cz]} rotation={[0, -angle, 0]} />}
       {cladShown && <primitive object={cladShown} position={[cx, baseY, cz]} rotation={[0, -angle, 0]} />}
       {ledgeShown && <primitive object={ledgeShown} position={[cx, baseY, cz]} rotation={[0, -angle, 0]} />}
+      {flashShown && <primitive object={flashShown} position={[cx, baseY, cz]} rotation={[0, -angle, 0]} />}
     </>
   )
 }
@@ -170,11 +201,16 @@ export default function EnvelopeLayer() {
   const woodSheathing = useUISettingsStore((s) => s.woodSheathing)
   const claddingKind = useUISettingsStore((s) => s.cladding)
   const claddingVisible = useUISettingsStore((s) => s.claddingVisible)
+  const trimVisible = useUISettingsStore((s) => s.trimVisible)
+  const flashingVisible = useUISettingsStore((s) => s.flashingVisible)
   // Hiding the cladding must not cost you the cladding you picked. Switching the
   // product to 'none' was the only way to see the wrap underneath, and it threw
   // the choice away — so visibility is its own switch and 'none' stays a real
-  // answer ("dried-in") rather than doubling as "hidden".
-  const cladding = claddingVisible ? claddingKind : 'none'
+  // answer ("dried-in") rather than doubling as "hidden". A wall can carry its
+  // own cladding (brick on the ground floor, siding above); the rest take the
+  // building's.
+  const claddingOf = (w: ParsedWall): CladdingKind =>
+    claddingVisible ? ((w.cladding as CladdingKind | undefined) ?? claddingKind) : 'none'
   // Same per-storey fade the walls and floors honour. The skin used to render at
   // full opacity regardless, so fading or isolating a storey left its sheathing
   // and cladding sitting there solid — the fade "wasn't applying to the plywood".
@@ -324,7 +360,8 @@ export default function EnvelopeLayer() {
   // The guardrail is not part of the envelope — it can be shown on bare studs, so
   // this layer stays mounted when only the rail is on.
   if (!finishesVisible(finishTiming, finishesApplied, traceMode || roughIn)) return null
-  if ((!sheathingVisible && cladding === 'none') || skinWalls.length === 0) return null
+  const anyCladding = skinWalls.some((w) => claddingOf(w) !== 'none')
+  if ((!sheathingVisible && !anyCladding) || skinWalls.length === 0) return null
 
   return (
     <group name="envelope" ref={groupRef}>
@@ -352,10 +389,13 @@ export default function EnvelopeLayer() {
             wrbKind={wrbKind}
             woodSheathing={woodSheathing}
             sheathe={sheathingVisible}
-            cladding={cladding}
+            cladding={claddingOf(w)}
             ghostOpacity={ghostOpacity}
             openings={openingsByWall[i]}
             merge={heavy}
+            trim={trimVisible}
+            flashing={flashingVisible}
+            floorLine={hasWallAbove(w)}
           />
         )
       })}

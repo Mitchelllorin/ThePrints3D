@@ -19,7 +19,7 @@ import { useAppStore } from '../../store/useAppStore'
 import { useUISettingsStore } from '../../store/useUISettingsStore'
 import {
   recommendedWrb, wallTakesEnvelope, wallFramingSpec,
-  type WrbKind, type WoodSheathing, type CladdingKind, type BoardKind,
+  CLADDING_OPTIONS, type WrbKind, type WoodSheathing, type CladdingKind, type BoardKind,
 } from '../../services/constructionCode'
 import type { WetWallMethod } from '../../services/wetWalls'
 import styles from './FinishesPanel.module.css'
@@ -125,16 +125,7 @@ export default function FinishesPanel() {
       <Row label="Cladding">
         <Pick<CladdingKind>
           value={ui.cladding}
-          options={[
-            { value: 'none', label: 'None (dried-in)' },
-            { value: 'vinyl-lap', label: 'Vinyl lap siding' },
-            { value: 'fiber-cement-lap', label: 'Fiber-cement lap (Hardie)' },
-            { value: 'wood-lap', label: 'Wood bevel siding' },
-            { value: 'panel', label: 'Rainscreen panel' },
-            { value: 'stucco', label: 'Stucco (3-coat)' },
-            { value: 'brick-veneer', label: 'Brick veneer (+ledge)' },
-            { value: 'stone-veneer', label: 'Adhered stone veneer' },
-          ]}
+          options={[...CLADDING_OPTIONS]}
           onChange={(v) => setUI({ cladding: v })}
         />
       </Row>

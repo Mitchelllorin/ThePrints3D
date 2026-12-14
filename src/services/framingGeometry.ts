@@ -3151,8 +3151,11 @@ export function buildWallCladding(opts: {
   spec: CladdingSpec
   openings?: WallOpening[]
   opacity?: number
+  /** Draw the casing and corner boards. Off leaves the field alone, so trim
+   *  can be its own layer. Default on. */
+  trim?: boolean
 }): THREE.Group {
-  const { length, height, standoff, outward, spec, openings = [], opacity = 1 } = opts
+  const { length, height, standoff, outward, spec, openings = [], opacity = 1, trim = true } = opts
   const g = new THREE.Group()
   g.userData.courseCount = 0
   if (length < 0.05 || height < 0.05) return g
@@ -3166,6 +3169,13 @@ export function buildWallCladding(opts: {
   })
   const info = spec.brand ? `${spec.label} · ${spec.brand}` : spec.label
   const z = outward * (standoff + spec.thicknessM / 2)
+  // Laid masonry shows its units and mortar joints, in running bond.
+  const unit = spec.unit
+  if (unit) {
+    mat.map = veneerTexture(spec)
+    mat.color.set('#ffffff')
+    mat.roughness = 0.95
+  }
 
   const rects = openings.map((o) => {
     const cx = o.centerM - half
@@ -3192,7 +3202,15 @@ export function buildWallCladding(opts: {
   }
 
   const add = (w: number, h: number, x: number, y: number) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, spec.thicknessM), mat)
+    const geo = new THREE.BoxGeometry(w, h, spec.thicknessM)
+    // Masonry: lay the bond off the wall's own corner, so every piece round an
+    // opening keeps its courses and joints in line with the next.
+    if (unit) {
+      const pos = geo.getAttribute('position'), uv = geo.getAttribute('uv')
+      for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + x + half) / unit.w, (pos.getY(i) + y) / (2 * unit.h))
+      uv.needsUpdate = true
+    }
+    const m = new THREE.Mesh(geo, mat)
     m.position.set(x, y, z)
     m.castShadow = true; m.receiveShadow = true
     m.userData.layer = 'cladding'
@@ -3270,6 +3288,7 @@ export function buildWallCladding(opts: {
     }
   }
 
+  if (!trim) return g
   /**
    * CASING AND CORNER BOARDS — the difference between clad and finished.
    *
@@ -3295,7 +3314,7 @@ export function buildWallCladding(opts: {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, trimT), trimMat)
     m.position.set(x, y, trimZ)
     m.castShadow = true; m.receiveShadow = true
-    m.userData.layer = 'cladding'
+    m.userData.layer = 'trim'
     m.userData.info = info
     g.add(m)
   }
@@ -3313,6 +3332,122 @@ export function buildWallCladding(opts: {
   board(TRIM_W, height, -half + TRIM_W / 2, height / 2, 'Corner board · 1x4')
   board(TRIM_W, height, half - TRIM_W / 2, height / 2, 'Corner board · 1x4')
 
+  return g
+}
+
+/**
+ * The face of a laid masonry veneer as a texture: one unit wide, two courses
+ * high (the running-bond repeat), units in the cladding's colour with a little
+ * unit-to-unit variation, mortar joints between. Built from numbers, so it
+ * needs no image and no page. One per cladding kind.
+ */
+const VENEER_TEXTURES = new Map<string, THREE.DataTexture>()
+export function veneerTexture(spec: CladdingSpec): THREE.DataTexture | null {
+  const unit = spec.unit
+  if (!unit) return null
+  const key = `${spec.label}|${spec.color}`
+  const hit = VENEER_TEXTURES.get(key)
+  if (hit) return hit
+  const PX_PER_M = 400
+  const W = Math.max(16, Math.round(unit.w * PX_PER_M))
+  const H = Math.max(16, Math.round(2 * unit.h * PX_PER_M))
+  const joint = Math.max(2, Math.round(unit.mortar * PX_PER_M))
+  const face = new THREE.Color(spec.color), mortar = new THREE.Color(unit.mortarColor)
+  const data = new Uint8Array(W * H * 4)
+  // Four units show in one tile (two whole, two halves); each gets its own shade.
+  const shade = [1, 0.93, 1.05, 0.97]
+  for (let py = 0; py < H; py++) {
+    const course = py < H / 2 ? 0 : 1
+    const inCourse = py % Math.round(H / 2)
+    const shift = course === 1 ? W / 2 : 0
+    for (let px = 0; px < W; px++) {
+      const along = (px + shift) % W
+      const isMortar = inCourse < joint || along < joint
+      const unitIx = course * 2 + (px + shift >= W ? 1 : 0)
+      const c = isMortar ? mortar : face.clone().multiplyScalar(shade[unitIx])
+      const k = (py * W + px) * 4
+      data[k] = Math.min(255, Math.round(c.r * 255))
+      data[k + 1] = Math.min(255, Math.round(c.g * 255))
+      data[k + 2] = Math.min(255, Math.round(c.b * 255))
+      data[k + 3] = 255
+    }
+  }
+  const t = new THREE.DataTexture(data, W, H, THREE.RGBAFormat)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.colorSpace = THREE.SRGBColorSpace
+  t.magFilter = THREE.LinearFilter
+  t.needsUpdate = true
+  VENEER_TEXTURES.set(key, t)
+  return t
+}
+
+/**
+ * FLASHING — the sheet metal that turns water out of the wall.
+ *
+ * Drawn on the face of the cladding, in the same local wall space as the
+ * cladding itself, each piece named for the takeoff:
+ *
+ *   head flashing   a drip cap over every door and window, 1" past the casing
+ *                   each side, its leg turned down over the face
+ *   floor line      a Z-flashing across the whole wall where the next storey's
+ *                   cladding starts (wood shrinks at every floor; the joint has
+ *                   to shed water), and where a masonry veneer stops under
+ *                   siding above
+ *   base            a starter / base flashing along the bottom of a wall clad
+ *                   without a ledge, over the foundation
+ *
+ * Prefinished aluminium, so it reads as a bright line against the field.
+ */
+export function buildWallFlashing(opts: {
+  length: number
+  height: number
+  /** Distance from wall centre to the FACE of the cladding (or sheathing). */
+  face: number
+  outward: 1 | -1
+  openings?: WallOpening[]
+  /** A floor-line Z-flashing across the top of this storey's skin. */
+  floorLine?: boolean
+  /** A base flashing along the bottom. */
+  base?: boolean
+  opacity?: number
+}): THREE.Group {
+  const { length, height, face, outward, openings = [], floorLine = false, base = false, opacity = 1 } = opts
+  const g = new THREE.Group()
+  if (length < 0.05 || height < 0.05) return g
+  const half = length / 2
+  const mat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#e6e8ea'), roughness: 0.35, metalness: 0.6,
+    transparent: opacity < 1, opacity,
+  })
+  const T = 0.0016                       // 0.019" prefinished aluminium, drawn a hair heavier
+  const LEG = 0.019                      // 3/4" drip leg
+  const PROJ = 0.032                     // stands 1-1/4" off the face
+  const piece = (w: number, x: number, y: number, info: string) => {
+    if (w < 0.02) return
+    // The top run back to the wall, and the leg turned down at its outer edge.
+    const top = new THREE.Mesh(new THREE.BoxGeometry(w, T * 3, PROJ), mat)
+    top.position.set(x, y, outward * (face + PROJ / 2))
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(w, LEG, T * 3), mat)
+    leg.position.set(x, y - LEG / 2, outward * (face + PROJ))
+    for (const m of [top, leg]) {
+      m.castShadow = true; m.receiveShadow = true
+      m.userData.layer = 'flashing'
+      m.userData.info = info
+      g.add(m)
+    }
+    g.userData.runM = (g.userData.runM ?? 0) + w
+  }
+  const CASING = 0.089
+  for (const o of openings) {
+    const isDoor = o.type === 'door'
+    const sill = isDoor ? 0 : (o.sillM ?? 0.9)
+    const oh = o.heightM ?? (isDoor ? 2.06 : 1.13)
+    const top = Math.min(sill + oh, height) + CASING
+    if (top > height - 0.01) continue
+    piece(o.widthM + 2 * CASING + 0.05, o.centerM - half, top, isDoor ? 'Head flashing (drip cap) over door' : 'Head flashing (drip cap) over window')
+  }
+  if (floorLine) piece(length, 0, height, 'Floor-line Z-flashing')
+  if (base) piece(length, 0, 0.01, 'Base flashing')
   return g
 }
 

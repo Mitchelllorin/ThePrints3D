@@ -108,6 +108,10 @@ export interface ParsedWall {
   interiorMaterial?: string
   /** Exterior face cladding preset key (see WALL_MATERIALS), e.g. 'stucco' */
   exteriorMaterial?: string
+  /** This wall's own cladding (a CladdingKind: 'brick-veneer', 'fiber-cement-lap'
+   *  …), over the building's. Brick on the ground floor and siding above is a
+   *  wall-by-wall choice. Undefined takes the building's. */
+  cladding?: string
   /** Storey this wall stands on (0 = ground, 1 = 2nd floor, …). Drives its 3D
    *  base elevation so upper-floor walls stack on the floor below. */
   level?: number

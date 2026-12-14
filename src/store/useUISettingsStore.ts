@@ -79,6 +79,11 @@ export interface UISettings {
    *  was under the siding was to set the siding to 'none' and lose your choice.
    *  Every other layer has its own switch; this one now does too. */
   claddingVisible: boolean
+  /** Exterior trim on the cladding: casing round openings and corner boards. */
+  trimVisible: boolean
+  /** Exterior flashing on the cladding: head flashing over openings, floor-line
+   *  Z-flashing between storeys, base flashing. */
+  flashingVisible: boolean
   /** Colour each framing member by what it is — header, jack, king, pack… — instead of all wood. */
   memberColours: boolean
   /** Hide top/cap plates and top track so the stud heads — L's, T's, packs — read from above. */
@@ -232,6 +237,8 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   woodSheathing: 'osb',
   cladding: 'none',
   claddingVisible: false,
+  trimVisible: true,
+  flashingVisible: true,
   memberColours: false,   // opt-in: not everybody wants a painted frame
   topPlatesHidden: false,
   nameplateTier: 0,

@@ -27,7 +27,7 @@ import {
   PLUMBING_PICKER, ELECTRICAL_PICKER, HVAC_PICKER, FLOORS_PICKER, ROOF_PICKER, LEVEL_OPTIONS, levelOptionsFor,
 } from '../../data/traceLayers'
 import { requirePro, useIsPro } from '../Pro/usePro'
-import { INTERIOR_FINISHES, EXTERIOR_CLADDINGS } from '../../services/constructionCode'
+import { INTERIOR_FINISHES, CLADDING_OPTIONS, CLADDING_FACE, type CladdingKind } from '../../services/constructionCode'
 import { suggestWetWalls } from '../../services/wetWalls'
 import {
   solveStair, stairIssues, stairOpeningM, stairShapeFromSubtype,
@@ -138,6 +138,7 @@ export default function FloorplanPanel() {
   const deleteUserWall  = useAppStore((s) => s.deleteUserWall)
   const updateUserWall  = useAppStore((s) => s.updateUserWall)
   const setFloorFraming = useAppStore((s) => s.setFloorFraming)
+  const setFloorCladding = useAppStore((s) => s.setFloorCladding)
   const updateFloorsArea = useAppStore((s) => s.updateFloorsArea)
   const placedObjects   = useAppStore((s) => s.placedObjects)
   const removePlacedObject = useAppStore((s) => s.removePlacedObject)
@@ -2344,16 +2345,38 @@ export default function FloorplanPanel() {
                 {INTERIOR_FINISHES.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
               </select>
             </label>
+            {/* THE OUTSIDE FINISH, this wall's own: brick on the ground floor and
+                siding above is a wall-by-wall (or floor-by-floor) choice. It is
+                the real cladding, with its cavity, ledge, trim and flashing, and
+                the solid wall's face colour follows it. */}
             <label className={styles.row}>
               <span className={styles.propLabel}>Exterior</span>
               <select
                 className={styles.select}
-                value={userWalls[selectedWallIndex].exteriorMaterial ?? 'stucco'}
-                onChange={(e) => { updateUserWall(drawing.id, selectedWallIndex, { exteriorMaterial: e.target.value }); if (modelReady) buildModel() }}
+                value={userWalls[selectedWallIndex].cladding ?? ''}
+                onChange={(e) => {
+                  const kind = e.target.value as CladdingKind | ''
+                  const face = kind ? CLADDING_FACE[kind] : undefined
+                  updateUserWall(drawing.id, selectedWallIndex, { cladding: kind || undefined, ...(face ? { exteriorMaterial: face } : {}) })
+                  if (kind && kind !== 'none') useUISettingsStore.setState({ claddingVisible: true })
+                  if (modelReady) buildModel()
+                }}
               >
-                {EXTERIOR_CLADDINGS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+                <option value="">Same as the building</option>
+                {CLADDING_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </label>
+            {userWalls[selectedWallIndex].cladding && (
+              <div className={styles.row}>
+                <span className={styles.propLabel}>This floor</span>
+                <div className={styles.btnRow}>
+                  <button className={styles.secondary} onClick={() => {
+                    const lv = userWalls[selectedWallIndex].level ?? 0
+                    if (setFloorCladding(drawing.id, lv, userWalls[selectedWallIndex].cladding!) && modelReady) buildModel()
+                  }}>Same outside finish on every outside wall</button>
+                </div>
+              </div>
+            )}
             {/* TRIM — point at the bit you want gone. Arms one tap: the piece of
                 wall between its nearest junctions (or between the tap and the
                 nearer free end) is removed. The auto "runs past the corner"

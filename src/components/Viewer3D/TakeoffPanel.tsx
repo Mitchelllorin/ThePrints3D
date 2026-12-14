@@ -21,7 +21,7 @@ import { getCatalogItem } from '../../data/objectCatalog'
 
 const LAYER_TITLE: Record<string, string> = {
   framing: 'Framing', roof: 'Roof', floors: 'Floors',
-  drywall: 'Board', sheathing: 'Sheathing', cladding: 'Cladding',
+  drywall: 'Board', sheathing: 'Sheathing', cladding: 'Cladding', trim: 'Exterior trim', flashing: 'Flashing',
 }
 
 export default function TakeoffContent() {
