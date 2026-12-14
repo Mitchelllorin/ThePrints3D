@@ -12,14 +12,14 @@ describe('planApartment', () => {
     expect(p.levels).toBe(5)
     expect(p.firstWoodLevel).toBe(1)
     expect(p.totalSuites).toBe(32)
-    expect(p.widthMm).toBeCloseTo((2 * 12 + 4 * 24) * FT)
+    expect(p.widthMm).toBeCloseTo((3 * 12 + 4 * 24) * FT) // two end bays and the core
     expect(p.depthMm).toBeCloseTo((2 * 28 + 6) * FT)
     for (let lv = 1; lv <= 4; lv++) {
       expect(p.walls.filter((w) => w.level === lv && w.kind === 'corridor')).toHaveLength(2)
       expect(p.walls.filter((w) => w.level === lv && w.kind === 'shell')).toHaveLength(4)
     }
-    // The podium is concrete only: no suites, no wood.
-    expect(p.walls.filter((w) => w.level === 0).every((w) => w.kind === 'podium')).toBe(true)
+    // The podium is concrete only: no suites, no wood; the stair shafts are cast too.
+    expect(p.walls.filter((w) => w.level === 0).every((w) => w.kind === 'podium' || w.kind === 'stair-core')).toBe(true)
     expect(p.floors.find((f) => f.level === 1)?.kind).toBe('suspended-slab')
     expect(p.floors.find((f) => f.level === 2)?.kind).toBe('joists')
   })
@@ -93,7 +93,8 @@ describe('a steel stud ground floor under the wood (the default)', () => {
     expect(p.firstWoodLevel).toBe(1)
     const ground = p.walls.filter((w) => w.level === 0)
     expect(ground.length).toBeGreaterThan(10)
-    expect(ground.every((w) => w.steel)).toBe(true)
+    expect(ground.filter((w) => w.kind !== 'stair-core').every((w) => w.steel)).toBe(true)
+    expect(ground.filter((w) => w.kind === 'stair-core').some((w) => w.steel)).toBe(false)
     expect(p.walls.filter((w) => w.level === 1).some((w) => w.steel)).toBe(false)
     expect(p.rooms.filter((r) => r.level === 0 && r.name.startsWith('Suite ')).length).toBe(8)
     expect(p.totalSuites).toBe(8 * 5)
