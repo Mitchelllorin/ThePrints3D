@@ -818,6 +818,6 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
 
 function fitOutSummary(rooms: boolean): string {
   return rooms
-    ? 'In every suite: a kitchen run on the party wall (fridge, sink, dishwasher, range and hood), a tub, toilet and vanity in the bath, a laundry closet with a washer and dryer, a bedroom closet, and a 6\' patio slider onto a 6\' deep balcony (from the first floor up)'
+    ? 'In every suite: a kitchen run on the party wall (fridge, sink, dishwasher, range and hood), a tub, toilet and vanity in the bath, a laundry closet with a stacked washer and dryer, a bedroom closet, and a 6\' patio slider onto a 6\' deep balcony (from the first floor up)'
     : 'In every suite: a 6\' patio slider onto a 6\' deep balcony (from the first floor up)'
 }

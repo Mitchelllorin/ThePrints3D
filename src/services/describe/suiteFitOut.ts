@@ -21,8 +21,8 @@
  *   - The BATH as an 8 x 8 with a 60 x 30 alcove tub across the corridor end,
  *     the toilet on the party wall (15" to its centre from anything beside it,
  *     21" clear in front), the vanity on the partition clear of the door.
- *   - A LAUNDRY closet by the entry with the washer and dryer side by side and
- *     a 4' bifold.
+ *   - A LAUNDRY closet by the entry with one stacked washer and dryer and
+ *     a 30" bifold.
  *   - A reach-in CLOSET in the bedroom, 2' deep and 6' long, with a 4' bifold.
  *   - The living room's outside wall gets a 6' PATIO SLIDER in place of the
  *     window, and a 6' deep BALCONY outside it (none at grade).
@@ -119,10 +119,11 @@ export const FIT = {
   tub: { w: 60 * IN, d: 30 * IN },
   toilet: { w: 16 * IN, d: 28 * IN },
   vanity: { w: 30 * IN, d: 21 * IN },
-  washer: { w: 27 * IN, d: 30 * IN },
+  /** A condo's laundry is a 24" washer with the dryer stacked on it. */
+  stacker: { w: 24 * IN, d: 26 * IN, h: 72 * IN },
   closetDepth: 24 * IN,
   closetLen: 6 * FT,
-  laundryW: 5 * FT,
+  laundryW: 36 * IN,
   laundryD: 32 * IN,
   bifold: { w: 48 * IN, h: 80 * IN },
   patio: { w: 72 * IN, h: 80 * IN },
@@ -200,10 +201,9 @@ export function suiteFitOut(f: SuiteFrame): SuiteFitOut {
     if (u1 > FIT.fridge.d + 3 * FT) {
       walls.push({ u1, v1, u2, v2: v1 }, { u1, v1, u2: u1, v2: D }, { u1: u2, v1, u2, v2: D })
       const cu = (u1 + u2) / 2
-      doors.push({ name: 'laundry closet', u: cu, v: v1, along: 'u', wMm: FIT.bifold.w, hMm: FIT.bifold.h, subtype: 'Bifold', into: { u: cu, v: v1 - 2 * FT } })
-      const wv = D - OFF_RATED - FIT.washer.d / 2
-      fx('washer', 'washer', cu - FIT.washer.w / 2 - 1 * IN, wv, FIT.washer.w, FIT.washer.d, 'v-')
-      fx('dryer', 'dryer', cu + FIT.washer.w / 2 + 1 * IN, wv, FIT.washer.w, FIT.washer.d, 'v-')
+      doors.push({ name: 'laundry closet', u: cu, v: v1, along: 'u', wMm: FIT.laundryW - 6 * IN, hMm: FIT.bifold.h, subtype: 'Bifold', into: { u: cu, v: v1 - 2 * FT } })
+      // One stacked washer and dryer: condos use stackers, not a pair side by side.
+      fx('stacked-washer-dryer', 'stacked washer/dryer', cu, D - OFF_RATED - FIT.stacker.d / 2, FIT.stacker.w, FIT.stacker.d, 'v-', FIT.stacker.h)
     }
   }
 

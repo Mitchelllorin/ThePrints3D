@@ -44,7 +44,7 @@ export const TRADE_SPECS: Record<Trade, TradeSpec> = {
       // range and a dryer each need a home run of their own (see DEDICATED_240V
       // in tradeRules), and leaving them out of this list meant no circuit was
       // ever drawn to them at all.
-      types: ['duplex-outlet', 'gfci-outlet', 'switch', 'ceiling-light', 'recessed-light', 'exhaust-fan', 'stove', 'dryer', 'water-heater'],
+      types: ['duplex-outlet', 'gfci-outlet', 'switch', 'ceiling-light', 'recessed-light', 'exhaust-fan', 'stove', 'dryer', 'stacked-washer-dryer', 'water-heater'],
       hint: 'Outlets, switches, lights and the 240 V appliances',
     },
     source: { label: 'Panel', types: ['panel-box'], hint: 'Where every circuit starts' },
@@ -54,7 +54,7 @@ export const TRADE_SPECS: Record<Trade, TradeSpec> = {
     label: 'Plumbing',
     serves: {
       label: 'Fixtures',
-      types: ['toilet', 'kitchen-sink', 'bathroom-sink', 'bathtub', 'shower', 'washer', 'dishwasher'],
+      types: ['toilet', 'kitchen-sink', 'bathroom-sink', 'bathtub', 'shower', 'washer', 'stacked-washer-dryer', 'dishwasher'],
       hint: 'Toilet, sinks, tub, shower, washer',
     },
     source: { label: 'Stack', types: ['drain-stack', 'water-heater'], hint: 'Where it drains, and where hot water comes from' },

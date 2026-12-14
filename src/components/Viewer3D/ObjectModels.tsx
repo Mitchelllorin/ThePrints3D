@@ -474,6 +474,26 @@ export default function ObjectModel({ type, w, h, d, color, subtype, stair, elev
         </>
       )
     }
+    case 'stacked-washer-dryer': {
+      // Washer below, dryer on top, each with its door; a control strip on each.
+      const half = h / 2
+      const unit = (y0: number, round: boolean, key: string) => (
+        <group key={key}>
+          <Box args={[w, half * 0.98, d]} pos={[0, y0 + half * 0.49, 0]} color={body} rough={0.4} metal={0.2} />
+          <Box args={[w * 0.9, half * 0.74, d * 0.06]} pos={[0, y0 + half * 0.42, d / 2]} color={light} rough={0.3} metal={0.3} />
+          {round
+            ? <Box args={[w * 0.5, w * 0.5, d * 0.12]} pos={[0, y0 + half * 0.42, d / 2 + d * 0.03]} color="#1e293b" rough={0.1} />
+            : <Box args={[w * 0.6, half * 0.36, d * 0.1]} pos={[0, y0 + half * 0.42, d / 2 + d * 0.03]} color="#334155" rough={0.3} />}
+          <Box args={[w * 0.86, half * 0.1, d * 0.08]} pos={[0, y0 + half * 0.9, d / 2]} color={dark} />
+        </group>
+      )
+      return (
+        <>
+          {unit(floor, true, 'washer')}
+          {unit(floor + half, false, 'dryer')}
+        </>
+      )
+    }
     case 'kitchen-sink': {
       return (
         <>

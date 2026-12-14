@@ -80,6 +80,8 @@ export const STOCK_SIZES_IN: Record<string, StockSizes> = {
   shower: { w: [36, 42, 48, 60], d: [36, 42, 48] },
   washer: { w: [24, 27], d: [24, 27, 30] },
   dryer: { w: [24, 27], d: [24, 27, 30] },
+  // The compact 24" stacker is the condo one; 27" is the full-size pair stacked.
+  'stacked-washer-dryer': { w: [24, 27], d: [24, 26, 30, 32], h: [68, 72, 77] },
   'water-heater': { w: [20, 24], d: [20, 24] },
 
   // ── Vertical circulation ────────────────────────────────────────────────────
