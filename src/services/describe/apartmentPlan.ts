@@ -76,6 +76,14 @@ export interface ApartmentProgram {
   suitesPerFloor: number
   /** Lay out rooms inside each suite, or leave the suites open. */
   suiteRooms: boolean
+  /**
+   * The user lays the suites out (Mitchell, 14 Dec 2026: "I'd rather have it
+   * so that the user does it"): the shell, the corridor, the stairs, the
+   * elevator and the floors are stood, the rows either side of the corridor
+   * are left as open space for the walls between suites to be drawn, and
+   * each suite goes in with the ▦ Suite tool.
+   */
+  suitesByHand?: boolean
   /** Outside wall thickness, so inside walls end on the shell's centreline. */
   shellThicknessMm: number
   /**
@@ -178,6 +186,8 @@ export interface ApartmentLayout {
   rooms: PlanRoom[]
   floors: AptFloor[]
   totalSuites: number
+  /** The suites are left for the user to lay out (ApartmentProgram.suitesByHand). */
+  byHand?: boolean
   summary: string[]
   /**
    * The boxes the building is made of, main box first, the way a drawn project
@@ -251,8 +261,13 @@ function fitSuite(o: {
   openings: PlanOpening[]
   fixtures: AptFixture[]
   balconies: AptBalcony[]
+  /** The bedroom's width: 0 for a studio. Left out, the plan's 12'. */
+  bedWMm?: number
+  /** A two-bed's second bedroom, at the far party wall. */
+  bed2WMm?: number
 }) {
   const { at, level, name } = o
+  const bedW = o.bedWMm ?? BED_W
   const axis = (du: number, dv: number): 'x' | 'y' => {
     const A = at(0, 0), B = at(du, dv)
     return Math.abs(B.x - A.x) >= Math.abs(B.y - A.y) ? 'x' : 'y'
@@ -264,7 +279,7 @@ function fitSuite(o: {
     return { x: (B.x - A.x) / L, y: (B.y - A.y) / L }
   }
   // The patio door onto the balcony, where the living window was.
-  const patio = patioOf({ widthMm: o.widthMm, bedWMm: BED_W })
+  const patio = patioOf({ widthMm: o.widthMm, bedWMm: bedW, bed2WMm: o.bed2WMm })
   const P = at(patio.u, 0)
   o.openings.push({
     type: 'door', subtype: 'Patio Slider', label: `${name} patio door`, x: P.x, y: P.y, along: axis(1, 0),
@@ -278,7 +293,8 @@ function fitSuite(o: {
   const entryU = o.widthMm - BATH_W - DOOR.suite.w / 2 - 6 * IN
   const f = suiteFitOut({
     widthMm: o.widthMm, depthMm: o.depthMm, shellHalfMm: o.shellHalfMm,
-    bedWMm: BED_W, bedDMm: BED_D, bathWMm: BATH_W, bathDMm: BATH_D,
+    bedWMm: bedW, bedDMm: BED_D, bathWMm: BATH_W, bathDMm: BATH_D,
+    ...(o.bed2WMm ? { bed2WMm: o.bed2WMm } : {}),
     entryU, entryWMm: DOOR.suite.w,
   })
   for (const w of f.walls) {
@@ -473,8 +489,12 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     // Suite separations: across each row, from the outside wall to the corridor.
     // Where one runs along a stair shaft, the shaft's concrete wall is that
     // stretch: the east stair is at the front, the west one at the back.
-    for (const x of frontLines) walls.push({ x1: x, y1: x === xR ? STAIR_D : s, x2: x, y2: cy1, level: lv, kind: 'suite-separation' })
+    // Laid out by hand, only the ones round the end bays and the core: the
+    // rest of each row is open for the walls between suites to be drawn.
+    const keep = new Set([xL, xR, coreX1, coreX2])
+    for (const x of frontLines) if (!p.suitesByHand || keep.has(x)) walls.push({ x1: x, y1: x === xR ? STAIR_D : s, x2: x, y2: cy1, level: lv, kind: 'suite-separation' })
     for (let i = 0; i <= nBack; i++) {
+      if (p.suitesByHand && i !== 0 && i !== nBack) continue
       const x = xL + i * backW
       walls.push({ x1: x, y1: cy2, x2: x, y2: i === 0 ? D - STAIR_D : D - s, level: lv, kind: 'suite-separation' })
     }
@@ -549,6 +569,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       door(bathDoorX, bathY, 'x', lv, DOOR.bath, `${name} bath door`, 'Hinged Single', false,
         { x: bathDoorX, y: bathY + dir * BATH_D / 2 }, { x: x2 - BATH_W, y: bathY })
     }
+    if (p.suitesByHand) continue
     for (const [x1, x2] of frontSpans) suite(x1, x2, true)
     for (let i = 0; i < nBack; i++) suite(xL + i * backW, xL + (i + 1) * backW, false)
   }
@@ -559,13 +580,15 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
   const ft = (mm: number) => Math.round(mm / FT)
   const summary = [
     `${wood} wood storey${wood === 1 ? '' : 's'}${groundText(ground)}${below ? `, ${below} parkade level${below === 1 ? '' : 's'} below grade (P1${below > 1 ? ` to P${below}` : ''})` : ''}, ${ft(W)}' x ${ft(D)}'`,
-    `${per} suites a floor, ${totalSuites} in all; each 24' x 28' with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
+    p.suitesByHand
+      ? `Sized for about ${per} suites a floor, left open for you to lay out: draw the walls between suites, then ▦ Suite puts a studio, a one-bed or a two-bed in each space`
+      : `${per} suites a floor, ${totalSuites} in all; each 24' x 28' with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
     `${ft(CORRIDOR)}' corridor down the middle, an exit stair at each end in a concrete shaft${below || concrete ? ' from the parkade up' : ''}, diagonally opposite, the elevator in a core in the middle`,
     'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2): set the rated assembly on them',
   ]
   if (steel && below) summary.push(parkadeText(below, 'east'))
   if (fixtures.length || balconies.length) summary.splice(2, 0, fitOutSummary(p.suiteRooms))
-  return { widthMm: W, depthMm: D, levels, firstWoodLevel: firstWood, ground, belowGrade: below, walls, openings, rooms, floors, totalSuites, summary, fixtures, balconies }
+  return { widthMm: W, depthMm: D, levels, firstWoodLevel: firstWood, ground, belowGrade: below, walls, openings, rooms, floors, totalSuites, ...(p.suitesByHand ? { byHand: true } : {}), summary, fixtures, balconies }
 }
 
 // ─── L, U and T buildings ────────────────────────────────────────────────────
@@ -854,9 +877,11 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
       // Corridor walls, end to end (a core end is open: the corridor turns there).
       wWall(w, xL, a, xR, a, lv, 'corridor')
       wWall(w, xL, b, xR, b, lv, 'corridor')
-      for (let i = 0; i <= nFront; i++) wWall(w, xL + i * SUITE_W, s, xL + i * SUITE_W, a, lv, 'suite-separation')
+      // Laid out by hand, only the end walls of each row: the rest is open.
+      for (let i = 0; i <= nFront; i++) if (!p.suitesByHand || i === 0 || i === nFront) wWall(w, xL + i * SUITE_W, s, xL + i * SUITE_W, a, lv, 'suite-separation')
       // Where a back line runs along a stair shaft, the shaft's concrete is that stretch.
       for (let i = 0; i <= nBack; i++) {
+        if (p.suitesByHand && i !== 0 && i !== nBack) continue
         const onShaft = (i === 0 && w.bayStart) || (i === nBack && w.bayEnd)
         wWall(w, xL + i * backW, b, xL + i * backW, onShaft ? D - STAIR_D : D - s, lv, 'suite-separation')
       }
@@ -911,6 +936,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
         wDoor(w, bathDoorU, bathV, 'x', lv, DOOR.bath, `${name} bath door`, 'Hinged Single', false,
           [bathDoorU, bathV + dir * BATH_D / 2], [u2 - BATH_W, bathV])
       }
+      if (p.suitesByHand) continue
       for (let i = 0; i < nFront; i++) suite(xL + i * SUITE_W, xL + (i + 1) * SUITE_W, true)
       for (let i = 0; i < nBack; i++) suite(xL + i * backW, xL + (i + 1) * backW, false)
     }
@@ -923,13 +949,15 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
   const wingText = wings.map((w) => `${w.suites} on the ${w.name}`).join(', ')
   const summary = [
     `${wood} wood storey${wood === 1 ? '' : 's'}${groundText(ground)}${below ? `, ${below} parkade level${below === 1 ? '' : 's'} below grade (P1${below > 1 ? ` to P${below}` : ''})` : ''}, ${shape}-shaped, ${ft(W)}' x ${ft(Dtot)}' overall`,
-    `${per} suites a floor (${wingText}), ${totalSuites} in all; each 24' x 28' with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
+    p.suitesByHand
+      ? `Sized for about ${per} suites a floor (${wingText}), left open for you to lay out: draw the walls between suites, then ▦ Suite puts a studio, a one-bed or a two-bed in each space`
+      : `${per} suites a floor (${wingText}), ${totalSuites} in all; each 24' x 28' with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
     `${ft(CORRIDOR)}' corridor turning through ${cores.length === 1 ? 'a core' : 'two cores'} with the lobby and the elevator, an exit stair at the end of every wing`,
     'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2): set the rated assembly on them',
   ]
   if (steel && below) summary.push(parkadeText(below, 'west'))
   if (fixtures.length || balconies.length) summary.splice(2, 0, fitOutSummary(p.suiteRooms))
-  return { widthMm: W, depthMm: Dtot, levels, firstWoodLevel: firstWood, ground, belowGrade: below, walls, openings, rooms, floors, totalSuites, summary, boxes, rects, fixtures, balconies }
+  return { widthMm: W, depthMm: Dtot, levels, firstWoodLevel: firstWood, ground, belowGrade: below, walls, openings, rooms, floors, totalSuites, ...(p.suitesByHand ? { byHand: true } : {}), summary, boxes, rects, fixtures, balconies }
 }
 
 /** What the wood stands on, for the first line of a summary. */
@@ -952,6 +980,11 @@ function fitOutSummary(rooms: boolean): string {
 /** Which side of a box faces out of the building: north is the top of the sheet (small y). */
 export type BoxSide = 'n' | 's' | 'e' | 'w'
 
+/** What goes in a space: no bedroom, one, or two. */
+export type SuiteKind = 'studio' | '1bed' | '2bed'
+
+export const SUITE_KIND_LABEL: Record<SuiteKind, string> = { studio: 'studio', '1bed': 'one-bed', '2bed': 'two-bed' }
+
 /**
  * Smallest space a one-bed suite is laid into: a 12' bedroom and a living
  * room beside it along the outside wall, and the bedroom and the bath one
@@ -960,6 +993,17 @@ export type BoxSide = 'n' | 's' | 'e' | 'w'
 export const SUITE_MIN = {
   widthMm: 20 * FT,
   depthMm: BED_D + BATH_D + 1 * FT,
+}
+
+/**
+ * Smallest space each kind is laid into. A studio is the bath and the
+ * laundry by the entry and a patio door on the outside wall; a two-bed is a
+ * bedroom at each party wall with an 8' living room between them.
+ */
+export const SUITE_MIN_BY_KIND: Record<SuiteKind, { widthMm: number; depthMm: number }> = {
+  studio: { widthMm: 16 * FT, depthMm: 20 * FT },
+  '1bed': SUITE_MIN,
+  '2bed': { widthMm: 2 * BED_W + 8 * FT, depthMm: SUITE_MIN.depthMm },
 }
 
 export interface BoxSuite {
@@ -993,12 +1037,18 @@ export function layOutSuiteInBox(o: {
   name: string
   rooms?: boolean
   balcony: boolean
+  /** Studio, one-bed or two-bed. Left out, a one-bed. */
+  kind?: SuiteKind
 }): BoxSuite | null {
   const { box: b, shellHalfMm: sh, level, name } = o
+  const kind = o.kind ?? '1bed'
   const acrossX = o.outside === 'n' || o.outside === 's'
   const widthMm = acrossX ? b.x2 - b.x1 : b.y2 - b.y1
   const depthMm = (acrossX ? b.y2 - b.y1 : b.x2 - b.x1) + sh
-  if (widthMm < SUITE_MIN.widthMm || depthMm - sh < SUITE_MIN.depthMm) return null
+  const min = SUITE_MIN_BY_KIND[kind]
+  if (widthMm < min.widthMm || depthMm - sh < min.depthMm) return null
+  const bedW = kind === 'studio' ? 0 : BED_W
+  const bed2W = kind === '2bed' ? BED_W : 0
   // u along the outside wall, v in from the outside face.
   const at = o.outside === 'n' ? (u: number, v: number): Pt => ({ x: b.x1 + u, y: b.y1 - sh + v })
     : o.outside === 's' ? (u: number, v: number): Pt => ({ x: b.x1 + u, y: b.y2 + sh - v })
@@ -1019,16 +1069,30 @@ export function layOutSuiteInBox(o: {
   // The entry, on the wall across from the outside, by the bath.
   const entryU = widthMm - BATH_W - DOOR.suite.w / 2 - 6 * IN
   door(entryU, depthMm, alongU, DOOR.suite, `${name} entry`, 'Suite Entry (20 min)', [entryU, depthMm / 2], [widthMm - BATH_W, depthMm])
-  // The bedroom window on the outside wall.
-  const W0 = at(BED_W / 2, 0)
-  openings.push({ type: 'window', subtype: 'Single Hung', label: `${name} bedroom window`, x: W0.x, y: W0.y, along: alongU, widthMm: WIN.bedroom.w, heightMm: WIN.bedroom.h, level, sillM: WIN.bedroom.sill })
-  fitSuite({ at, widthMm, depthMm, shellHalfMm: sh, level, name, rooms, balcony: o.balcony, walls, openings, fixtures, balconies })
+  // A window on the outside wall in each bedroom (a studio's light is its patio door).
+  const bedWindow = (u: number, label: string) => {
+    const W0 = at(u, 0)
+    openings.push({ type: 'window', subtype: 'Single Hung', label, x: W0.x, y: W0.y, along: alongU, widthMm: WIN.bedroom.w, heightMm: WIN.bedroom.h, level, sillM: WIN.bedroom.sill })
+  }
+  if (bedW) bedWindow(bedW / 2, `${name} bedroom window`)
+  if (bed2W) bedWindow(widthMm - bed2W / 2, `${name} bedroom 2 window`)
+  fitSuite({ at, widthMm, depthMm, shellHalfMm: sh, level, name, rooms, balcony: o.balcony, walls, openings, fixtures, balconies, bedWMm: bedW, ...(bed2W ? { bed2WMm: bed2W } : {}) })
   if (rooms) {
     const bedV = sh + BED_D
-    wall(BED_W, sh, BED_W, bedV)
-    wall(0, bedV, BED_W, bedV)
-    const bedDoorU = BED_W - DOOR.interior.w / 2 - 6 * IN
-    door(bedDoorU, bedV, alongU, DOOR.interior, `${name} bedroom door`, 'Hinged Single', [bedDoorU, bedV - BED_D / 2], [BED_W, bedV])
+    if (bedW) {
+      wall(BED_W, sh, BED_W, bedV)
+      wall(0, bedV, BED_W, bedV)
+      const bedDoorU = BED_W - DOOR.interior.w / 2 - 6 * IN
+      door(bedDoorU, bedV, alongU, DOOR.interior, `${name} bedroom door`, 'Hinged Single', [bedDoorU, bedV - BED_D / 2], [BED_W, bedV])
+    }
+    if (bed2W) {
+      // The second bedroom at the far party wall, the first one's mirror image.
+      const u0 = widthMm - bed2W
+      wall(u0, sh, u0, bedV)
+      wall(u0, bedV, widthMm, bedV)
+      const doorU = u0 + DOOR.interior.w / 2 + 6 * IN
+      door(doorU, bedV, alongU, DOOR.interior, `${name} bedroom 2 door`, 'Hinged Single', [doorU, bedV - BED_D / 2], [u0, bedV])
+    }
     const bathV = depthMm - BATH_D
     wall(widthMm - BATH_W, depthMm, widthMm - BATH_W, bathV)
     wall(widthMm - BATH_W, bathV, widthMm, bathV)

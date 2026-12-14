@@ -24,7 +24,7 @@ function answerAll(spec: DescribeSpec): DescribeSpec {
   for (let i = 0; i < 30; i++) {
     const q = nextQuestion(spec)
     if (!q) return spec
-    spec = answerQuestion(spec, q.id, q.suggested || q.options?.[0]?.value || '')
+    spec = answerQuestion(spec, q.id, q.id === 'layout' ? 'rooms' : q.suggested || q.options?.[0]?.value || '')
   }
   throw new Error('kept asking')
 }

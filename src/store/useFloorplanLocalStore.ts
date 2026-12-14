@@ -181,6 +181,10 @@ interface FloorplanLocalState {
   drawSuites: boolean
   /** What the last ▦ Suite tap did, or why it could not. */
   suiteNote: string | null
+  /** What a ▦ Suite tap lays out: a studio, a one-bed or a two-bed. */
+  suiteKind: 'studio' | '1bed' | '2bed'
+  /** A ▦ Suite tap lays the same suite on every floor up (true) or this floor only. */
+  suiteEveryFloor: boolean
   /** Set true right after a wall is traced OFF the print (outside the plan) so a
    *  gentle "did you mean to?" prompt can offer to undo it. */
   offPrintWarn: boolean
@@ -403,6 +407,8 @@ interface FloorplanLocalState {
   setDrawBalcony: (v: boolean) => void
   setDrawSuites: (v: boolean) => void
   setSuiteNote: (v: string | null) => void
+  setSuiteKind: (v: 'studio' | '1bed' | '2bed') => void
+  setSuiteEveryFloor: (v: boolean) => void
   setOffPrintWarn: (v: boolean) => void
   setPlumbNudge: (v: PlumbNudge | null) => void
   setTraceStyle: (v: TraceStyle) => void
@@ -556,6 +562,8 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   drawBalcony: false,
   drawSuites: false,
   suiteNote: null,
+  suiteKind: '1bed',
+  suiteEveryFloor: true,
   offPrintWarn: false,
   plumbNudge: null,
   traceStyle: 'line',
@@ -661,6 +669,8 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   setDrawRooms: (v) => set(v ? { drawRooms: true, drawEditing: false, drawBalcony: false, drawSuites: false, drawStubs: false, traceStart: null } : { drawRooms: false }),
   setDrawSuites: (v) => set(v ? { drawSuites: true, drawEditing: false, drawRooms: false, drawBalcony: false, drawStubs: false, traceStart: null, suiteNote: null } : { drawSuites: false, suiteNote: null }),
   setSuiteNote: (v) => set({ suiteNote: v }),
+  setSuiteKind: (v) => set({ suiteKind: v }),
+  setSuiteEveryFloor: (v) => set({ suiteEveryFloor: v }),
   setDrawBalcony: (v) => set(v ? { drawBalcony: true, drawEditing: false, drawRooms: false, drawStubs: false, drawSuites: false, traceStart: null } : { drawBalcony: false }),
   setOffPrintWarn: (v) => set({ offPrintWarn: v }),
   setPlumbNudge: (v) => set({ plumbNudge: v }),
