@@ -7,8 +7,14 @@ machine.
 
 What a merge to main does, and doesn't:
 
-- **Merging to main publishes the website at once** (`deploy-site.yml` runs on any
-  push to main that touches the site pages).
+- **Merging to main publishes the website only while GitHub Pages is on.**
+  `deploy-site.yml` runs on a push to main that touches the site pages (and,
+  with the viewer, `src/**`). On 14 December 2026 GitHub reports Pages is OFF
+  for this repository (`has_pages: false`): every deploy since 10 September has
+  failed with "Ensure GitHub Pages has been enabled", and the last good one
+  (6 September) went to mitchelllorin.github.io/ThePrints3D/. Turn it on first:
+  GitHub → ThePrints3D → Settings → Pages → Source: **GitHub Actions**, custom
+  domain theprints3d.com. Then check the *Deploy marketing site* run went green.
 - **Merging to main does not build or upload the app.** The app goes to Play only
   when Actions → *Build Android AAB* → *Run workflow* is run by hand with the
   track chosen. The versionCode is that run's number.
@@ -43,13 +49,50 @@ What a merge to main does, and doesn't:
 12. **The go**, then: merge to main, and run *Build Android AAB* with the
     production track.
 
-## Next build: run 65
+## Build 68, 14 December 2026: the browser viewer, on top of main
 
-Runs 61 to 64 were built from main on 12 and 13 December (64 to production)
-before this branch was merged, so none of the work below is in them: the view
-fix, the parkade levels, L-shaped and podium buildings, the F.U.S.E. privacy
-line, and the browser viewer. Run 64 still had `FUSE_ENDPOINT` empty. The next
-build from this branch is versionCode 65; the whole checklist is run again for it.
+Runs 61 to 67 were all built from main; 67 is main at `925536d` (PR #100). Main
+and this branch each built parkade levels and L-shaped buildings their own way
+since they split (main, PR #95: parkade levels below grade, -1 to -3 under a
+podium at level 0; this branch: levels numbered up from the deepest parkade),
+so the branch cannot go to main as it is. Build 68 is main plus ONE commit: the
+browser viewer and the link in Share (`7aaa2b3` "Open a shared building in any
+browser, no app needed", this branch's `1a49a81` with the short described-
+building link left out, since main has no described spec to send). Everything
+else on this branch waits for the two parkade layouts to be brought together:
+the view fix, typed wall lengths, building options, hoistway and roof stair,
+electrical rooms, balconies, P4, the F.U.S.E. privacy line, the website copy.
+
+What 68 adds: Share puts "See it in 3D in your browser, no app needed: <link>"
+in the message when the building fits in 30,000 characters (a four-storey
+apartment over two parkade levels is about 10,900; a six-storey L with 24
+suites a floor is about 36,800 and goes without the link, file and picture as
+before). The link opens theprints3d.com/view/, so **the site has to be live
+with /view before 68 goes out**, or every link in it goes nowhere.
+
+| Step | Pass 1 (working copy) | Pass 2 (fresh clone, `npm ci`) |
+|---|---|---|
+| 1 Branch | main `925536d` + `7aaa2b3`, nothing uncommitted | cloned at `7aaa2b3` |
+| 2 Types | `tsc -b` clean | clean |
+| 3 Tests | 153 files, 1805 passed, 2 skipped | the same |
+| 4 Lint | the 6 changed source files clean | (same files) |
+| 5 Build | `--mode capacitor`, 1.0.68 / 68, built; `build:view` 2.1 MB | both built |
+| 6 Phone | main's own smoke (main's level names, no Building options): describe an apartment over 2 parkade levels (P2 and floor 4 on the bar), tap Share: picture + job file + a 10,900-character link; a drawn building shares a link too; that link opened in the viewer at 360x640 shows P2 to floor 5. All clear | all clear |
+| 7 Website | pages unchanged; the viewer 360 wide, a damaged link says "did not come through whole" | the same |
+| 8 Nothing that shouldn't ship | no keys, emails or passwords in the diff | (same commit) |
+| 9 Privacy | nothing new leaves the device: the building rides after the #, which the browser never sends | (same) |
+| 10 Data safety | no change needed | |
+| 11 Variables | `FUSE_ENDPOINT` unchanged | |
+| 12 The go | **waiting**: Pages on, push `7aaa2b3` to main, deploy green, /view opens on a phone, then *Build Android AAB* run 68 to production | |
+
+The branch's `scripts/release-smoke.mjs` fails three checks on main for the
+reason above (it looks for P4, "Level 4" and Building options, which are this
+branch's); the build 68 run used a copy adapted to main.
+
+## Run 65 (not built: see build 68)
+
+Runs 65 to 67 were built from main instead, so this never happened. Kept for
+the record.
 
 ## Build 61, 12 December 2026 (not built from this branch: see above)
 
