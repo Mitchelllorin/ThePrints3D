@@ -237,11 +237,11 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
     { key: 'apt-storeys', step: 'building', text: spec.aptStoreys ? `${spec.aptStoreys} wood storey${spec.aptStoreys > 1 ? 's' : ''}` : 'Storeys', filled: !!spec.aptStoreys },
     { key: 'podium', step: 'building', text: spec.podium === undefined ? 'Podium' : spec.podium ? 'Over a concrete podium' : 'No podium', filled: spec.podium !== undefined },
   ]
-  // Below the podium: the parkade levels under grade. Asked only over a podium,
-  // and filled from the start (none) so a building that was ready stays ready.
+  // Below the podium: the parkade levels under grade. Asked once the podium is
+  // settled, so a podium building is never left without its parkade question.
   if (spec.podium !== false) {
     const n = spec.parkadeLevels ?? 0
-    items.push({ key: 'parkade', step: 'building', text: n ? `${n} parkade level${n > 1 ? 's' : ''} below grade` : 'No parkade below grade', filled: true })
+    items.push({ key: 'parkade', step: 'building', text: spec.parkadeLevels === undefined ? 'Parkade levels' : n ? `${n} parkade level${n > 1 ? 's' : ''} below grade` : 'No parkade below grade', filled: spec.parkadeLevels !== undefined || spec.podium === undefined })
   }
   items.push(
     { key: 'suites', step: 'building', text: per ? `${per} suites a floor` : 'Suites a floor', filled: !!per },
@@ -392,8 +392,8 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       prompt: 'How many parkade levels below grade, under the podium?',
       because: 'Each one is cast concrete walls round a slab, with the exit stairs and the elevator carried down to the lowest. They show as P1 to P3 on the floor bar.',
       options: [{ value: '0', label: 'None' }, { value: '1', label: '1 (P1)' }, { value: '2', label: '2 (P1, P2)' }, { value: '3', label: '3 (P1 to P3)' }],
-      suggested: '0',
-      current: String(spec.parkadeLevels ?? 0),
+      suggested: '1',
+      current: spec.parkadeLevels === undefined ? undefined : String(spec.parkadeLevels),
     }
   }
   if (key === 'suites') {
@@ -715,7 +715,7 @@ export function answerQuestion(spec: DescribeSpec, id: string, value: string): D
     case 'podium': next.podium = v === 'yes'; if (!next.podium) delete next.parkadeLevels; return next
     case 'parkade': {
       const n = +v
-      if (n === 0) delete next.parkadeLevels
+      if (n === 0) next.parkadeLevels = 0
       else if (n >= 1 && n <= 3) { next.parkadeLevels = n; next.podium = true }
       return next
     }

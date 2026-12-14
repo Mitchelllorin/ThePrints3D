@@ -92,6 +92,15 @@ describe('the cut round a floor', () => {
     expect(cutKeeps(c, [0, 1, 0])).toBe(false)              // the floor below
     expect(cutKeeps(c, [0, 2.76 * 3, 0])).toBe(false)       // the roof
   })
+  it('cuts under the ceiling board, so you look down into the suites, not at a lid', () => {
+    const c = floorCut(1, storeys, 0.32, false)
+    const top = 2.76 + 2.44
+    expect(cutKeeps(c, [0, top - 0.0127 / 2, 0])).toBe(false)       // 1/2" board under the wall top
+    expect(cutKeeps(c, [0, top - 0.0159 * 1.5, 0])).toBe(false)      // two layers of 5/8"
+    expect(cutKeeps(c, [0, top - 0.3, 0])).toBe(true)                // the walls, up most of their height
+    const r = roomCut([0, 0, 400, 300], 1, toWorld, storeys, 10)
+    expect(cutKeeps(r, [2, top - 0.0127 / 2, 1.5])).toBe(false)
+  })
   it('the lowest floor keeps everything under it: slab, footings, the print', () => {
     const c = floorCut(0, storeys, 0.32, true)
     expect(cutKeeps(c, [0, -1.5, 0])).toBe(true)
