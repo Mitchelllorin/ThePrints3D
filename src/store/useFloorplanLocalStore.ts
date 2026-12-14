@@ -175,6 +175,10 @@ interface FloorplanLocalState {
   drawRooms: boolean
   /** ▱ Balcony: tap two points on an outside wall; tap one to change it. */
   drawBalcony: boolean
+  /** ▦ Suite: tap a space the walls close and a suite is laid out in it. */
+  drawSuites: boolean
+  /** What the last ▦ Suite tap did, or why it could not. */
+  suiteNote: string | null
   /** Set true right after a wall is traced OFF the print (outside the plan) so a
    *  gentle "did you mean to?" prompt can offer to undo it. */
   offPrintWarn: boolean
@@ -395,6 +399,8 @@ interface FloorplanLocalState {
   setStubMm: (mm: number) => void
   setDrawRooms: (v: boolean) => void
   setDrawBalcony: (v: boolean) => void
+  setDrawSuites: (v: boolean) => void
+  setSuiteNote: (v: string | null) => void
   setOffPrintWarn: (v: boolean) => void
   setPlumbNudge: (v: PlumbNudge | null) => void
   setTraceStyle: (v: TraceStyle) => void
@@ -546,6 +552,8 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   stubMm: 152.4,
   drawRooms: false,
   drawBalcony: false,
+  drawSuites: false,
+  suiteNote: null,
   offPrintWarn: false,
   plumbNudge: null,
   traceStyle: 'line',
@@ -641,15 +649,17 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   upgradeReason: null,
   coachBand: 0,
 
-  setTraceMode: (v) => set(v ? { traceMode: true, tracePaused: false, drawEditing: false, drawRooms: false, drawBalcony: false, drawStubs: false } : { traceMode: false, tracePaused: false, drawEditing: false, drawRooms: false, drawBalcony: false, drawStubs: false, traceStart: null, traceStroke: [], pendingWalls: null }),
+  setTraceMode: (v) => set(v ? { traceMode: true, tracePaused: false, drawEditing: false, drawRooms: false, drawBalcony: false, drawSuites: false, drawStubs: false } : { traceMode: false, tracePaused: false, drawEditing: false, drawRooms: false, drawBalcony: false, drawSuites: false, drawStubs: false, traceStart: null, traceStroke: [], pendingWalls: null }),
   setTracePaused: (v) => set({ tracePaused: v }),
-  setDrawEditing: (v) => set(v ? { drawEditing: true, drawRooms: false, drawBalcony: false, drawStubs: false, traceStart: null } : { drawEditing: false }),
+  setDrawEditing: (v) => set(v ? { drawEditing: true, drawRooms: false, drawBalcony: false, drawSuites: false, drawStubs: false, traceStart: null } : { drawEditing: false }),
   setWallNudge: (f) => set({ wallNudge: f }),
   setNudgeBig: (v) => set({ nudgeBig: v }),
-  setDrawStubs: (v) => set(v ? { drawStubs: true, drawEditing: false, drawRooms: false, drawBalcony: false, traceStart: null } : { drawStubs: false }),
+  setDrawStubs: (v) => set(v ? { drawStubs: true, drawEditing: false, drawRooms: false, drawBalcony: false, drawSuites: false, traceStart: null } : { drawStubs: false }),
   setStubMm: (mm) => set({ stubMm: mm }),
-  setDrawRooms: (v) => set(v ? { drawRooms: true, drawEditing: false, drawBalcony: false, drawStubs: false, traceStart: null } : { drawRooms: false }),
-  setDrawBalcony: (v) => set(v ? { drawBalcony: true, drawEditing: false, drawRooms: false, drawStubs: false, traceStart: null } : { drawBalcony: false }),
+  setDrawRooms: (v) => set(v ? { drawRooms: true, drawEditing: false, drawBalcony: false, drawSuites: false, drawStubs: false, traceStart: null } : { drawRooms: false }),
+  setDrawSuites: (v) => set(v ? { drawSuites: true, drawEditing: false, drawRooms: false, drawBalcony: false, drawStubs: false, traceStart: null, suiteNote: null } : { drawSuites: false, suiteNote: null }),
+  setSuiteNote: (v) => set({ suiteNote: v }),
+  setDrawBalcony: (v) => set(v ? { drawBalcony: true, drawEditing: false, drawRooms: false, drawStubs: false, drawSuites: false, traceStart: null } : { drawBalcony: false }),
   setOffPrintWarn: (v) => set({ offPrintWarn: v }),
   setPlumbNudge: (v) => set({ plumbNudge: v }),
   setTraceStyle: (v) => set({ traceStyle: v, traceStart: null, traceStroke: [], pendingWalls: null }),

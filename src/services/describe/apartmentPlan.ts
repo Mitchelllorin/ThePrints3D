@@ -821,3 +821,94 @@ function fitOutSummary(rooms: boolean): string {
     ? 'In every suite: a kitchen run on the party wall (fridge, sink, dishwasher, range and hood), a tub, toilet and vanity in the bath, a laundry closet with a washer and dryer, a bedroom closet, and a 6\' patio slider onto a 6\' deep balcony (from the first floor up)'
     : 'In every suite: a 6\' patio slider onto a 6\' deep balcony (from the first floor up)'
 }
+
+// ─── One suite, in a space you drew ──────────────────────────────────────────
+
+/** Which side of a box faces out of the building: north is the top of the sheet (small y). */
+export type BoxSide = 'n' | 's' | 'e' | 'w'
+
+/**
+ * Smallest space a one-bed suite is laid into: a 12' bedroom and a living
+ * room beside it along the outside wall, and the bedroom and the bath one
+ * behind the other with a foot to pass between.
+ */
+export const SUITE_MIN = {
+  widthMm: 20 * FT,
+  depthMm: BED_D + BATH_D + 1 * FT,
+}
+
+export interface BoxSuite {
+  walls: AptWall[]
+  openings: PlanOpening[]
+  fixtures: AptFixture[]
+  balconies: AptBalcony[]
+  room: PlanRoom
+}
+
+/**
+ * LAY OUT A SUITE IN A SPACE YOU DREW.
+ *
+ * Mitchell, 14 Dec 2026: "it's still not letting me draw a shape or lay out a
+ * suite". A suite on a drawn plan is the same one-bed the describe planner
+ * lays out (24 x 28 is the module, any size that holds a bedroom and a bath
+ * works), put into whatever space the walls close: the entry on the wall
+ * across from the outside, the bedroom window and the patio door on the
+ * outside wall, the bedroom and the bath, the kitchen, the laundry, the
+ * closets and the balcony.
+ *
+ * `box` is the space measured to the wall centrelines (mm); `outside` is the
+ * side that is outside wall, `shellHalfMm` half its thickness. Null when the
+ * space is too small to hold a suite.
+ */
+export function layOutSuiteInBox(o: {
+  box: Rect
+  outside: BoxSide
+  shellHalfMm: number
+  level: number
+  name: string
+  rooms?: boolean
+  balcony: boolean
+}): BoxSuite | null {
+  const { box: b, shellHalfMm: sh, level, name } = o
+  const acrossX = o.outside === 'n' || o.outside === 's'
+  const widthMm = acrossX ? b.x2 - b.x1 : b.y2 - b.y1
+  const depthMm = (acrossX ? b.y2 - b.y1 : b.x2 - b.x1) + sh
+  if (widthMm < SUITE_MIN.widthMm || depthMm - sh < SUITE_MIN.depthMm) return null
+  // u along the outside wall, v in from the outside face.
+  const at = o.outside === 'n' ? (u: number, v: number): Pt => ({ x: b.x1 + u, y: b.y1 - sh + v })
+    : o.outside === 's' ? (u: number, v: number): Pt => ({ x: b.x1 + u, y: b.y2 + sh - v })
+    : o.outside === 'w' ? (u: number, v: number): Pt => ({ x: b.x1 - sh + v, y: b.y1 + u })
+    : (u: number, v: number): Pt => ({ x: b.x2 + sh - v, y: b.y1 + u })
+  const alongU: 'x' | 'y' = acrossX ? 'x' : 'y'
+  const rooms = o.rooms !== false
+  const walls: AptWall[] = []
+  const openings: PlanOpening[] = []
+  const fixtures: AptFixture[] = []
+  const balconies: AptBalcony[] = []
+  const door = (u: number, v: number, along: 'x' | 'y', d: { w: number; h: number }, label: string, subtype: string, into: [number, number], hinge: [number, number]) =>
+    openings.push({ type: 'door', subtype, label, ...at(u, v), along, widthMm: d.w, heightMm: d.h, level, swingInto: at(...into), hingeNear: at(...hinge) })
+  const wall = (u1: number, v1: number, u2: number, v2: number) => {
+    const A = at(u1, v1), B = at(u2, v2)
+    walls.push({ x1: A.x, y1: A.y, x2: B.x, y2: B.y, level, kind: 'partition' })
+  }
+  // The entry, on the wall across from the outside, by the bath.
+  const entryU = widthMm - BATH_W - DOOR.suite.w / 2 - 6 * IN
+  door(entryU, depthMm, alongU, DOOR.suite, `${name} entry`, 'Suite Entry (20 min)', [entryU, depthMm / 2], [widthMm - BATH_W, depthMm])
+  // The bedroom window on the outside wall.
+  const W0 = at(BED_W / 2, 0)
+  openings.push({ type: 'window', subtype: 'Single Hung', label: `${name} bedroom window`, x: W0.x, y: W0.y, along: alongU, widthMm: WIN.bedroom.w, heightMm: WIN.bedroom.h, level, sillM: WIN.bedroom.sill })
+  fitSuite({ at, widthMm, depthMm, shellHalfMm: sh, level, name, rooms, balcony: o.balcony, walls, openings, fixtures, balconies })
+  if (rooms) {
+    const bedV = sh + BED_D
+    wall(BED_W, sh, BED_W, bedV)
+    wall(0, bedV, BED_W, bedV)
+    const bedDoorU = BED_W - DOOR.interior.w / 2 - 6 * IN
+    door(bedDoorU, bedV, alongU, DOOR.interior, `${name} bedroom door`, 'Hinged Single', [bedDoorU, bedV - BED_D / 2], [BED_W, bedV])
+    const bathV = depthMm - BATH_D
+    wall(widthMm - BATH_W, depthMm, widthMm - BATH_W, bathV)
+    wall(widthMm - BATH_W, bathV, widthMm, bathV)
+    const bathDoorU = widthMm - BATH_W + DOOR.bath.w / 2 + 6 * IN
+    door(bathDoorU, bathV, alongU, DOOR.bath, `${name} bath door`, 'Hinged Single', [bathDoorU, bathV + BATH_D / 2], [widthMm - BATH_W, bathV])
+  }
+  return { walls, openings, fixtures, balconies, room: { name, level, x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2 } }
+}

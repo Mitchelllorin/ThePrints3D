@@ -70,6 +70,9 @@ export interface ParsedWall {
    * out between suites, round the corridor and round the exit stairs.
    */
   fireSeparation?: string
+  /** Laid out by ▦ Suite: which suite it belongs to. A suite's own walls are
+   *  not where its space ends, and tapping it again lays them out fresh. */
+  suiteKey?: string
   /** Estimated structural framing thickness in mm */
   framingMm?: number
   /** Measured finished thickness in mm */
