@@ -122,6 +122,8 @@ export interface AppConfig {
   mfPodium: boolean
   /** Parkade levels below grade under the podium, 0 to 3 (P1 to P3). */
   mfParkadeLevels: number
+  /** What the podium storey is: cast concrete, or 6" steel stud with suites at grade. */
+  mfGround: 'concrete' | 'steel'
   /** Sprinklered throughout: required for wood up to 6 storeys, 3.2.2.51.(1)(a). */
   mfSprinklered: boolean
   /** Suites on a typical floor. */
@@ -199,6 +201,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   mfStoreys: 5,
   mfPodium: true,
   mfParkadeLevels: 0,
+  mfGround: 'concrete',
   mfSprinklered: true,
   mfSuitesPerFloor: 16,
   studSpacingIn: 16,

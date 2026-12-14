@@ -237,7 +237,7 @@ import { createPresetDrawing, type PresetDifficulty } from '../services/presetDr
 import { readCachedPro } from '../services/billing'
 import { useConfigStore } from './useConfigStore'
 import { useFloorplanLocalStore, defaultWallTypeForRole, FRAMING_TO_WALLTYPE } from './useFloorplanLocalStore'
-import { swapFraming } from '../services/framingSwap'
+import { swapFraming, floorFramingFamily } from '../services/framingSwap'
 import {
   DEFAULT_WIZARD_STATE,
   completeWizardGroup as completeWizardGroupState,
@@ -271,7 +271,7 @@ export interface DescribePending {
   roof?: { element: string; pitch: string }
   openings: OpeningToPlace[]
   /** A multi-family building drawn by hand (see DescribeBuild.multiFamily). */
-  multiFamily?: { podium: boolean; parkadeLevels: number; woodStoreys: number }
+  multiFamily?: { podium: boolean; parkadeLevels: number; woodStoreys: number; ground?: 'concrete' | 'steel' }
 }
 
 export interface TypicalAsk {
@@ -504,6 +504,42 @@ function deepCopy<T>(value: T): T {
     }
   }
   return JSON.parse(JSON.stringify(value)) as T
+}
+
+/**
+ * THE GROUND STOREY UNDER THE WOOD, drawn by hand. A concrete podium: its
+ * outside walls cast, a 2 h separation, and a suspended slab over it. A steel
+ * stud ground floor (Describe it builds both): its outside walls 6" steel,
+ * the rest swapped to their steel size, party walls staying double; wood
+ * joists go on over it. Mutates the draft it is given.
+ */
+function groundStoreyTo(d: Drawing, floorsAreas: TracedLine[], ground: 'concrete' | 'steel', firstWood: number): void {
+  const walls = d.parsedWalls.filter((w) => w.source === 'user' && (w.level ?? 0) === 0)
+  const outside = perimeterTest(walls)
+  for (const w of walls) {
+    if (ground === 'steel') {
+      const ft = outside(w) ? 'steel-6' : swapFraming(w.framingType, 'steel')
+      if (!ft) continue
+      w.framingType = ft
+      w.wallType = FRAMING_TO_WALLTYPE[ft] ?? w.wallType
+      w.sizeByHand = true
+      if (/podium/i.test(w.fireSeparation ?? '')) w.fireSeparation = undefined
+      continue
+    }
+    if (!outside(w)) continue
+    w.framingType = 'concrete'
+    w.wallType = FRAMING_TO_WALLTYPE.concrete ?? w.wallType
+    w.exteriorMaterial = 'castConcrete'
+    w.interiorMaterial = 'castConcrete'
+    w.roleByHand = true
+    w.sizeByHand = true
+    w.fireSeparation = '2 h podium (BCBC 3.2.1.2)'
+  }
+  if (ground !== 'concrete') return
+  for (const a of floorsAreas) {
+    if ((a.level ?? 0) !== firstWood) continue
+    a.elementType = 'Concrete Slab'; a.size = '8in'; a.material = 'Concrete'
+  }
 }
 
 // ─── Store Interface ───────────────────────────────────────────────────────────
@@ -807,7 +843,7 @@ interface AppState {
    *  undo. `at` is in print px. */
   layOutSuiteAt: (level: number, at: { x: number; y: number }) => { floors: number; name: string | null; note: string }
   /** Frame it, for a multi-family building drawn by hand: the podium, the parkade below grade and the multi-family settings. One undo. */
-  standDrawnMultiFamily: (drawingId: string, mf: { podium: boolean; parkadeLevels: number; woodStoreys: number }) => void
+  standDrawnMultiFamily: (drawingId: string, mf: { podium: boolean; parkadeLevels: number; woodStoreys: number; ground?: 'concrete' | 'steel' }) => void
   /** Run the General's electrical pass on a storey. Returns how many devices
    *  it placed, so the caller can say so. One undo step. */
   autoPlaceElectrical: (level?: number) => number
@@ -3879,11 +3915,14 @@ export const useAppStore = create<AppState>()(
               const dw = d.parsedWalls.find((x) => same(x, w) && (x.level ?? 0) === lv)
               if (dw && !dw.fireSeparation) dw.fireSeparation = '1 h fire separation (BCBC 3.3.4.2)'
             }
+            // The suite's partitions are framed like the floor they are on:
+            // 3-5/8" steel on a steel stud floor, 2x4 on wood.
+            const partFraming = floorFramingFamily(walls, lv) === 'steel' ? 'steel-3-5-8' : 'wood-2x4'
             for (const w of suite.walls) {
               const seg = { x1: px(w.x1), y1: px(w.y1), x2: px(w.x2), y2: px(w.y2) }
               if (d.parsedWalls.some((x) => (x.level ?? 0) === lv && same(x, seg))) continue
               d.parsedWalls.push({
-                ...seg, thickness: partT, source: 'user', framingType: 'wood-2x4',
+                ...seg, thickness: partT, source: 'user', framingType: partFraming,
                 wallRole: 'interior-non-bearing', roleByHand: true, level: lv, suiteKey: key,
               } as ParsedWall)
             }
@@ -4036,23 +4075,7 @@ export const useAppStore = create<AppState>()(
           const d = s.drawings.find((x) => x.id === drawingId)
           if (!d) return
           const ground = d.parsedWalls.filter((w) => w.source === 'user' && (w.level ?? 0) === 0)
-          if (mf.podium) {
-            const outside = perimeterTest(ground)
-            for (const w of ground) {
-              if (!outside(w)) continue
-              w.framingType = 'concrete'
-              w.wallType = FRAMING_TO_WALLTYPE.concrete ?? w.wallType
-              w.exteriorMaterial = 'castConcrete'
-              w.interiorMaterial = 'castConcrete'
-              w.roleByHand = true
-              w.sizeByHand = true
-              w.fireSeparation = '2 h podium (BCBC 3.2.1.2)'
-            }
-            for (const a of s.floorsAreas) {
-              if ((a.level ?? 0) !== firstWood) continue
-              a.elementType = 'Concrete Slab'; a.size = '8in'; a.material = 'Concrete'
-            }
-          }
+          if (mf.podium) groundStoreyTo(d, s.floorsAreas, mf.ground ?? 'concrete', firstWood)
           const outline = ground.filter(perimeterTest(ground))
           const slabs = s.floorsAreas.filter((a) => (a.level ?? 0) === 0)
           for (let k = 1; k <= below; k++) {
@@ -4075,12 +4098,14 @@ export const useAppStore = create<AppState>()(
           buildType: 'residential-multi',
           mfStoreys: mf.woodStoreys,
           mfPodium: mf.podium,
+          mfGround: mf.ground ?? 'concrete',
           mfParkadeLevels: below,
         })
         // Suites laid out on the ground floor before framing: their walls went
         // up with the rest, so lay each one out again to put its doors,
-        // windows, kitchen and bath on every floor above too.
-        if (!mf.podium) {
+        // windows, kitchen and bath on every floor above too. A steel ground
+        // floor is suites at grade as well; only a concrete podium has none.
+        if (!mf.podium || mf.ground === 'steel') {
           const d = get().drawings.find((x) => x.id === drawingId)
           for (const r of (d?.planRooms ?? []).filter((x) => x.level === 0 && /^Suite\b/.test(x.name))) {
             get().layOutSuiteAt(0, { x: r.cx, y: r.cy })

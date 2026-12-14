@@ -115,9 +115,22 @@ export type NamedPoint = Pick<ParsedRoom, 'name' | 'cx' | 'cy'>
 // corridor) and the outside walls. Bedrooms and baths inside it are the next
 // step down.
 
+/** The rating a party wall carries: the 1 h separation between suites. */
+export const PARTY_WALL_RATING = '1 h fire separation (BCBC 3.3.4.2)'
+
+/**
+ * The fire separation a wall is. A suite laid out by Describe it or ▦ Suite
+ * sets it; a double-row wall picked or drawn by hand (the party wall: two rows
+ * of studs and the air gap) is one too, without anyone having to say so.
+ */
+export function fireSeparationOf(w: Pick<ParsedWall, 'fireSeparation' | 'framingType'>): string | null {
+  if (w.fireSeparation) return w.fireSeparation
+  return /-double$/.test(w.framingType ?? '') ? PARTY_WALL_RATING : null
+}
+
 /** A wall between two suites, or a suite and the corridor: a rated fire separation that is not the podium. */
-export function isPartyWall(w: Pick<ParsedWall, 'fireSeparation'>): boolean {
-  const f = w.fireSeparation ?? ''
+export function isPartyWall(w: Pick<ParsedWall, 'fireSeparation' | 'framingType'>): boolean {
+  const f = fireSeparationOf(w) ?? ''
   return /separation/i.test(f) && !/podium/i.test(f)
 }
 
