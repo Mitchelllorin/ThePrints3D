@@ -75,7 +75,7 @@ with /view before 68 goes out**, or every link in it goes nowhere.
 | 1 Branch | main `925536d` + `7aaa2b3`, nothing uncommitted | cloned at `7aaa2b3` |
 | 2 Types | `tsc -b` clean | clean |
 | 3 Tests | 153 files, 1805 passed, 2 skipped | the same |
-| 4 Lint | the 6 changed source files clean | (same files) |
+| 4 Lint | every changed source file clean (share link, share, the viewer, its config, two tests) | (same files) |
 | 5 Build | `--mode capacitor`, 1.0.68 / 68, built; `build:view` 2.1 MB | both built |
 | 6 Phone | main's own smoke (main's level names, no Building options): describe an apartment over 2 parkade levels (P2 and floor 4 on the bar), tap Share: picture + job file + a 10,900-character link; a drawn building shares a link too; that link opened in the viewer at 360x640 shows P2 to floor 5. All clear | all clear |
 | 7 Website | pages unchanged; the viewer 360 wide, a damaged link says "did not come through whole" | the same |
