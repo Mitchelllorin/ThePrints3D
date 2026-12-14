@@ -91,9 +91,18 @@ export interface SuiteFrame {
   depthMm: number
   /** Half the outside wall: its centreline is this far in from v = 0. */
   shellHalfMm: number
-  /** The bedroom: this wide from u = 0 and this deep from the shell's centreline. */
+  /**
+   * The bedroom: this wide from u = 0 and this deep from the shell's
+   * centreline. 0 wide for a studio: no bedroom, the living room runs the
+   * whole outside wall.
+   */
   bedWMm: number
   bedDMm: number
+  /**
+   * A second bedroom, for a two-bed: this wide back from u = widthMm, as deep
+   * as the first, on the outside wall. Left out, a one-bed.
+   */
+  bed2WMm?: number
   /** The bath: this wide back from u = widthMm, this deep back from the corridor wall. */
   bathWMm: number
   bathDMm: number
@@ -132,8 +141,8 @@ export const FIT = {
 } as const
 
 /** The patio door's centre on the outside wall, and the balcony's run along it. */
-export function patioOf(f: Pick<SuiteFrame, 'widthMm' | 'bedWMm'>): { u: number; balconyU1: number; balconyU2: number } {
-  const living1 = f.bedWMm, living2 = f.widthMm
+export function patioOf(f: Pick<SuiteFrame, 'widthMm' | 'bedWMm' | 'bed2WMm'>): { u: number; balconyU1: number; balconyU2: number } {
+  const living1 = f.bedWMm, living2 = f.widthMm - (f.bed2WMm ?? 0)
   const u = (living1 + living2) / 2
   // A foot in from each end of the living room's wall: clear of the party wall
   // and the bedroom, so the balcony does not run past the suite.
@@ -218,6 +227,19 @@ export function suiteFitOut(f: SuiteFrame): SuiteFitOut {
     }
   }
 
+  // ── A two-bed's second bedroom closet: the first one's mirror image, on
+  // its wall across the suite, at the far party wall. ──
+  if (f.bed2WMm) {
+    const bedWall = f.shellHalfMm + f.bedDMm
+    const v1 = bedWall - FIT.closetDepth
+    const len = Math.min(FIT.closetLen, f.bed2WMm - 4 * FT)
+    if (len > 3 * FT) {
+      const u1 = W - len
+      walls.push({ u1, v1, u2: W, v2: v1 }, { u1, v1, u2: u1, v2: bedWall })
+      doors.push({ name: 'bedroom 2 closet', u: (u1 + W) / 2, v: v1, along: 'u', wMm: Math.min(FIT.bifold.w, len - 12 * IN), hMm: FIT.bifold.h, subtype: 'Bifold', into: { u: (u1 + W) / 2, v: v1 - 2 * FT } })
+    }
+  }
+
   fixtures.push(...suiteCeiling(f, kitchenEndV))
   return { walls, doors, fixtures }
 }
@@ -291,9 +313,12 @@ export function suiteCeiling(f: SuiteFrame, kitchenEndV: number): FitOutFixture[
   // 24 sq ft and go without.
   const sh = f.shellHalfMm
   const bedV2 = sh + f.bedDMm
+  const bed2 = f.bed2WMm ?? 0
   const rooms: Rect[] = [
-    { name: 'bedroom', u1: 0, v1: sh, u2: f.bedWMm, v2: bedV2 - (f.bedWMm > 4 * FT + 3 * FT ? FIT.closetDepth : 0) },
-    { name: 'living room', u1: f.bedWMm, v1: sh, u2: W, v2: Math.max(bedV2, D - f.bathDMm) },
+    // A studio has no bedroom: its living room runs the whole outside wall.
+    ...(f.bedWMm > 0 ? [{ name: 'bedroom', u1: 0, v1: sh, u2: f.bedWMm, v2: bedV2 - (f.bedWMm > 4 * FT + 3 * FT ? FIT.closetDepth : 0) }] : []),
+    ...(bed2 > 0 ? [{ name: 'bedroom 2', u1: W - bed2, v1: sh, u2: W, v2: bedV2 - (bed2 > 4 * FT + 3 * FT ? FIT.closetDepth : 0) }] : []),
+    { name: 'living room', u1: f.bedWMm, v1: sh, u2: W - bed2, v2: Math.max(bedV2, D - f.bathDMm) },
     { name: 'kitchen', u1: 0, v1: bedV2, u2: W - f.bathWMm, v2: D - dd },
   ]
   const bathSqFt = (f.bathWMm * f.bathDMm) / (FT * FT)

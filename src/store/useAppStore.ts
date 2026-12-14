@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { perimeterTest } from '../services/wallFacing'
 import { roomAt, roomWalls } from '../services/roomRegions'
-import { layOutSuiteInBox, SUITE_MIN, type BoxSide } from '../services/describe/apartmentPlan'
+import { layOutSuiteInBox, SUITE_MIN_BY_KIND, SUITE_KIND_LABEL, type SuiteKind, type BoxSide } from '../services/describe/apartmentPlan'
+import { FIT } from '../services/describe/suiteFitOut'
 import { current, enableMapSet } from 'immer'
 import { immer } from 'zustand/middleware/immer'
 import { wallCoversLevel, CLADDING_FACE, type CladdingKind } from '../services/constructionCode'
@@ -805,7 +806,13 @@ interface AppState {
    *  and a balcony on the outside wall), on that floor and every floor above
    *  where the same space is drawn. Tapping it again lays it out fresh. One
    *  undo. `at` is in print px. */
-  layOutSuiteAt: (level: number, at: { x: number; y: number }) => { floors: number; name: string | null; note: string }
+  /**
+   * ▦ Suite: lay a suite out in the space at `at` on `level`. `kind` is what
+   * goes in (a one-bed when left out); `everyFloor` (the default) lays the
+   * same suite on every floor up, drawing the walls round it up there where
+   * they are missing.
+   */
+  layOutSuiteAt: (level: number, at: { x: number; y: number }, opts?: { kind?: SuiteKind; everyFloor?: boolean }) => { floors: number; name: string | null; note: string }
   /** Frame it, for a multi-family building drawn by hand: the podium, the parkade below grade and the multi-family settings. One undo. */
   standDrawnMultiFamily: (drawingId: string, mf: { podium: boolean; parkadeLevels: number; woodStoreys: number }) => void
   /** Run the General's electrical pass on a storey. Returns how many devices
@@ -3493,7 +3500,17 @@ export const useAppStore = create<AppState>()(
           }))
           // The ground storey's shell came from the drawn project; over a podium it is rated too.
           if (plan.ground === 'concrete') for (const w of d.parsedWalls) if (w.source === 'user' && (w.level ?? 0) === 0) w.fireSeparation = '2 h podium (BCBC 3.2.1.2)'
+          // A suite's own walls (bedroom, bath, closets) carry its name, so
+          // ▦ Suite sees the whole suite as one space and can lay it out again
+          // as a studio or a two-bed.
+          const suiteRooms = plan.rooms.filter((r) => /^Suite\b/.test(r.name))
+          const suiteOf = (w: (typeof plan.walls)[number]): string | undefined => {
+            if (w.kind !== 'partition') return undefined
+            const mx = (w.x1 + w.x2) / 2, my = (w.y1 + w.y2) / 2, m = 50
+            return suiteRooms.find((r) => r.level === w.level && mx > Math.min(r.x1, r.x2) + m && mx < Math.max(r.x1, r.x2) - m && my > Math.min(r.y1, r.y2) + m && my < Math.max(r.y1, r.y2) - m)?.name
+          }
           for (const w of plan.walls) {
+            const suite = suiteOf(w)
             const f0 = FRAMING[w.kind]
             // A steel ground floor's walls: the same depth, in steel stud.
             const f = w.steel ? { ...f0, framing: swapFraming(f0.framing, 'steel') ?? f0.framing } : f0
@@ -3507,6 +3524,7 @@ export const useAppStore = create<AppState>()(
               level: w.level,
               ...(f.framing === 'concrete' ? { exteriorMaterial: 'castConcrete', interiorMaterial: 'castConcrete' } : {}),
               ...(f.rated ? { fireSeparation: f.rated } : {}),
+              ...(suite ? { suiteKey: `plan-${suite}` } : {}),
             } as ParsedWall)
           }
           // Floors: the drawn slab at grade stays; every other level gets its own,
@@ -3640,6 +3658,13 @@ export const useAppStore = create<AppState>()(
           })
         }
         get().putCeilingOn()
+        if (plan.byHand) {
+          // The suites are yours to lay out: say how, on the first floor of them.
+          const first = plan.ground === 'concrete' ? 1 : 0
+          set((s) => {
+            s.describeNote = `The suites are yours to lay out. Pick floor ${first + 1}, tap Draw walls and draw the walls between suites, then tap ▦ Suite, pick Studio, 1 bed or 2 bed, and tap each space. It goes on every floor up unless you pick This floor.`
+          })
+        }
         return hung
       }
 
@@ -3773,7 +3798,9 @@ export const useAppStore = create<AppState>()(
       })
     },
 
-    layOutSuiteAt: (level, at) => {
+    layOutSuiteAt: (level, at, opts) => {
+      const kind: SuiteKind = opts?.kind ?? '1bed'
+      const everyFloor = opts?.everyFloor !== false
       const st = get()
       const drawing = st.drawings.find((d) => d.id === st.floorplanOverlay.drawingId) ?? st.drawings[0]
       if (!drawing) return { floors: 0, name: null, note: 'Draw the walls first.' }
@@ -3828,19 +3855,36 @@ export const useAppStore = create<AppState>()(
       if (!outs.length) return { floors: 0, name: null, note: 'That space has no outside wall for the windows and the patio door. Tap a space along the outside of the building.' }
       const outside = outs[0]
       const shellHalfMm = half(outside) * mmPerPx
-      const probe = layOutSuiteInBox({ box, outside, shellHalfMm, level, name: 'Suite', balcony: false })
+      const probe = layOutSuiteInBox({ box, outside, shellHalfMm, level, name: 'Suite', balcony: false, kind })
       if (!probe) {
         const ft = (mm: number) => Math.round(mm / 304.8)
-        return { floors: 0, name: null, note: `That space is too small for a one-bed suite: it needs about ${ft(SUITE_MIN.widthMm)}' along the outside wall and ${ft(SUITE_MIN.depthMm)}' deep.` }
+        const min = SUITE_MIN_BY_KIND[kind]
+        const fits = (['2bed', '1bed', 'studio'] as SuiteKind[]).find((k) => k !== kind && layOutSuiteInBox({ box, outside, shellHalfMm, level, name: 'Suite', balcony: false, kind: k }))
+        return { floors: 0, name: null, note: `That space is too small for a ${SUITE_KIND_LABEL[kind]}: it needs about ${ft(min.widthMm)}' along the outside wall and ${ft(min.depthMm)}' deep.${fits ? ` A ${SUITE_KIND_LABEL[fits]} fits.` : ''}` }
       }
 
-      // The floors it goes on: this one, and each one above where the same space is drawn.
+      // The floors it goes on: this one, and with every floor, each one above
+      // that holds it. Where the walls round it are not drawn up there (you
+      // drew them on one floor), they are carried up from this one.
       const top = Math.max(level, ...drawing.parsedWalls.filter((w) => w.source === 'user').map((w) => w.level ?? 0))
       const tol = 150 / mmPerPx
       const levels: number[] = [level]
-      for (let lv = level + 1; lv <= top; lv++) {
+      const carryUp: Array<{ lv: number; walls: W[] }> = []
+      for (let lv = level + 1; everyFloor && lv <= top; lv++) {
         const r = roomAt(spaceWalls(lv), at, mmPerPx)
-        if (r && Math.abs(r.x1 - region.x1) < tol && Math.abs(r.y1 - region.y1) < tol && Math.abs(r.x2 - region.x2) < tol && Math.abs(r.y2 - region.y2) < tol) levels.push(lv)
+        if (!r) break
+        const same = Math.abs(r.x1 - region.x1) < tol && Math.abs(r.y1 - region.y1) < tol && Math.abs(r.x2 - region.x2) < tol && Math.abs(r.y2 - region.y2) < tol
+        if (same) { levels.push(lv); continue }
+        // A bigger space up there: it must hold this one, with the outside
+        // wall on the same side, or the floor is something else (a roof, a
+        // smaller storey) and the suite stops below it.
+        const holds = r.x1 <= region.x1 + tol && r.y1 <= region.y1 + tol && r.x2 >= region.x2 - tol && r.y2 >= region.y2 - tol
+        const up = userOn(lv)
+        const outUp = sideWall(up, outside)
+        if (!holds || !outUp || !perimeterTest(up)(outUp)) break
+        const missing = SIDES.filter((k) => k !== outside && sw[k] && !sideWall(up, k)).map((k) => sw[k]!)
+        carryUp.push({ lv, walls: missing })
+        levels.push(lv)
       }
       const key = `suite-${Math.round((ix1 + ix2) / 2)}-${Math.round((iy1 + iy2) / 2)}`
       const px = (mm: number) => mm / mmPerPx
@@ -3857,11 +3901,34 @@ export const useAppStore = create<AppState>()(
       asOneUndo(() => {
         pushHistory()
         // Laid out before: take it off first, so a second tap lays it out fresh.
+        // A suite the planner laid out in it goes too (its walls carry a
+        // suiteKey, its doors, windows and fixtures its name), so a space
+        // laid out for you can be changed to a studio or a two-bed.
         set((s) => {
-          s.placedObjects = s.placedObjects.filter((o) => !o.id.startsWith(`${key}-`))
-          s.balconies = s.balconies.filter((b) => !b.id.startsWith(`${key}-`))
           const d = s.drawings.find((x) => x.id === drawing.id)
-          if (d) d.parsedWalls = d.parsedWalls.filter((w) => !(w.suiteKey === key && levels.includes(w.level ?? 0)))
+          const names = new Set((d?.planRooms ?? []).filter((r) => levels.includes(r.level) && /^Suite\b/.test(r.name) && inBox(r.cx, r.cy)).map((r) => `${r.level}|${r.name}`))
+          const theirs = (label: string | undefined, lv: number) => !!label && [...names].some((n) => {
+            const [l, name] = n.split('|')
+            return +l === lv && label.startsWith(`${name} `)
+          })
+          s.placedObjects = s.placedObjects.filter((o) => !o.id.startsWith(`${key}-`) && !theirs(o.label, o.level ?? 0))
+          // Balconies off the space's outside wall.
+          const reach = (FIT.balconyDepthMm + 1000) / mmPerPx
+          const outBox = {
+            x1: px(box.x1) - (outside === 'w' ? reach : 0), x2: px(box.x2) + (outside === 'e' ? reach : 0),
+            y1: px(box.y1) - (outside === 'n' ? reach : 0), y2: px(box.y2) + (outside === 's' ? reach : 0),
+          }
+          s.balconies = s.balconies.filter((b) => {
+            if (b.id.startsWith(`${key}-`)) return false
+            if (!levels.includes(b.level ?? 0)) return true
+            const mx = (b.x1 + b.x2) / 2, my = (b.y1 + b.y2) / 2
+            return !(mx > outBox.x1 && mx < outBox.x2 && my > outBox.y1 && my < outBox.y2)
+          })
+          if (d) d.parsedWalls = d.parsedWalls.filter((w) => !(w.suiteKey && levels.includes(w.level ?? 0) && (w.suiteKey === key || inBox((w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2))))
+          // The walls round it, carried up to the floors that lack them.
+          if (d) for (const c of carryUp) for (const w of c.walls) {
+            d.parsedWalls.push({ ...JSON.parse(JSON.stringify(w)), level: c.lv, fireSeparation: '1 h fire separation (BCBC 3.3.4.2)' } as ParsedWall)
+          }
         })
         for (const lv of levels) {
           const d0 = get().drawings.find((d) => d.id === drawing.id)!
@@ -3869,7 +3936,7 @@ export const useAppStore = create<AppState>()(
           const count = (d0.planRooms ?? []).filter((r) => r.level === lv && /^Suite\b/.test(r.name)).length
           const name = prior?.name ?? `Suite ${lv + 1}${String(count + 1).padStart(2, '0')}`
           if (!firstName) firstName = name
-          const suite = layOutSuiteInBox({ box, outside, shellHalfMm, level: lv, name, balcony: lv === balconyLevel })!
+          const suite = layOutSuiteInBox({ box, outside, shellHalfMm, level: lv, name, balcony: lv === balconyLevel, kind })!
           const walls = userOn(lv)
           set((s) => {
             const d = s.drawings.find((x) => x.id === drawing.id)
@@ -3938,9 +4005,10 @@ export const useAppStore = create<AppState>()(
         }
       })
       const n = levels.length
+      const what = `${firstName}, a ${SUITE_KIND_LABEL[kind]},`
       return {
         floors: n, name: firstName,
-        note: n > 1 ? `${firstName} laid out, and the same suite on ${n - 1} floor${n > 2 ? 's' : ''} above.` : `${firstName} laid out.`,
+        note: n > 1 ? `${what} laid out, and the same on ${n - 1} floor${n > 2 ? 's' : ''} above.` : `${what} laid out on this floor.`,
       }
     },
 
@@ -4072,7 +4140,7 @@ export const useAppStore = create<AppState>()(
             }))
           }
           if (mf.podium && below > 0) for (const a of slabs) { a.elementType = 'Concrete Slab'; a.size = '8in'; a.material = 'Concrete' }
-          s.describeNote = 'To lay out the suites: pick a floor, tap Draw walls, draw the corridor and the walls between suites, then tap ▦ Suite and tap each space.'
+          s.describeNote = 'To lay out the suites: pick a floor, tap Draw walls, draw the corridor and the walls between suites, then tap ▦ Suite, pick Studio, 1 bed or 2 bed, and tap each space.'
         })
         useConfigStore.getState().set({
           buildType: 'residential-multi',
