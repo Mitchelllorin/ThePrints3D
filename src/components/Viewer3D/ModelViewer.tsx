@@ -38,6 +38,7 @@ import PlanSheet from './PlanSheet'
 import FloatingNameplates from './FloatingNameplates'
 import NameplateTracker from './NameplateTracker'
 import FloorJoistsLayer from './FloorJoistsLayer'
+import ParkadeLayer from './ParkadeLayer'
 import CeilingLayer from './CeilingLayer'
 import RoomCeilingLayer from './RoomCeilingLayer'
 import BalconyLayer from './BalconyLayer'
@@ -1303,6 +1304,7 @@ export default function ModelViewer() {
         <group visible={!planView}>
           <LiveWallsLayer />
           <FloorJoistsLayer />
+          <ParkadeLayer />
           <CeilingLayer />
           <RoomCeilingLayer />
           <BalconyLayer />

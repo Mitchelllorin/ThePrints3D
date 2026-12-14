@@ -408,8 +408,12 @@ export function parseDescription(raw: string): DescribeSpec {
       if (n < 1 || n > 7) { note(`${m[0]} (six wood storeys at most)`); return }
       spec.aptStoreys = n
     })
-    r.take(/\b(?:no|without\s+an?)\s+(?:concrete\s+)?(?:podium|parkade|underground\s+parking)\b/, () => { spec.podium = false })
-    r.take(/\b(?:(?:on|over|above)\s+)?(?:an?\s+|the\s+)?(?:concrete\s+)?(?:podium|parkade|underground\s+parking|parking\s+garage|concrete\s+base)\b/, () => { spec.podium = true })
+    r.take(/\b(?:no|without\s+an?)\s+(?:parkade|underground\s+parking|parking\s+garage)\b/, () => { spec.parkadeLevels = 0 })
+    r.take(/\b(?:no|without\s+an?)\s+(?:concrete\s+)?podium\b/, () => { spec.podium = false })
+    // A parkade named with no count is one level below grade: asking for a
+    // parkade and getting none drew nothing under the podium.
+    r.take(/\b(?:(?:on|over|above)\s+)?(?:an?\s+|the\s+)?(?:concrete\s+)?(?:parkade|underground\s+(?:parking|garage)|parking\s+garage)\b/, () => { spec.podium = true; spec.parkadeLevels = spec.parkadeLevels ?? 1 })
+    r.take(/\b(?:(?:on|over|above)\s+)?(?:an?\s+|the\s+)?(?:concrete\s+)?(?:podium|concrete\s+base)\b/, () => { spec.podium = true })
     r.take(/\b(\d{1,2})\s+(?:suites?|units?|apartments?|doors?)\s+(?:a|per|each|on\s+each|every)\s+(?:floor|storey|story|level)\b/, (m) => { spec.suitesPerFloor = +m[1] })
     r.take(/\b(\d{1,3})\s+(?:suites?|units?)\b/, (m) => { spec.suitesTotal = +m[1] })
     // "wood frame" on a mid-rise is the default; take it so it is not unclear.
