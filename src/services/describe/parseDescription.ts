@@ -32,6 +32,8 @@
  * Pure and side-effect free — the UI hands it a string and renders the result.
  */
 
+import { STYLE_RE, applyHouseStyle, isTallStyle, styleOfMatch, type HouseStyle, type HouseStyleId } from './houseStyles'
+
 const MM_PER_FT = 304.8
 const MM_PER_IN = 25.4
 
@@ -127,6 +129,13 @@ export interface DescribeSpec {
   suitesPerFloor?: number
   /** Multi-family: suites in all ("32 units"), when said instead of per floor. */
   suitesTotal?: number
+  /**
+   * A house style named ("Tudor", "rancher", "brownstone"): its template filled
+   * whatever the words left blank (services/describe/houseStyles).
+   */
+  style?: HouseStyleId
+  /** The fields the style's template filled, so changing the style takes back only those. */
+  styleFilled?: Array<'buildingType' | 'storeys' | 'buildingStoreys' | 'aptStoreys' | 'bldgUse' | 'roofType' | 'pitch' | 'wallHeightMm' | 'floor' | 'footprint' | 'garage'>
   /** Words that carry meaning we could not place. Shown, never guessed at. */
   unclear: string[]
 }
@@ -380,6 +389,19 @@ export function parseDescription(raw: string): DescribeSpec {
   // it as "the roof is a gable" would be a guess about something else entirely.
   r.take(/\b(?:on\s+)?(?:the\s+)?gable\s+ends?\b/, (m) => { note(m[0].replace(/^(on\s+)?(the\s+)?/, '')); })
 
+  // ── 0a. A house style by name ("Tudor", "Cape Cod", "brownstone"). Read
+  // first so its words are not split up by anything after; its template is
+  // applied at the end, filling only what the rest of the words left blank. ──
+  let style: HouseStyle | undefined
+  r.take(STYLE_RE, (m) => {
+    const s = styleOfMatch(m)
+    if (!s) return false
+    if (style && style.id !== s.id) { note(`${m[0]} (one style at a time; kept ${style.label})`); return }
+    style = s
+  })
+  /** A style that is laid out as a house, so "with a garage" is the house's garage. */
+  const houseStyle = !!style && !isTallStyle(style.id)
+
   // ── 0b. A multi-family building: before the house rules, which stop at two
   // storeys, and before openings, so "suite entry doors" is not read as one. ──
   const APT_RE = /\b(?:apartments?|condos?|condominiums?|multi\s*-?\s*family|multi\s*-?\s*res(?:idential)?|rental\s+building|walk\s*-?\s*up|mid\s*-?\s*rise|(?:four|six|eight)plex|suites?|units?\s+(?:a|per)\s+(?:floor|storey|level)|\d{1,3}\s+(?:rental\s+)?units?|podium|parkade)\b/
@@ -612,16 +634,14 @@ export function parseDescription(raw: string): DescribeSpec {
   })
 
   // ── 10. A house: storeys, bedrooms, baths, its garage. ──
-  r.take(/\b(?:1|single)\s+(?:stor(?:e)?(?:y|ies|ys)|level)\b|\bbungalow\b|\branch(?:er)?\b/, (m) => {
-    spec.storeys = 1
-    if (/bungalow|ranch/.test(m[0])) spec.buildingType = spec.buildingType ?? 'house'
-  })
+  // Bungalow and rancher are house styles now (houseStyles): one storey comes from the template.
+  r.take(/\b(?:1|single)\s+(?:stor(?:e)?(?:y|ies|ys)|level)\b/, () => { spec.storeys = 1 })
   r.take(/\b(\d{1,2})\s*-?\s*(?:stor(?:e)?(?:y|ies|ys)|levels?)\b/, (m) => {
     const n = +m[1]
     if (n === 1 || n === 2) { spec.storeys = n; return }
     // A house is laid out on one or two storeys. Any other building stands
     // its shell up as many storeys as were said, up to six (BCBC wood frame).
-    if (/\b(?:house|home|cabin|cottage|bungalow|ranch(?:er)?|\d\s*(?:bed(?:room)?s?|br|bdrms?))\b/.test(text)) {
+    if (!isTallStyle(style?.id) && (houseStyle || /\b(?:house|home|cabin|cottage|bungalow|ranch(?:er)?|\d\s*(?:bed(?:room)?s?|br|bdrms?))\b/.test(text))) {
       note(`${m[0]} (a house is two storeys at most from a description; add more after)`)
       return
     }
@@ -636,15 +656,16 @@ export function parseDescription(raw: string): DescribeSpec {
   r.take(/\b(\d(?:\.5)?)\s*(?:bath(?:room)?s?|ba)\b/, (m) => { spec.bathrooms = +m[1] })
   // "garage" is the building on its own ("24 x 30 garage"), but a house WITH a
   // garage is a house: read it as the house's attached garage.
-  if (/\b(?:house|home|cabin|cottage|bungalow|ranch(?:er)?)\b/.test(text) || spec.bedrooms !== undefined) {
+  if (houseStyle || /\b(?:house|home|cabin|cottage|bungalow|ranch(?:er)?)\b/.test(text) || spec.bedrooms !== undefined) {
     const CARS: Record<string, 1 | 2 | 3> = { single: 1, one: 1, double: 2, two: 2, triple: 3, three: 3 }
+    // "No garage" first: the garage pattern below would read its "garage" as one of unknown size.
+    r.take(/\bno\s+garage\b/, () => { spec.garage = { cars: 0 } })
     r.take(/\b(?:(?:with|and|plus)\s+)?(?:an?\s+|the\s+)?(?:(attached|detached)\s+)?(?:(\d)\s*car\s+|(single|double|triple)\s+(?:car\s+)?)?(?:attached\s+)?garage\b(?:\s+(?:on\s+)?(?:the\s+)?(left|right)(?:\s+(?:hand\s+)?side)?)?/, (m) => {
       const cars = m[2] ? +m[2] : m[3] ? CARS[m[3]] : undefined
       if (cars !== undefined && (cars < 1 || cars > 3)) { note(m[0]); return }
       spec.garage = { cars: cars as 1 | 2 | 3 | undefined, side: m[4] as 'left' | 'right' | undefined }
       if (m[1] === 'detached') note('detached (laid out attached; move it after)')
     })
-    r.take(/\bno\s+garage\b/, () => { spec.garage = { cars: 0 } })
   }
 
   // ── 11. What it is. A name, and a hint for the suggested answers. ──
@@ -661,5 +682,6 @@ export function parseDescription(raw: string): DescribeSpec {
       if (phrase) note(phrase)
     }
   }
+  if (style) return applyHouseStyle(spec, style.id)
   return spec
 }
