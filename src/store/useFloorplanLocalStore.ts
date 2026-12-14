@@ -83,6 +83,8 @@ export const FRAMING_TO_WALLTYPE: Record<string, WallType> = {
   'steel-3-5-8': 'stud-2x4',
   'steel-6': 'stud-2x6',
   'steel-8': 'stud-2x8',
+  'wood-2x4-double': 'stud-2x8',
+  'steel-3-5-8-double': 'stud-2x8',
   'cmu': 'masonry-thick',
   'concrete': 'masonry-thick',
 }

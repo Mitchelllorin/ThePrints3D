@@ -20,6 +20,9 @@ export const WALL_THICKNESS_M: Record<string, number> = {
   'steel-3-5-8': 0.0921, // 3-5/8"
   'steel-6': 0.1524,    // 6"
   'steel-8': 0.2032,    // 8" heavy-gauge (structural / truss-like exterior, roofs, ceilings)
+  // Party walls: two rows of studs and a 1" air gap.
+  'wood-2x4-double': 0.2032,     // 3-1/2" + 1" + 3-1/2" = 8"
+  'steel-3-5-8-double': 0.2096,  // 3-5/8" + 1" + 3-5/8" = 8-1/4"
   'cmu': 0.1905,        // 8" standard block
   'concrete': 0.2032,   // 8" cast-in-place (podium walls)
 }
@@ -434,6 +437,8 @@ export interface WallFramingSpec {
   gauge?: string
   /** CMU/concrete — solid, not stud-framed. */
   isMasonry: boolean
+  /** A double stud party wall: the air gap between its two rows, inches. */
+  doubleGapIn?: number
 }
 
 // Wall types live in the member catalogue now (data/members.ts) — one list for
@@ -459,6 +464,7 @@ export function wallFramingSpec(framingType?: string, wallRole?: string): WallFr
     ? ((wallRole && ROLE_GAUGE[wallRole]) || DEFAULT_STEEL_GAUGE)
     : undefined
   return {
+    doubleGapIn: base.doubleGapIn,
     material: base.material,
     studSize: base.studSize,
     steelWidth: base.steelWidth,
