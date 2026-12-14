@@ -106,7 +106,12 @@ export interface ParsedWall {
    * or girder bears on the wall. Position is a fraction along the traced line
    * (0 = start, 1 = end), so it stays put on the plan if the scale is corrected.
    */
-  studPacks?: Array<{ atFrac: number; studs: number }>
+  studPacks?: Array<{
+    atFrac: number; studs: number
+    /** What it carries, when the carry-down put it in ('End of the flush
+     *  beam on level 2 …'). Absent for one placed by hand. */
+    load?: string
+  }>
   /** Interior face finish preset key (see WALL_MATERIALS), e.g. 'drywall' */
   interiorMaterial?: string
   /** Exterior face cladding preset key (see WALL_MATERIALS), e.g. 'stucco' */
