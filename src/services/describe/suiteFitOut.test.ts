@@ -76,7 +76,8 @@ describe('suiteFitOut', () => {
 describe('planApartment fit-out', () => {
   it('gives every suite its fixtures, closets and laundry', () => {
     const p = planApartment(base)
-    const fx = p.fixtures ?? []
+    // The building's own fixtures (extinguishers, panels) aren't in a suite.
+    const fx = (p.fixtures ?? []).filter((x) => /^Suite /.test(x.suite))
     expect(fx.filter((x) => x.type === 'toilet')).toHaveLength(32)
     expect(fx.filter((x) => x.type === 'bathtub')).toHaveLength(32)
     expect(fx.filter((x) => x.type === 'refrigerator')).toHaveLength(32)
@@ -113,7 +114,9 @@ describe('planApartment fit-out', () => {
 
   it('leaves the fixtures out of open suites but keeps the patio doors and balconies', () => {
     const p = planApartment({ ...base, suiteRooms: false })
-    expect(p.fixtures).toHaveLength(0)
+    expect((p.fixtures ?? []).filter((x) => /^Suite /.test(x.suite))).toHaveLength(0)
+    // The building's own closets, panels and extinguishers stay.
+    expect((p.fixtures ?? []).some((x) => x.type === 'fire-extinguisher')).toBe(true)
     expect(p.openings.filter((o) => o.subtype === 'Patio Slider')).toHaveLength(32)
     expect(p.balconies).toHaveLength(8)
   })

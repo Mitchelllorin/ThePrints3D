@@ -62,6 +62,7 @@ function wallPadPx(walls: { level?: number; thickness: number }[], level: number
 }
 
 export default function IsolationView() {
+  const showCeiling = useFloorplanLocalStore((s) => s.cutShowsCeiling)
   const isolatedFloor = useFloorplanLocalStore((s) => s.isolatedFloor)
   const isolatedRoom = useFloorplanLocalStore((s) => s.isolatedRoom)
   const traceMode = useFloorplanLocalStore((s) => s.traceMode)
@@ -79,15 +80,15 @@ export default function IsolationView() {
     if (part) return partCut(partBox(part, storeys.ceilingM, storeys.storeyM))
     if (isolatedRoom) {
       return roomCut(isolatedRoom.rect, isolatedRoom.level, toWorld, storeys,
-        wallPadPx(walls, isolatedRoom.level), FLOOR_ASSEMBLY_H + 0.02)
+        wallPadPx(walls, isolatedRoom.level), FLOOR_ASSEMBLY_H + 0.02, showCeiling)
     }
     if (isolatedFloor !== null) {
       const levels = levelsWithWalls(walls)
       const lowest = levels.length === 0 || isolatedFloor <= levels[0]
-      return floorCut(isolatedFloor, storeys, FLOOR_ASSEMBLY_H, lowest)
+      return floorCut(isolatedFloor, storeys, FLOOR_ASSEMBLY_H, lowest, showCeiling)
     }
     return null
-  }, [part, isolatedRoom, isolatedFloor, toWorld, storeys, walls])
+  }, [part, isolatedRoom, isolatedFloor, toWorld, storeys, walls, showCeiling])
 
   // THE CUT. Off while tracing (you are drawing on the plan, it has to be all
   // there) and while exploded (the pieces leave the box).

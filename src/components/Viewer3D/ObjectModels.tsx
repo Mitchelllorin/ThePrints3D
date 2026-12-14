@@ -592,6 +592,19 @@ export default function ObjectModel({ type, w, h, d, color, subtype, stair, elev
         </>
       )
     }
+    case 'fire-extinguisher': {
+      // A red cylinder on a wall bracket, its valve, handle and hose on top.
+      const r = Math.min(w, d) * 0.4, body = h * 0.72
+      return (
+        <>
+          <Box args={[w * 0.5, h * 0.5, d * 0.08]} pos={[0, -h * 0.05, -d / 2 + d * 0.04]} color="#374151" metal={0.5} />
+          <Cyl r={r} height={body} pos={[0, -h / 2 + body / 2, 0]} color="#dc2626" rough={0.35} metal={0.2} />
+          <Cyl r={r * 0.35} height={h * 0.12} pos={[0, -h / 2 + body + h * 0.06, 0]} color="#111827" metal={0.6} />
+          <Box args={[w * 0.55, h * 0.04, d * 0.2]} pos={[0, h / 2 - h * 0.08, 0]} color="#9ca3af" metal={0.7} />
+          <Cyl r={r * 0.15} height={h * 0.55} pos={[r * 1.15, -h * 0.05, d * 0.15]} color="#111827" />
+        </>
+      )
+    }
     case 'panel-box': {
       const metal = shade(color, 0.05)
       return (

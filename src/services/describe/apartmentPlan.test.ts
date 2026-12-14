@@ -19,7 +19,7 @@ describe('planApartment', () => {
       expect(p.walls.filter((w) => w.level === lv && w.kind === 'shell')).toHaveLength(4)
     }
     // The podium is concrete only: no suites, no wood; the stair shafts are cast too.
-    expect(p.walls.filter((w) => w.level === 0).every((w) => w.kind === 'podium' || w.kind === 'stair-core')).toBe(true)
+    expect(p.walls.filter((w) => w.level === 0).every((w) => w.kind === 'podium' || w.kind === 'stair-core' || w.kind === 'service-room')).toBe(true)
     expect(p.floors.find((f) => f.level === 1)?.kind).toBe('suspended-slab')
     expect(p.floors.find((f) => f.level === 2)?.kind).toBe('joists')
   })

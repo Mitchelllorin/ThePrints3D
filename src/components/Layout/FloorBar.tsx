@@ -16,6 +16,11 @@
  * door, a bulkhead, a sprinkler head) and it is cut out on its own with what
  * it meets round it. Parts pulls it into its pieces; Back goes to the suite.
  *
+ * CEILING, while a floor is picked, raises the cut from under the ceiling to
+ * under the floor above, so the ceiling, its resilient channel and the joists
+ * over it show (Mitchell, 14 Dec 2026: "we are still not seeing ceiling
+ * framing"). Tap it again to look down into the rooms.
+ *
  * HOLD A FLOOR to see past it (faded to 15%). That was the first step of a
  * three-tap cycle (normal → faded → isolated), which made the thing people want
  * most, one floor on its own, the slowest to reach. Isolating is the tap now;
@@ -39,6 +44,8 @@ export default function FloorBar({ floors }: { floors: number[] }) {
   const setIsolatedFloor = useFloorplanLocalStore((s) => s.setIsolatedFloor)
   const setIsolatedRoom = useFloorplanLocalStore((s) => s.setIsolatedRoom)
   const toggleGhostedLevel = useFloorplanLocalStore((s) => s.toggleGhostedLevel)
+  const showCeiling = useFloorplanLocalStore((s) => s.cutShowsCeiling)
+  const setShowCeiling = useFloorplanLocalStore((s) => s.setCutShowsCeiling)
   const hold = useRef<{ timer: number | null; fired: boolean }>({ timer: null, fired: false })
   // A part on its own: whether it has parts to pull apart (doors and windows
   // are openings, drawn whole), and whether they are pulled apart now.
@@ -123,6 +130,18 @@ export default function FloorBar({ floors }: { floors: number[] }) {
           >{levelName(i)}</button>
         )
       })}
+      {isolatedFloor !== null && isolatedRoom?.kind !== 'part' && (
+        // Up to the floor above, so the ceiling and its framing are in the
+        // picture; off, the cut is under the ceiling so you look into the rooms.
+        <button
+          type="button"
+          className={`${styles.floorBtn} ${showCeiling ? styles.floorBtnActive : ''}`}
+          aria-pressed={showCeiling}
+          onClick={() => setShowCeiling(!showCeiling)}
+          aria-label={showCeiling ? 'Hide the ceiling and look down into the rooms' : 'Show the ceiling and the framing over it'}
+          title={showCeiling ? 'Hide the ceiling' : 'Show the ceiling and its framing'}
+        >Ceiling</button>
+      )}
       {isolatedRoom && (
         // Where you are and the way back up, under the floors. The name is a
         // readout (plain text); Back is the control.

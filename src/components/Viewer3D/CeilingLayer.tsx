@@ -47,14 +47,18 @@ function CeilingMesh({ area, pixelToWorld, imageWidth, imageHeight, overlayW, ov
   // members existed carries none and is the 2x8 it always was.
   const member = ceilingMember(area.elementType === 'Ceiling board' ? (area.material || 'board') : area.material)
   const depth = member.depth
+  const channels = useConfigStore((s) => s.buildType) === 'residential-multi'
   const ceiling = useMemo(() => {
     const c = buildCeiling({
       lenX, lenZ, ocM: ocToM(area.size), boardT,
       joist: { width: member.width, depth: member.depth, color: member.color, info: `Ceiling joist · ${member.short}` },
+      // Between suites, under the floor above (not on trusses), the board
+      // hangs on resilient channel at 16".
+      ...(channels && member.key === 'board' ? { channels: { ocM: 0.406 } } : {}),
     })
     c.userData.level = area.level ?? 0  // so the shared explode lifts it floor-by-floor
     return c
-  }, [lenX, lenZ, area.size, area.level, member, boardT])
+  }, [lenX, lenZ, area.size, area.level, member, boardT, channels])
   // Its plate floats beside it with every other plate. Picking a floor area
   // opens the SUBFLOOR's plate; the ceiling above it stays at the dial.
   useNameplateSource(`ceiling:${area.id ?? area.level ?? 0}`, lenX < 0.1 || lenZ < 0.1 ? null : {
