@@ -7,34 +7,30 @@
 [![Vite](https://img.shields.io/badge/Vite-8-646cff?logo=vite&logoColor=white)](https://vite.dev/)
 [![PWA Ready](https://img.shields.io/badge/PWA-ready-5A0FC8?logo=pwa)](https://web.dev/progressive-web-apps/)
 
-**Turn 2D prints and drawings into interactive, explodable 3D models.**
+**One framing app for the whole job: a single house or a lo-rise over a parkade, framed in 3D stud by stud.**
 
-ThePrints3D is a React + TypeScript app for web and Android that ingests architectural drawing sets (PDF or image files), automatically detects walls and openings using an AI segmentation model (with a heuristic fallback), and renders the result as a navigable Three.js 3D model. Core processing stays on-device, so drawings do not have to leave your phone or browser just to become a model.
+ThePrints3D lays out a building and frames it in 3D. Start it by describing it in plain words, picking one of twelve house styles, tracing over a plan you already have, or drawing the outline to size. It goes from a bungalow up to six wood storeys on a concrete parkade, with the suites, corridor, elevator core, stairs, service rooms, party walls, point loads, ceilings, finishes and member sizes. Then take it apart one floor or one room at a time.
 
-🌐 **[Website](https://theprints3d.com)** &nbsp;|&nbsp; 📱 **[Get it on Google Play](https://play.google.com/store/apps/details?id=com.theprints3d.app)**
+It runs on Android (Capacitor) and in the browser, and the framing knowledge is built into the app as TypeScript.
+
+🌐 **[Website](https://theprints3d.com)** &nbsp;|&nbsp; 📱 **[Get it on Google Play](https://play.google.com/store/apps/details?id=com.theprints3d.app)** &nbsp;|&nbsp; 🧩 **[The 3D Learning Family](https://3dlearningfamily.com)**
 
 ---
 
-## ✨ Features
+## ✨ What it does
 
-| Feature | Description |
+| Area | What it covers |
 |---|---|
-| **Drag-and-drop upload** | PDF, PNG, JPG, TIFF, WebP — all accepted |
-| **AI wall detection** | U-Net ONNX model (WebGPU → WASM fallback) trained on CubiCasa5k |
-| **Heuristic fallback** | Edge-based wall detector when no model is present |
-| **Interactive 3D viewer** | Orbit, pan, zoom; camera presets; perspective/orthographic |
-| **Layer toggles** | Show/hide walls, doors, windows, rooms independently |
-| **Distance measurement** | Click two surface points to get real-world distances |
-| **Annotation pins** | Place labelled, colour-coded notes anywhere on the model |
-| **Product placement** | Drop doors, windows, plumbing, HVAC, lighting into the scene |
-| **Material estimator** | Auto-estimates studs, plates, drywall, insulation from parsed walls |
-| **Scale calibration** | Auto-detected from title block; manual override available |
-| **Unit converter** | Imperial ↔ metric conversions for common construction units |
-| **Construction calculators** | On-the-fly estimating helpers |
-| **Project library** | Save and reopen projects from browser IndexedDB |
-| **Share PNG** | Export a snapshot of the current 3D view |
-| **PWA / offline** | Installable; works offline after first load |
-| **Privacy-first** | 100 % client-side — no server, no uploads |
+| **Start it your way** | Describe it in plain words, start from twelve house styles (Craftsman to Vancouver Special), trace over a plan, or draw the outline to size |
+| **Houses** | Inside walls, floors, roofs, doors and windows; studs, plates, headers and joists laid out the way you would build it |
+| **Lo-rise over a parkade** | One to six wood storeys on a concrete podium, parkade below grade; suites you lay out yourself on a double-loaded corridor |
+| **Core and stairs** | Elevator core in the centre, concrete stairs at the ends with landing window and standpipe; garbage, bike, electrical and mechanical rooms |
+| **Structure** | Double-stud party walls, point loads carried down to the foundation, ceiling framing and bulkheads |
+| **Members** | Wood and steel member sizes: dimensional lumber, LVL, PSL, glulam, I-joists, steel studs |
+| **Inside and outside** | Suite fit-out (tub, toilet, doors, balconies) and nine exterior finishes, vinyl lap to brick veneer and stucco |
+| **Take it apart** | Explode the building, isolate one floor or one room, pull suite layers apart, trade layers, share a picture of the view |
+| **Arena** | Put a member on the ramp and load it until it fails; every run is recorded by F.U.S.E. |
+| **Pro (one payment)** | Cut list and buy list for every wall, full takeoff with CSV export, unlimited projects, measuring tape, trade layers, exports without the watermark |
 
 ---
 
@@ -212,13 +208,13 @@ The Android app package name is `com.theprints3d.app`. Use the live URLs above f
 
 ## 🧩 Part of the 3D Learning Family
 
-ThePrints3D is one of a family of interactive 3D apps built by Mitchell Lorin McKnight, each making an abstract, hands-on trade visual and tangible:
+ThePrints3D is one of the [3D Learning Family](https://3dlearningfamily.com) of interactive 3D apps by Mitchell Lorin McKnight.
 
 | App | What it does | Links |
 |---|---|---|
-| **ThePrints3D** *(this app)* | Turn flat floor-plan PDFs and images into an interactive 3D building model — entirely on your device | [theprints3d.com](https://theprints3d.com) · [Google Play](https://play.google.com/store/apps/details?id=com.theprints3d.app) |
-| **CircuiTry3D** | Build and simulate electrical circuits in 3D — from macro current flow to the atomic scale, with the FUSE™ failure engine | [circuitry3d.app](https://circuitry3d.app) · [Google Play](https://play.google.com/store/apps/details?id=com.circuitry3d.app) |
-| **Automotive3D** | Build real engines in 3D, swap branded parts, and diagnose faults with live DTC codes | [automotive3d.ca](https://automotive3d.ca) · [Google Play](https://play.google.com/store/apps/details?id=com.automotive3d.app) |
+| **ThePrints3D** *(this app)* | Lay out a house or a lo-rise over a parkade and frame it in 3D, stud by stud | [theprints3d.com](https://theprints3d.com) · [Google Play](https://play.google.com/store/apps/details?id=com.theprints3d.app) |
+| **CircuiTry3D** | Build circuits in 3D and see why parts fail | [circuitry3d.app](https://circuitry3d.app) · [Google Play](https://play.google.com/store/apps/details?id=com.circuitry3d.app) |
+| **AutoMotive3D** | Build an engine, run it on the dyno, tear it down | [automotive3d.ca](https://automotive3d.ca) · [Google Play](https://play.google.com/store/apps/details?id=com.automotive3d.app) |
 
 ---
 

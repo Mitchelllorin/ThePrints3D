@@ -1,5 +1,80 @@
 # ThePrints3D — Play Store Listing Copy
 
+## Proposed 14 Dec 2026: the all-in-one listing (waiting on Mitchell's yes)
+
+Nothing below is on Google Play yet. When he says yes, paste these into
+Play Console → Grow users → Store presence → Main store listing. The app name
+stays as it is on Play now ("ThePrints3D: 2D to 3D Models"), because the
+"computer aided design" wording has been bringing installs since 6 Oct.
+
+### Short description (max 80) — 70 chars
+
+```
+Frame a house or a lo-rise in 3D. Lay it out, frame it, take it apart.
+```
+
+### Full description (max 4000) — 1886 chars
+
+```
+ThePrints3D frames the whole job in 3D, from a single house to a lo-rise of six wood storeys over a concrete parkade. One app, stud by stud.
+
+START IT YOUR WAY
+• Describe it in plain words, like "a Craftsman bungalow" or "four storeys over a parkade"
+• Start from twelve house styles, Craftsman to Vancouver Special
+• Trace over a plan you already have
+• Draw the outline to size and type the numbers
+
+HOUSES
+• Inside walls, floors, roofs, doors and windows
+• Studs, plates, headers and joists, laid out the way you would build it
+
+LO-RISE OVER A PARKADE
+• One to six wood storeys on a concrete podium, with the parkade below grade
+• Lay out the suites yourself on a double-loaded corridor
+• Elevator core in the centre, concrete stairs at the ends with the landing window and standpipe
+• Garbage, bike, electrical and mechanical rooms
+• Double-stud party walls and point loads carried down to the foundation
+• Ceiling framing, bulkheads and suite fit-out: tub, toilet, doors and balconies
+
+MEMBERS AND FINISHES
+• Wood and steel member sizes: dimensional lumber, LVL, PSL, glulam, I-joists and steel studs
+• Nine exterior finishes, from vinyl lap siding to brick veneer and stucco
+
+TAKE IT APART
+• Explode the building to see how it goes together
+• Isolate one floor or one room at a time
+• Drag anything to move it, and the framing follows
+• Share a picture of the view with the crew or the boss
+
+ARENA
+Put a beam or a joist on the ramp and load it until it fails.
+
+PRO: ONE PAYMENT, NO SUBSCRIPTION
+Cut list and buy list for every wall, the full takeoff with CSV export, unlimited projects, the measuring tape, trade layers, and exports without the watermark.
+
+Computer aided design for the people who build it: framers, builders, the trades, students and instructors.
+
+Part of the 3D Learning Family by Mitchell Lorin McKnight, with CircuiTry3D and AutoMotive3D: 3dlearningfamily.com
+```
+
+### Screenshots, in this order
+
+1. A lo-rise over the parkade, standing, whole building in view
+2. The same building exploded, floors pulled apart
+3. One floor isolated, suites and corridor in view
+4. One suite isolated: tub, toilet, doors, balcony
+5. Elevator core and end stair with the landing window
+6. A house from a style (Craftsman), framed
+7. Describe: the sentence typed and the building it made
+8. Arena: a beam on the ramp at the moment it fails
+
+Take them from the December promo footage (Promo footage folder) where a
+frame matches; otherwise capture on a phone at 1080 × 1920.
+
+---
+
+## Settled 2026-08-08 (superseded by the proposal above once approved)
+
 **Settled 2026-08-08. This is the copy. Don't re-draft it — reuse it.**
 Recovered from the session transcript on 2026-08-13 after it went missing from
 chat history. That is why it lives in the repo now.
