@@ -33,6 +33,7 @@ import type { ProductCatalogItem, ProductPlacement } from '../types/products'
 import { processDrawing as runProcessor } from '../services/drawingProcessor'
 import { buildFraming } from '../services/constructionEngine'
 import { deriveBuildAreas } from '../services/autoBuildAreas'
+import { HOISTWAY_OUTSIDE_M } from '../services/elevatorShaft'
 import { roughOpening } from '../services/roughOpening'
 import { getCatalogItem, isWallMountedType } from '../data/objectCatalog'
 import { seatOnNewWalls } from '../services/planPlacement'
@@ -3344,11 +3345,19 @@ export const useAppStore = create<AppState>()(
           const item = getCatalogItem(o.type)
           const baseW = item?.defaultW ?? 0.9144, baseH = item?.defaultH ?? 2.032, baseD = item?.defaultD ?? 0.12
           if (o.type === 'stairs' || o.type === 'elevator') {
+            // An elevator is drawn at the hoistway's built size, its landing
+            // door turned to face the hall (services/elevatorShaft).
+            const lift = o.type === 'elevator'
+            let rotationY = 0
+            if (lift && o.faceTo) {
+              const f = toWorld(px(o.faceTo.x, 'x'), px(o.faceTo.y, 'y'))
+              if (Math.hypot(f.x - a.x, f.z - a.z) > 1e-6) rotationY = Math.atan2(f.x - a.x, f.z - a.z)
+            }
             get().addPlacedObject({
               id: `described-${o.type}-${genId()}`, type: o.type, label: o.label,
-              x: a.x, z: a.z, rotationY: 0,
-              scaleX: o.type === 'stairs' ? o.widthMm / 1000 / baseW : 1, scaleY: 1,
-              scaleZ: o.type === 'stairs' ? (o.runMm ?? 3600) / 1000 / baseD : 1,
+              x: a.x, z: a.z, rotationY,
+              scaleX: lift ? HOISTWAY_OUTSIDE_M.w / baseW : o.widthMm / 1000 / baseW, scaleY: 1,
+              scaleZ: lift ? HOISTWAY_OUTSIDE_M.d / baseD : (o.runMm ?? 3600) / 1000 / baseD,
               pxX, pxY, level: o.level,
             })
             hung++

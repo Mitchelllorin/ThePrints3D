@@ -23,6 +23,7 @@ import * as THREE from 'three'
 
 export type MemberKind =
   | 'stud' | 'pack' | 'king' | 'jack' | 'header' | 'cripple' | 'sill' | 'plate' | 'blocking'
+  | 'joist' | 'ceiling' | 'rim' | 'beam' | 'balcony'
 
 /** In the order a carpenter reads a wall: body, then the opening from outside in. */
 export const MEMBER_KEY: ReadonlyArray<{ kind: MemberKind; label: string; color: string }> = [
@@ -35,6 +36,14 @@ export const MEMBER_KEY: ReadonlyArray<{ kind: MemberKind; label: string; color:
   { kind: 'header',   label: 'Header',          color: '#f97316' },
   { kind: 'cripple',  label: 'Cripple',         color: '#facc15' },
   { kind: 'sill',     label: 'Sill',            color: '#a16207' },
+  // The floors, ceilings and balconies (Mitchell, 14 Dec 2026: "we may need to
+  // add those [the balconies] and the ceiling joists to the color coded
+  // Framing"). Opening headers in a floor read as headers, trimmers as jacks.
+  { kind: 'joist',    label: 'Floor joist',     color: '#60a5fa' },
+  { kind: 'ceiling',  label: 'Ceiling joist',   color: '#2dd4bf' },
+  { kind: 'rim',      label: 'Rim joist',       color: '#f43f5e' },
+  { kind: 'beam',     label: 'Beam (LVL)',      color: '#db2777' },
+  { kind: 'balcony',  label: 'Balcony joist',   color: '#8b5cf6' },
 ]
 
 const COLOR = Object.fromEntries(MEMBER_KEY.map((m) => [m.kind, m.color])) as Record<MemberKind, string>
@@ -46,11 +55,18 @@ const COLOR = Object.fromEntries(MEMBER_KEY.map((m) => [m.kind, m.color])) as Re
  */
 export function memberKind(tags: { member?: unknown; info?: unknown; componentType?: unknown }): MemberKind | null {
   if (tags.member === 'pack') return 'pack'
+  if (tags.member === 'joist') return 'joist'
   const s = String(tags.componentType ?? tags.info ?? '').toLowerCase()
   if (!s) return null
+  // Hardware and posts are not framing members.
+  if (/hanger|post under the beam|beam post/.test(s)) return null
   // Blocking before king: "bloc-KING" contains "king".
   if (/blocking|carrying channel/.test(s)) return 'blocking'
   if (/header/.test(s)) return 'header'
+  if (/\brim\b/.test(s)) return 'rim'
+  if (/balcony joist/.test(s)) return 'balcony'
+  if (/ceiling joist/.test(s)) return 'ceiling'
+  if (/flush beam|\blvl beam/.test(s)) return 'beam'
   if (/cripple/.test(s)) return 'cripple'
   if (/king/.test(s)) return 'king'
   if (/jack|trimmer/.test(s)) return 'jack'

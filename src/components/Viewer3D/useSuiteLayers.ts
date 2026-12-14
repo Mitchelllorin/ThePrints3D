@@ -16,5 +16,7 @@ export function useSuiteLayers(): SuiteLayerFlags {
     kitchensVisible: s.kitchensVisible,
     bathFixturesVisible: s.bathFixturesVisible,
     balconiesVisible: s.balconiesVisible,
+    bulkheadsVisible: s.bulkheadsVisible,
+    sprinklersVisible: s.sprinklersVisible,
   })))
 }

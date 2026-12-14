@@ -15,6 +15,7 @@
 import * as THREE from 'three'
 import { RoundedBox } from '@react-three/drei'
 import { solveStair, stairShapeFromSubtype, type StairShape } from '../../services/stairs'
+import ElevatorShaftModel, { type ElevatorShow } from './ElevatorShaftModel'
 
 interface ModelProps {
   type: string
@@ -26,6 +27,8 @@ interface ModelProps {
   subtype?: string
   /** Stair configurator settings; unset falls back to the code minimums. */
   stair?: { treadM?: number; widthM?: number; targetRiserM?: number; landingM?: number | null }
+  /** An elevator: its storey, its place in the stack and which of its layers show. */
+  elevator?: { storeyM: number; bottom: boolean; top: boolean; show: ElevatorShow }
 }
 
 /** Lighten (amt>0) or darken (amt<0) a colour via HSL lightness. */
@@ -77,7 +80,7 @@ function Cyl({
  * fall back to a plain beveled box sized to the item, so every catalog entry
  * renders (just blockier) until it gets a model.
  */
-export default function ObjectModel({ type, w, h, d, color, subtype, stair }: ModelProps) {
+export default function ObjectModel({ type, w, h, d, color, subtype, stair, elevator }: ModelProps) {
   const floor = -h / 2
   const body = color
   const light = shade(color, 0.12)
@@ -307,19 +310,43 @@ export default function ObjectModel({ type, w, h, d, color, subtype, stair }: Mo
       )
     }
     case 'elevator': {
-      // Shaft shell (back + sides) with a contrasting cab and a door seam — a
-      // recognisable lift stand-in that spans the storey.
-      const t = Math.min(w, d) * 0.06
+      // The hoistway as it is built: grouted block, rebar, steel angles and
+      // rails, the landing door; the pit and car at the bottom landing, the
+      // cap and machine at the top (services/elevatorShaft).
+      return (
+        <ElevatorShaftModel w={w} d={d} floorY={floor} storeyM={elevator?.storeyM ?? h}
+          bottom={elevator?.bottom ?? true} top={elevator?.top ?? true}
+          show={elevator?.show ?? { walls: true, steel: true, car: true }} />
+      )
+    }
+    case 'bulkhead': {
+      // A framed drop round a duct run or over the uppers: 2x2 ladder framing
+      // hung off the joists, boarded on the sides and bottom.
+      const bt = 0.0159
+      const board = shade('#f3f4f6', 0)
+      const stick = shade('#c9a56c', 0)
+      const n = Math.max(1, Math.round(w / 0.406))
       return (
         <>
-          {/* back + side walls */}
-          <Box args={[w, h, t]} pos={[0, floor + h / 2, -d / 2 + t / 2]} color={dark} />
-          <Box args={[t, h, d]} pos={[-w / 2 + t / 2, floor + h / 2, 0]} color={dark} />
-          <Box args={[t, h, d]} pos={[w / 2 - t / 2, floor + h / 2, 0]} color={dark} />
-          {/* cab */}
-          <Box args={[w - 3 * t, h - 2 * t, d - 3 * t]} pos={[0, floor + h / 2, t]} color={light} rough={0.4} metal={0.3} />
-          {/* door seam up the front */}
-          <Box args={[t * 0.6, h * 0.9, t * 0.6]} pos={[0, floor + h / 2, d / 2 - t * 0.3]} color={shade(color, -0.3)} />
+          <Box args={[w, bt, d]} pos={[0, -h / 2 + bt / 2, 0]} color={board} rough={0.9} />
+          <Box args={[w, h - bt, bt]} pos={[0, bt / 2, d / 2 - bt / 2]} color={board} rough={0.9} />
+          {Array.from({ length: n + 1 }, (_, i) => (
+            <Box key={i} args={[0.038, h - bt, 0.038]} pos={[-w / 2 + 0.02 + (i * (w - 0.04)) / n, bt / 2, d / 2 - bt - 0.02]} color={stick} />
+          ))}
+          <Box args={[w, 0.038, 0.038]} pos={[0, -h / 2 + bt + 0.02, d / 2 - bt - 0.02]} color={stick} />
+          <Box args={[w, 0.038, 0.038]} pos={[0, -h / 2 + bt + 0.02, -d / 2 + 0.02]} color={stick} />
+        </>
+      )
+    }
+    case 'sprinkler-head': {
+      // A residential pendent: the escutcheon on the ceiling, the frame and
+      // the red glass bulb hanging below it, the deflector at the bottom.
+      return (
+        <>
+          <Cyl r={w / 2} height={h * 0.12} pos={[0, h / 2 - h * 0.06, 0]} color="#f8fafc" metal={0.4} />
+          <Cyl r={w * 0.12} height={h * 0.5} pos={[0, h * 0.1, 0]} color="#cbd5e1" metal={0.7} />
+          <Cyl r={w * 0.07} height={h * 0.3} pos={[0, -h * 0.12, 0]} color="#dc2626" rough={0.1} />
+          <Cyl r={w * 0.32} height={h * 0.06} pos={[0, -h / 2 + h * 0.03, 0]} color="#cbd5e1" metal={0.7} />
         </>
       )
     }

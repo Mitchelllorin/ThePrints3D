@@ -5,7 +5,7 @@
  * Ceilings are pulled with the same rectangle flow as floors (they're a floor
  * "type"), but they sit at wall-top height with the joist bottoms on the plate.
  */
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useExplodeChildren } from './explodeRuntime'
 import { useAppStore } from '../../store/useAppStore'
@@ -17,10 +17,16 @@ import { buildCeiling, FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
 import { ceilingMember } from '../../data/ceilingMembers'
 import { CEILING_TYPES, ocToM } from '../../data/traceLayers'
 import type { TracedLine } from '../../types'
+import { useUISettingsStore } from '../../store/useUISettingsStore'
+import { applyMemberColours, ownedMaterial } from '../../services/memberColours'
 
 function disposeGroup(group: THREE.Group) {
   group.traverse((o) => {
-    if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose() }
+    if (o instanceof THREE.Mesh) {
+      o.geometry.dispose()
+      const m = ownedMaterial(o)
+      if (Array.isArray(m)) m.forEach((x) => x.dispose()); else m?.dispose()
+    }
   })
 }
 
@@ -60,6 +66,9 @@ function CeilingMesh({ area, pixelToWorld, imageWidth, imageHeight, overlayW, ov
     warning: false,
   })
   useEffect(() => () => disposeGroup(ceiling), [ceiling])
+  // The ceiling joists take their colour with the rest of the framing.
+  const memberColours = useUISettingsStore((s) => s.memberColours)
+  useLayoutEffect(() => { applyMemberColours(ceiling, memberColours) }, [ceiling, memberColours])
   if (lenX < 0.1 || lenZ < 0.1) return null
   // Joist bottoms rest on this storey's wall top plate.
   const wallTop = (area.level ?? 0) * storeyHeight + wallHeight
