@@ -13,6 +13,8 @@ import { useAppStore } from '../../store/useAppStore'
 import { useSceneConfig } from '../../store/useSceneConfig'
 import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
 import { balconyShape, postsAlong, BALCONY_SPEC } from '../../services/balconies'
+import { footprintLoopPx } from '../../services/autoBuildAreas'
+import { useUISettingsStore } from '../../store/useUISettingsStore'
 
 type XZ = [number, number]
 
@@ -27,6 +29,8 @@ export default function BalconyLayer() {
 
   const groupRef = useRef<THREE.Group>(null)
   useExplodeChildren(groupRef, 'framing')
+  // Balconies are a suite layer of their own (services/suiteLayers).
+  const balconiesVisible = useUISettingsStore((s) => s.balconiesVisible)
 
   const drawing = drawings.find((d) => d.id === overlay.drawingId) ?? drawings[0] ?? null
   const imageWidth = drawing?.rasterWidth ?? 1400
@@ -61,17 +65,44 @@ export default function BalconyLayer() {
     }
     const lerp = (a: XZ, b: XZ, t: number): XZ => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
 
+    /*
+     * A FLOOR OF BALCONIES IS ONE PIECE.
+     *
+     * A described mid-rise has one off every living room, stacked up the
+     * building: hundreds. Each one its own group of meshes is what a phone
+     * can't draw, so every balcony on a floor is merged into one mesh a
+     * material (the same move the walls make, see mergeForDisplay), and the
+     * floor's walls and outline are worked out once, not once a balcony.
+     */
+    type Parts = Record<keyof typeof mats, THREE.BufferGeometry[]>
+    const byLevel = new Map<number, Parts>()
+    const partsFor = (level: number): Parts => {
+      let p = byLevel.get(level)
+      if (!p) byLevel.set(level, (p = { concrete: [], breakM: [], wood: [], deck: [], metal: [], glass: [] }))
+      return p
+    }
+    const floorOf = new Map<number, { walls: typeof walls; outline: ReturnType<typeof footprintLoopPx> }>()
+    const floor = (level: number) => {
+      let f = floorOf.get(level)
+      if (!f) {
+        const lw = walls.filter((w) => (w.level ?? 0) === level)
+        floorOf.set(level, (f = { walls: lw, outline: footprintLoopPx(lw) }))
+      }
+      return f
+    }
+    const guards = new Set<string>()
     for (const bal of balconies) {
-      const levelWalls = walls.filter((w) => (w.level ?? 0) === bal.level)
-      const shape = balconyShape(bal, levelWalls, mmPerPx)
+      const fl = floor(bal.level)
+      const shape = balconyShape(bal, fl.walls, mmPerPx, fl.outline)
       if (!shape) continue
+      guards.add(bal.guard)
       const A = loc(shape.a), B = loc(shape.b), C = loc(shape.c), D = loc(shape.d)
       const outM: XZ = [(D[0] - A[0]), (D[1] - A[1])]
       const deep = Math.hypot(outM[0], outM[1]) || 1
       const o: XZ = [outM[0] / deep, outM[1] / deep]
       const levels = bal.stack ? Array.from({ length: Math.max(1, topLevel - bal.level + 1) }, (_, i) => bal.level + i) : [bal.level]
       for (const level of levels) {
-        const parts: Record<keyof typeof mats, THREE.BufferGeometry[]> = { concrete: [], breakM: [], wood: [], deck: [], metal: [], glass: [] }
+        const parts = partsFor(level)
         const add = (k: keyof typeof mats, g: THREE.BufferGeometry | null) => { if (g) parts[k].push(g) }
         const top = level * storeyHeight - S.stepDownM
         if (bal.kind === 'concrete') {
@@ -129,26 +160,30 @@ export default function BalconyLayer() {
             }
           }
         }
-        const grp = new THREE.Group()
-        grp.userData.level = level
-        for (const k of Object.keys(parts) as Array<keyof typeof mats>) {
-          if (!parts[k].length) continue
-          const g = mergeGeometries(parts[k])
-          parts[k].forEach((x) => x.dispose())
-          if (!g) continue
-          const m = new THREE.Mesh(g, mats[k].clone())
-          m.castShadow = k !== 'glass'; m.receiveShadow = true
-          m.userData.layer = 'floors'
-          m.userData.info = k === 'concrete' ? 'Balcony slab, concrete'
-            : k === 'breakM' ? 'Thermal break'
-            : k === 'wood' ? '2x10 balcony joists, 16" o.c., rim and ledger'
-            : k === 'deck' ? '5/4 decking'
-            : k === 'glass' ? 'Glass guard panel, 42"'
-            : bal.guard === 'glass' ? 'Guard posts and top rail, 42"' : 'Picket guard, 42", balusters under 4" apart'
-          grp.add(m)
-        }
-        out.push(grp)
       }
+    }
+    for (const [level, parts] of [...byLevel.entries()].sort((a, b) => a[0] - b[0])) {
+      const grp = new THREE.Group()
+      grp.userData.level = level
+      for (const k of Object.keys(parts) as Array<keyof typeof mats>) {
+        if (!parts[k].length) continue
+        const g = mergeGeometries(parts[k])
+        parts[k].forEach((x) => x.dispose())
+        if (!g) continue
+        const m = new THREE.Mesh(g, mats[k].clone())
+        m.castShadow = k !== 'glass'; m.receiveShadow = true
+        m.userData.layer = 'floors'
+        m.userData.info = k === 'concrete' ? 'Balcony slab, concrete'
+          : k === 'breakM' ? 'Thermal break'
+          : k === 'wood' ? '2x10 balcony joists, 16" o.c., rim and ledger'
+          : k === 'deck' ? '5/4 decking'
+          : k === 'glass' ? 'Glass guard panel, 42"'
+          : guards.size === 1 && guards.has('glass') ? 'Guard posts and top rail, 42"'
+          : guards.size === 1 ? 'Picket guard, 42", balusters under 4" apart'
+          : 'Guards, 42"'
+        grp.add(m)
+      }
+      out.push(grp)
     }
     return out
   }, [walls, balconies, mmPerPx, imageWidth, imageHeight, overlayW, overlayD, storeyHeight])
@@ -157,7 +192,7 @@ export default function BalconyLayer() {
     if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose() }
   })), [built])
 
-  if (!visibleLayers.has('floors') || built.length === 0) return null
+  if (!visibleLayers.has('floors') || !balconiesVisible || built.length === 0) return null
   return (
     <group name="balconies" ref={groupRef} position={[overlay.position[0], 0, overlay.position[1]]} rotation={[0, rotRad, 0]}>
       {built.map((g) => <primitive key={g.uuid} object={g} />)}

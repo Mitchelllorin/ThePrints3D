@@ -32,6 +32,10 @@ import { hingeSide, swingFace } from '../../services/doorSwing'
 import { useSceneConfig } from '../../store/useSceneConfig'
 import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
 import type { PlacedObject } from '../../types'
+import { useHeavyModel } from './useMergedDisplay'
+import { useSuiteLayers } from './useSuiteLayers'
+import { objectShown, allSuiteLayersOn } from '../../services/suiteLayers'
+import FixtureBlocks from './FixtureBlocks'
 
 interface DragState {
   id: string
@@ -159,7 +163,23 @@ export default function PlacedObjectsLayer() {
   // for the whole layer; the per-object handler calls it. (Walls/floors next.)
   useExplodeChildren(groupRef, 'mep')
 
+  // Each suite layer (entry, passage and patio doors, kitchens, baths) can be
+  // laid out of the view on its own — see services/suiteLayers.
+  const suiteLayers = useSuiteLayers()
+  // A building too big to draw stick by stick draws its fixtures as blocks
+  // (FixtureBlocks), except on the floor you isolate and the one you pick.
+  const heavy = useHeavyModel()
+  const isolatedFloor = useFloorplanLocalStore((s) => s.isolatedFloor)
+
   if (placedObjects.length === 0) return null
+
+  const shown = allSuiteLayersOn(suiteLayers) ? placedObjects : placedObjects.filter((o) => objectShown(o, suiteLayers))
+  const asBlock = (o: PlacedObject) => heavy
+    && o.type !== 'door' && o.type !== 'window' && o.type !== 'stairs' && o.type !== 'elevator'
+    && o.id !== selectedObjectId && o.id !== detailExplodeId && !o.transparent
+    && (isolatedFloor === null || (o.level ?? 0) !== isolatedFloor)
+  const blocks = heavy ? shown.filter(asBlock) : []
+  const detailed = blocks.length ? shown.filter((o) => !asBlock(o)) : shown
 
   const select = (id: string) => {
     selectObjectExclusive(id)
@@ -284,7 +304,10 @@ export default function PlacedObjectsLayer() {
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
       )}
-      {placedObjects.map((obj) => {
+      {blocks.length > 0 && (
+        <FixtureBlocks objs={blocks} storeyHeight={storeyHeight} ceilingM={ceilingM} onPick={(id) => select(id)} />
+      )}
+      {detailed.map((obj) => {
         // The dragged group is posed imperatively (see dragPose), so the render
         // never re-poses the whole layer for one finger's travel.
         const live = obj
@@ -341,6 +364,8 @@ export default function PlacedObjectsLayer() {
         )
         return (
           <group key={obj.id} ref={drag?.id === obj.id ? dragGroup : undefined}
+            // Its floor, so pulling the building apart lifts it with that floor's walls.
+            userData={{ level: obj.level ?? 0 }}
             position={[live.x, (obj.level ?? 0) * storeyHeight, live.z]} rotation={[0, live.rotationY, 0]}>
             <group
               position={[0, mountY, 0]}
