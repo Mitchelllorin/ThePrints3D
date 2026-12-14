@@ -124,7 +124,8 @@ export interface DescribeSpec {
    * A house: lay out rooms, doors and windows from framing practice, or just
    * stand the outside walls. Only ever set by the user answering.
    */
-  layout?: 'rooms' | 'shell'
+  /** hand: a multi-family building's suites are laid out by the user, space by space. */
+  layout?: 'rooms' | 'shell' | 'hand'
   /** Multi-family: wood storeys (1–6), said as "four storey apartment". */
   aptStoreys?: number
   /** Multi-family: a concrete podium / parkade under the wood storeys. */

@@ -16,7 +16,7 @@ const s = () => useAppStore.getState()
 
 function describeAndBuild(text: string) {
   let spec = parseDescription(text)
-  for (let i = 0; i < 40; i++) { const q = nextQuestion(spec); if (!q) break; spec = answerQuestion(spec, q.id, q.suggested || q.options?.[0]?.value || '') }
+  for (let i = 0; i < 40; i++) { const q = nextQuestion(spec); if (!q) break; spec = answerQuestion(spec, q.id, q.id === 'layout' ? 'rooms' : q.suggested || q.options?.[0]?.value || '') }
   s().clearWorkspace()
   s().buildFromDescription(toBuild(spec))
 }

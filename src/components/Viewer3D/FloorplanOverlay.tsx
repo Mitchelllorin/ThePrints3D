@@ -1857,7 +1857,8 @@ export default function FloorplanOverlay() {
     roomPress.current = null
     if (!pr || !pixel || !native.isPrimary) return
     if (Math.hypot(native.clientX - pr.sx, native.clientY - pr.sy) > tapSlopPx(native.pointerType)) return
-    const r = useAppStore.getState().layOutSuiteAt(activeLevel, { x: pixel[0], y: pixel[1] })
+    const { suiteKind, suiteEveryFloor } = useFloorplanLocalStore.getState()
+    const r = useAppStore.getState().layOutSuiteAt(activeLevel, { x: pixel[0], y: pixel[1] }, { kind: suiteKind, everyFloor: suiteEveryFloor })
     useFloorplanLocalStore.getState().setSuiteNote(r.note)
   }
   const balUp = (native: PointerEvent, pixel: [number, number] | null) => {

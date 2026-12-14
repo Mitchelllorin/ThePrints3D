@@ -287,7 +287,7 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
   items.push({ key: 'roof', step: 'roof', text: roof, filled: roofComplete(spec) })
   if (!spec.aptDrawn) items.push({
     key: 'layout', step: 'layout',
-    text: spec.layout === 'rooms' ? 'Suites laid out' : spec.layout === 'shell' ? 'Suites left open' : 'Suite layout',
+    text: spec.layout === 'rooms' ? 'Suites laid out for you' : spec.layout === 'hand' ? 'Suites laid out by you' : spec.layout === 'shell' ? 'Suites left open' : 'Suite layout',
     filled: !!spec.layout,
   })
   return items
@@ -346,7 +346,8 @@ export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
     ground: groundFloorOf(spec),
     parkadeLevels: spec.podium === false ? 0 : spec.parkadeLevels ?? 0,
     suitesPerFloor: suitesPerFloorOf(spec) ?? 8,
-    suiteRooms: spec.layout !== 'shell',
+    suiteRooms: spec.layout !== 'shell' && spec.layout !== 'hand',
+    ...(spec.layout === 'hand' ? { suitesByHand: true } : {}),
     shellThicknessMm: wallDepthMm(spec),
     shape: aptShapeOf(spec.shape),
   })
@@ -483,13 +484,16 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
     }
   }
   if (key === 'layout' && isApartment(spec)) {
-    const plan = apartmentPlanFor(spec)
+    // Mitchell, 14 Dec 2026: "I'd rather have it so that the user does it or
+    // that the user has at least input if they want". Laying them out
+    // yourself comes first; the planner's layout is there if you want it.
+    const auto = apartmentPlanFor({ ...spec, layout: 'rooms' })
     return {
       id: 'layout', step: 'layout', kind: 'choice',
-      prompt: 'Lay out a bedroom and a bath in each suite?',
-      because: `${plan.summary.join('. ')}. Move or delete any of it after.`,
-      options: [{ value: 'rooms', label: 'Lay them out' }, { value: 'shell', label: 'Leave suites open' }],
-      suggested: 'rooms',
+      prompt: 'Who lays out the suites?',
+      because: `You: the corridor, stairs and elevator go in and each floor is left open. You draw the walls between suites, then ▦ Suite puts a studio, a one-bed or a two-bed in each space, on every floor up unless you pick one floor. For you: ${auto.summary[1]}. Either way, move, change or delete any of it after.`,
+      options: [{ value: 'hand', label: "I'll lay them out" }, { value: 'rooms', label: 'Lay them out for me' }, { value: 'shell', label: 'Leave suites open' }],
+      suggested: 'hand',
       current: spec.layout,
     }
   }
@@ -788,7 +792,7 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
       return next
     }
     case 'garage-side': next.garage = { ...next.garage, side: v === 'right' ? 'right' : 'left' }; return next
-    case 'layout': next.layout = v === 'shell' ? 'shell' : 'rooms'; return next
+    case 'layout': next.layout = v === 'shell' ? 'shell' : v === 'hand' ? 'hand' : 'rooms'; return next
     case 'apt-storeys': { const n = +v; if (n >= 1 && n <= 6) { next.aptStoreys = n; next.buildingType = next.buildingType ?? 'apartment' } return next }
     case 'podium':
       next.podium = v !== 'no'

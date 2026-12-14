@@ -214,6 +214,8 @@ export default function FloorplanPanel() {
   const drawRooms      = useFloorplanLocalStore((s) => s.drawRooms)
   const drawSuites     = useFloorplanLocalStore((s) => s.drawSuites)
   const suiteNote      = useFloorplanLocalStore((s) => s.suiteNote)
+  const suiteKind      = useFloorplanLocalStore((s) => s.suiteKind)
+  const suiteEveryFloor = useFloorplanLocalStore((s) => s.suiteEveryFloor)
   const drawBalcony    = useFloorplanLocalStore((s) => s.drawBalcony)
   // The trace bar's tool row scrolls sideways on a narrow screen: which ends
   // have more off screen, so the fade shows only where there is something.
@@ -1135,19 +1137,43 @@ export default function FloorplanPanel() {
       {/* ▦ SUITE: its own bar, like Ceilings. One line says what to do (and,
           after a tap, what it did or why it could not), Walls goes back to
           drawing, Done stands the walls. */}
+      {/* Two rows (Mitchell, 14 Dec 2026: "I'd rather have it so that the user
+          does it or that the user has at least input"): what goes in the
+          space you tap, and whether it goes on every floor up or this one. */}
       {tracingActive && showSteps && !wallNudge && !drawStubs && !drawRooms && drawSuites && (
-        <div className={styles.traceBar} data-trace-bar role="group" aria-label="Lay out suites">
-          <span className={styles.traceBarHint} aria-live="polite">{suiteNote ?? 'Tap a space to lay out a suite in it'}</span>
-          <button className={styles.traceBarBtn}
-            onClick={() => useFloorplanLocalStore.getState().setDrawSuites(false)}
-            title="Back to drawing walls">
-            ← Walls
-          </button>
-          <button className={`${styles.traceBarBtn} ${styles.traceBarBuild}`}
-            onClick={() => { cancelTracing(); setPlanView(false); standWalls() }}
-            title="Done: stand the walls with the suites in them">
-            ✓ Done
-          </button>
+        <div className={`${styles.traceBar} ${styles.traceBarTwo}`} data-trace-bar role="group" aria-label="Lay out suites">
+          <span className={styles.traceBarHint} aria-live="polite">{suiteNote ?? 'Pick what goes in, then tap a space'}</span>
+          <div className={styles.traceBarRow}>
+            {/* The choices scroll sideways at 360 wide; Done stays pinned. */}
+            <div className={styles.traceBarScroll} ref={traceScrollRef} data-more={traceMore}
+              onScroll={(e) => updateTraceMore(e.currentTarget)}>
+              <span role="radiogroup" aria-label="What goes in the space" style={{ display: 'contents' }}>
+                {([['studio', 'Studio'], ['1bed', '1 bed'], ['2bed', '2 bed']] as const).map(([k, label]) => (
+                  <button key={k} role="radio" aria-checked={suiteKind === k}
+                    className={`${styles.traceBarBtn} ${suiteKind === k ? styles.angleOn : ''}`}
+                    onClick={() => useFloorplanLocalStore.getState().setSuiteKind(k)}
+                    title={`The next space you tap gets a ${label.toLowerCase()} suite`}>
+                    {suiteKind === k ? '✓ ' : ''}{label}
+                  </button>
+                ))}
+              </span>
+              <button className={styles.traceBarBtn} aria-pressed={suiteEveryFloor}
+                onClick={() => useFloorplanLocalStore.getState().setSuiteEveryFloor(!suiteEveryFloor)}
+                title={suiteEveryFloor ? 'The same suite goes on every floor up. Tap to lay it on this floor only' : 'Only this floor gets the suite. Tap to lay it on every floor up'}>
+                {suiteEveryFloor ? '↑ Floors up' : 'This floor'}
+              </button>
+              <button className={styles.traceBarBtn}
+                onClick={() => useFloorplanLocalStore.getState().setDrawSuites(false)}
+                title="Back to drawing walls">
+                ← Walls
+              </button>
+            </div>
+            <button className={`${styles.traceBarBtn} ${styles.traceBarBuild}`}
+              onClick={() => { cancelTracing(); setPlanView(false); standWalls() }}
+              title="Done: stand the walls with the suites in them">
+              ✓ Done
+            </button>
+          </div>
         </div>
       )}
       {tracingActive && showSteps && !wallNudge && !drawStubs && !drawRooms && !drawSuites && (
