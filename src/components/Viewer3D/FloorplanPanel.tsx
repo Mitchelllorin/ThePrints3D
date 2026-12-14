@@ -139,6 +139,8 @@ export default function FloorplanPanel() {
   const updateUserWall  = useAppStore((s) => s.updateUserWall)
   const setFloorFraming = useAppStore((s) => s.setFloorFraming)
   const setFloorCladding = useAppStore((s) => s.setFloorCladding)
+  const carryPointLoads = useAppStore((s) => s.carryPointLoads)
+  const pointLoadNotes = useAppStore((s) => s.pointLoadNotes)
   const updateFloorsArea = useAppStore((s) => s.updateFloorsArea)
   const placedObjects   = useAppStore((s) => s.placedObjects)
   const removePlacedObject = useAppStore((s) => s.removePlacedObject)
@@ -2309,14 +2311,28 @@ export default function FloorplanPanel() {
                         value={p.studs}
                         onChange={(e) => save(packs.map((q, j) => (j === i ? { ...q, studs: Number(e.target.value) } : q)))}
                       >
-                        {[2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}-pack</option>)}
+                        {[2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n}-pack</option>)}
                       </select>
                       <button className={styles.secondary} onClick={() => save(packs.filter((_, j) => j !== i))} aria-label={`Remove pack ${i + 1}`}>Remove</button>
+                      {/* What it carries, when the carry-down put it there. */}
+                      {p.load && <span className={styles.propLabel}>Carries: {p.load}</span>}
                     </div>
                   ))}
                   <button className={styles.secondary} onClick={() => save([...packs, { atFrac: 0.5, studs: 3 }])}>
                     + Add a pack
                   </button>
+                  {/* POINT LOADS, ALL THE WAY DOWN: a pack in the wall under every
+                      beam end, post and pack, storey by storey, to the foundation.
+                      Building-wide, one undo; it replaces only the packs it put in. */}
+                  <button className={styles.secondary} onClick={() => { carryPointLoads(drawing.id); if (modelReady) buildModel() }}>
+                    Carry point loads down to the foundation
+                  </button>
+                  {pointLoadNotes.length > 0 && (
+                    <span className={styles.propLabel}>
+                      {pointLoadNotes.length === 1 ? '1 load needs a look:' : `${pointLoadNotes.length} loads need a look:`}{' '}
+                      {pointLoadNotes.slice(0, 3).join(' ')}{pointLoadNotes.length > 3 ? ` And ${pointLoadNotes.length - 3} more.` : ''}
+                    </span>
+                  )}
                 </div>
               )
             })()}

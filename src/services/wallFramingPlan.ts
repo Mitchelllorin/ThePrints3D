@@ -363,7 +363,7 @@ export function planWalls(input: WallPlanInput): PlannedWall[] {
         sharedStartStud: wall.sharedStartStud || undefined,
         tees: tees[i].map((t) => startOff + t * rawLen),
         packs: [
-          ...(wall.studPacks ?? []).map((p) => ({ atM: startOff + p.atFrac * rawLen, studs: p.studs })),
+          ...(wall.studPacks ?? []).map((p) => ({ atM: startOff + p.atFrac * rawLen, studs: p.studs, point: true })),
           ...tubPacks[i].map((p) => ({ atM: startOff + p.t * rawLen, studs: p.studs })),
         ],
         endTrim: !isBend && (endTrim.start || endTrim.end) ? endTrim : undefined,
