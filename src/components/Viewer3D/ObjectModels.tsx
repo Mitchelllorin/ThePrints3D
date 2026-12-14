@@ -29,6 +29,8 @@ interface ModelProps {
   stair?: { treadM?: number; widthM?: number; targetRiserM?: number; landingM?: number | null }
   /** An elevator: its storey, its place in the stack and which of its layers show. */
   elevator?: { storeyM: number; bottom: boolean; top: boolean; show: ElevatorShow }
+  /** Floor to floor: what a riser that runs through every level is drawn at. */
+  storeyM?: number
 }
 
 /** Lighten (amt>0) or darken (amt<0) a colour via HSL lightness. */
@@ -80,7 +82,7 @@ function Cyl({
  * fall back to a plain beveled box sized to the item, so every catalog entry
  * renders (just blockier) until it gets a model.
  */
-export default function ObjectModel({ type, w, h, d, color, subtype, stair, elevator }: ModelProps) {
+export default function ObjectModel({ type, w, h, d, color, subtype, stair, elevator, storeyM }: ModelProps) {
   const floor = -h / 2
   const body = color
   const light = shade(color, 0.12)
@@ -589,6 +591,30 @@ export default function ObjectModel({ type, w, h, d, color, subtype, stair, elev
         <>
           <Box args={[w, h, d * 0.5]} pos={[0, 0, d * 0.25]} color={plate} rough={0.6} />
           <Box args={[w * 0.22, h * 0.42, d * 0.6]} pos={[0, h * 0.04, d * 0.45]} color={shade(color, -0.1)} />
+        </>
+      )
+    }
+    case 'standpipe': {
+      // One storey of riser, floor to floor, so the lengths stack into one
+      // pipe from the bottom of the parkade to the top floor. Its 2-1/2" fire
+      // department hose valve faces the landing (+Z), about a metre over the
+      // mid landing, which is half a storey up (NFPA 14 puts it 0.9 to 1.5 m
+      // over the landing).
+      const len = storeyM ?? h
+      const r = Math.min(w, d) / 2
+      const valveY = floor + len / 2 + 1.0
+      const brass = '#b45309'
+      return (
+        <>
+          <Cyl r={r} height={len} pos={[0, floor + len / 2, 0]} color={color} rough={0.45} metal={0.3} />
+          {/* Grooved couplings at the floor and at the tee. */}
+          <Cyl r={r * 1.18} height={0.07} pos={[0, floor + 0.12, 0]} color="#374151" metal={0.5} />
+          <Cyl r={r * 1.18} height={0.07} pos={[0, valveY - 0.12, 0]} color="#374151" metal={0.5} />
+          {/* The outlet, the valve, its cap and its handwheel. */}
+          <Box args={[0.075, 0.075, 0.1]} pos={[0, valveY, r + 0.04]} color={color} metal={0.3} />
+          <Box args={[0.11, 0.13, 0.11]} pos={[0, valveY, r + 0.14]} color={brass} rough={0.35} metal={0.6} />
+          <Box args={[0.095, 0.095, 0.035]} pos={[0, valveY, r + 0.21]} color="#d97706" rough={0.3} metal={0.6} />
+          <Cyl r={0.06} height={0.02} pos={[0, valveY + 0.1, r + 0.14]} color={color} metal={0.3} />
         </>
       )
     }

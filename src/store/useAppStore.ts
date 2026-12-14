@@ -232,7 +232,8 @@ import { spaceAlongWall, type DescribeBuild, type OpeningToPlace, type SheetSide
 import { overlayPixelToWorld, planWalls } from '../services/wallFramingPlan'
 import { carryPointLoads as carryLoads, beamLandings, type LoadWall, type WorldBeam } from '../services/pointLoads'
 import { planFloorSupports, type LocalWall } from '../services/floorSupports'
-import { FLOOR_SLAB_TYPES, isSkidFloor } from '../services/framingGeometry'
+import { FLOOR_SLAB_TYPES, isSkidFloor, FLOOR_ASSEMBLY_H } from '../services/framingGeometry'
+import { deriveWorkspaceSceneConfig } from '../services/workspaceScene'
 import { joistProfile, ocToM } from '../data/traceLayers'
 import { planRegisters, planSource, planRuns, TRADE_LINES, type Trade, type PlannedObject } from '../services/mepWorkflow'
 import { createPresetDrawing, type PresetDifficulty } from '../services/presetDrawings'
@@ -3585,18 +3586,27 @@ export const useAppStore = create<AppState>()(
           }
           if (o.type === 'stairs' || o.type === 'elevator') {
             // An elevator is drawn at the hoistway's built size, its landing
-            // door turned to face the hall (services/elevatorShaft).
+            // door turned to face the hall (services/elevatorShaft). A stair
+            // turned so its first flight climbs toward faceTo, its shape, its
+            // flights and treads as laid out, rising one storey floor to floor.
             const lift = o.type === 'elevator'
             let rotationY = 0
-            if (lift && o.faceTo) {
+            if (o.faceTo) {
               const f = toWorld(px(o.faceTo.x, 'x'), px(o.faceTo.y, 'y'))
               if (Math.hypot(f.x - a.x, f.z - a.z) > 1e-6) rotationY = Math.atan2(f.x - a.x, f.z - a.z)
             }
+            const storeyM = deriveWorkspaceSceneConfig(st.wizardInputs ?? null, {
+              ceilingM: useConfigStore.getState().ceilingHeightM, buildType: 'residential-multi',
+            }).wallHeightM + FLOOR_ASSEMBLY_H
             get().addPlacedObject({
               id: `described-${o.type}-${genId()}`, type: o.type, label: o.label,
+              ...(!lift && o.subtype ? { subtype: o.subtype } : {}),
               x: a.x, z: a.z, rotationY,
-              scaleX: lift ? HOISTWAY_OUTSIDE_M.w / baseW : o.widthMm / 1000 / baseW, scaleY: 1,
+              scaleX: lift ? HOISTWAY_OUTSIDE_M.w / baseW : o.widthMm / 1000 / baseW,
+              scaleY: lift || !o.faceTo ? 1 : storeyM / baseH,
               scaleZ: lift ? HOISTWAY_OUTSIDE_M.d / baseD : (o.runMm ?? 3600) / 1000 / baseD,
+              ...(!lift && o.flightWidthMm ? { stairWidthM: o.flightWidthMm / 1000 } : {}),
+              ...(!lift && o.treadMm ? { treadM: o.treadMm / 1000 } : {}),
               pxX, pxY, level: o.level,
             })
             hung++

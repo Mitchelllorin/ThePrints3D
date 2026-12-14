@@ -92,9 +92,13 @@ export interface PlanOpening {
   hingeNear?: { x: number; y: number }
   /** Stairs and ramps: the length of the run. */
   runMm?: number
+  /** Stairs that double back: the width of one flight (widthMm is both). */
+  flightWidthMm?: number
+  /** Stairs: the run of one tread. Left out, the solver's. */
+  treadMm?: number
   /** Elevators: a point (plan mm) its landing door faces. The shaft is drawn
    *  at its built size, see services/elevatorShaft. Ramps: a point past its
-   *  low end. */
+   *  low end. Stairs: a point the first flight climbs toward. */
   faceTo?: { x: number; y: number }
 }
 
