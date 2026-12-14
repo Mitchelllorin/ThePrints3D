@@ -8,6 +8,7 @@ const RATED: Partial<Record<AptWallKind, string>> = {
   podium: '2 h podium (BCBC 3.2.1.2)',
   'suite-separation': '1 h fire separation (BCBC 3.3.4.2)',
   corridor: '1 h corridor separation (BCBC 3.3.4.2)',
+  'stair-core': 'Exit stair shaft, rated as the floors (BCBC 3.4.4.1)',
 }
 const MM_PX = 50
 const plan = planApartment({ woodStoreys: 2, podium: true, suitesPerFloor: 6, suiteRooms: true, shellThicknessMm: 140, parkadeLevels: 1 })

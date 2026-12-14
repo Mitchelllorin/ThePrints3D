@@ -30,7 +30,9 @@ describe('a steel stud ground floor under the wood', () => {
   it('frames the ground floor in steel stud and the storeys above in wood', () => {
     describeAndBuild('4 storey apartment building')
     expect(floorFramingFamily(walls(), 0)).toBe('steel')
-    expect(onLevel(0).every((w) => (w.framingType ?? '').startsWith('steel'))).toBe(true)
+    // The exit stair shafts stay cast concrete; everything else is steel stud.
+    expect(onLevel(0).every((w) => (w.framingType ?? '').startsWith('steel') || w.framingType === 'concrete')).toBe(true)
+    expect(onLevel(0).some((w) => w.framingType === 'concrete')).toBe(true)
     for (let lv = 1; lv <= 4; lv++) expect(floorFramingFamily(walls(), lv), `level ${lv}`).toBe('wood')
     expect(s().placedObjects.some((o) => (o.level ?? 0) === 0 && o.type === 'stacked-washer-dryer')).toBe(true)
   })

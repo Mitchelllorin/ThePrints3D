@@ -3470,6 +3470,9 @@ export const useAppStore = create<AppState>()(
         const T = (key: string) => shellThicknessMm(key) / mmPerPx
         const FRAMING: Record<string, { framing: string; role: string; rated?: string }> = {
           podium: { framing: 'concrete', role: 'interior-bearing', rated: '2 h podium (BCBC 3.2.1.2)' },
+          // An exit stair's shaft: cast concrete from the parkade to the roof
+          // (Mitchell, 14 Dec 2026), rated as the floors it passes (BCBC 3.4.4.1).
+          'stair-core': { framing: 'concrete', role: 'interior-bearing', rated: 'Exit stair shaft, rated as the floors (BCBC 3.4.4.1)' },
           // A parkade level below grade: cast foundation walls all round.
           foundation: { framing: 'concrete', role: 'exterior-bearing' },
           shell: { framing: apt.woodWallTypeKey, role: 'exterior-bearing' },
