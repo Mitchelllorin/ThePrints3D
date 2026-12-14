@@ -36,6 +36,17 @@ export interface UISettings {
   gridCellSize: number
   // Drywall boarding
   drywallVisible: boolean
+  // Suite layers (services/suiteLayers): a multi-family floor pulled apart the
+  // way the prints draw it — party walls, the walls inside each suite, the
+  // entry, passage and patio doors, the kitchens, the baths, the balconies.
+  partyWallsVisible: boolean
+  insideWallsVisible: boolean
+  entryDoorsVisible: boolean
+  passageDoorsVisible: boolean
+  patioDoorsVisible: boolean
+  kitchensVisible: boolean
+  bathFixturesVisible: boolean
+  balconiesVisible: boolean
   drywallOrientation: 'vertical' | 'horizontal'
   /** Which interior board product goes on the studs. */
   boardKind: BoardKind
@@ -193,6 +204,14 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   gridColor: '#2b3b5c',
   gridCellSize: 1,
   drywallVisible: false,
+  partyWallsVisible: true,
+  insideWallsVisible: true,
+  entryDoorsVisible: true,
+  passageDoorsVisible: true,
+  patioDoorsVisible: true,
+  kitchensVisible: true,
+  bathFixturesVisible: true,
+  balconiesVisible: true,
   drywallOrientation: 'vertical',
   boardKind: 'gypsum-half',
   wetWallMethod: 'backer-board',

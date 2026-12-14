@@ -22,6 +22,8 @@ import { useConfigStore } from '../../store/useConfigStore'
 import { wallFigure, wallNameplate, wallTitle } from '../../services/nameplate'
 import { useNameplateSource } from './nameplateRegistry'
 import { useHeavyModel, useMergedDisplay } from './useMergedDisplay'
+import { useSuiteLayers } from './useSuiteLayers'
+import { wallShown } from '../../services/suiteLayers'
 
 
 interface WallMeshProps {
@@ -184,6 +186,8 @@ export default function LiveWallsLayer() {
   // packs — all worked out in wallFramingPlan, where the cut list reaches it too.
   const plans = useWallPlans()
   const heavy = useHeavyModel()
+  // Party walls and the walls inside the suites each have their own layer.
+  const suiteLayers = useSuiteLayers()
 
   // The traced walls ARE the build: instead of BuildingModel re-rendering them
   // through a different (engine) path that drops detail, the ghost walls persist
@@ -202,7 +206,7 @@ export default function LiveWallsLayer() {
 
   return (
     <group name="live-walls" ref={groupRef}>
-      {plans.map((plan, i) => (
+      {plans.map((plan, i) => !wallShown(plan.wall, suiteLayers) ? null : (
         <WallMesh
           key={i}
           plan={plan}

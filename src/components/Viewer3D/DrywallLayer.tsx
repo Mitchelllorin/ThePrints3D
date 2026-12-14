@@ -19,6 +19,8 @@ import { wallMayTakeEnvelope, boardSpec, finishesVisible, renderWallThicknessM, 
 import { outwardTest, perimeterTest } from '../../services/wallFacing'
 import { XRAY_OPACITY } from './editHelpers'
 import { modelWalls } from '../../services/modelWalls'
+import { wallShown } from '../../services/suiteLayers'
+import { useSuiteLayers } from './useSuiteLayers'
 import { useHeavyModel, useMergedDisplay } from './useMergedDisplay'
 import type { ParsedWall, PlacedObject } from '../../types'
 
@@ -91,6 +93,7 @@ export default function DrywallLayer() {
   const placedObjects = useAppStore((s) => s.placedObjects)
   const wizardInputs = useAppStore((s) => s.wizardInputs)
   const visible = useUISettingsStore((s) => s.drywallVisible)
+  const suiteLayers = useSuiteLayers()
   const orientation = useUISettingsStore((s) => s.drywallOrientation)
   const finishTiming = useUISettingsStore((s) => s.finishTiming)
   const finishesApplied = useUISettingsStore((s) => s.finishesApplied)
@@ -236,6 +239,8 @@ export default function DrywallLayer() {
       {userWalls.map(({ wall, scaleMmPerPx }, i) => {
         // Exterior walls are boarded on the inside ONLY: the outside face takes
         // sheathing, housewrap and cladding. Interior partitions get both faces.
+        // A party wall or a suite's own wall laid out of the view takes its board with it.
+        if (!wallShown(wall, suiteLayers)) return null
         const exterior = isExteriorWall(wall)
         return (
           <WallBoard

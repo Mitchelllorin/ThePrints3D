@@ -25,6 +25,7 @@ import { requirePro, useIsPro } from '../Pro/usePro'
 import { LAYER_COLORS, PRO_TRACE_LAYERS } from '../../data/traceLayers'
 import type { TraceLayer } from '../../data/traceLayers'
 import { MEMBER_KEY } from '../../services/memberColours'
+import type { SuiteLayerFlags } from '../../services/suiteLayers'
 import styles from './WorkspaceLayout.module.css'
 
 /** A row backed by the trade-layer set — tap the name to trace on it. */
@@ -38,7 +39,7 @@ interface TradeRow {
 interface FlagRow {
   kind: 'flag'
   key: 'sheathingVisible' | 'wrapVisible' | 'claddingVisible' | 'drywallVisible'
-    | 'gridVisible'
+    | 'gridVisible' | keyof SuiteLayerFlags
   label: string
   color: string
 }
@@ -70,6 +71,23 @@ const GROUPS: Group[] = [
       { kind: 'flag', key: 'wrapVisible', label: 'Tyvek® / barrier', color: '#eef2f6' },
       { kind: 'flag', key: 'claddingVisible', label: 'Cladding', color: '#8fa3b8' },
       { kind: 'flag', key: 'drywallVisible', label: 'Board (drywall)', color: '#e8e6e1' },
+    ],
+  },
+  // SUITES — a multi-family floor pulled apart the way the prints are drawn:
+  // the rated walls round each suite, the walls inside it, each kind of door,
+  // the kitchens and laundry, the baths, the balconies. Each its own switch,
+  // so any one can be laid in or out.
+  {
+    title: 'Suites',
+    rows: [
+      { kind: 'flag', key: 'partyWallsVisible', label: 'Party & corridor walls', color: '#e11d48' },
+      { kind: 'flag', key: 'insideWallsVisible', label: 'Walls inside suites', color: '#a3a3a3' },
+      { kind: 'flag', key: 'entryDoorsVisible', label: 'Suite entry doors', color: '#b45309' },
+      { kind: 'flag', key: 'passageDoorsVisible', label: 'Passage & closet doors', color: '#d6a46b' },
+      { kind: 'flag', key: 'patioDoorsVisible', label: 'Patio doors', color: '#7dd3fc' },
+      { kind: 'flag', key: 'kitchensVisible', label: 'Kitchens & laundry', color: '#94a3b8' },
+      { kind: 'flag', key: 'bathFixturesVisible', label: 'Bath fixtures', color: '#f1f5f9' },
+      { kind: 'flag', key: 'balconiesVisible', label: 'Balconies', color: '#9ca3af' },
     ],
   },
   {

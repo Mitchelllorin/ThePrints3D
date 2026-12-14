@@ -63,7 +63,9 @@ export function balconyWall(b: Pick<Balcony, 'x1' | 'y1' | 'x2' | 'y2'>, walls: 
  * The balcony on the plan, or null when its depth or scale is unknown. `walls`
  * are the walls on the balcony's own floor.
  */
-export function balconyShape(b: Balcony, walls: ParsedWall[], mmPerPx: number | null): BalconyShape | null {
+export function balconyShape(b: Balcony, walls: ParsedWall[], mmPerPx: number | null,
+  /** The floor's outline, when the caller already has it (a floor of balconies shares one). */
+  outline?: PX[] | null): BalconyShape | null {
   if (!mmPerPx || mmPerPx <= 0) return null
   const dx = b.x2 - b.x1, dy = b.y2 - b.y1
   const L = Math.hypot(dx, dy)
@@ -74,7 +76,7 @@ export function balconyShape(b: Balcony, walls: ParsedWall[], mmPerPx: number | 
   const mx = (b.x1 + b.x2) / 2, my = (b.y1 + b.y2) / 2
   // Out: the side that is outside the floor's outline.
   let out: PX = n1
-  const loop = footprintLoopPx(walls)
+  const loop = outline === undefined ? footprintLoopPx(walls) : outline
   const probe = wallT * 1.5 + 2
   if (loop) {
     if (inside(loop, mx + n1[0] * probe, my + n1[1] * probe)) out = [-n1[0], -n1[1]]
