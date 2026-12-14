@@ -444,6 +444,10 @@ export interface Drawing {
   type: DrawingType
   file: File
   pageCount: number
+  /** Ceiling and floor-to-floor heights read off the whole set's text — the
+   *  sections and elevations, not just this sheet. Absent on older drawings
+   *  and images. See services/setHeights. */
+  setHeights?: import('../services/setHeights').SetHeights
   currentPage: number
   /** URL created via URL.createObjectURL for preview */
   previewUrl: string | null

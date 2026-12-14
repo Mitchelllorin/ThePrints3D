@@ -91,6 +91,7 @@ export async function processDrawing(
         rasterWidth: raster.width,
         rasterHeight: raster.height,
         pageCount: raster.pageCount,
+        setHeights: raster.setHeights,
         currentPage: raster.page,
         parsedWalls: [],
         parsedRooms: [],
@@ -183,6 +184,7 @@ export async function processDrawing(
         rasterWidth: raster.width,
         rasterHeight: raster.height,
         pageCount: raster.pageCount,
+        setHeights: raster.setHeights,
         currentPage: raster.page,
         parsedWalls: [],
         parsedRooms: [],
@@ -721,6 +723,7 @@ export async function processDrawing(
       rasterWidth: raster.width,
       rasterHeight: raster.height,
       pageCount: raster.pageCount,
+      setHeights: raster.setHeights,
       currentPage: raster.page,
       parsedWalls: walls,
       // The NAMED rooms, not the bare geometric ones — see symbolDetection.
