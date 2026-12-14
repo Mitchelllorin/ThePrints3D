@@ -208,6 +208,8 @@ export default function FloorplanPanel() {
   const [angleTyping, setAngleTyping] = useState(false)
   const [angleDraft, setAngleDraft] = useState('')
   const drawRooms      = useFloorplanLocalStore((s) => s.drawRooms)
+  const drawSuites     = useFloorplanLocalStore((s) => s.drawSuites)
+  const suiteNote      = useFloorplanLocalStore((s) => s.suiteNote)
   const drawBalcony    = useFloorplanLocalStore((s) => s.drawBalcony)
   // The trace bar's tool row scrolls sideways on a narrow screen: which ends
   // have more off screen, so the fade shows only where there is something.
@@ -1124,7 +1126,25 @@ export default function FloorplanPanel() {
           </button>
         </div>
       )}
-      {tracingActive && showSteps && !wallNudge && !drawStubs && !drawRooms && (
+      {/* ▦ SUITE: its own bar, like Ceilings. One line says what to do (and,
+          after a tap, what it did or why it could not), Walls goes back to
+          drawing, Done stands the walls. */}
+      {tracingActive && showSteps && !wallNudge && !drawStubs && !drawRooms && drawSuites && (
+        <div className={styles.traceBar} data-trace-bar role="group" aria-label="Lay out suites">
+          <span className={styles.traceBarHint} aria-live="polite">{suiteNote ?? 'Tap a space to lay out a suite in it'}</span>
+          <button className={styles.traceBarBtn}
+            onClick={() => useFloorplanLocalStore.getState().setDrawSuites(false)}
+            title="Back to drawing walls">
+            ← Walls
+          </button>
+          <button className={`${styles.traceBarBtn} ${styles.traceBarBuild}`}
+            onClick={() => { cancelTracing(); setPlanView(false); standWalls() }}
+            title="Done: stand the walls with the suites in them">
+            ✓ Done
+          </button>
+        </div>
+      )}
+      {tracingActive && showSteps && !wallNudge && !drawStubs && !drawRooms && !drawSuites && (
         <div className={styles.traceBar} data-trace-bar>
           {/* ONE ROW. At 360 wide these used to wrap into four rows and cover the
               bottom third of the plan. The tools scroll sideways in one row (a
@@ -1280,6 +1300,19 @@ export default function FloorplanPanel() {
               aria-pressed={drawRooms}
             >
               ▭ Ceilings
+            </button>
+          )}
+          {/* ▦ SUITE — tap a space the walls close: a one-bed suite is laid
+              out in it (entry, bedroom, bath, kitchen, laundry, closets, the
+              patio door and balcony), and on each floor above with the same
+              space. Every piece of it can be moved or deleted after. */}
+          {framingActive && wallCount > 0 && (
+            <button
+              className={styles.traceBarBtn}
+              onClick={() => useFloorplanLocalStore.getState().setDrawSuites(true)}
+              title="Lay out a suite: tap a space the walls close in"
+            >
+              ▦ Suite
             </button>
           )}
           {/* ▱ BALCONY — tap an outside wall where it starts and where it ends. */}

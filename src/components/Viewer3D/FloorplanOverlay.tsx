@@ -394,6 +394,7 @@ export default function FloorplanOverlay() {
   /** Where a press began in ⊢ Stub, to tell a tap from a pan. */
   const stubPress = useRef<{ sx: number; sy: number } | null>(null)
   const drawBalcony = useFloorplanLocalStore((s) => s.drawBalcony)
+  const drawSuites = useFloorplanLocalStore((s) => s.drawSuites)
   const balconies = useAppStore((s) => s.balconies)
   const roomCeilings = useAppStore((s) => s.roomCeilings)
   const addUserTracedWall = useAppStore((s) => s.addUserTracedWall)
@@ -1049,6 +1050,7 @@ export default function FloorplanOverlay() {
     }
     if (traceMode && drawRooms) { roomsDown(event.nativeEvent); return }
     if (traceMode && drawBalcony) { balDown(event.nativeEvent); return }
+    if (traceMode && drawSuites) { balDown(event.nativeEvent); return }
     if (traceMode && drawEditing) {
       event.stopPropagation()
       if (!event.nativeEvent.isPrimary) { editUp(); return }
@@ -1848,6 +1850,16 @@ export default function FloorplanOverlay() {
     setBalFirst(near ? { w: outer[near.i], at: project(outer[near.i]) } : null)
   }
   const balDown = (native: PointerEvent) => { roomPress.current = { sx: native.clientX, sy: native.clientY } }
+  // ▦ SUITE: a still tap in a space the walls close lays a suite out in it.
+  // A drag is the view's, as everywhere else.
+  const suitesUp = (native: PointerEvent, pixel: [number, number] | null) => {
+    const pr = roomPress.current
+    roomPress.current = null
+    if (!pr || !pixel || !native.isPrimary) return
+    if (Math.hypot(native.clientX - pr.sx, native.clientY - pr.sy) > tapSlopPx(native.pointerType)) return
+    const r = useAppStore.getState().layOutSuiteAt(activeLevel, { x: pixel[0], y: pixel[1] })
+    useFloorplanLocalStore.getState().setSuiteNote(r.note)
+  }
   const balUp = (native: PointerEvent, pixel: [number, number] | null) => {
     const pr = roomPress.current
     roomPress.current = null
@@ -2184,12 +2196,12 @@ export default function FloorplanOverlay() {
     // ⊢ Stub: nothing follows the finger; a tap places, a drag is the view's.
     if (traceMode && drawStubs) return
     // Two fingers are moving the view: the arrow does not chase either of them.
-    if (pinched.current && !(traceMode && (drawRooms || drawBalcony || drawEditing))) {
+    if (pinched.current && !(traceMode && (drawRooms || drawBalcony || drawSuites || drawEditing))) {
       if (dragAnchored.current) { setTraceStart(null); dragAnchored.current = false }
       setHoverPixel(null)
       return
     }
-    if (traceMode && (drawRooms || drawBalcony)) { if (pinched.current) roomPress.current = null; return }
+    if (traceMode && (drawRooms || drawBalcony || drawSuites)) { if (pinched.current) roomPress.current = null; return }
     if (traceMode && drawEditing) {
       if (pinched.current) { editUp(); return }
       if (editPress.current) editMoveTo(event.nativeEvent, toPixel(rayToTracePlane(event) ?? event.point))
@@ -2305,6 +2317,11 @@ export default function FloorplanOverlay() {
       const n = event.nativeEvent
       if (!pr || pinched.current || Math.hypot(n.clientX - pr.sx, n.clientY - pr.sy) > tapSlopPx(n.pointerType)) return
       placeStub(screenToPixel(n) ?? toPixel(rayToTracePlane(event) ?? event.point))
+      return
+    }
+    if (traceMode && drawSuites) {
+      event.stopPropagation()
+      suitesUp(event.nativeEvent, screenToPixel(event.nativeEvent) ?? toPixel(rayToTracePlane(event) ?? event.point))
       return
     }
     if (traceMode && drawBalcony) {

@@ -76,6 +76,12 @@ export interface DescribeSpec {
    */
   outlineByHand?: boolean
   /**
+   * A multi-family building whose outline is drawn by hand: any shape, not
+   * only a bar, an L, a U or a T. It is still multi-family (podium, parkade,
+   * storeys); its suites are laid out space by space on the drawing.
+   */
+  aptDrawn?: boolean
+  /**
    * A building that is neither a house nor multi-family, said to have more
    * than two storeys ("4 storey building"). Its shell is carried up that many
    * storeys, each on its own deck.

@@ -257,12 +257,17 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
     const n = spec.parkadeLevels ?? 0
     items.push({ key: 'parkade', step: 'building', text: spec.parkadeLevels === undefined ? 'Parkade levels' : n ? `${n} parkade level${n > 1 ? 's' : ''} below grade` : 'No parkade below grade', filled: spec.parkadeLevels !== undefined || spec.podium === undefined })
   }
-  items.push(
+  // Drawn by hand, the suites are laid out space by space on the drawing, so
+  // how many a floor is not asked.
+  if (!spec.aptDrawn) items.push(
     { key: 'suites', step: 'building', text: per ? `${per} suites a floor` : 'Suites a floor', filled: !!per },
   )
-  // The shape is laid out, not drawn: a bar, or wings round a core.
+  // A bar, wings round a core, or an outline drawn by hand.
   const shape = aptShapeOf(spec.shape)
-  items.push({ key: 'apt-shape', step: 'building', text: shape ? `${shape}-shaped, wings round a core` : 'Straight, one corridor', filled: true })
+  items.push({
+    key: 'apt-shape', step: 'building', filled: true,
+    text: spec.aptDrawn ? 'Outline drawn by hand, suites laid out on it' : shape ? `${shape}-shaped, wings round a core` : 'Straight, one corridor',
+  })
   items.push({
     key: 'walls', step: 'walls',
     text: spec.wallHeightMm ? `Walls ${lengthText(spec.wallHeightMm, metric)}` : 'Wall height',
@@ -273,7 +278,7 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
     ? `${ROOF_LABEL[spec.roofType]}${spec.roofType !== 'flat' && spec.pitch !== undefined ? ` ${spec.pitch}/12` : ''}`
     : 'Roof'
   items.push({ key: 'roof', step: 'roof', text: roof, filled: roofComplete(spec) })
-  items.push({
+  if (!spec.aptDrawn) items.push({
     key: 'layout', step: 'layout',
     text: spec.layout === 'rooms' ? 'Suites laid out' : spec.layout === 'shell' ? 'Suites left open' : 'Suite layout',
     filled: !!spec.layout,
@@ -300,7 +305,7 @@ export function storeysOf(spec: DescribeSpec): number {
 /** Apartments, condos, a podium, suites: the multi-family questions. */
 export function isApartment(spec: DescribeSpec): boolean {
   // An L, U or T is laid out as wings round a core; any other shape is drawn by hand.
-  if (spec.shape && !aptShapeOf(spec.shape)) return false
+  if (spec.shape && !aptShapeOf(spec.shape) && !spec.aptDrawn) return false
   return spec.buildingType === 'apartment' || spec.aptStoreys !== undefined || spec.podium !== undefined
     || spec.suitesPerFloor !== undefined || spec.suitesTotal !== undefined
 }
@@ -447,10 +452,10 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
     return {
       id: 'apt-shape', step: 'building', kind: 'choice',
       prompt: 'What shape is the building?',
-      because: 'A straight bar has one corridor down the middle. An L, U or T is wings of suites round a core with the lobby and elevator, an exit stair at the end of every wing.',
-      options: [{ value: 'bar', label: 'Straight' }, { value: 'L', label: 'L' }, { value: 'U', label: 'U' }, { value: 'T', label: 'T' }],
+      because: 'A straight bar has one corridor down the middle. An L, U or T is wings of suites round a core with the lobby and elevator, an exit stair at the end of every wing. Draw it: you draw the outline, then the corridor and the walls between suites, and tap each space to lay a suite out in it.',
+      options: [{ value: 'bar', label: 'Straight' }, { value: 'L', label: 'L' }, { value: 'U', label: 'U' }, { value: 'T', label: 'T' }, { value: 'draw', label: 'Draw it' }],
       suggested: 'bar',
-      current: aptShapeOf(spec.shape) ?? 'bar',
+      current: spec.aptDrawn ? 'draw' : aptShapeOf(spec.shape) ?? 'bar',
     }
   }
   if (key === 'layout' && isApartment(spec)) {
@@ -786,10 +791,21 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
       delete next.buildingStoreys
       delete next.bldgUse
       if (next.shape && aptShapeOf(next.shape)) delete next.outlineByHand
+      // Any other shape is drawn, and stays multi-family: suites were picked.
+      // This used to fall back to the plain drawn shell, so picking Suites for
+      // an odd shape did nothing at all.
+      else if (next.shape) { next.aptDrawn = true; next.outlineByHand = true }
       return next
     }
     case 'apt-shape': {
       delete next.outlineByHand
+      if (v === 'draw') {
+        next.aptDrawn = true
+        next.outlineByHand = true
+        if (aptShapeOf(next.shape)) delete next.shape
+        return next
+      }
+      delete next.aptDrawn
       if (v === 'L' || v === 'U' || v === 'T') next.shape = `${v.toLowerCase()} shaped`
       else delete next.shape
       return next
@@ -864,6 +880,13 @@ export interface DescribeBuild {
   house?: { plan: HouseLayout; originMm: { x: number; y: number }; storeys: 1 | 2 }
   /** A multi-family building, hung the same way: plan plus where its origin lands. */
   apartment?: { plan: ApartmentLayout; originMm: { x: number; y: number }; woodWallTypeKey: string }
+  /**
+   * A multi-family building whose outline is drawn by hand. Framing the
+   * outline stands it on a podium (cast ground storey) when there is one,
+   * carries it down the parkade levels below grade and up the wood storeys;
+   * the suites are laid out space by space on the drawing (the ▦ Suite tool).
+   */
+  multiFamily?: { podium: boolean; parkadeLevels: number; woodStoreys: number }
 }
 
 const STANDARD: Record<OpeningKind, { type: 'door' | 'window'; subtype: string; w: number; h: number }> = {
@@ -1017,6 +1040,7 @@ function toHouseBuild(spec: DescribeSpec): DescribeBuild {
  * the plan.
  */
 function toApartmentBuild(spec: DescribeSpec): DescribeBuild {
+  if (spec.aptDrawn) return toDrawnApartmentBuild(spec)
   const plan = apartmentPlanFor(spec)
   const metric = looksMetric(spec)
   const wood = wallTypeKey(spec)
@@ -1035,6 +1059,34 @@ function toApartmentBuild(spec: DescribeSpec): DescribeBuild {
   return {
     drawn, config: buildConfig(spec), roof, openings: [], drawOutline: false,
     apartment: { plan, originMm: { x: DRAWN_MARGIN_MM, y: DRAWN_MARGIN_MM }, woodWallTypeKey: wood },
+  }
+}
+
+/**
+ * A MULTI-FAMILY BUILDING YOU DRAW. Any outline, not only a bar, an L, a U or
+ * a T: a blank sheet big enough for a mid-rise, the drawing tools open on it,
+ * and Frame it stands the storeys (podium, parkade and wood) on what was drawn.
+ */
+function toDrawnApartmentBuild(spec: DescribeSpec): DescribeBuild {
+  const FT = MM_PER_FT
+  const podium = spec.podium !== false
+  const parkadeLevels = podium ? Math.max(0, Math.min(3, spec.parkadeLevels ?? 0)) : 0
+  const woodStoreys = Math.max(1, Math.min(6, spec.aptStoreys ?? 4))
+  const w = 160 * FT, d = 110 * FT
+  const roofType = spec.roofType ?? 'flat'
+  return {
+    drawn: {
+      widthMm: w, depthMm: d, wallTypeKey: wallTypeKey(spec), floor: 'none',
+      name: `Apartment ${spec.shape ? `${spec.shape} ` : ''}drawn by hand`.replace(/\s+/g, ' '),
+      page: { originMm: { x: 0, y: 0 }, wMm: w, dMm: d }, blank: true,
+    },
+    config: buildConfig(spec),
+    roof: { element: ROOF_ELEMENT[roofType], pitch: `${roofType === 'flat' ? 0 : spec.pitch ?? 4}:12` },
+    openings: [],
+    drawOutline: true,
+    storeys: (podium ? 1 : 0) + woodStoreys,
+    floor: 'slab',
+    multiFamily: { podium, parkadeLevels, woodStoreys },
   }
 }
 
