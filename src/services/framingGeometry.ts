@@ -112,6 +112,14 @@ export function blockMaterial(faceLengthM: number, faceHeightM: number, opacity 
 }
 
 export interface WallFramingOpts {
+  /**
+   * A DOUBLE STUD WALL: two rows of studs side by side with an air gap between
+   * them, framed as one wall. A party wall between suites, and between the
+   * suites and the corridor, is built this way so sound has no stud to travel
+   * through (Mitchell, 14 Dec 2026). The gap in metres; `thickness` is the
+   * whole wall, both rows and the gap.
+   */
+  doubleGapM?: number
   /** Wall run length, metres. */
   length: number
   /** Wall height, metres (floor to top of the upper top plate). */
@@ -255,6 +263,19 @@ export interface PocketKit {
  * Returns a THREE.Group the caller positions and rotates.
  */
 export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
+  if (opts.doubleGapM && opts.doubleGapM > 0 && opts.thickness > opts.doubleGapM + 2 * STUD_WIDTH_M) {
+    // Each row is its own full wall (plates, studs, openings, tees, packs),
+    // half the depth left after the gap, set to either side of the centre line.
+    const row = (opts.thickness - opts.doubleGapM) / 2
+    const out = new THREE.Group()
+    for (const side of [-1, 1]) {
+      const g = buildWallFraming({ ...opts, doubleGapM: undefined, thickness: row })
+      g.position.z = side * (row + opts.doubleGapM) / 2
+      g.userData.partyWallRow = side < 0 ? 'A' : 'B'
+      out.add(g)
+    }
+    return out
+  }
   const {
     length,
     height,

@@ -74,3 +74,17 @@ describe('the parkade ramp is a placed object', () => {
     }
   })
 })
+
+describe('party walls in a described building', () => {
+  it('are double stud with an air gap, suite to suite and along the corridor; wood above, steel on the ground floor', () => {
+    describeAndBuild('4 storey apartment building')
+    const rated = (lv: number) => onLevel(lv).filter((w) => /1 h (fire|corridor) separation/.test(w.fireSeparation ?? ''))
+    expect(rated(2).length).toBeGreaterThan(10)
+    expect(rated(2).every((w) => w.framingType === 'wood-2x4-double')).toBe(true)
+    expect(rated(2).some((w) => /corridor/.test(w.fireSeparation ?? ''))).toBe(true)
+    expect(rated(0).length).toBeGreaterThan(10)
+    expect(rated(0).every((w) => w.framingType === 'steel-3-5-8-double')).toBe(true)
+    // Inside a suite the walls stay single 2x4.
+    expect(onLevel(2).some((w) => w.framingType === 'wood-2x4' && !w.fireSeparation)).toBe(true)
+  })
+})

@@ -3361,8 +3361,10 @@ export const useAppStore = create<AppState>()(
           // A parkade level below grade: cast foundation walls all round.
           foundation: { framing: 'concrete', role: 'exterior-bearing' },
           shell: { framing: apt.woodWallTypeKey, role: 'exterior-bearing' },
-          'suite-separation': { framing: 'wood-2x6', role: 'interior-bearing', rated: '1 h fire separation (BCBC 3.3.4.2)' },
-          corridor: { framing: 'wood-2x6', role: 'interior-bearing', rated: '1 h corridor separation (BCBC 3.3.4.2)' },
+          // Party walls, suite to suite and suite to corridor: two 2x4 walls
+          // side by side with an air gap, one wall (Mitchell, 14 Dec 2026).
+          'suite-separation': { framing: 'wood-2x4-double', role: 'interior-bearing', rated: '1 h fire separation (BCBC 3.3.4.2)' },
+          corridor: { framing: 'wood-2x4-double', role: 'interior-bearing', rated: '1 h corridor separation (BCBC 3.3.4.2)' },
           partition: { framing: 'wood-2x4', role: 'interior-non-bearing' },
         }
         set((s) => {

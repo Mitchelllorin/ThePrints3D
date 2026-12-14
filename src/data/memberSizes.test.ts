@@ -11,12 +11,12 @@ import { buildWallFraming } from '../services/framingGeometry'
 import { wallNameplate } from '../services/nameplate'
 
 describe('wall sizes on offer', () => {
-  it('offers wood 2x4 to 2x12', () => {
-    expect(wallTypesOf('wood').map((t) => t.studSize)).toEqual(['2x4', '2x6', '2x8', '2x10', '2x12'])
+  it('offers wood 2x4 to 2x12, then the double 2x4 party wall', () => {
+    expect(wallTypesOf('wood').map((t) => t.key)).toEqual(['wood-2x4', 'wood-2x6', 'wood-2x8', 'wood-2x10', 'wood-2x12', 'wood-2x4-double'])
   })
 
-  it('offers steel 1-5/8, 2-1/2, 3-5/8, 6 and 8', () => {
-    expect(wallTypesOf('steel').map((t) => t.steelWidth)).toEqual(['1-5/8', '2-1/2', '3-5/8', '6', '8'])
+  it('offers steel 1-5/8, 2-1/2, 3-5/8, 6 and 8, then the double 3-5/8 party wall', () => {
+    expect(wallTypesOf('steel').map((t) => t.key)).toEqual(['steel-1-5-8', 'steel-2-1-2', 'steel-3-5-8', 'steel-6', 'steel-8', 'steel-3-5-8-double'])
   })
 
   it('names the material first, so wood and steel never read alike', () => {

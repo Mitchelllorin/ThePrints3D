@@ -17,6 +17,8 @@ const WOOD_TO_STEEL: Readonly<Record<string, string>> = {
   'wood-2x8': 'steel-8',
   'wood-2x10': 'steel-8',
   'wood-2x12': 'steel-8',
+  // A party wall stays a party wall: two rows and the gap, in the other metal.
+  'wood-2x4-double': 'steel-3-5-8-double',
 }
 const STEEL_TO_WOOD: Readonly<Record<string, string>> = {
   'steel-1-5-8': 'wood-2x4',
@@ -24,6 +26,7 @@ const STEEL_TO_WOOD: Readonly<Record<string, string>> = {
   'steel-3-5-8': 'wood-2x4',
   'steel-6': 'wood-2x6',
   'steel-8': 'wood-2x8',
+  'steel-3-5-8-double': 'wood-2x4-double',
 }
 
 /** What a wall's member becomes in the other family, or null if it stays. */

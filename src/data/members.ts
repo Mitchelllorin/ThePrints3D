@@ -250,6 +250,9 @@ export interface WallTypeSpec {
   studSize: string
   steelWidth?: string
   isMasonry?: boolean
+  /** A double stud wall: two rows of `studSize` with this air gap (inches)
+   *  between them. The party wall between suites and along the corridor. */
+  doubleGapIn?: number
 }
 
 export const WALL_TYPES: readonly WallTypeSpec[] = [
@@ -260,11 +263,15 @@ export const WALL_TYPES: readonly WallTypeSpec[] = [
   { key: 'wood-2x8',    label: 'Wood 2×8 (7-1/4")',      short: 'Wood 2×8',  studMemberId: 'sawn-2x8', material: 'wood',  studSize: '2x8' },
   { key: 'wood-2x10',   label: 'Wood 2×10 (9-1/4")',     short: 'Wood 2×10', studMemberId: 'sawn-2x10', material: 'wood', studSize: '2x10' },
   { key: 'wood-2x12',   label: 'Wood 2×12 (11-1/4")',    short: 'Wood 2×12', studMemberId: 'sawn-2x12', material: 'wood', studSize: '2x12' },
+  // The party wall: two 2×4 walls side by side, a 1" air gap between (8" overall).
+  { key: 'wood-2x4-double', label: 'Wood double 2×4, 1" gap (party wall)', short: 'Double 2×4', studMemberId: 'sawn-2x4', material: 'wood', studSize: '2x4', doubleGapIn: 1 },
   { key: 'steel-1-5-8', label: 'Steel 1-5/8" (furring)', short: 'Steel 1⅝"', studMemberId: 'steel-stud-1-5_8', material: 'steel', studSize: '2x4', steelWidth: '1-5/8' },
   { key: 'steel-2-1-2', label: 'Steel 2-1/2"',           short: 'Steel 2½"', studMemberId: 'steel-stud-2-1_2', material: 'steel', studSize: '2x4', steelWidth: '2-1/2' },
   { key: 'steel-3-5-8', label: 'Steel 3-5/8"',           short: 'Steel 3⅝"', studMemberId: 'steel-stud-3-5_8', material: 'steel', studSize: '2x4', steelWidth: '3-5/8' },
   { key: 'steel-6',     label: 'Steel 6"',               short: 'Steel 6"',  studMemberId: 'steel-stud-6', material: 'steel', studSize: '2x6', steelWidth: '6' },
   { key: 'steel-8',     label: 'Steel 8" (heavy)',       short: 'Steel 8"',  studMemberId: 'steel-stud-8', material: 'steel', studSize: '2x8', steelWidth: '8' },
+  // The same party wall in steel, for a steel stud floor.
+  { key: 'steel-3-5-8-double', label: 'Steel double 3-5/8", 1" gap (party wall)', short: 'Double 3⅝"', studMemberId: 'steel-stud-3-5_8', material: 'steel', studSize: '2x4', steelWidth: '3-5/8', doubleGapIn: 1 },
   { key: 'cmu',         label: 'CMU Block',              short: 'CMU',       studMemberId: 'cmu-8', material: 'wood', studSize: '2x6', isMasonry: true },
   { key: 'concrete',    label: 'Cast concrete 8"',       short: 'Concrete',  studMemberId: 'cmu-8', material: 'wood', studSize: '2x6', isMasonry: true },
   { key: 'brick',       label: 'Brick',                  short: 'Brick',     studMemberId: 'cmu-8', material: 'wood', studSize: '2x6', isMasonry: true },
@@ -290,7 +297,7 @@ export function wallTypeDepthM(key: string | undefined): number | undefined {
   const t = getWallType(key)
   if (!t || t.isMasonry) return undefined
   const m = getMember(t.studMemberId)
-  return m ? m.depthIn * IN_TO_M : undefined
+  return m ? (m.depthIn * (t.doubleGapIn ? 2 : 1) + (t.doubleGapIn ?? 0)) * IN_TO_M : undefined
 }
 
 /** Block, brick or cast concrete: no studs, its own assembly. */
