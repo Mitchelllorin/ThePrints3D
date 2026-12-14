@@ -40,7 +40,7 @@ function TypeBlocks({ objs, cx, cz, ceilingM, onPick }: {
       const w = (item?.defaultW ?? 1) * o.scaleX
       const d = (item?.defaultD ?? 1) * o.scaleZ
       const h = (item?.defaultH ?? 1) * o.scaleY
-      const y = deviceMountHeightM(o.type, ceilingM) ?? h / 2
+      const y = deviceMountHeightM(o.type, ceilingM, h) ?? h / 2
       p.set(o.x - cx, y, o.z - cz)
       q.setFromAxisAngle(up, o.rotationY)
       s.set(w, h, d)

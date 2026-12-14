@@ -16,7 +16,8 @@
  * can finally be tested.
  */
 import { tapCycle } from './tapCycle'
-import { useState, useRef, useLayoutEffect } from 'react'
+import { useState, useRef, useLayoutEffect, useMemo } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import * as THREE from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { Edges, Line } from '@react-three/drei'
@@ -38,6 +39,8 @@ import { useHeavyModel } from './useMergedDisplay'
 import { useSuiteLayers } from './useSuiteLayers'
 import { objectShown, allSuiteLayersOn } from '../../services/suiteLayers'
 import FixtureBlocks from './FixtureBlocks'
+import { useUISettingsStore } from '../../store/useUISettingsStore'
+import { elevatorStops } from '../../services/elevatorShaft'
 
 interface DragState {
   id: string
@@ -162,6 +165,12 @@ export default function PlacedObjectsLayer() {
   // Each suite layer (entry, passage and patio doors, kitchens, baths) can be
   // laid out of the view on its own — see services/suiteLayers.
   const suiteLayers = useSuiteLayers()
+  // The elevator's own layers, and each landing's place in its stack: the
+  // bottom one draws the pit and car, the top one the cap and machine.
+  const elevatorShow = useUISettingsStore(useShallow((s) => ({
+    walls: s.elevatorWallsVisible, steel: s.elevatorSteelVisible, car: s.elevatorCarVisible,
+  })))
+  const stops = useMemo(() => elevatorStops(placedObjects), [placedObjects])
   // A building too big to draw stick by stick draws its fixtures as blocks
   // (FixtureBlocks), except on the floor you isolate and the one you pick.
   const heavy = useHeavyModel()
@@ -379,6 +388,7 @@ export default function PlacedObjectsLayer() {
           <ObjectModel
             type={obj.type} w={w} h={h} d={d} color={color} subtype={obj.subtype}
             stair={{ treadM: obj.treadM, widthM: obj.stairWidthM, targetRiserM: obj.targetRiserM, landingM: obj.landingM }}
+            elevator={obj.type === 'elevator' ? { storeyM: storeyHeight, ...(stops.get(obj.id) ?? { bottom: true, top: true }), show: elevatorShow } : undefined}
           />
         )
         return (

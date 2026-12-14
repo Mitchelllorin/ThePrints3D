@@ -39,7 +39,7 @@ export function partSize(o: Pick<PlacedObject, 'type' | 'scaleX' | 'scaleY' | 's
  *  the floor. The same rule the model draws by. */
 export function partCentreY(o: Pick<PlacedObject, 'type' | 'sillM'>, h: number, ceilingM: number): number {
   if (o.type === 'window') return (o.sillM ?? 0.9) + h / 2
-  return deviceMountHeightM(o.type, ceilingM) ?? h / 2
+  return deviceMountHeightM(o.type, ceilingM, h) ?? h / 2
 }
 
 /** The world box a part fills, turned with it. */

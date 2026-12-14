@@ -151,6 +151,7 @@ export function suiteFitOut(f: SuiteFrame): SuiteFitOut {
 
   // ── The kitchen: a straight run on the bedroom-side party wall (u = 0),
   // from the corridor end toward the outside. ──
+  let kitchenEndV: number
   {
     const back = OFF_RATED
     let v = D - OFF_RATED                       // the run starts at the corridor wall's face
@@ -170,6 +171,7 @@ export function suiteFitOut(f: SuiteFrame): SuiteFitOut {
     const rangeV = put('stove', 'range', FIT.range.w, FIT.range.d, FIT.range.h)
     fx('range-hood', 'range hood', back + FIT.hood.d / 2, rangeV, FIT.hood.w, FIT.hood.d, 'u+')
     put('kitchen-counter', 'counter', 15 * IN, FIT.counter.d, FIT.counter.h)
+    kitchenEndV = v
   }
 
   // ── The bath, an 8 x 8 against the corridor wall on the far party wall. ──
@@ -216,5 +218,93 @@ export function suiteFitOut(f: SuiteFrame): SuiteFitOut {
     }
   }
 
+  fixtures.push(...suiteCeiling(f, kitchenEndV))
   return { walls, doors, fixtures }
+}
+
+/**
+ * WHAT HANGS FROM A SUITE'S CEILING: its bulkheads and its sprinkler heads.
+ *
+ * Mitchell, 14 Dec 2026: "pick a floor pick a sweet and look at something like
+ * say even a bulkhead or sprinkler head in that suite when we can do that then
+ * we'll be completely and fully useful".
+ *
+ * BULKHEADS, where a rental suite's reflected ceiling plan puts them:
+ *   - over the kitchen's upper cabinets, the run's full length, 14" deep (the
+ *     12" uppers and 2" past them), 12" down;
+ *   - along the corridor wall inside the suite, the duct run: the ventilation
+ *     ducts and the sprinkler branch come in from the corridor ceiling there
+ *     and feed the suite. 24" wide, 12" down, from the kitchen bulkhead to the
+ *     bath.
+ *
+ * SPRINKLER HEADS, residential pendents to NFPA 13R: a listed residential
+ * head covers up to 16' x 16', so each room gets a head for every 16' or part
+ * of it each way, centred in its share of the room (never more than 8' from a
+ * wall, well over 4" off one). Heads stay 8' apart or more. A closet under
+ * 24 sq ft and a bathroom under 55 sq ft can go without; this bath is 8' x 8'
+ * (64 sq ft), so it gets one.
+ */
+export const CEILING = {
+  bulkheadDropMm: 12 * IN,
+  kitchenBulkheadDMm: 14 * IN,
+  ductBulkheadDMm: 24 * IN,
+  headCoverMm: 16 * FT,
+  headMinApartMm: 8 * FT,
+  headMinOffWallMm: 4 * IN,
+  bathExemptSqFt: 55,
+} as const
+
+interface Rect { name: string; u1: number; v1: number; u2: number; v2: number }
+
+/** Heads for a room: one per 16' (or part) each way, centred in each share. */
+export function headsFor(r: Rect, cover: number = CEILING.headCoverMm): Array<{ u: number; v: number }> {
+  const w = r.u2 - r.u1, d = r.v2 - r.v1
+  if (w <= 0 || d <= 0) return []
+  const nu = Math.max(1, Math.ceil(w / cover)), nv = Math.max(1, Math.ceil(d / cover))
+  const out: Array<{ u: number; v: number }> = []
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+    out.push({ u: r.u1 + (w * (i + 0.5)) / nu, v: r.v1 + (d * (j + 0.5)) / nv })
+  }
+  return out
+}
+
+export function suiteCeiling(f: SuiteFrame, kitchenEndV: number): FitOutFixture[] {
+  const out: FitOutFixture[] = []
+  const W = f.widthMm, D = f.depthMm
+  const drop = CEILING.bulkheadDropMm
+  // Over the kitchen's uppers, along the bedroom-side party wall.
+  const kd = CEILING.kitchenBulkheadDMm
+  const kTop = D - OFF_RATED
+  if (kTop - kitchenEndV > 1 * FT) {
+    out.push({ type: 'bulkhead', name: 'kitchen bulkhead', u: OFF_RATED + kd / 2, v: (kTop + kitchenEndV) / 2, wMm: kTop - kitchenEndV, dMm: kd, hMm: drop, facing: 'u+' })
+  }
+  // The duct run along the corridor wall, from the kitchen bulkhead to the bath.
+  const dd = CEILING.ductBulkheadDMm
+  const du1 = OFF_RATED + kd, du2 = W - f.bathWMm - OFF_PART
+  if (du2 - du1 > 2 * FT) {
+    out.push({ type: 'bulkhead', name: 'duct bulkhead', u: (du1 + du2) / 2, v: D - OFF_RATED - dd / 2, wMm: du2 - du1, dMm: dd, hMm: drop, facing: 'v-' })
+  }
+
+  // The rooms, by the plan's own lines: the bedroom by the outside wall at
+  // u = 0, the living room beside it, the kitchen and entry behind them, the
+  // bath in the corridor corner. Closets and the laundry closet are under
+  // 24 sq ft and go without.
+  const sh = f.shellHalfMm
+  const bedV2 = sh + f.bedDMm
+  const rooms: Rect[] = [
+    { name: 'bedroom', u1: 0, v1: sh, u2: f.bedWMm, v2: bedV2 - (f.bedWMm > 4 * FT + 3 * FT ? FIT.closetDepth : 0) },
+    { name: 'living room', u1: f.bedWMm, v1: sh, u2: W, v2: Math.max(bedV2, D - f.bathDMm) },
+    { name: 'kitchen', u1: 0, v1: bedV2, u2: W - f.bathWMm, v2: D - dd },
+  ]
+  const bathSqFt = (f.bathWMm * f.bathDMm) / (FT * FT)
+  if (bathSqFt > CEILING.bathExemptSqFt) rooms.push({ name: 'bathroom', u1: W - f.bathWMm, v1: D - f.bathDMm, u2: W, v2: D })
+  const placed: Array<{ u: number; v: number }> = []
+  for (const r of rooms) {
+    for (const h of headsFor(r)) {
+      if (placed.some((p) => Math.hypot(p.u - h.u, p.v - h.v) < CEILING.headMinApartMm)) continue
+      placed.push(h)
+      out.push({ type: 'sprinkler-head', name: `${r.name} sprinkler head`, u: h.u, v: h.v, wMm: 70, dMm: 70, hMm: 60, facing: 'v+' })
+    }
+  }
+  return out
 }

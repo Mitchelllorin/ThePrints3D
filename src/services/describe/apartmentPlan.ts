@@ -330,7 +330,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       door(side === 'west' ? s : W - s, D - STAIR_D / 2, 'y', 0, DOOR.exit, `Exit door (${side})`, 'Hinged Single', true,
         { x: side === 'west' ? -OUT : W + OUT, y: D - STAIR_D / 2 }, { x: side === 'west' ? s : W - s, y: D })
     }
-    openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: W - BAY / 2, y: LOBBY_D / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: 0 })
+    openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: W - BAY / 2, y: LOBBY_D / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: 0, faceTo: { x: W - BAY / 2, y: LOBBY_D } })
     door(BAY / 2, 0, 'x', 0, DOOR.entry, 'Front entrance (lobby)', 'Hinged Double', true, { x: BAY / 2, y: -OUT })
     rooms.push({ name: 'Parkade', level: 0, x1: 0, y1: 0, x2: W, y2: D - STAIR_D })
   }
@@ -359,7 +359,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       door(cx, D - STAIR_D, 'x', lv, DOOR.exit, `Exit stair door (${side}, P${k})`, '45 min rated', false,
         { x: cx, y: D - STAIR_D / 2 }, { x: side === 'west' ? x1 : x2, y: D - STAIR_D })
     }
-    openings.push({ type: 'elevator', subtype: '', label: `Elevator (P${k})`, x: W - BAY / 2, y: LOBBY_D / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv })
+    openings.push({ type: 'elevator', subtype: '', label: `Elevator (P${k})`, x: W - BAY / 2, y: LOBBY_D / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv, faceTo: { x: W - BAY / 2, y: LOBBY_D } })
     rooms.push({ name: `Parkade P${k}`, level: lv, x1: 0, y1: 0, x2: W, y2: D - STAIR_D })
   }
 
@@ -406,8 +406,11 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       { x: xL / 2, y: LOBBY_D / 2 })
     if (ground && !p.podium) door(xL / 2, 0, 'x', lv, DOOR.entry, 'Front entrance', 'Hinged Double', true, { x: xL / 2, y: -OUT })
     // Front right: the elevator.
-    openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: W - BAY / 2, y: LOBBY_D / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv })
+    openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: W - BAY / 2, y: LOBBY_D / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv, faceTo: { x: W - BAY / 2, y: LOBBY_D } })
     rooms.push({ name: 'Elevator', level: lv, x1: xR, y1: 0, x2: W, y2: LOBBY_D })
+    // Its landing door faces the hall, so the hall gets a door through to it.
+    door(W - BAY / 2, LOBBY_D, 'x', lv, DOOR.exit, 'Elevator lobby door', 'Hinged Single', false,
+      { x: W - BAY / 2, y: LOBBY_D / 2 })
     // At grade, each stair lets out to the outside.
     if (ground && !p.podium) {
       door(s, D - STAIR_D / 2, 'y', lv, DOOR.exit, 'Exit door (west)', 'Hinged Single', true,
@@ -665,7 +668,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     const right = { x1: x + b, y1: topR, x2: x + D, y2: D }
     const left = { x1: x, y1: topL, x2: x + a, y2: D }
     if (i === 0) {
-      openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: (right.x1 + right.x2) / 2, y: (right.y1 + right.y2) / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv })
+      openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: (right.x1 + right.x2) / 2, y: (right.y1 + right.y2) / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv, faceTo: { x: right.x1, y: (right.y1 + right.y2) / 2 } })
       rooms.push({ name: 'Elevator', level: lv, ...right })
     } else {
       rooms.push({ name: `Storage ${i + 1}`, level: lv, ...right })
@@ -703,7 +706,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     everyBox(0, below > 0 ? 'suspended-slab' : 'slab')
     for (const w of wings) { stairCore(w, 0, ', parkade'); outsideExits(w, 0) }
     const c0 = cores[0]
-    openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: c0.x + (b + D) / 2, y: (b + D) / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: 0 })
+    openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: c0.x + (b + D) / 2, y: (b + D) / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: 0, faceTo: { x: c0.x + b, y: (b + D) / 2 } })
     door(c0.x + D / 2, 0, 'x', 0, DOOR.entry, 'Front entrance (lobby)', 'Hinged Double', true, { x: c0.x + D / 2, y: -OUT })
     // The parkade door: in the middle of the first wing's front.
     const w0 = wings[0]
@@ -718,7 +721,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     outline(lv, 'foundation')
     for (const w of wings) stairCore(w, lv, `, P${k}`)
     const c0 = cores[0]
-    openings.push({ type: 'elevator', subtype: '', label: `Elevator (P${k})`, x: c0.x + (b + D) / 2, y: (b + D) / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv })
+    openings.push({ type: 'elevator', subtype: '', label: `Elevator (P${k})`, x: c0.x + (b + D) / 2, y: (b + D) / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv, faceTo: { x: c0.x + b, y: (b + D) / 2 } })
     rects.forEach((r, i) => rooms.push({ name: `Parkade P${k}${rects.length > 1 ? `.${i + 1}` : ''}`, level: lv, ...r }))
   }
 

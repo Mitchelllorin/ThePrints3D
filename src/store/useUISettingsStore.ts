@@ -47,6 +47,12 @@ export interface UISettings {
   kitchensVisible: boolean
   bathFixturesVisible: boolean
   balconiesVisible: boolean
+  bulkheadsVisible: boolean
+  sprinklersVisible: boolean
+  /** The elevator's layers: its block walls and pit, its steel and bars, its car and doors. */
+  elevatorWallsVisible: boolean
+  elevatorSteelVisible: boolean
+  elevatorCarVisible: boolean
   drywallOrientation: 'vertical' | 'horizontal'
   /** Which interior board product goes on the studs. */
   boardKind: BoardKind
@@ -212,6 +218,11 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   kitchensVisible: true,
   bathFixturesVisible: true,
   balconiesVisible: true,
+  bulkheadsVisible: true,
+  sprinklersVisible: true,
+  elevatorWallsVisible: true,
+  elevatorSteelVisible: true,
+  elevatorCarVisible: true,
   drywallOrientation: 'vertical',
   boardKind: 'gypsum-half',
   wetWallMethod: 'backer-board',

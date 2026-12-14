@@ -6,6 +6,10 @@
  * balconies, it's all got to be in there, so that we can pull it apart and
  * layer it out and in."
  *
+ * And, the same day: "pick a floor pick a suite and look at something like say
+ * even a bulkhead or sprinkler head in that suite", so the bulkheads and the
+ * sprinkler heads are a layer each too.
+ *
  * Each of those is an On/Off of its own in the Layers panel. This says which
  * of them a wall or a placed object belongs to; the layers that draw them ask
  * it. Pure: no React, no store.
@@ -22,6 +26,8 @@ export interface SuiteLayerFlags {
   kitchensVisible: boolean
   bathFixturesVisible: boolean
   balconiesVisible: boolean
+  bulkheadsVisible: boolean
+  sprinklersVisible: boolean
 }
 
 export const SUITE_LAYERS_ON: SuiteLayerFlags = {
@@ -33,6 +39,8 @@ export const SUITE_LAYERS_ON: SuiteLayerFlags = {
   kitchensVisible: true,
   bathFixturesVisible: true,
   balconiesVisible: true,
+  bulkheadsVisible: true,
+  sprinklersVisible: true,
 }
 
 export type SuiteWallPart = 'party' | 'inside' | null
@@ -55,7 +63,7 @@ const KITCHEN = new Set([
   'washer', 'dryer', 'water-heater',
 ])
 
-export type SuiteObjectPart = 'entry' | 'passage' | 'patio' | 'kitchen' | 'bath' | null
+export type SuiteObjectPart = 'entry' | 'passage' | 'patio' | 'kitchen' | 'bath' | 'bulkhead' | 'sprinkler' | null
 
 /** Which suite layer a placed object is on, if any. Windows are on none. */
 export function objectPart(o: Pick<PlacedObject, 'type' | 'subtype'>): SuiteObjectPart {
@@ -68,6 +76,8 @@ export function objectPart(o: Pick<PlacedObject, 'type' | 'subtype'>): SuiteObje
   if (o.type === 'suite-entry-door') return 'entry'
   if (o.type === 'patio-door') return 'patio'
   if (o.type === 'closet-door') return 'passage'
+  if (o.type === 'bulkhead') return 'bulkhead'
+  if (o.type === 'sprinkler-head') return 'sprinkler'
   if (BATH.has(o.type)) return 'bath'
   if (KITCHEN.has(o.type)) return 'kitchen'
   return null
@@ -87,6 +97,8 @@ export function objectShown(o: Pick<PlacedObject, 'type' | 'subtype'>, f: SuiteL
     case 'patio': return f.patioDoorsVisible
     case 'kitchen': return f.kitchensVisible
     case 'bath': return f.bathFixturesVisible
+    case 'bulkhead': return f.bulkheadsVisible
+    case 'sprinkler': return f.sprinklersVisible
     default: return true
   }
 }

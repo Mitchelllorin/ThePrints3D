@@ -91,6 +91,9 @@ export interface PlanOpening {
   hingeNear?: { x: number; y: number }
   /** Stairs only: the length of the run. */
   runMm?: number
+  /** Elevators: a point (plan mm) its landing door faces. The shaft is drawn
+   *  at its built size, see services/elevatorShaft. */
+  faceTo?: { x: number; y: number }
 }
 
 export interface PlanRoom {
