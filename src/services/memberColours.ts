@@ -23,7 +23,7 @@ import * as THREE from 'three'
 
 export type MemberKind =
   | 'stud' | 'pack' | 'king' | 'jack' | 'header' | 'cripple' | 'sill' | 'plate' | 'blocking'
-  | 'joist' | 'ceiling' | 'rim' | 'beam' | 'balcony'
+  | 'joist' | 'ceiling' | 'rim' | 'beam' | 'balcony' | 'point' | 'post'
 
 /** In the order a carpenter reads a wall: body, then the opening from outside in. */
 export const MEMBER_KEY: ReadonlyArray<{ kind: MemberKind; label: string; color: string }> = [
@@ -44,6 +44,11 @@ export const MEMBER_KEY: ReadonlyArray<{ kind: MemberKind; label: string; color:
   { kind: 'rim',      label: 'Rim joist',       color: '#f43f5e' },
   { kind: 'beam',     label: 'Beam (LVL)',      color: '#db2777' },
   { kind: 'balcony',  label: 'Balcony joist',   color: '#8b5cf6' },
+  // The load path (Mitchell, 14 Dec 2026: "Point loads and stud packs?"): the
+  // packs under a beam, a post or a pack above, carried down storey by storey,
+  // and the posts under the flush beams, so the path reads top to bottom.
+  { kind: 'point',    label: 'Point-load pack', color: '#dc2626' },
+  { kind: 'post',     label: 'Beam post',       color: '#7c3aed' },
 ]
 
 const COLOR = Object.fromEntries(MEMBER_KEY.map((m) => [m.kind, m.color])) as Record<MemberKind, string>
@@ -54,12 +59,14 @@ const COLOR = Object.fromEntries(MEMBER_KEY.map((m) => [m.kind, m.color])) as Re
  * "corner backer" / "tee backer" belong to the pack they back.
  */
 export function memberKind(tags: { member?: unknown; info?: unknown; componentType?: unknown }): MemberKind | null {
+  if (tags.member === 'point') return 'point'
   if (tags.member === 'pack') return 'pack'
   if (tags.member === 'joist') return 'joist'
   const s = String(tags.componentType ?? tags.info ?? '').toLowerCase()
   if (!s) return null
-  // Hardware and posts are not framing members.
-  if (/hanger|post under the beam|beam post/.test(s)) return null
+  // Hardware is not a framing member; the post under a beam is the load path.
+  if (/hanger/.test(s)) return null
+  if (/post under the beam|beam post/.test(s)) return 'post'
   // Blocking before king: "bloc-KING" contains "king".
   if (/blocking|carrying channel/.test(s)) return 'blocking'
   if (/header/.test(s)) return 'header'

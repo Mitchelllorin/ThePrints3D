@@ -18,7 +18,8 @@ describe('colour by member: floors, ceilings and balconies', () => {
     expect(memberKind({ info: FRAMING_INFO.blocking })).toBe('blocking')
     expect(memberKind({ info: FRAMING_INFO.sheathing })).toBeNull()
     expect(memberKind({ info: 'Joist hanger (galv.)' })).toBeNull()
-    expect(memberKind({ info: 'Post under the beam · 6x6 or 3-ply 2x6, on a footing' })).toBeNull()
+    // The post under a flush beam is the load path, with its own colour.
+    expect(memberKind({ info: 'Post under the beam · 6x6 or 3-ply 2x6, on a footing' })).toBe('post')
     // A wall's corner post is still a pack.
     expect(memberKind({ info: '2×4 corner post' })).toBe('pack')
   })

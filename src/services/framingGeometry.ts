@@ -187,7 +187,7 @@ export interface WallFramingOpts {
    * on a panel layout they read from above as a solid block in the stud line.
    * Centre measured from the wall START in metres, like a tee.
    */
-  packs?: Array<{ atM: number; studs: number }>
+  packs?: Array<{ atM: number; studs: number; point?: boolean }>
   /**
    * An end that dies into the FACE of another wall (a tee arrival) stops at that
    * wall's face, not at its centreline: trim that much off the plates, the end
@@ -534,6 +534,9 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
   // Clamped inside the wall, never through a rough opening (the opening's own
   // kings and jacks carry there), and any field stud they land on is taken out
   // rather than doubled up.
+  // Packs under a point load are told apart from corners and tees, so the
+  // member colours can draw the load path on its own.
+  const pointKeys = new Set<number>()
   for (const pk of packs) {
     const n = Math.max(2, Math.min(7, Math.round(pk.studs)))
     const span = n * studW
@@ -548,6 +551,7 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
       const x = lo + studW / 2 + k * studW
       xs.push(x)
       packKeys.add(Math.round(x * 1000))
+      if (pk.point) pointKeys.add(Math.round(x * 1000))
     }
   }
 
@@ -559,7 +563,7 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     if (inClear(x)) continue   // no studs through a rough opening
     const isPack = packKeys.has(key)
     const stud = add(studGeo, Math.max(-half, Math.min(half, x)), studY, 0, framingInfo, { ...cut('stud', studH), pack: isPack })
-    if (isPack) stud.userData.member = 'pack'
+    if (isPack) stud.userData.member = pointKeys.has(key) ? 'point' : 'pack'
   }
 
   const ordered = [...seen].map((k) => k / 1000).sort((a, b) => a - b)

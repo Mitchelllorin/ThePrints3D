@@ -227,7 +227,11 @@ import {
   objectShared, objectsLikeThis, sharedPatch, wallShared, wallsLikeThis,
 } from '../services/typical'
 import { spaceAlongWall, type DescribeBuild, type OpeningToPlace, type SheetSide } from '../services/describe/describePlan'
-import { overlayPixelToWorld } from '../services/wallFramingPlan'
+import { overlayPixelToWorld, planWalls } from '../services/wallFramingPlan'
+import { carryPointLoads as carryLoads, beamLandings, type LoadWall, type WorldBeam } from '../services/pointLoads'
+import { planFloorSupports, type LocalWall } from '../services/floorSupports'
+import { FLOOR_SLAB_TYPES, isSkidFloor } from '../services/framingGeometry'
+import { joistProfile, ocToM } from '../data/traceLayers'
 import { planRegisters, planSource, planRuns, TRADE_LINES, type Trade, type PlannedObject } from '../services/mepWorkflow'
 import { createPresetDrawing, type PresetDifficulty } from '../services/presetDrawings'
 import { readCachedPro } from '../services/billing'
@@ -644,6 +648,15 @@ interface AppState {
    *  (services/framingSwap). Concrete and block stay. One undo step. Returns
    *  how many walls changed. */
   setFloorFraming: (id: string, level: number, to: 'wood' | 'steel') => number
+  /**
+   * Carry every point load down to the foundation: a pack in the wall under
+   * each pack, each floor beam's end and each beam post, storey by storey (see
+   * services/pointLoads). Replaces only the packs it put in before; one undo.
+   * `history: false` when it runs inside a build that already pushed one.
+   */
+  carryPointLoads: (id: string, opts?: { history?: boolean }) => { added: number; notes: string[] }
+  /** What the last carry-down could not pack: loads over openings or with no wall under them. */
+  pointLoadNotes: string[]
   /** Clad every outside wall of one floor in one finish (a CladdingKind), one
    *  undo. Returns how many walls took it. */
   setFloorCladding: (id: string, level: number, kind: string) => number
@@ -1764,6 +1777,83 @@ export const useAppStore = create<AppState>()(
         }
       })
     },
+
+    carryPointLoads: (id, opts) => {
+      const st = get()
+      const d = st.drawings.find((dr) => dr.id === id)
+      if (!d) return { added: 0, notes: [] }
+      const W = d.rasterWidth ?? 1400, H = d.rasterHeight ?? 900
+      const overlay = st.floorplanOverlay
+      const toWorld = overlayPixelToWorld(overlay, W, H)
+      // The openings and what each wall is built of, from the framing plan.
+      const planned = new Map(planWalls({
+        drawings: st.drawings, overlay, placedObjects: st.placedObjects,
+        ceilingM: 2.44, storeyM: 3, framingMaterial: 'wood', steelGauge: '20',
+        steelTrackTop: 'shallow', steelDeflectionGapMm: 0, studSpacingIn: 16,
+      }).map((p) => [p.wall, p]))
+      const mPerPx = (overlay.scale[0] / W + overlay.scale[1] / H) / 2
+      const walls: LoadWall[] = []
+      d.parsedWalls.forEach((w, key) => {
+        if (w.source !== 'user') return
+        const a = toWorld(w.x1, w.y1), b = toWorld(w.x2, w.y2)
+        const p = planned.get(w)
+        walls.push({
+          key, level: w.level ?? 0, ax: a.x, az: a.z, bx: b.x, bz: b.z,
+          thickM: p?.thicknessM ?? (w.thickness || 10) * mPerPx,
+          solid: p?.isMasonry ?? w.framingType === 'concrete',
+          openings: (p?.openings ?? []).map((o) => ({ t: o.t, widthM: o.widthM })),
+          packs: (w.studPacks ?? []).filter((k) => !k.load),
+        })
+      })
+      // The flush beams each floor needs, laid out the way the 3D floor lays
+      // them out (FloorJoistsLayer), then put into the world.
+      const [oW, oD] = overlay.scale
+      const beams: WorldBeam[] = []
+      for (const area of st.floorsAreas) {
+        const lv = area.level ?? 0
+        if (lv < 1 || FLOOR_SLAB_TYPES.has(area.elementType) || isSkidFloor(area.elementType) || CEILING_TYPES.has(area.elementType)) continue
+        const cx = (area.x1 + area.x2) / 2, cy = (area.y1 + area.y2) / 2
+        const lenX = (Math.abs(area.x2 - area.x1) / W) * oW
+        const lenZ = (Math.abs(area.y2 - area.y1) / H) * oD
+        const below: LocalWall[] = roomWalls(d.parsedWalls, lv - 1).map((w) => ({
+          x1: ((w.x1 - cx) / W) * oW, z1: ((w.y1 - cy) / H) * oD,
+          x2: ((w.x2 - cx) / W) * oW, z2: ((w.y2 - cy) / H) * oD, t: ((w.thickness || 10) / W) * oW,
+        }))
+        const plan = planFloorSupports({ lenX, lenZ, element: area.elementType, ocM: ocToM(area.size), joistDepthM: joistProfile(area.elementType).depth, wallsBelow: below })
+        const at = (s: number, q: number) => {
+          const x = plan.spanAlongX ? s : q, z = plan.spanAlongX ? q : s
+          const w = toWorld(cx + (x / oW) * W, cy + (z / oD) * H)
+          return { x: w.x, z: w.z }
+        }
+        for (const bm of plan.beams) {
+          const isPost = (q: number) => bm.posts.some((p) => Math.abs(p - q) < 1e-6)
+          beams.push({
+            level: lv,
+            ends: [{ ...at(bm.s, bm.p0), onWall: !isPost(bm.p0) }, { ...at(bm.s, bm.p1), onWall: !isPost(bm.p1) }],
+            posts: bm.posts.map((q) => at(bm.s, q)),
+            plies: bm.plies, spanM: bm.spanM, label: bm.label,
+          })
+        }
+      }
+      const { packs, notes } = carryLoads(walls, beamLandings(beams))
+      const hadLoadPacks = d.parsedWalls.some((w) => w.studPacks?.some((k) => k.load))
+      if (opts?.history !== false && (packs.length || hadLoadPacks)) pushHistory()
+      const text = [...new Set(notes.map((n) => n.text))]
+      set((s) => {
+        s.pointLoadNotes = text
+        const dd = s.drawings.find((dr) => dr.id === id)
+        if (!dd) return
+        dd.parsedWalls.forEach((w, key) => {
+          if (w.source !== 'user') return
+          const keep = (w.studPacks ?? []).filter((k) => !k.load)
+          const mine = packs.filter((p) => p.key === key).map((p) => ({ atFrac: p.atFrac, studs: p.studs, load: p.load }))
+          if (!keep.length && !mine.length) { if (w.studPacks) delete w.studPacks; return }
+          w.studPacks = [...keep, ...mine]
+        })
+      })
+      return { added: packs.length, notes: text }
+    },
+    pointLoadNotes: [],
 
     setFloorFraming: (id, level, to) => {
       const d0 = get().drawings.find((dr) => dr.id === id)
@@ -3581,7 +3671,14 @@ export const useAppStore = create<AppState>()(
           return
         }
         if (build.house) { placed = hangHousePlan(build); return }
-        if (build.apartment) { placed = hangApartmentPlan(build); return }
+        if (build.apartment) {
+          placed = hangApartmentPlan(build)
+          // The point loads come down to the foundation: a pack under every
+          // beam end, post and pack, storey by storey.
+          const sheet = get().floorplanOverlay.drawingId
+          if (sheet) get().carryPointLoads(sheet, { history: false })
+          return
+        }
 
         if (build.joistElement) {
           const el = build.joistElement
