@@ -551,6 +551,17 @@ export async function correctionsForSheet(
   }
 }
 
+/** Every correction on every print, for learning that carries across prints. */
+export async function allCorrections(): Promise<CorpusCorrection[]> {
+  if (!corpusAvailable()) return []
+  try {
+    const d = await db()
+    return (await d.getAll(CORRECTIONS)) as CorpusCorrection[]
+  } catch {
+    return []
+  }
+}
+
 export async function listSheets(): Promise<CorpusSheet[]> {
   if (!corpusAvailable()) return []
   try {

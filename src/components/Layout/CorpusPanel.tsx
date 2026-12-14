@@ -27,6 +27,8 @@ import {
   corpusStats, listSheets, correctionsForSheet, exportCorpus, forgetEverything,
   type CorpusStats, type CorpusSheet,
 } from '../../services/corpus'
+import { describeTuning, getDetectorTuning, resetDetectorTuning } from '../../services/detectorTuning'
+import { learnFromCorpus } from '../../services/corpusWiring'
 import styles from './WorkspaceLayout.module.css'
 
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`
@@ -84,6 +86,16 @@ export default function CorpusPanel() {
 
   useEffect(() => refresh(), [refresh])
 
+  /** What the phone has learned from the fixes, re-read when the panel opens. */
+  const [learned, setLearned] = useState(() => describeTuning(getDetectorTuning()))
+  useEffect(() => {
+    let alive = true
+    void learnFromCorpus().then(() => {
+      if (alive) setLearned(describeTuning(getDetectorTuning()))
+    })
+    return () => { alive = false }
+  }, [stats])
+
   // Arming a delete should not stay armed while somebody thinks about it.
   useEffect(() => {
     if (!armed) return
@@ -91,12 +103,19 @@ export default function CorpusPanel() {
     return () => clearTimeout(t)
   }, [armed])
 
-  const doExport = async () => {
+  /**
+   * Two exports. The plain one is the report: counts and corrections, a few
+   * kilobytes. The training one carries the pictures too, so the prints and the
+   * walls the user fixed on them can retrain the wall reader — see
+   * `ops/train/corpus_import.py`. Both are a file saved on this device; neither
+   * uploads anything.
+   */
+  const doExport = async (includeRaster = false) => {
     try {
-      const json = await exportCorpus()
+      const json = await exportCorpus({ includeRaster })
       const a = document.createElement('a')
       a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
-      a.download = `theprints3d-corpus-${Date.now()}.json`
+      a.download = `theprints3d-${includeRaster ? 'training' : 'corpus'}-${Date.now()}.json`
       a.click()
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
     } catch (e) {
@@ -106,6 +125,8 @@ export default function CorpusPanel() {
 
   const doForget = async () => {
     await forgetEverything()
+    // What it learned came from what was just erased, so it goes too.
+    resetDetectorTuning()
     setArmed(false)
     refresh()
   }
@@ -132,6 +153,8 @@ export default function CorpusPanel() {
           {mb(stats.bytes)} of {mb(stats.budgetBytes)}
         </span>
       </div>
+
+      <p className={styles.sectionNote}>{learned}</p>
 
       <p className={styles.sectionNote}>
         Everything here stays on this device — nothing is uploaded. What you
@@ -161,8 +184,15 @@ export default function CorpusPanel() {
       )}
 
       <div className={styles.specDivider} />
-      <button className={styles.specBtn} onClick={doExport} disabled={stats.sheets === 0}>
+      <button className={styles.specBtn} onClick={() => void doExport()} disabled={stats.sheets === 0}>
         Export what's kept
+      </button>
+      <button
+        className={styles.specBtn}
+        onClick={() => void doExport(true)}
+        disabled={stats.withPixels === 0}
+      >
+        Export for training, with pictures
       </button>
       <button
         className={styles.specBtn}
