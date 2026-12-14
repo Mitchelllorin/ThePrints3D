@@ -52,4 +52,15 @@ describe('Describe it: a parkade below grade', () => {
     expect(names.some((r) => r.name === 'Suite 201' && r.level === 1)).toBe(true)
     expect(names.some((r) => r.name === 'Parkade P2' && r.level === -2)).toBe(true)
   })
+
+  it('leaves the parkade slab soffit bare, with a ceiling over every floor of suites', () => {
+    // Mitchell, 14 Dec 2026: the ceiling framing. A parkade has no drywall:
+    // its ceiling is the cast slab over it.
+    const spec = answerAll(parseDescription('four storey apartment over a 2 level parkade with 8 suites a floor'))
+    s().buildFromDescription(toBuild(spec))
+    const ceilingOn = (lv: number) => s().floorsAreas.some((a) => (a.level ?? 0) === lv && /^Ceiling/.test(a.elementType))
+    expect(ceilingOn(-1)).toBe(false)
+    expect(ceilingOn(-2)).toBe(false)
+    for (let lv = 0; lv <= 4; lv++) expect(ceilingOn(lv), `ceiling on ${lv}`).toBe(true)
+  })
 })

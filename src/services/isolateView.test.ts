@@ -101,6 +101,17 @@ describe('the cut round a floor', () => {
     const r = roomCut([0, 0, 400, 300], 1, toWorld, storeys, 10)
     expect(cutKeeps(r, [2, top - 0.0127 / 2, 1.5])).toBe(false)
   })
+  it('with the ceiling shown, keeps the board and the joists over it, and cuts the deck above', () => {
+    // Mitchell, 14 Dec 2026: "we are still not seeing ceiling framing".
+    const top = 2.76 + 2.44, nextFloor = 2.76 * 2
+    for (const c of [floorCut(1, storeys, 0.32, false, true), roomCut([0, 0, 400, 300], 1, toWorld, storeys, 10, 0.34, true)]) {
+      const at = (y: number) => cutKeeps(c, [2, y, 1.5])
+      expect(at(top - 0.0127 / 2)).toBe(true)          // the ceiling board
+      expect(at(top + 0.15)).toBe(true)                 // the floor joists it hangs from
+      expect(at(nextFloor - 0.019 / 2)).toBe(false)     // the subfloor over them
+      expect(at(nextFloor + 1)).toBe(false)             // the floor above
+    }
+  })
   it('the lowest floor keeps everything under it: slab, footings, the print', () => {
     const c = floorCut(0, storeys, 0.32, true)
     expect(cutKeeps(c, [0, -1.5, 0])).toBe(true)

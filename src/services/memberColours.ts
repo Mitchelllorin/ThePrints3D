@@ -40,7 +40,7 @@ export const MEMBER_KEY: ReadonlyArray<{ kind: MemberKind; label: string; color:
   // add those [the balconies] and the ceiling joists to the color coded
   // Framing"). Opening headers in a floor read as headers, trimmers as jacks.
   { kind: 'joist',    label: 'Floor joist',     color: '#60a5fa' },
-  { kind: 'ceiling',  label: 'Ceiling joist',   color: '#2dd4bf' },
+  { kind: 'ceiling',  label: 'Ceiling framing', color: '#2dd4bf' },
   { kind: 'rim',      label: 'Rim joist',       color: '#f43f5e' },
   { kind: 'beam',     label: 'Beam (LVL)',      color: '#db2777' },
   { kind: 'balcony',  label: 'Balcony joist',   color: '#8b5cf6' },
@@ -72,7 +72,7 @@ export function memberKind(tags: { member?: unknown; info?: unknown; componentTy
   if (/header/.test(s)) return 'header'
   if (/\brim\b/.test(s)) return 'rim'
   if (/balcony joist/.test(s)) return 'balcony'
-  if (/ceiling joist/.test(s)) return 'ceiling'
+  if (/ceiling joist|resilient channel/.test(s)) return 'ceiling'
   if (/flush beam|\blvl beam/.test(s)) return 'beam'
   if (/cripple/.test(s)) return 'cripple'
   if (/king/.test(s)) return 'king'

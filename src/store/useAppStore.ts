@@ -223,6 +223,7 @@ function activeDrywallConfig(): DrywallConfig {
 import { DEFAULT_WALL_DETECTION_CONFIG, type WallDetectionConfig } from './wallDetectionConfig'
 import { createDrawnProject, shellThicknessMm, type DrawnProjectSpec } from '../services/drawnProject'
 import { planCeilings } from '../services/ceilingPlan'
+import { parkadeLevels } from '../services/parkadeLayout'
 import {
   TYPICAL_OBJECT_FIELDS, TYPICAL_WALL_FIELDS, groupBySize, markPrefix, nextMark,
   objectShared, objectsLikeThis, sharedPatch, wallShared, wallsLikeThis,
@@ -3480,6 +3481,11 @@ export const useAppStore = create<AppState>()(
           // An exit stair's shaft: cast concrete from the parkade to the roof
           // (Mitchell, 14 Dec 2026), rated as the floors it passes (BCBC 3.4.4.1).
           'stair-core': { framing: 'concrete', role: 'interior-bearing', rated: 'Exit stair shaft, rated as the floors (BCBC 3.4.4.1)' },
+          // Services (Mitchell, 14 Dec 2026): the parkade's electrical and
+          // mechanical rooms in block, and each floor's electrical closet in
+          // rated stud, both separated as service rooms (BCBC 3.6.2).
+          'service-room': { framing: 'concrete', role: 'interior-non-bearing', rated: 'Service room fire separation (BCBC 3.6.2)' },
+          'service-closet': { framing: 'wood-2x4', role: 'interior-non-bearing', rated: 'Service room fire separation (BCBC 3.6.2)' },
           // A parkade level below grade: cast foundation walls all round.
           foundation: { framing: 'concrete', role: 'exterior-bearing' },
           shell: { framing: apt.woodWallTypeKey, role: 'exterior-bearing' },
@@ -4208,7 +4214,11 @@ export const useAppStore = create<AppState>()(
       })
       // A storey that already has a ceiling pulled by hand keeps it.
       const handLevels = new Set(floors.filter((a) => CEILING_TYPES.has(a.elementType)).map((a) => a.level ?? 0))
-      const keep = plan.areas.map((a, i) => ({ a, r: plan.reports[i] })).filter(({ a }) => !handLevels.has(a.level ?? 0))
+      // A parkade level has no drywall: its ceiling is the underside of the
+      // cast slab over it, left exposed.
+      const parking = new Set(parkadeLevels(floors, cfg).keys())
+      const keep = plan.areas.map((a, i) => ({ a, r: plan.reports[i] }))
+        .filter(({ a }) => !handLevels.has(a.level ?? 0) && !parking.has(a.level ?? 0))
       pushHistory()
       set((st) => {
         st.floorsAreas = [...st.floorsAreas.filter((a) => !mine(a)), ...keep.map(({ a }) => a)]

@@ -1580,12 +1580,22 @@ export const CEILING_JOIST_DEPTH = CEILING_JOIST.depth
  * No hangers — ceiling joists bear on the wall top plate. The caller seats the
  * group so the joist BOTTOMS rest on the wall top and the drywall faces the room.
  */
+/** Resilient channel: 1/2" deep, about 2-3/8" across its flanges. */
+export const RC_DEPTH = 0.0127
+export const RC_WIDTH = 0.06
+
 export function buildCeiling(opts: {
   lenX: number; lenZ: number; ocM: number; opacity?: number
   /** The joist section; left out, the old 2x8. Zero depth is board only. */
   joist?: { width: number; depth: number; color: string; info?: string }
   /** Board thickness, metres; 1/2" if left out. */
   boardT?: number
+  /**
+   * Board only, under the floor joists above: hang it on resilient channel,
+   * the usual rated floor-ceiling between suites, so the ceiling has framing
+   * of its own to see (it lowers the board by the channel's depth).
+   */
+  channels?: { ocM: number }
 }): THREE.Group {
   const { lenX, lenZ, ocM, opacity = 1 } = opts
   const g = new THREE.Group()
@@ -1606,11 +1616,34 @@ export function buildCeiling(opts: {
   }
   if (depth <= 0) {
     // Board only: hung on the floor joists above, or on the truss bottom chords.
+    let drop = 0
+    if (opts.channels) {
+      // Resilient channel square to the joists above, which span the short way.
+      drop = RC_DEPTH
+      const rcMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#b8bcc2'), roughness: 0.45, metalness: 0.6, transparent: opacity < 1, opacity,
+      })
+      const acrossX = lenX <= lenZ // joists run along X, so the channels run along Z
+      const runLen = acrossX ? lenZ : lenX
+      const spread = acrossX ? lenX : lenZ
+      const rcOc = Math.max(0.2, opts.channels.ocM)
+      for (let p = -spread / 2 + RC_WIDTH / 2; p <= spread / 2 - RC_WIDTH / 2 + 1e-6; p += rcOc) {
+        const m = new THREE.Mesh(
+          acrossX ? new THREE.BoxGeometry(RC_WIDTH, RC_DEPTH, runLen) : new THREE.BoxGeometry(runLen, RC_DEPTH, RC_WIDTH),
+          rcMat,
+        )
+        m.position.set(acrossX ? p : 0, -RC_DEPTH / 2, acrossX ? 0 : p)
+        m.castShadow = true; m.receiveShadow = true
+        m.userData.layer = 'ceiling'
+        m.userData.info = 'Resilient channel · 1/2" @ ' + Math.round(rcOc / 0.0254) + '" o.c.'
+        g.add(m)
+      }
+    }
     const board = new THREE.Mesh(
       new THREE.BoxGeometry(lenX, boardT, lenZ),
       new THREE.MeshStandardMaterial({ color: new THREE.Color('#ece9e4'), roughness: 0.95, metalness: 0, transparent: opacity < 1, opacity }),
     )
-    board.position.set(0, -boardT / 2, 0)
+    board.position.set(0, -drop - boardT / 2, 0)
     board.receiveShadow = true
     board.userData.layer = 'ceiling'
     board.userData.info = `Ceiling drywall · ${boardT > 0.014 ? '5/8' : '1/2'}"`

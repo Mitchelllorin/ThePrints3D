@@ -115,6 +115,10 @@ export type AptWallKind =
   | 'podium'
   /** An exit stair's shaft, cast concrete, from the parkade to the top floor. */
   | 'stair-core'
+  /** A service room's walls: the parkade's electrical and mechanical rooms, block. */
+  | 'service-room'
+  /** An electrical closet's walls on a suite floor: rated wood stud. */
+  | 'service-closet'
   /** Cast concrete foundation walls round a parkade level below grade. */
   | 'foundation'
   /** Outside walls of a wood storey above the drawn one. */
@@ -215,6 +219,12 @@ const STAIR_D = 22 * FT
 const STAIR_W = 44 * IN
 const STAIR_RUN = 10 * FT
 const LOBBY_D = 20 * FT
+/** The parkade's electrical and mechanical rooms: each this deep across the west end bay. */
+const SVC_D = 10 * FT
+/** A suite floor's electrical closet, in the core off the corridor. */
+const CLOSET_W = 54 * IN, CLOSET_D = 5 * FT
+/** From a wall's centreline to the back of what hangs on it: half a party wall. */
+const EXT_OFF = 120
 const BED_W = 12 * FT
 const BED_D = 13 * FT
 const BATH_W = 8 * FT
@@ -396,6 +406,50 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
   /** The parkade gate in the east wall, clear of the east stair at the front. */
   const gateY = (STAIR_D + D - s) / 2
 
+  // SERVICES (Mitchell, 14 Dec 2026: "are the electrical closets in on each
+  // floor there's also a fire extinguisher per floor or 2 and a mechanical and
+  // electrical room usually in the parkade").
+  /** A fire extinguisher on a wall, its back on the wall's face. */
+  const extinguisher = (x: number, y: number, faceX: number, faceY: number, level: number, label: string) =>
+    fixtures.push({ type: 'fire-extinguisher', label, x: x + faceX * EXT_OFF, y: y + faceY * EXT_OFF, faceX, faceY, wMm: 230, dMm: 180, level, suite: '' })
+  /** Two on a parkade level: on each stair shaft's parkade face, by its door. */
+  const parkadeExtinguishers = (lv: number, tag: string) => {
+    extinguisher(xL, D - STAIR_D + 3 * FT, 1, 0, lv, `Fire extinguisher (west${tag})`)
+    extinguisher(xR, STAIR_D - 3 * FT, -1, 0, lv, `Fire extinguisher (east${tag})`)
+  }
+  /** The parkade's electrical and mechanical rooms: block rooms in the west end bay, between the front and the west stair. */
+  const serviceRooms = (lv: number) => {
+    const y1 = LOBBY_D, ym = LOBBY_D + SVC_D, y2 = D - STAIR_D
+    walls.push(
+      { x1: s, y1, x2: xL, y2: y1, level: lv, kind: 'service-room' },
+      { x1: s, y1: ym, x2: xL, y2: ym, level: lv, kind: 'service-room' },
+      { x1: xL, y1, x2: xL, y2, level: lv, kind: 'service-room' },
+    )
+    rooms.push({ name: 'Electrical room', level: lv, x1: 0, y1, x2: xL, y2: ym })
+    rooms.push({ name: 'Mechanical room', level: lv, x1: 0, y1: ym, x2: xL, y2 })
+    // Both doors open out, into the parkade.
+    door(xL, (y1 + ym) / 2, 'y', lv, DOOR.exit, 'Electrical room door', 'Hinged Single', false, { x: xL + 3 * FT, y: (y1 + ym) / 2 }, { x: xL, y: y1 })
+    door(xL, (ym + y2) / 2, 'y', lv, DOOR.exit, 'Mechanical room door', 'Hinged Single', false, { x: xL + 3 * FT, y: (ym + y2) / 2 }, { x: xL, y: y2 })
+    // What is in them: the main distribution panel and the meters; the hot water.
+    fixtures.push(
+      { type: 'panel-box', label: 'Main distribution panel', x: s + EXT_OFF + 60, y: (y1 + ym) / 2 - 2 * FT, faceX: 1, faceY: 0, wMm: 900, dMm: 300, hMm: 1900, level: lv, suite: 'Electrical room' },
+      { type: 'panel-box', label: 'Meter bank', x: s + EXT_OFF + 60, y: (y1 + ym) / 2 + 2 * FT, faceX: 1, faceY: 0, wMm: 900, dMm: 250, hMm: 1200, level: lv, suite: 'Electrical room' },
+      { type: 'water-heater', label: 'Domestic hot water tank 1', x: s + 500, y: ym + 900, faceX: 1, faceY: 0, wMm: 700, dMm: 700, hMm: 1800, level: lv, suite: 'Mechanical room' },
+      { type: 'water-heater', label: 'Domestic hot water tank 2', x: s + 500, y: ym + 1800, faceX: 1, faceY: 0, wMm: 700, dMm: 700, hMm: 1800, level: lv, suite: 'Mechanical room' },
+    )
+  }
+  /** The electrical closet on a suite floor: in the core beside the elevator lobby, off the corridor, stacked floor over floor so the feeders run straight up. */
+  const electricalCloset = (lv: number) => {
+    const x1 = coreX1, x2 = coreX1 + CLOSET_W, y1 = cy1 - CLOSET_D
+    walls.push(
+      { x1: x2, y1, x2, y2: cy1, level: lv, kind: 'service-closet' },
+      { x1, y1, x2, y2: y1, level: lv, kind: 'service-closet' },
+    )
+    rooms.push({ name: 'Electrical closet', level: lv, x1, y1, x2, y2: cy1 })
+    door((x1 + x2) / 2, cy1, 'x', lv, DOOR.interior, 'Electrical closet door', 'Hinged Single', false, { x: (x1 + x2) / 2, y: cy1 - 2 * FT }, { x: x2, y: cy1 })
+    fixtures.push({ type: 'panel-box', label: `Electrical closet panel (floor ${lv + 1})`, x: x1 + EXT_OFF + 60, y: (y1 + cy1) / 2, faceX: 1, faceY: 0, wMm: 500, dMm: 150, hMm: 900, level: lv, suite: 'Electrical closet' })
+  }
+
   /** `into`: a point in the room it opens into. `hinge`: a point nearer its hinge jamb. */
   const door = (x: number, y: number, along: 'x' | 'y', level: number, d: { w: number; h: number }, label: string, subtype = 'Hinged Single', exterior = false, into?: Pt, hinge?: Pt) =>
     openings.push({
@@ -428,6 +482,8 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     openings.push(elevator(0, 'Elevator'))
     door(BAY / 2, 0, 'x', 0, DOOR.entry, 'Front entrance (lobby)', 'Hinged Double', true, { x: BAY / 2, y: -OUT })
     rooms.push({ name: 'Parkade', level: 0, x1: xL, y1: 0, x2: xR, y2: D })
+    serviceRooms(0)
+    parkadeExtinguishers(0, ', parkade')
   }
 
   // ── The parkade below grade: P1 down to P3, each a level of its own. ──
@@ -450,6 +506,9 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     }
     openings.push(elevator(lv, `Elevator (P${k})`))
     rooms.push({ name: `Parkade P${k}`, level: lv, x1: xL, y1: 0, x2: xR, y2: D })
+    parkadeExtinguishers(lv, `, P${k}`)
+    // Under a steel ground floor the service rooms are on P1; over a podium, at grade.
+    if (k === 1 && !concrete) serviceRooms(lv)
     if (!steel) continue
     if (k === 1) {
       // THE WAY IN, under a steel ground floor: a roll-up gate in the east
@@ -524,6 +583,10 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     openings.push(elevator(lv, 'Elevator'))
     rooms.push({ name: 'Elevator lobby', level: lv, x1: coreX1, y1: 0, x2: coreX2, y2: cy1 })
     door(coreCx, cy1, 'x', lv, DOOR.exit, 'Elevator lobby door', 'Hinged Single', false, { x: coreCx, y: cy1 - 3 * FT })
+    electricalCloset(lv)
+    // Two fire extinguishers in the corridor, one near each end.
+    extinguisher(xL + 3 * FT, cy1, 0, 1, lv, `Fire extinguisher (west, floor ${lv + 1})`)
+    extinguisher(xR - 3 * FT, cy2, 0, -1, lv, `Fire extinguisher (east, floor ${lv + 1})`)
     // At grade, each stair lets out to the outside.
     if (firstSuite && !concrete) for (const st of stairs) stairExit(st, lv)
 

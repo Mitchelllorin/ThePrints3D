@@ -104,6 +104,9 @@ export const OBJECT_CATALOG: ObjectCatalogItem[] = [
   // over the uppers, and a residential sprinkler head (services/describe/suiteFitOut).
   { type: 'bulkhead',       label: 'Bulkhead',        short: 'Bulkhead', icon: '▭',  defaultW: 1.2,  defaultD: 0.61, defaultH: 0.305, color: '#e5e7eb' },
   { type: 'sprinkler-head', label: 'Sprinkler Head',  short: 'Sprinkler', icon: '💧', defaultW: 0.07, defaultD: 0.07, defaultH: 0.06, color: '#dc2626' },
+  // A 5 lb ABC extinguisher on its wall bracket: one or two a floor in a
+  // multi-family building, and on every parkade level.
+  { type: 'fire-extinguisher', label: 'Fire Extinguisher', short: 'Extinguisher', icon: '🧯', defaultW: 0.23, defaultD: 0.18, defaultH: 0.5, color: '#dc2626' },
   // ── Electrical rough-in boxes (installed first, then wired) ──
   { type: 'device-box',     label: 'Device Box (1-gang)', short: 'Dev Box',  icon: '⬛', defaultW: 0.07, defaultD: 0.06, defaultH: 0.11, color: '#64748b' },
   { type: 'junction-box',   label: 'Junction Box',        short: 'J-Box',    icon: '⬛', defaultW: 0.10, defaultD: 0.06, defaultH: 0.10, color: '#64748b' },
@@ -196,6 +199,8 @@ export function deviceMountHeightM(type: string, ceilingM = 2.4, h?: number): nu
     case 'junction-box': return 1.20
     case 'switch':       return 1.22   // ~48" to switch centre
     case 'panel-box':    return 1.40
+    // Hung so its top is under 1.5 m (NFPA 10, an extinguisher under 18 kg).
+    case 'fire-extinguisher': return 1.2
     // Wall cabinet: centre at 69", so a 30"-high one hangs 18" over a 36"
     // countertop. Same treatment devices get — a fixed centre, not floor + h/2.
     case 'upper-cabinet': return 1.7526

@@ -276,6 +276,7 @@ export default function FloorJoistsLayer() {
   const setEditHover = useFloorplanLocalStore((s) => s.setEditHover)
   const selectMember = useFloorplanLocalStore((s) => s.selectMember)
   const isolatedFloor = useFloorplanLocalStore((s) => s.isolatedFloor)
+  const showCeiling = useFloorplanLocalStore((s) => s.cutShowsCeiling)
   const ghostedLevels = useFloorplanLocalStore((s) => s.ghostedLevels)
   const toggleGhostedLevel = useFloorplanLocalStore((s) => s.toggleGhostedLevel)
   const [bodyDrag, setBodyDrag] = useState<{ id: string; start: THREE.Vector3; offset: [number, number]; moved: boolean } | null>(null)
@@ -455,7 +456,9 @@ export default function FloorJoistsLayer() {
   // setting should not quietly put it back.
   const areaOpacity = (area: TracedLine) => {
     const level = area.level ?? 0
-    if (isolatedFloor !== null && level !== isolatedFloor) return 0
+    // With the ceiling shown, the floor over the picked one is its ceiling
+    // framing: the cut trims its deck and keeps its joists.
+    if (isolatedFloor !== null && level !== isolatedFloor && !(showCeiling && level === isolatedFloor + 1)) return 0
     if (area.transparent) return XRAY_OPACITY
     if (ghostedLevels.includes(level)) return 0.15
     return undefined // default (fully opaque)

@@ -41,6 +41,18 @@ describe('colour by member: floors, ceilings and balconies', () => {
     expect(colours(g)).toEqual(before)
   })
 
+  it('hangs a board-only ceiling on resilient channel, painted with the ceiling framing', () => {
+    const g = buildCeiling({ lenX: 4, lenZ: 6, ocM: 0.406, joist: { width: 0, depth: 0, color: '#fff' }, channels: { ocM: 0.406 } })
+    const rc = g.children.filter((m) => /Resilient channel/.test(String(m.userData.info)))
+    expect(rc.length).toBe(10) // 4 m across at 16"
+    const board = g.children.find((m) => /drywall/.test(String(m.userData.info)))!
+    expect(board.position.y).toBeLessThan(-0.0127)
+    applyMemberColours(g, true)
+    expect(colours(g).has(colourOf('ceiling'))).toBe(true)
+    // No channel asked for, board only, as before.
+    expect(buildCeiling({ lenX: 4, lenZ: 6, ocM: 0.406, joist: { width: 0, depth: 0, color: '#fff' } }).children).toHaveLength(1)
+  })
+
   it('paints ceiling joists', () => {
     const g = buildCeiling({ lenX: 4, lenZ: 4, ocM: 0.406, joist: { width: 0.038, depth: 0.184, color: '#d9b77e', info: 'Ceiling joist · 2x8' } })
     applyMemberColours(g, true)

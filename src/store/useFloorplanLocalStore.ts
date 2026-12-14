@@ -303,6 +303,12 @@ interface FloorplanLocalState {
   selectedObjectId: string | null
   /** Object whose parts are detail-exploded (spread to show components), or null. */
   detailExplodeId: string | null
+  /**
+   * A picked floor or suite is cut just under its ceiling, so you look down
+   * into the rooms. On, the cut goes up to the floor above instead, so the
+   * ceiling and the framing it hangs from stay in the picture.
+   */
+  cutShowsCeiling: boolean
   /** When true, the selected wall's framing spreads apart to show its members. */
   wallDetailExplode: boolean
   /** Currently selected traced trade run (for edit-on-the-fly delete), or null. */
@@ -454,6 +460,7 @@ interface FloorplanLocalState {
   requestPlaceCommit: () => void
   setSelectedObjectId: (v: string | null) => void
   setDetailExplodeId: (v: string | null) => void
+  setCutShowsCeiling: (v: boolean) => void
   setWallDetailExplode: (v: boolean) => void
   selectAreaExclusive: (kind: 'floor' | 'roof', id: string) => void
   /** Open (or close) the property card for the current selection. In edit mode
@@ -615,6 +622,7 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   placeCommitNonce: 0,
   selectedObjectId: null,
   detailExplodeId: null,
+  cutShowsCeiling: false,
   wallDetailExplode: false,
   selectedArea: null,
   selectedLine: null,
@@ -765,6 +773,7 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   requestPlaceCommit: () => set((s) => ({ placeCommitNonce: s.placeCommitNonce + 1 })),
   setSelectedObjectId: (v) => set({ selectedObjectId: v, activePanel: v ? 'object' : null }),
   setDetailExplodeId: (v) => set({ detailExplodeId: v }),
+  setCutShowsCeiling: (v) => set({ cutShowsCeiling: v }),
   setWallDetailExplode: (v) => set({ wallDetailExplode: v }),
   // One panel at a time: every opener sets activePanel and clears the rest.
   openPicker: () => set({ activePanel: 'picker', selectedObjectId: null, selectedWallIndex: null, selectedLine: null, selectedArea: null, placeObjectType: null }),

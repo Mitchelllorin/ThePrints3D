@@ -225,6 +225,23 @@ function median(xs: number[]): number {
  */
 export const CUT_UNDER_CEILING = 0.05
 
+/**
+ * THE CEILING WAS NEVER IN THE PICTURE (Mitchell, 14 Dec 2026: "we are still
+ * not seeing ceiling framing"). Cut under the ceiling board, a picked floor or
+ * suite loses its ceiling and the floor framing over it, which is the ceiling
+ * framing of every storey under another. With the ceiling asked for, the cut
+ * goes up to just under the subfloor of the floor above instead: the board, the
+ * resilient channel and the joists it hangs from stay; the deck and the floor
+ * above go.
+ */
+export const CUT_UNDER_SUBFLOOR = 0.025
+
+/** How high a floor or room is cut: under its ceiling, or up under the floor above. */
+export function cutTop(level: number, s: Storeys, showCeiling: boolean): number {
+  const [, top] = storeySpan(level, s)
+  return showCeiling ? (level + 1) * s.storeyM - CUT_UNDER_SUBFLOOR : top - CUT_UNDER_CEILING
+}
+
 export interface SectionCut {
   planes: Array<[number, number, number, number]>
   /** The same space as a world box, for framing the camera. */
@@ -238,6 +255,7 @@ export function roomCut(
   s: Storeys,
   padPx: number,
   floorDepthM = 0.34,
+  showCeiling = false,
 ): SectionCut {
   const [x1, y1, x2, y2] = [rect[0] - padPx, rect[1] - padPx, rect[2] + padPx, rect[3] + padPx]
   // Corners round the room in print order: top-left, top-right, bottom-right, bottom-left.
@@ -253,9 +271,9 @@ export function roomCut(
     if (nx * (mid.x - a.x) + nz * (mid.z - a.z) < 0) { nx = -nx; nz = -nz }
     planes.push([nx, 0, nz, -(nx * a.x + nz * a.z)])
   }
-  const [bottom, top] = storeySpan(level, s)
+  const [bottom] = storeySpan(level, s)
   const lo = bottom - floorDepthM
-  const hi = top - CUT_UNDER_CEILING
+  const hi = cutTop(level, s, showCeiling)
   planes.push([0, 1, 0, -lo])   // keep above the deck's underside
   planes.push([0, -1, 0, hi])   // keep below just over the ceiling
   const xs = c.map((p) => p.x), zs = c.map((p) => p.z)
@@ -275,10 +293,10 @@ export function roomCut(
  * look down into the rooms. The lowest floor keeps everything under it (slab,
  * footings, the print on the ground): nothing is in the way down there.
  */
-export function floorCut(level: number, s: Storeys, floorAssemblyM: number, lowest: boolean): SectionCut {
-  const [bottom, top] = storeySpan(level, s)
+export function floorCut(level: number, s: Storeys, floorAssemblyM: number, lowest: boolean, showCeiling = false): SectionCut {
+  const [bottom] = storeySpan(level, s)
   const lo = bottom - floorAssemblyM - 0.02
-  const hi = top - CUT_UNDER_CEILING
+  const hi = cutTop(level, s, showCeiling)
   const planes: Array<[number, number, number, number]> = [[0, -1, 0, hi]]
   if (!lowest) planes.push([0, 1, 0, -lo])
   return { planes, box: { min: [-Infinity, lowest ? -Infinity : lo, -Infinity], max: [Infinity, hi, Infinity] } }
