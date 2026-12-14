@@ -3292,6 +3292,12 @@ export const useAppStore = create<AppState>()(
         set((s) => {
           const d = s.drawings.find((x) => x.id === drawing.id)
           if (!d) return
+          // What the plan calls each suite and room, level by level, so the
+          // floor bar's tags read "Suite 201" and not a number.
+          d.planRooms = plan.rooms.map((r) => ({
+            name: r.name, level: r.level,
+            cx: px((r.x1 + r.x2) / 2, 'x'), cy: px((r.y1 + r.y2) / 2, 'y'),
+          }))
           // The ground storey's shell came from the drawn project; over a podium it is rated too.
           if (plan.firstWoodLevel > 0) for (const w of d.parsedWalls) if (w.source === 'user' && (w.level ?? 0) === 0) w.fireSeparation = '2 h podium (BCBC 3.2.1.2)'
           for (const w of plan.walls) {

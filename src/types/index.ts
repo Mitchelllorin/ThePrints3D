@@ -456,6 +456,10 @@ export interface Drawing {
   parsedWalls: ParsedWall[]
   /** Enclosed room regions detected by flood-filling the rasterized image */
   parsedRooms: ParsedRoom[]
+  /** Names a described building gave its rooms and suites, each on its own
+   *  level ("Suite 201", "Parkade P1"), at the room's middle in print px.
+   *  Kept apart from parsedRooms, which is one floor's rooms read off the print. */
+  planRooms?: Array<{ name: string; level: number; cx: number; cy: number }>
   /** Door/window openings detected as gaps between co-linear wall segments */
   parsedOpenings: ParsedOpening[]
   /** Text entities detected from the source document */

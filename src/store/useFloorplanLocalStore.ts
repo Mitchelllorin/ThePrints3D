@@ -97,6 +97,13 @@ export interface IsolatedRoom {
   /** The room's floor rectangle, inside the wall faces, print px. */
   rect: [number, number, number, number]
   label: string
+  /** A suite (the space inside its party walls) or a room. A room picked
+   *  inside a suite keeps the suite as its parent, so Back goes to the suite. */
+  kind?: 'suite' | 'room' | 'part'
+  parent?: IsolatedRoom
+  /** A part (kind 'part'): the placed object it is. Its cut is a box round
+   *  that object; rect is its suite's or room's, kept for the way back. */
+  objectId?: string
 }
 
 /** A drawn wall picked while drawing: what the bottom bar can do to it. */

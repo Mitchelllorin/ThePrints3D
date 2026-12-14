@@ -1656,6 +1656,31 @@
   grid-column: 1 / -1;
 }
 .floorBarGrid > .floorRoom { grid-column: 1 / -1; }
+.floorBarGrid > .floorKey { grid-column: 1 / -1; }
+
+/* What the orange on the model is: a plain-text key under the floors. */
+.floorKey {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  color: #e8eef5;
+  text-shadow: var(--ink-on-model);
+  max-width: 88px;
+  text-align: center;
+}
+.floorKeySwatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  opacity: 0.8;
+}
 
 /* A room cut out of its floor: its name as a readout, and Back. Under the
    floor numbers, same container-less language. */

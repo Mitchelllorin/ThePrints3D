@@ -80,7 +80,7 @@ export interface FloorRoom {
   /** Stable enough to key a list: the level and the seed point. */
   id: string
   level: number
-  /** What the plan calls it, or "Room 3" when it has no name. */
+  /** What the plan calls it, or "Room 3" ("Space 3" for a suite) when it has no name. */
   label: string
   /** True when the label came off the plan rather than a number we gave it. */
   named: boolean
@@ -99,9 +99,81 @@ export function roomsOnFloor(
   walls: ParsedWall[],
   level: number,
   mmPerPx: number | null,
-  named: readonly Pick<ParsedRoom, 'name' | 'cx' | 'cy'>[] = [],
+  named: readonly NamedPoint[] = [],
 ): FloorRoom[] {
-  const regions = allRooms(roomWalls(walls, level), mmPerPx)
+  return label(allRooms(roomWalls(walls, level), mmPerPx), level, named, 'Room')
+}
+
+/** A name on the plan and the point it sits at, print px. */
+export type NamedPoint = Pick<ParsedRoom, 'name' | 'cx' | 'cy'>
+
+// ─── Suites, by their party walls ────────────────────────────────────────────
+//
+// Mitchell, 13 Dec 2026: "Don't forget about party walls." On a multi-family
+// floor the step between the floor and a room is the SUITE: the space inside
+// its party walls (the rated walls between two suites, or a suite and the
+// corridor) and the outside walls. Bedrooms and baths inside it are the next
+// step down.
+
+/** A wall between two suites, or a suite and the corridor: a rated fire separation that is not the podium. */
+export function isPartyWall(w: Pick<ParsedWall, 'fireSeparation'>): boolean {
+  const f = w.fireSeparation ?? ''
+  return /separation/i.test(f) && !/podium/i.test(f)
+}
+
+/** Whether a floor has party walls on it, so it splits into suites. */
+export function hasPartyWalls(walls: readonly ParsedWall[], level: number): boolean {
+  return walls.some((w) => (w.level ?? 0) === level && isPartyWall(w))
+}
+
+/**
+ * The walls a suite is found from: every rated wall on the floor and the
+ * outside walls, without the partitions inside the suites. Outside is told
+ * by where a wall runs (along the edge of the floor), not by its label: a
+ * traced wall is stamped exterior by default, inside or not.
+ */
+export function suiteBoundWalls(walls: ParsedWall[], level: number): ParsedWall[] {
+  const here = roomWalls(walls, level)
+  if (here.length === 0) return here
+  const xs = here.flatMap((w) => [w.x1, w.x2])
+  const ys = here.flatMap((w) => [w.y1, w.y2])
+  const minX = Math.min(...xs), maxX = Math.max(...xs)
+  const minY = Math.min(...ys), maxY = Math.max(...ys)
+  const tol = Math.max(12, Math.max(maxX - minX, maxY - minY) * 0.02)
+  const along = (a: number, b: number, edge: number) => Math.abs(a - edge) < tol && Math.abs(b - edge) < tol
+  const outside = (w: ParsedWall) =>
+    along(w.x1, w.x2, minX) || along(w.x1, w.x2, maxX) || along(w.y1, w.y2, minY) || along(w.y1, w.y2, maxY)
+  return here.filter((w) => !!w.fireSeparation || outside(w))
+}
+
+/**
+ * Every suite on a floor (and the corridor, stairs and lobby, which the
+ * same walls close off), in reading order. A suite gets the plan's name for
+ * it where there is one ("Suite 201"); otherwise a number, "Space 3", since
+ * a space found from walls alone may be a stair as well as a suite.
+ */
+export function suitesOnFloor(
+  walls: ParsedWall[],
+  level: number,
+  mmPerPx: number | null,
+  named: readonly NamedPoint[] = [],
+): FloorRoom[] {
+  if (!hasPartyWalls(walls, level)) return []
+  return label(allRooms(suiteBoundWalls(walls, level), mmPerPx), level, named, 'Space')
+}
+
+/** The rooms inside a suite: the rooms on its floor whose middle is inside it. */
+export function roomsInSuite(rooms: readonly FloorRoom[], suite: { rect: [number, number, number, number] }): FloorRoom[] {
+  const [x1, y1, x2, y2] = suite.rect
+  return rooms.filter((r) => r.seed.x > x1 && r.seed.x < x2 && r.seed.y > y1 && r.seed.y < y2)
+}
+
+function label(
+  regions: Array<RoomRegion & { seed: { x: number; y: number } }>,
+  level: number,
+  named: readonly NamedPoint[],
+  word: string,
+): FloorRoom[] {
   // Reading order on a drawing: rows by the top edge, then left to right. A
   // tolerance keeps rooms whose tops differ by a hair in the same row.
   const rowTol = 0.25 * median(regions.map((r) => r.y2 - r.y1))
@@ -113,7 +185,7 @@ export function roomsOnFloor(
     return {
       id: `${level}:${Math.round(r.seed.x)},${Math.round(r.seed.y)}`,
       level,
-      label: tag?.name ?? `Room ${n}`,
+      label: tag?.name ?? `${word} ${n}`,
       named: !!tag?.name,
       seed: r.seed,
       rect: [r.x1, r.y1, r.x2, r.y2],

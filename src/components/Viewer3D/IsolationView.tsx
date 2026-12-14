@@ -2,8 +2,10 @@
  * ONE FLOOR OR ONE ROOM ON SCREEN — the scene half of isolation.
  *
  * The floor bar picks a floor; this cuts the building down to it, swings the
- * camera onto it, and puts a tag in each room you can tap to cut down to that
- * room. Back out with the floor bar: the floor number goes back to the whole
+ * camera onto it, and puts a tag in each suite or room you can tap to cut down
+ * to it. Inside a suite or room, a tap on any part of it (PlacedObjectsLayer)
+ * cuts down to that one part: the detail. Back out with the floor bar: Back
+ * goes up one step, the floor number goes back to the whole
  * floor, All goes back to the whole building. The maths is in
  * services/isolateView, where a test can reach it.
  *
@@ -29,9 +31,11 @@ import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
 import { overlayPixelToWorld } from '../../services/wallFramingPlan'
 import { modelWalls } from '../../services/modelWalls'
 import {
-  buildingBox, floorBox, floorCut, frameBox, levelsWithWalls, roomCut, roomsOnFloor,
-  type SectionCut, type Storeys,
+  buildingBox, floorBox, floorCut, frameBox, isPartyWall, levelsWithWalls, roomCut, roomsInSuite,
+  roomsOnFloor, suitesOnFloor, type FloorRoom, type NamedPoint, type SectionCut, type Storeys,
 } from '../../services/isolateView'
+import { PARTY_WALL_COLOR } from './partyWallColor'
+import { partBox, partCut } from '../../services/partDetail'
 import styles from './IsolationView.module.css'
 
 /** The walls the model stands up, and the print-to-world transform for them. */
@@ -66,8 +70,13 @@ export default function IsolationView() {
   const planView = useFloorplanLocalStore((s) => s.planView)
   const { gl, size } = useThree()
   const { toWorld, walls, storeys } = useIsolationInputs()
+  // The part a detail is of, when one is picked (services/partDetail).
+  const part = useAppStore((s) => isolatedRoom?.kind === 'part'
+    ? s.placedObjects.find((o) => o.id === isolatedRoom.objectId) ?? null
+    : null)
 
   const cut: SectionCut | null = useMemo(() => {
+    if (part) return partCut(partBox(part, storeys.ceilingM, storeys.storeyM))
     if (isolatedRoom) {
       return roomCut(isolatedRoom.rect, isolatedRoom.level, toWorld, storeys,
         wallPadPx(walls, isolatedRoom.level), FLOOR_ASSEMBLY_H + 0.02)
@@ -78,7 +87,7 @@ export default function IsolationView() {
       return floorCut(isolatedFloor, storeys, FLOOR_ASSEMBLY_H, lowest)
     }
     return null
-  }, [isolatedRoom, isolatedFloor, toWorld, storeys, walls])
+  }, [part, isolatedRoom, isolatedFloor, toWorld, storeys, walls])
 
   // THE CUT. Off while tracing (you are drawing on the plan, it has to be all
   // there) and while exploded (the pieces leave the box).
@@ -116,14 +125,18 @@ export default function IsolationView() {
     setCameraPreset(frameBox(box, aspect, 55, mobile))
   }, [key, isolatedRoom, isolatedFloor, cut, walls, toWorld, storeys, size.width, size.height, traceMode, planView, setCameraPreset])
 
-  return <RoomTags />
+  return <><PartyWalls /><RoomTags /></>
 }
 
 /**
- * A TAG IN EVERY ROOM of the isolated floor — tap one to cut down to it. Plain
- * text over the model (no plate), its own 48px target. Gone while a room is
- * already cut out, while tracing or editing (taps belong to the model then),
- * and while exploded.
+ * A TAG IN EVERY SUITE OR ROOM of the isolated floor — tap one to cut down to
+ * it. Plain text over the model (no plate), its own 48px target.
+ *
+ * The ladder is the one a drawing set has: floor → suite → room. A floor with
+ * party walls on it tags its suites (the spaces inside the party walls); tap a
+ * suite and its rooms get tags. A floor without party walls tags its rooms
+ * straight away. Gone while tracing or editing (taps belong to the model
+ * then) and while exploded.
  */
 function RoomTags() {
   const isolatedFloor = useFloorplanLocalStore((s) => s.isolatedFloor)
@@ -134,32 +147,92 @@ function RoomTags() {
   const explodeAmount = useAppStore((s) => s.explodeAmount)
   const { drawing, toWorld, walls, storeys } = useIsolationInputs()
 
-  const rooms = useMemo(() => {
-    if (isolatedFloor === null) return []
-    // Names off the print belong to the floor that print is of.
-    const named = (drawing?.floorNumber ?? 0) === isolatedFloor ? drawing?.parsedRooms ?? [] : []
-    return roomsOnFloor(walls, isolatedFloor, drawing?.scaleMmPerPx ?? null, named)
-  }, [isolatedFloor, walls, drawing])
+  const tags: { rooms: FloorRoom[]; kind: 'suite' | 'room' } = useMemo(() => {
+    if (isolatedFloor === null) return { rooms: [], kind: 'room' }
+    const mmPerPx = drawing?.scaleMmPerPx ?? null
+    // Names off the print belong to the floor that print is of; names a
+    // described building gave its suites and rooms carry their own level.
+    const named: NamedPoint[] = [
+      ...((drawing?.floorNumber ?? 0) === isolatedFloor ? drawing?.parsedRooms ?? [] : []),
+      ...(drawing?.planRooms ?? []).filter((r) => r.level === isolatedFloor),
+    ]
+    if (isolatedRoom?.kind === 'suite') {
+      // Inside a suite: its rooms, numbered (the plan names the suite, not them).
+      const inside = roomsInSuite(roomsOnFloor(walls, isolatedFloor, mmPerPx), isolatedRoom)
+      return { rooms: inside.length > 1 ? inside : [], kind: 'room' }
+    }
+    if (isolatedRoom) return { rooms: [], kind: 'room' }
+    const suites = suitesOnFloor(walls, isolatedFloor, mmPerPx, named)
+    if (suites.length > 0) return { rooms: suites, kind: 'suite' }
+    return { rooms: roomsOnFloor(walls, isolatedFloor, mmPerPx, named), kind: 'room' }
+  }, [isolatedFloor, isolatedRoom, walls, drawing])
 
-  if (isolatedFloor === null || isolatedRoom || traceMode || editMode || explodeAmount > 0.01) return null
+  if (isolatedFloor === null || traceMode || editMode || explodeAmount > 0.01) return null
   const y = isolatedFloor * storeys.storeyM + 0.1
+  const parent = isolatedRoom?.kind === 'suite' ? isolatedRoom : undefined
   return (
     <>
-      {rooms.map((r) => {
+      {tags.rooms.map((r) => {
         const p = toWorld(r.seed.x, r.seed.y)
-        // Unnamed rooms go by number alone: short tags overlap less.
-        const text = r.named ? r.label : r.label.replace(/^Room /, '')
+        // Unnamed ones go by number alone: short tags overlap less.
+        const text = r.named ? r.label : r.label.replace(/^(Room|Space) /, '')
         return (
           <Html key={r.id} position={[p.x, y, p.z]} center zIndexRange={[10, 10]}>
             <button
               type="button"
               className={styles.roomTag}
-              onClick={() => setIsolatedRoom({ id: r.id, level: r.level, rect: r.rect, label: r.label })}
+              onClick={() => setIsolatedRoom({
+                id: r.id, level: r.level, rect: r.rect, label: r.label, kind: tags.kind,
+                ...(parent ? { parent } : {}),
+              })}
               aria-label={`Show ${r.label} on its own`}
             >{text}</button>
           </Html>
         )
       })}
     </>
+  )
+}
+
+/**
+ * THE PARTY WALLS, picked out on an isolated floor: a see-through orange skin
+ * over each rated wall between suites or round the corridor, so you can see
+ * which walls make the suite before you tap it. The section cut trims it with
+ * everything else, so on a suite it shows just that suite's party walls. It
+ * takes no taps.
+ */
+function PartyWalls() {
+  const isolatedFloor = useFloorplanLocalStore((s) => s.isolatedFloor)
+  const traceMode = useFloorplanLocalStore((s) => s.traceMode)
+  const explodeAmount = useAppStore((s) => s.explodeAmount)
+  const { toWorld, walls, storeys } = useIsolationInputs()
+
+  const boxes = useMemo(() => {
+    if (isolatedFloor === null) return []
+    const o = toWorld(0, 0), u = toWorld(1, 0)
+    const mPerPx = Math.hypot(u.x - o.x, u.z - o.z)
+    return walls
+      .filter((w) => (w.level ?? 0) === isolatedFloor && isPartyWall(w))
+      .map((w) => {
+        const a = toWorld(w.x1, w.y1), b = toWorld(w.x2, w.y2)
+        const len = Math.hypot(b.x - a.x, b.z - a.z)
+        const t = (Number.isFinite(w.thickness) ? w.thickness : 10) * mPerPx + 0.03
+        return { len, t, x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, yaw: -Math.atan2(b.z - a.z, b.x - a.x) }
+      })
+      .filter((b) => b.len > 0.05 && Number.isFinite(b.len))
+  }, [isolatedFloor, walls, toWorld])
+
+  if (isolatedFloor === null || traceMode || explodeAmount > 0.01 || boxes.length === 0) return null
+  const h = storeys.ceilingM
+  const y = isolatedFloor * storeys.storeyM + h / 2
+  return (
+    <group name="party-walls" userData={{ noPick: true }}>
+      {boxes.map((b, i) => (
+        <mesh key={i} position={[b.x, y, b.z]} rotation={[0, b.yaw, 0]} raycast={() => null} renderOrder={1}>
+          <boxGeometry args={[b.len, h + 0.02, b.t]} />
+          <meshBasicMaterial color={PARTY_WALL_COLOR} transparent opacity={0.35} depthWrite={false} />
+        </mesh>
+      ))}
+    </group>
   )
 }
