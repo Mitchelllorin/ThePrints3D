@@ -21,6 +21,10 @@ export type WallTraceStyle = 'dotted' | 'arrow' | 'both'
  */
 export type ActiveUnit = 'mm' | 'cm' | 'm' | 'in' | 'ft'
 
+/** Wall stud spacings on offer, on centre, inches. */
+export type StudSpacingIn = 8 | 16 | 24
+export const STUD_SPACINGS_IN: readonly StudSpacingIn[] = [8, 16, 24]
+
 /**
  * useConfigStore — the central, typed home for *behavioural* configuration:
  * the knobs that change how processes and actions work (wall tracing, corner
@@ -124,8 +128,9 @@ export interface AppConfig {
   mfSuitesPerFloor: number
 
   // ── Framing ─────────────────────────────────────────────────────────────────
-  /** Global stud spacing, on-centre (inches). */
-  studSpacingIn: 16 | 24
+  /** Global stud spacing, on-centre (inches). 16 is the norm, 24 is rare,
+   *  8 is for the walls that call for it. A wall can carry its own. */
+  studSpacingIn: StudSpacingIn
   /** Default dimensional-lumber size (wall depth) for framed walls. */
   defaultStudSize: '2x4' | '2x6'
   /** Corner framing style: three-stud (standard) or California/two-stud. */

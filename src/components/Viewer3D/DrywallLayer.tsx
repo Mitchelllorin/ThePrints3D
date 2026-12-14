@@ -19,6 +19,9 @@ import { wallMayTakeEnvelope, boardSpec, finishesVisible, renderWallThicknessM, 
 import { outwardTest, perimeterTest } from '../../services/wallFacing'
 import { XRAY_OPACITY } from './editHelpers'
 import { modelWalls } from '../../services/modelWalls'
+import { wallShown } from '../../services/suiteLayers'
+import { useSuiteLayers } from './useSuiteLayers'
+import { useHeavyModel, useMergedDisplay } from './useMergedDisplay'
 import type { ParsedWall, PlacedObject } from '../../types'
 
 
@@ -38,9 +41,11 @@ interface WallBoardProps {
   /** Which board product — named `boardType` because `board` is already the
    *  built geometry group inside this component. */
   boardType: BoardSpec
+  /** Big model: draw this wall's board as one piece. See mergeForDisplay. */
+  merge: boolean
 }
 
-function WallBoard({ wall, pixelToWorld, scaleMmPerPx, wallHeight, orientation, openings, storeyHeight, bothSides, inward, boardType }: WallBoardProps) {
+function WallBoard({ wall, pixelToWorld, scaleMmPerPx, wallHeight, orientation, openings, storeyHeight, bothSides, inward, boardType, merge }: WallBoardProps) {
   const p1 = pixelToWorld(wall.x1, wall.y1)
   const p2 = pixelToWorld(wall.x2, wall.y2)
   const dx = p2.x - p1.x
@@ -72,13 +77,14 @@ function WallBoard({ wall, pixelToWorld, scaleMmPerPx, wallHeight, orientation, 
   useEffect(() => () => {
     board.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose() } })
   }, [board])
+  const display = useMergedDisplay(board, merge)
 
   if (length < 0.05 || isMasonry) return null
   // Upper-floor boards stand on the floor below — same lift as the framing they
   // clad (LiveWallsLayer), so 2nd-floor walls get their sheeting up where the
   // studs actually are instead of dropping to the ground floor.
   const baseY = (wall.level ?? 0) * storeyHeight
-  return <primitive object={board} position={[cx, baseY, cz]} rotation={[0, -angle, 0]} />
+  return <primitive object={display} position={[cx, baseY, cz]} rotation={[0, -angle, 0]} />
 }
 
 export default function DrywallLayer() {
@@ -87,6 +93,7 @@ export default function DrywallLayer() {
   const placedObjects = useAppStore((s) => s.placedObjects)
   const wizardInputs = useAppStore((s) => s.wizardInputs)
   const visible = useUISettingsStore((s) => s.drywallVisible)
+  const suiteLayers = useSuiteLayers()
   const orientation = useUISettingsStore((s) => s.drywallOrientation)
   const finishTiming = useUISettingsStore((s) => s.finishTiming)
   const finishesApplied = useUISettingsStore((s) => s.finishesApplied)
@@ -100,6 +107,7 @@ export default function DrywallLayer() {
 
   const groupRef = useRef<THREE.Group>(null)
   useExplodeChildren(groupRef, 'walls')
+  const heavy = useHeavyModel()
 
   const wallHeight = useSceneConfig(wizardInputs).wallHeightM
   // Storey-to-storey rise so level-1 boards stand on the 2nd-floor deck, etc.
@@ -231,6 +239,8 @@ export default function DrywallLayer() {
       {userWalls.map(({ wall, scaleMmPerPx }, i) => {
         // Exterior walls are boarded on the inside ONLY: the outside face takes
         // sheathing, housewrap and cladding. Interior partitions get both faces.
+        // A party wall or a suite's own wall laid out of the view takes its board with it.
+        if (!wallShown(wall, suiteLayers)) return null
         const exterior = isExteriorWall(wall)
         return (
           <WallBoard
@@ -247,6 +257,7 @@ export default function DrywallLayer() {
             /* A wall's OWN board wins over the building-wide default — the wall
                behind a tub is a tile backer even when the house is gypsum. */
             boardType={wall.boardKind ? boardSpec(wall.boardKind as BoardKind) : boardType}
+            merge={heavy}
           />
         )
       })}

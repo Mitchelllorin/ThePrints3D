@@ -59,6 +59,19 @@ describe('reading a parkade from a description', () => {
     expect(s.podium).toBe(true)
     expect(s.unclear).toEqual([])
   })
+  it('reads a parkade named with no count as one level', () => {
+    for (const t of ['four storey apartment building with a parkade', 'four storey apartment over underground parking', 'four storey apartment with a parking garage']) {
+      const s = parseDescription(t)
+      expect(s.podium, t).toBe(true)
+      expect(s.parkadeLevels, t).toBe(1)
+      expect(apartmentPlanFor(s).belowGrade, t).toBe(1)
+    }
+  })
+  it('reads "no parkade" as a podium question still open and nothing below grade', () => {
+    const s = parseDescription('four storey apartment building with no parkade')
+    expect(s.parkadeLevels).toBe(0)
+    expect(apartmentPlanFor(s).belowGrade).toBe(0)
+  })
   it('reads levels of underground parking in words', () => {
     const s = parseDescription('six storey condo over three levels of underground parking')
     expect(s.aptStoreys).toBe(6)
@@ -71,7 +84,9 @@ describe('reading a parkade from a description', () => {
   })
   it('asks how many, and carries the answer into the plan', () => {
     let s = parseDescription('four storey apartment over a concrete podium with 8 suites a floor')
-    expect(summarize(s).find((i) => i.key === 'parkade')?.filled).toBe(true)
+    // Asked, not filled with "none": a podium left with no parkade question
+    // meant asking for a parkade never drew one.
+    expect(summarize(s).find((i) => i.key === 'parkade')?.filled).toBe(false)
     expect(questionFor(s, 'parkade')?.options?.map((o) => o.value)).toEqual(['0', '1', '2', '3'])
     s = answerQuestion(s, 'parkade', '3')
     expect(apartmentPlanFor(s).belowGrade).toBe(3)

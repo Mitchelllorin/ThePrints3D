@@ -85,6 +85,10 @@ export interface ParsedWall {
   roleByHand?: boolean
   /** The stud size was picked by hand: it does not follow the role. */
   sizeByHand?: boolean
+  /** Stud spacing on centre for THIS wall, in inches (8, 16 or 24). Unset
+   *  follows the job's spacing in Settings. Some walls call for 8" o.c. —
+   *  a shear wall, a wall under a heavy load — while the rest stay at 16. */
+  studSpacingIn?: number
   /**
    * A facet of a CURVED WALL rather than a straight run. The next facet carries
    * on round the arc instead of arriving at right angles, so it frames as a

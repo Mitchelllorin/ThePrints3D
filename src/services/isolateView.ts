@@ -214,6 +214,17 @@ function median(xs: number[]): number {
  * The four sides follow the print, so a print turned on the ground still gets a
  * box that sits square on its rooms.
  */
+/**
+ * How far under the wall top a floor or room is cut. THE CEILING HID THE SUITES:
+ * the cut used to stop 5 cm OVER the wall top, and a ceiling board hangs just
+ * under it (wall top less 1/2" or 5/8"), so isolating a floor of a described
+ * apartment put a white lid over every suite and you never saw the layout. A
+ * plan is a cut below the ceiling, so this one is too: under any board, two
+ * layers of 5/8" for a rated ceiling included. The walls lose their top 5 cm,
+ * the same as walls cut on a floor plan.
+ */
+export const CUT_UNDER_CEILING = 0.05
+
 export interface SectionCut {
   planes: Array<[number, number, number, number]>
   /** The same space as a world box, for framing the camera. */
@@ -244,7 +255,7 @@ export function roomCut(
   }
   const [bottom, top] = storeySpan(level, s)
   const lo = bottom - floorDepthM
-  const hi = top + 0.05
+  const hi = top - CUT_UNDER_CEILING
   planes.push([0, 1, 0, -lo])   // keep above the deck's underside
   planes.push([0, -1, 0, hi])   // keep below just over the ceiling
   const xs = c.map((p) => p.x), zs = c.map((p) => p.z)
@@ -260,14 +271,14 @@ export function roomCut(
  * doors and windows, balconies and the trades stayed up over a floor you had
  * isolated. Two horizontal cuts catch every one of them at once, the way a plan
  * is a cut through the building: from the underside of this floor's deck to
- * just over its ceiling. The deck of the floor above sits above that, so you
+ * just under its ceiling board (CUT_UNDER_CEILING). The deck of the floor above sits above that, so you
  * look down into the rooms. The lowest floor keeps everything under it (slab,
  * footings, the print on the ground): nothing is in the way down there.
  */
 export function floorCut(level: number, s: Storeys, floorAssemblyM: number, lowest: boolean): SectionCut {
   const [bottom, top] = storeySpan(level, s)
   const lo = bottom - floorAssemblyM - 0.02
-  const hi = top + 0.05
+  const hi = top - CUT_UNDER_CEILING
   const planes: Array<[number, number, number, number]> = [[0, -1, 0, hi]]
   if (!lowest) planes.push([0, 1, 0, -lo])
   return { planes, box: { min: [-Infinity, lowest ? -Infinity : lo, -Infinity], max: [Infinity, hi, Infinity] } }

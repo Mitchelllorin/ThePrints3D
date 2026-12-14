@@ -56,13 +56,18 @@ export type SelectionGranularity =
  * Exterior walls carry the roof and the insulation; interior walls mostly divide
  * space. They are not the same stick of wood, so one global default cannot serve
  * both — and 2x6 everywhere framed every interior wall too thick, which throws
- * the whole model out of scale. Exterior defaults to 2x8, interior to 2x4.
+ * the whole model out of scale.
+ *
+ * Mitchell's defaults for multi-family work (13 Dec 2026): exterior 2x8, a
+ * plumbing wall 2x6 (it carries the drains and vents), everything else 2x4.
  *
  * A default only, in both directions: pick a size by hand and it sticks (see
  * `wallTypeChosen`).
  */
 export function defaultWallTypeForRole(role: string): string {
-  return role === 'exterior-bearing' ? 'wood-2x8' : 'wood-2x4'
+  if (role === 'exterior-bearing') return 'wood-2x8'
+  if (role === 'interior-plumbing') return 'wood-2x6'
+  return 'wood-2x4'
 }
 
 /** Picker framing key → engine WallType. Masonry (CMU) maps to a non-framed
@@ -71,8 +76,13 @@ export const FRAMING_TO_WALLTYPE: Record<string, WallType> = {
   'wood-2x4': 'stud-2x4',
   'wood-2x6': 'stud-2x6',
   'wood-2x8': 'stud-2x8',
+  'wood-2x10': 'stud-2x10',
+  'wood-2x12': 'stud-2x12',
+  'steel-1-5-8': 'partition-thin',
+  'steel-2-1-2': 'stud-2x4',
   'steel-3-5-8': 'stud-2x4',
   'steel-6': 'stud-2x6',
+  'steel-8': 'stud-2x8',
   'cmu': 'masonry-thick',
   'concrete': 'masonry-thick',
 }

@@ -17,7 +17,8 @@
  */
 import { DRAWN_MARGIN_MM, type DrawnProjectSpec, type FloorChoice } from '../drawnProject'
 import { planHouse, type HouseLayout } from './housePlan'
-import { planApartment, type ApartmentLayout } from './apartmentPlan'
+import { planApartment, aptShapeOf, type ApartmentLayout } from './apartmentPlan'
+import { HOUSE_STYLES, applyHouseStyle, houseStyle, removeHouseStyle, type HouseStyleId } from './houseStyles'
 import {
   parseDescription,
   type DescribeSpec,
@@ -28,6 +29,7 @@ import {
   type SteelWidth,
   type WallRef,
 } from './parseDescription'
+import { getMember, getWallType } from '../../data/members'
 
 const MM_PER_FT = 304.8
 const MM_PER_IN = 25.4
@@ -154,8 +156,9 @@ function roofComplete(spec: DescribeSpec): boolean {
 export function summarize(spec: DescribeSpec): SummaryItem[] {
   const metric = looksMetric(spec)
   const items: SummaryItem[] = []
-  if (isApartment(spec)) return summarizeApartment(spec)
+  if (isApartment(spec)) return [...styleItem(spec, false), ...summarizeApartment(spec)]
   const house = isHouse(spec)
+  items.push(...styleItem(spec, house))
   if (house) {
     items.push({ key: 'storeys', step: 'house', text: spec.storeys ? `${spec.storeys === 2 ? 'Two' : 'One'} storey` : 'Storeys', filled: !!spec.storeys })
     items.push({
@@ -176,6 +179,12 @@ export function summarize(spec: DescribeSpec): SummaryItem[] {
   if (!house) {
     const n = storeysOf(spec)
     if (n > 1) items.push({ key: 'bldg-storeys', step: 'building', text: `${n} storeys`, filled: true })
+    // Three storeys and up, and not a shop or a barn: suites, or open floors?
+    // Asked before the footprint, because suites lay the footprint out.
+    const t = spec.buildingType ?? ''
+    if (n >= 3 && t !== 'apartment' && !OUTBUILDING.test(t) && !SHED.test(t)) {
+      items.push({ key: 'bldg-use', step: 'building', text: spec.bldgUse === 'open' ? 'Open floors, no suites' : "What's inside", filled: spec.bldgUse === 'open' })
+    }
   }
   if (spec.shape) {
     items.push({
@@ -221,6 +230,17 @@ export function summarize(spec: DescribeSpec): SummaryItem[] {
 }
 
 /**
+ * The house style, first on the list: what the template built, tap to pick
+ * another or none. Shown on a house even with no style named, so a style can
+ * be picked from the summary; never asked, so it holds nothing up.
+ */
+function styleItem(spec: DescribeSpec, house: boolean): SummaryItem[] {
+  const s = houseStyle(spec.style)
+  if (!s && !house) return []
+  return [{ key: 'style', step: 'house', text: s ? `${s.label} template` : 'No house style', filled: true }]
+}
+
+/**
  * A multi-family building's items. The footprint comes from the suites and the
  * floors from the podium, so neither is asked; what is asked is the building.
  */
@@ -231,15 +251,18 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
     { key: 'apt-storeys', step: 'building', text: spec.aptStoreys ? `${spec.aptStoreys} wood storey${spec.aptStoreys > 1 ? 's' : ''}` : 'Storeys', filled: !!spec.aptStoreys },
     { key: 'podium', step: 'building', text: spec.podium === undefined ? 'Podium' : spec.podium ? 'Over a concrete podium' : 'No podium', filled: spec.podium !== undefined },
   ]
-  // Below the podium: the parkade levels under grade. Asked only over a podium,
-  // and filled from the start (none) so a building that was ready stays ready.
+  // Below the podium: the parkade levels under grade. Asked once the podium is
+  // settled, so a podium building is never left without its parkade question.
   if (spec.podium !== false) {
     const n = spec.parkadeLevels ?? 0
-    items.push({ key: 'parkade', step: 'building', text: n ? `${n} parkade level${n > 1 ? 's' : ''} below grade` : 'No parkade below grade', filled: true })
+    items.push({ key: 'parkade', step: 'building', text: spec.parkadeLevels === undefined ? 'Parkade levels' : n ? `${n} parkade level${n > 1 ? 's' : ''} below grade` : 'No parkade below grade', filled: spec.parkadeLevels !== undefined || spec.podium === undefined })
   }
   items.push(
     { key: 'suites', step: 'building', text: per ? `${per} suites a floor` : 'Suites a floor', filled: !!per },
   )
+  // The shape is laid out, not drawn: a bar, or wings round a core.
+  const shape = aptShapeOf(spec.shape)
+  items.push({ key: 'apt-shape', step: 'building', text: shape ? `${shape}-shaped, wings round a core` : 'Straight, one corridor', filled: true })
   items.push({
     key: 'walls', step: 'walls',
     text: spec.wallHeightMm ? `Walls ${lengthText(spec.wallHeightMm, metric)}` : 'Wall height',
@@ -276,7 +299,8 @@ export function storeysOf(spec: DescribeSpec): number {
 
 /** Apartments, condos, a podium, suites: the multi-family questions. */
 export function isApartment(spec: DescribeSpec): boolean {
-  if (spec.shape) return false
+  // An L, U or T is laid out as wings round a core; any other shape is drawn by hand.
+  if (spec.shape && !aptShapeOf(spec.shape)) return false
   return spec.buildingType === 'apartment' || spec.aptStoreys !== undefined || spec.podium !== undefined
     || spec.suitesPerFloor !== undefined || spec.suitesTotal !== undefined
 }
@@ -295,7 +319,8 @@ export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
     parkadeLevels: spec.podium === false ? 0 : spec.parkadeLevels ?? 0,
     suitesPerFloor: suitesPerFloorOf(spec) ?? 8,
     suiteRooms: spec.layout !== 'shell',
-    shellThicknessMm: (spec.studSize === '2x4' ? 3.5 : spec.studSize === '2x8' ? 7.25 : 5.5) * MM_PER_IN,
+    shellThicknessMm: wallDepthMm(spec),
+    shape: aptShapeOf(spec.shape),
   })
 }
 
@@ -320,7 +345,7 @@ export function housePlanFor(spec: DescribeSpec): HouseLayout {
     garageCars: spec.garage?.cars ?? 0,
     garageSide: spec.garage?.side ?? 'left',
     footprint: spec.footprint,
-    shellThicknessMm: (spec.material === 'steel' ? 3.625 : spec.studSize === '2x4' ? 3.5 : spec.studSize === '2x8' ? 7.25 : 5.5) * MM_PER_IN,
+    shellThicknessMm: wallDepthMm(spec),
   })
 }
 
@@ -345,6 +370,19 @@ const WALL_OPTIONS: DescribeOption[] = [
 /** The question that fills — or edits — one item. */
 export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion | null {
   const metric = looksMetric(spec)
+  if (key === 'style') {
+    const s = houseStyle(spec.style)
+    return {
+      id: 'style', step: 'house', kind: 'choice',
+      prompt: 'Which house style?',
+      because: s
+        ? `${s.label}: ${s.frame}.${s.notDrawn ? ` Not drawn: ${s.notDrawn}.` : ''} Anything you said yourself stays as you said it.`
+        : 'A style fills in the storeys, roof, pitch and wall height a framer would expect. Anything you said yourself stays as you said it.',
+      options: [...HOUSE_STYLES.map((h) => ({ value: h.id, label: h.label })), { value: 'none', label: 'No style' }],
+      suggested: 'none',
+      current: spec.style ?? 'none',
+    }
+  }
   if (key === 'apt-storeys') {
     return {
       id: 'apt-storeys', step: 'building', kind: 'choice',
@@ -381,8 +419,8 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       prompt: 'How many parkade levels below grade, under the podium?',
       because: 'Each one is cast concrete walls round a slab, with the exit stairs and the elevator carried down to the lowest. They show as P1 to P3 on the floor bar.',
       options: [{ value: '0', label: 'None' }, { value: '1', label: '1 (P1)' }, { value: '2', label: '2 (P1, P2)' }, { value: '3', label: '3 (P1 to P3)' }],
-      suggested: '0',
-      current: String(spec.parkadeLevels ?? 0),
+      suggested: '1',
+      current: spec.parkadeLevels === undefined ? undefined : String(spec.parkadeLevels),
     }
   }
   if (key === 'suites') {
@@ -393,6 +431,26 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       options: ['4', '6', '8', '10', '12', '16'].map((v) => ({ value: v, label: v })),
       suggested: '8',
       current: suitesPerFloorOf(spec) ? String(suitesPerFloorOf(spec)) : undefined,
+    }
+  }
+  if (key === 'bldg-use') {
+    return {
+      id: 'bldg-use', step: 'building', kind: 'choice',
+      prompt: "What's on each floor?",
+      because: 'Suites lays out a corridor with suites either side, exit stairs and an elevator on every floor. Open floors stands the outside walls only.',
+      options: [{ value: 'suites', label: 'Suites (apartments)' }, { value: 'open', label: 'Open floors' }],
+      suggested: 'suites',
+      current: spec.bldgUse,
+    }
+  }
+  if (key === 'apt-shape') {
+    return {
+      id: 'apt-shape', step: 'building', kind: 'choice',
+      prompt: 'What shape is the building?',
+      because: 'A straight bar has one corridor down the middle. An L, U or T is wings of suites round a core with the lobby and elevator, an exit stair at the end of every wing.',
+      options: [{ value: 'bar', label: 'Straight' }, { value: 'L', label: 'L' }, { value: 'U', label: 'U' }, { value: 'T', label: 'T' }],
+      suggested: 'bar',
+      current: aptShapeOf(spec.shape) ?? 'bar',
     }
   }
   if (key === 'layout' && isApartment(spec)) {
@@ -504,28 +562,32 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
         prompt: 'Which steel stud?',
         because: 'The stud width sets the wall thickness.',
         options: [
-          { value: '3-5/8', label: '3-5/8"' }, { value: '6', label: '6"' },
-          { value: '1-5/8', label: '1-5/8"' }, { value: '8', label: '8"' },
+          { value: '3-5/8', label: '3-5/8"' }, { value: '6', label: '6"' }, { value: '8', label: '8"' },
+          { value: '2-1/2', label: '2-1/2"' }, { value: '1-5/8', label: '1-5/8"' },
         ],
-        suggested: '3-5/8',
+        suggested: isApartment(spec) ? '6' : '3-5/8',
       }
     }
     if ((spec.studSize || spec.material === 'steel') && !spec.studSpacingIn) {
       return {
         id: 'framing-spacing', step: 'framing', kind: 'choice',
-        prompt: 'Studs at 16 or 24?',
+        prompt: 'Stud spacing?',
         because: 'Sets the stud count and where the sheathing breaks.',
-        options: [{ value: '16', label: '16" OC' }, { value: '24', label: '24" OC' }],
+        options: [{ value: '16', label: '16" OC' }, { value: '24', label: '24" OC' }, { value: '8', label: '8" OC' }],
         suggested: '16',
       }
     }
     if (spec.material !== 'steel' && !spec.studSize && spec.studSpacingIn) {
       return {
         id: 'framing-size', step: 'framing', kind: 'choice',
-        prompt: '2x4 or 2x6 walls?',
+        prompt: 'What size are the outside walls?',
         because: 'Sets the wall thickness and the plates.',
-        options: [{ value: '2x4', label: '2x4' }, { value: '2x6', label: '2x6' }, { value: '2x8', label: '2x8' }],
-        suggested: spec.buildingType && OUTBUILDING.test(spec.buildingType) ? '2x6' : '2x4',
+        options: [
+          { value: '2x4', label: '2x4' }, { value: '2x6', label: '2x6' }, { value: '2x8', label: '2x8' },
+          { value: '2x10', label: '2x10' }, { value: '2x12', label: '2x12' },
+        ],
+        // Multi-family exteriors are usually 2x8.
+        suggested: isApartment(spec) ? '2x8' : spec.buildingType && OUTBUILDING.test(spec.buildingType) ? '2x6' : '2x4',
       }
     }
     return {
@@ -534,9 +596,11 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       because: 'Sets the wall thickness, the stud count and the cut list.',
       options: [
         { value: '2x4@16', label: '2x4 @ 16' }, { value: '2x6@16', label: '2x6 @ 16' },
-        { value: '2x6@24', label: '2x6 @ 24' }, { value: 'steel3-5/8@16', label: 'Steel 3-5/8 @ 16' },
+        { value: '2x8@16', label: '2x8 @ 16' }, { value: '2x6@24', label: '2x6 @ 24' },
+        { value: 'steel3-5/8@16', label: 'Steel 3-5/8 @ 16' }, { value: 'steel6@16', label: 'Steel 6 @ 16' },
       ],
-      suggested: '2x6@16',
+      // Multi-family exteriors are usually 2x8.
+      suggested: isApartment(spec) ? '2x8@16' : '2x6@16',
       current: framingComplete(spec) ? framingValue(spec) : undefined,
     }
   }
@@ -641,6 +705,22 @@ export function remainingCount(spec: DescribeSpec): number {
  * the description.
  */
 export function answerQuestion(spec: DescribeSpec, id: string, value: string): DescribeSpec {
+  if (id === 'style') {
+    const v = value.trim()
+    const bare = removeHouseStyle(spec)
+    if (v === 'none' || !houseStyle(v as HouseStyleId)) return bare
+    return applyHouseStyle(bare, v as HouseStyleId)
+  }
+  const next = answerOne(spec, id, value)
+  // An answer overrules the style: what the user set is theirs now, so a
+  // change of style later leaves it alone.
+  if (next.styleFilled) {
+    next.styleFilled = next.styleFilled.filter((k) => next[k] === spec[k])
+  }
+  return next
+}
+
+function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec {
   const next: DescribeSpec = { ...spec, openings: spec.openings.map((o) => ({ ...o })), unclear: [...spec.unclear] }
   const v = value.trim()
   switch (id) {
@@ -658,15 +738,15 @@ export function answerQuestion(spec: DescribeSpec, id: string, value: string): D
       return next
     }
     case 'framing': {
-      const m = /^(2x[468]|steel([\d/-]+))@(16|24)$/.exec(v)
+      const m = /^(2x(?:4|6|8|10|12)|steel([\d/-]+))@(8|16|24)$/.exec(v)
       if (!m) return next
       if (m[2]) { next.material = 'steel'; next.steelWidth = m[2] as SteelWidth; delete next.studSize }
       else { next.material = 'wood'; next.studSize = m[1] as DescribeSpec['studSize']; delete next.steelWidth }
-      next.studSpacingIn = +m[3] as 16 | 24
+      next.studSpacingIn = +m[3] as 8 | 16 | 24
       return next
     }
     case 'framing-steel': next.steelWidth = v as SteelWidth; return next
-    case 'framing-spacing': next.studSpacingIn = (+v === 24 ? 24 : 16); return next
+    case 'framing-spacing': next.studSpacingIn = (+v === 24 ? 24 : +v === 8 ? 8 : 16); return next
     case 'framing-size': next.studSize = v as DescribeSpec['studSize']; next.material = 'wood'; return next
     case 'floor': next.floor = v as FloorType; if (v !== 'joists') delete next.joistSize; return next
     case 'roof': next.roofType = v as RoofType; return next
@@ -684,7 +764,7 @@ export function answerQuestion(spec: DescribeSpec, id: string, value: string): D
     case 'podium': next.podium = v === 'yes'; if (!next.podium) delete next.parkadeLevels; return next
     case 'parkade': {
       const n = +v
-      if (n === 0) delete next.parkadeLevels
+      if (n === 0) next.parkadeLevels = 0
       else if (n >= 1 && n <= 3) { next.parkadeLevels = n; next.podium = true }
       return next
     }
@@ -695,6 +775,23 @@ export function answerQuestion(spec: DescribeSpec, id: string, value: string): D
         // A multi-family building drawn by hand keeps its count here instead.
         if (next.aptStoreys !== undefined) next.aptStoreys = n
       }
+      return next
+    }
+    case 'bldg-use': {
+      if (v === 'open') { next.bldgUse = 'open'; return next }
+      if (v !== 'suites') return next
+      // Suites: the multi-family questions from here, the storeys carried over.
+      next.buildingType = 'apartment'
+      next.aptStoreys = Math.max(1, Math.min(6, storeysOf(spec)))
+      delete next.buildingStoreys
+      delete next.bldgUse
+      if (next.shape && aptShapeOf(next.shape)) delete next.outlineByHand
+      return next
+    }
+    case 'apt-shape': {
+      delete next.outlineByHand
+      if (v === 'L' || v === 'U' || v === 'T') next.shape = `${v.toLowerCase()} shaped`
+      else delete next.shape
       return next
     }
     case 'suites': { const n = +v; if (n >= 2 && n <= 40) { next.suitesPerFloor = n; delete next.suitesTotal } return next }
@@ -740,7 +837,7 @@ export interface DescribeBuild {
   drawn: DrawnProjectSpec
   config: {
     ceilingHeightM?: number
-    studSpacingIn?: 16 | 24
+    studSpacingIn?: 8 | 16 | 24
     defaultStudSize?: '2x4' | '2x6'
     framingMaterial?: 'wood' | 'steel'
     steelWidth?: SteelWidth
@@ -780,9 +877,15 @@ const STANDARD: Record<OpeningKind, { type: 'door' | 'window'; subtype: string; 
   window: { type: 'window', subtype: 'Single-hung', w: 1200, h: 1200 },
 }
 
+/** The outside walls' real stud depth, mm, off the member catalogue. */
+function wallDepthMm(spec: DescribeSpec): number {
+  const t = getWallType(wallTypeKey(spec))
+  return (getMember(t?.studMemberId ?? 'sawn-2x6')?.depthIn ?? 5.5) * MM_PER_IN
+}
+
 function wallTypeKey(spec: DescribeSpec): string {
   if (spec.material === 'steel') {
-    return { '1-5/8': 'steel-1-5-8', '3-5/8': 'steel-3-5-8', '6': 'steel-6', '8': 'steel-8' }[spec.steelWidth ?? '3-5/8']
+    return { '1-5/8': 'steel-1-5-8', '2-1/2': 'steel-2-1-2', '3-5/8': 'steel-3-5-8', '6': 'steel-6', '8': 'steel-8' }[spec.steelWidth ?? '3-5/8']
   }
   return `wood-${spec.studSize ?? '2x6'}`
 }
@@ -807,8 +910,9 @@ export function toBuild(spec: DescribeSpec): DescribeBuild {
   const fp = spec.footprint ?? { widthMm: 24 * FT, depthMm: 30 * FT }
   const drawOutline = !!spec.shape || !spec.footprint
   const floorMap: Record<FloorType, FloorChoice> = { slab: 'slab', joists: 'joists', 'i-joist': 'joists', skids: 'skids', none: 'none' }
-  const name = spec.buildingType
-    ? `${titleCase(spec.buildingType)} ${spec.footprint ? footprintText(spec.footprint, looksMetric(spec)) : ''}`.trim()
+  const kindName = houseStyle(spec.style)?.label ?? (spec.buildingType ? titleCase(spec.buildingType) : undefined)
+  const name = kindName
+    ? `${kindName} ${spec.footprint ? footprintText(spec.footprint, looksMetric(spec)) : ''}`.trim()
     : 'New project'
 
   // The sheet to draw on: never smaller than the plain Draw it sheet (40 x 30),
@@ -883,7 +987,8 @@ function toHouseBuild(spec: DescribeSpec): DescribeBuild {
   const floorMap: Record<FloorType, FloorChoice> = { slab: 'slab', joists: 'joists', 'i-joist': 'joists', skids: 'skids', none: 'none' }
   const storeys = spec.storeys ?? 1
   const metric = looksMetric(spec)
-  const name = `${titleCase(spec.buildingType && HOUSE.test(spec.buildingType) ? spec.buildingType : 'house')} ${footprintText({ widthMm: full.widthMm, depthMm: full.depthMm }, metric)}`
+  const kind = houseStyle(spec.style)?.label ?? titleCase(spec.buildingType && HOUSE.test(spec.buildingType) ? spec.buildingType : 'house')
+  const name = `${kind} ${footprintText({ widthMm: full.widthMm, depthMm: full.depthMm }, metric)}`
   const drawn: DrawnProjectSpec = {
     widthMm: full.widthMm, depthMm: full.depthMm,
     wings: full.garage ? [full.garage] : undefined,
@@ -915,9 +1020,12 @@ function toApartmentBuild(spec: DescribeSpec): DescribeBuild {
   const plan = apartmentPlanFor(spec)
   const metric = looksMetric(spec)
   const wood = wallTypeKey(spec)
-  const name = `Apartment ${footprintText({ widthMm: plan.widthMm, depthMm: plan.depthMm }, metric)}`
+  const shape = aptShapeOf(spec.shape)
+  const name = `Apartment ${shape ? `${shape}-shaped ` : ''}${footprintText({ widthMm: plan.widthMm, depthMm: plan.depthMm }, metric)}`
+  const main = plan.boxes?.[0] ?? { widthMm: plan.widthMm, depthMm: plan.depthMm }
   const drawn: DrawnProjectSpec = {
-    widthMm: plan.widthMm, depthMm: plan.depthMm,
+    widthMm: main.widthMm, depthMm: main.depthMm,
+    ...(plan.boxes && plan.boxes.length > 1 ? { wings: plan.boxes.slice(1) } : {}),
     wallTypeKey: spec.podium === false ? wood : 'concrete',
     floor: 'slab',
     name,

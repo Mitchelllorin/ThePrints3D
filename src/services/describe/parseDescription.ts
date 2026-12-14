@@ -32,6 +32,8 @@
  * Pure and side-effect free — the UI hands it a string and renders the result.
  */
 
+import { STYLE_RE, applyHouseStyle, isTallStyle, styleOfMatch, type HouseStyle, type HouseStyleId } from './houseStyles'
+
 const MM_PER_FT = 304.8
 const MM_PER_IN = 25.4
 
@@ -58,7 +60,7 @@ export interface DescribedOpening {
 
 export type RoofType = 'gable' | 'hip' | 'shed' | 'flat' | 'gambrel' | 'saltbox' | 'truss'
 export type FloorType = 'slab' | 'joists' | 'i-joist' | 'skids' | 'none'
-export type SteelWidth = '1-5/8' | '3-5/8' | '6' | '8'
+export type SteelWidth = '1-5/8' | '2-1/2' | '3-5/8' | '6' | '8'
 
 export interface DescribeSpec {
   /** Outside face to outside face. First number is the front wall. */
@@ -79,13 +81,19 @@ export interface DescribeSpec {
    * storeys, each on its own deck.
    */
   buildingStoreys?: number
+  /**
+   * A building of three storeys or more that is not a house: 'open' when the
+   * user said its floors stay open (no suites). Asked, because "4 storey
+   * building" on a job site nearly always means suites.
+   */
+  bldgUse?: 'open'
   wallHeightMm?: number
   material?: 'wood' | 'steel'
   /** Dimensional lumber stud size. */
-  studSize?: '2x4' | '2x6' | '2x8'
+  studSize?: '2x4' | '2x6' | '2x8' | '2x10' | '2x12'
   steelWidth?: SteelWidth
-  /** Wall stud spacing. The wall framer builds 16 or 24 only. */
-  studSpacingIn?: 16 | 24
+  /** Wall stud spacing: 16 is the norm, 24 is rare, 8 for walls that call for it. */
+  studSpacingIn?: 8 | 16 | 24
   roofType?: RoofType
   /** Rise per 12 of run. */
   pitch?: number
@@ -121,6 +129,13 @@ export interface DescribeSpec {
   suitesPerFloor?: number
   /** Multi-family: suites in all ("32 units"), when said instead of per floor. */
   suitesTotal?: number
+  /**
+   * A house style named ("Tudor", "rancher", "brownstone"): its template filled
+   * whatever the words left blank (services/describe/houseStyles).
+   */
+  style?: HouseStyleId
+  /** The fields the style's template filled, so changing the style takes back only those. */
+  styleFilled?: Array<'buildingType' | 'storeys' | 'buildingStoreys' | 'aptStoreys' | 'bldgUse' | 'roofType' | 'pitch' | 'wallHeightMm' | 'floor' | 'footprint' | 'garage'>
   /** Words that carry meaning we could not place. Shown, never guessed at. */
   unclear: string[]
 }
@@ -374,9 +389,22 @@ export function parseDescription(raw: string): DescribeSpec {
   // it as "the roof is a gable" would be a guess about something else entirely.
   r.take(/\b(?:on\s+)?(?:the\s+)?gable\s+ends?\b/, (m) => { note(m[0].replace(/^(on\s+)?(the\s+)?/, '')); })
 
+  // ── 0a. A house style by name ("Tudor", "Cape Cod", "brownstone"). Read
+  // first so its words are not split up by anything after; its template is
+  // applied at the end, filling only what the rest of the words left blank. ──
+  let style: HouseStyle | undefined
+  r.take(STYLE_RE, (m) => {
+    const s = styleOfMatch(m)
+    if (!s) return false
+    if (style && style.id !== s.id) { note(`${m[0]} (one style at a time; kept ${style.label})`); return }
+    style = s
+  })
+  /** A style that is laid out as a house, so "with a garage" is the house's garage. */
+  const houseStyle = !!style && !isTallStyle(style.id)
+
   // ── 0b. A multi-family building: before the house rules, which stop at two
   // storeys, and before openings, so "suite entry doors" is not read as one. ──
-  const APT_RE = /\b(?:apartments?|condos?|condominiums?|multi\s*-?\s*family|multi\s*-?\s*res(?:idential)?|rental\s+building|walk\s*-?\s*up|mid\s*-?\s*rise|(?:four|six|eight)plex|suites?|units?\s+(?:a|per)\s+(?:floor|storey|level)|podium|parkade)\b/
+  const APT_RE = /\b(?:apartments?|condos?|condominiums?|multi\s*-?\s*family|multi\s*-?\s*res(?:idential)?|rental\s+building|walk\s*-?\s*up|mid\s*-?\s*rise|(?:four|six|eight)plex|suites?|units?\s+(?:a|per)\s+(?:floor|storey|level)|\d{1,3}\s+(?:rental\s+)?units?|podium|parkade)\b/
   if (APT_RE.test(text)) {
     spec.buildingType = spec.buildingType ?? 'apartment'
     r.take(/\b(?:apartments?|condos?|condominiums?|multi\s*-?\s*family|multi\s*-?\s*res(?:idential)?|rental\s+building|walk\s*-?\s*up|mid\s*-?\s*rise)(?:\s+(?:building|block))?\b/, () => { spec.buildingType = 'apartment' })
@@ -402,8 +430,12 @@ export function parseDescription(raw: string): DescribeSpec {
       if (n < 1 || n > 7) { note(`${m[0]} (six wood storeys at most)`); return }
       spec.aptStoreys = n
     })
-    r.take(/\b(?:no|without\s+an?)\s+(?:concrete\s+)?(?:podium|parkade|underground\s+parking)\b/, () => { spec.podium = false })
-    r.take(/\b(?:(?:on|over|above)\s+)?(?:an?\s+|the\s+)?(?:concrete\s+)?(?:podium|parkade|underground\s+parking|parking\s+garage|concrete\s+base)\b/, () => { spec.podium = true })
+    r.take(/\b(?:no|without\s+an?)\s+(?:parkade|underground\s+parking|parking\s+garage)\b/, () => { spec.parkadeLevels = 0 })
+    r.take(/\b(?:no|without\s+an?)\s+(?:concrete\s+)?podium\b/, () => { spec.podium = false })
+    // A parkade named with no count is one level below grade: asking for a
+    // parkade and getting none drew nothing under the podium.
+    r.take(/\b(?:(?:on|over|above)\s+)?(?:an?\s+|the\s+)?(?:concrete\s+)?(?:parkade|underground\s+(?:parking|garage)|parking\s+garage)\b/, () => { spec.podium = true; spec.parkadeLevels = spec.parkadeLevels ?? 1 })
+    r.take(/\b(?:(?:on|over|above)\s+)?(?:an?\s+|the\s+)?(?:concrete\s+)?(?:podium|concrete\s+base)\b/, () => { spec.podium = true })
     r.take(/\b(\d{1,2})\s+(?:suites?|units?|apartments?|doors?)\s+(?:a|per|each|on\s+each|every)\s+(?:floor|storey|story|level)\b/, (m) => { spec.suitesPerFloor = +m[1] })
     r.take(/\b(\d{1,3})\s+(?:suites?|units?)\b/, (m) => { spec.suitesTotal = +m[1] })
     // "wood frame" on a mid-rise is the default; take it so it is not unclear.
@@ -492,12 +524,18 @@ export function parseDescription(raw: string): DescribeSpec {
   r.take(/\b(?:i\s?joists?|tji'?s?|tjis|engineered\s+(?:floor\s+)?joists?)\b(?:\s+floor)?/, () => { spec.floor = 'i-joist' })
 
   // ── 3. Studs. ──
+  // 2x10 and 2x12 count as wall studs only when a wall word follows: on their
+  // own they are far more often a joist, a rafter or a header.
+  r.take(/\b2\s*(?:x|by)\s*(10|12)\s+(?:studs?|walls?|framing|framed|exterior(?:\s+walls?)?)\b/, (m) => {
+    if (spec.studSize && spec.studSize !== `2x${m[1]}`) { note(m[0]); return }
+    spec.studSize = `2x${m[1]}` as DescribeSpec['studSize']
+  })
   r.take(/\b2\s*(?:x|by)\s*(4|6|8)\b(?!\s*(?:x|by|ft|in|m\b|mm))(?:\s+(?:studs?|walls?|framing|framed|exterior|construction))?/, (m) => {
     if (spec.studSize && spec.studSize !== `2x${m[1]}`) { note(m[0]); return }
     spec.studSize = `2x${m[1]}` as DescribeSpec['studSize']
   })
   const steelSize: Record<string, SteelWidth> = {
-    '1.625': '1-5/8', '1.63': '1-5/8', '3.625': '3-5/8', '3.63': '3-5/8', '362': '3-5/8', '6': '6', '600': '6', '8': '8', '800': '8',
+    '1.625': '1-5/8', '1.63': '1-5/8', '2.5': '2-1/2', '250': '2-1/2', '3.625': '3-5/8', '3.63': '3-5/8', '362': '3-5/8', '6': '6', '600': '6', '8': '8', '800': '8',
   }
   // "metal siding", "steel roof", "a steel building" are not steel studs: "metal"
   // only counts next to a stud word or a stud size, and "steel" never in front
@@ -531,7 +569,8 @@ export function parseDescription(raw: string): DescribeSpec {
     // Nominal metric spacings: 400 mm is "16 inch" framing, 600 is "24".
     if (Math.abs(n - 16) < 0.6) spec.studSpacingIn = 16
     else if (Math.abs(n - 24) < 0.6) spec.studSpacingIn = 24
-    else note(`${said.trim()} (walls frame at 16 or 24 OC)`)
+    else if (Math.abs(n - 8) < 0.4) spec.studSpacingIn = 8
+    else note(`${said.trim()} (walls frame at 8, 16 or 24 OC)`)
   }
   r.take(new RegExp(String.raw`(?:\bat|@)\s*(${N})\s*(in|mm|cm)?(?:\s+oc)?\b(?!\s*(?:ft|m\b|x|by|/))`), (m) => takeSpacing(m[1], m[2], m[0]))
   r.take(new RegExp(String.raw`\b(${N})\s*(in|mm|cm)?\s+oc\b`), (m) => takeSpacing(m[1], m[2], m[0]))
@@ -602,16 +641,14 @@ export function parseDescription(raw: string): DescribeSpec {
   })
 
   // ── 10. A house: storeys, bedrooms, baths, its garage. ──
-  r.take(/\b(?:1|single)\s+(?:stor(?:e)?(?:y|ies|ys)|level)\b|\bbungalow\b|\branch(?:er)?\b/, (m) => {
-    spec.storeys = 1
-    if (/bungalow|ranch/.test(m[0])) spec.buildingType = spec.buildingType ?? 'house'
-  })
+  // Bungalow and rancher are house styles now (houseStyles): one storey comes from the template.
+  r.take(/\b(?:1|single)\s+(?:stor(?:e)?(?:y|ies|ys)|level)\b/, () => { spec.storeys = 1 })
   r.take(/\b(\d{1,2})\s*-?\s*(?:stor(?:e)?(?:y|ies|ys)|levels?)\b/, (m) => {
     const n = +m[1]
     if (n === 1 || n === 2) { spec.storeys = n; return }
     // A house is laid out on one or two storeys. Any other building stands
     // its shell up as many storeys as were said, up to six (BCBC wood frame).
-    if (/\b(?:house|home|cabin|cottage|bungalow|ranch(?:er)?|\d\s*(?:bed(?:room)?s?|br|bdrms?))\b/.test(text)) {
+    if (!isTallStyle(style?.id) && (houseStyle || /\b(?:house|home|cabin|cottage|bungalow|ranch(?:er)?|\d\s*(?:bed(?:room)?s?|br|bdrms?))\b/.test(text))) {
       note(`${m[0]} (a house is two storeys at most from a description; add more after)`)
       return
     }
@@ -626,15 +663,16 @@ export function parseDescription(raw: string): DescribeSpec {
   r.take(/\b(\d(?:\.5)?)\s*(?:bath(?:room)?s?|ba)\b/, (m) => { spec.bathrooms = +m[1] })
   // "garage" is the building on its own ("24 x 30 garage"), but a house WITH a
   // garage is a house: read it as the house's attached garage.
-  if (/\b(?:house|home|cabin|cottage|bungalow|ranch(?:er)?)\b/.test(text) || spec.bedrooms !== undefined) {
+  if (houseStyle || /\b(?:house|home|cabin|cottage|bungalow|ranch(?:er)?)\b/.test(text) || spec.bedrooms !== undefined) {
     const CARS: Record<string, 1 | 2 | 3> = { single: 1, one: 1, double: 2, two: 2, triple: 3, three: 3 }
+    // "No garage" first: the garage pattern below would read its "garage" as one of unknown size.
+    r.take(/\bno\s+garage\b/, () => { spec.garage = { cars: 0 } })
     r.take(/\b(?:(?:with|and|plus)\s+)?(?:an?\s+|the\s+)?(?:(attached|detached)\s+)?(?:(\d)\s*car\s+|(single|double|triple)\s+(?:car\s+)?)?(?:attached\s+)?garage\b(?:\s+(?:on\s+)?(?:the\s+)?(left|right)(?:\s+(?:hand\s+)?side)?)?/, (m) => {
       const cars = m[2] ? +m[2] : m[3] ? CARS[m[3]] : undefined
       if (cars !== undefined && (cars < 1 || cars > 3)) { note(m[0]); return }
       spec.garage = { cars: cars as 1 | 2 | 3 | undefined, side: m[4] as 'left' | 'right' | undefined }
       if (m[1] === 'detached') note('detached (laid out attached; move it after)')
     })
-    r.take(/\bno\s+garage\b/, () => { spec.garage = { cars: 0 } })
   }
 
   // ── 11. What it is. A name, and a hint for the suggested answers. ──
@@ -651,5 +689,6 @@ export function parseDescription(raw: string): DescribeSpec {
       if (phrase) note(phrase)
     }
   }
+  if (style) return applyHouseStyle(spec, style.id)
   return spec
 }

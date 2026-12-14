@@ -15,6 +15,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { explodeRuntime } from './explodeRuntime'
 import { useAppStore } from '../../store/useAppStore'
 import { useNameplateSource } from './nameplateRegistry'
+import { useHeavyModel, useMergedDisplay } from './useMergedDisplay'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { useSceneConfig } from '../../store/useSceneConfig'
 import {
@@ -43,13 +44,17 @@ const INSTALL_RAMP = 0.25 // each member scales up over this long
 
 /** Reveal a group's children one-by-one (scale 0→1) over `phase` seconds, after
  *  `delay`. Plays once per build; resets when the geometry is rebuilt. */
-function useInstallReveal(group: THREE.Group, phase: number, delay = 0) {
+function useInstallReveal(group: THREE.Group, phase: number, delay = 0, enabled = true) {
   const start = useRef<number | null>(null)
   const done = useRef(false)
   useLayoutEffect(() => {
+    // A big building skips the show: it is drawn merged (see mergeForDisplay),
+    // so there is nothing to pop in one by one, and its members must be at
+    // full size whenever a picked floor is shown in detail.
+    if (!enabled) { group.children.forEach((c) => c.scale.setScalar(1)); done.current = true; return }
     start.current = null; done.current = false
     group.children.forEach((c) => c.scale.setScalar(0))
-  }, [group])
+  }, [group, enabled])
   useFrame((state) => {
     if (done.current) return
     if (start.current === null) start.current = state.clock.elapsedTime
@@ -112,6 +117,8 @@ interface PartProps {
   ghostOpacity?: number
   /** Every wall on the plan — the floor below's carry this floor. */
   walls?: ParsedWall[]
+  /** Big model: draw this floor as one piece unless it is the picked one. */
+  merge?: boolean
 }
 
 /** Vertical explode for one floor part: the within-floor PEEL (deck up / joists
@@ -126,7 +133,7 @@ function useFloorExplode(ref: React.RefObject<THREE.Group | null>, baseY: number
 }
 
 /** The structure: joist field, or a concrete slab. */
-function JoistPart({ area, pixelToWorld, imageWidth, imageHeight, overlayW, overlayD, rotRad, storeyHeight, holes, offset = [0, 0], bodyHandlers, ghostOpacity, pickTag, walls }: PartProps) {
+function JoistPart({ area, pixelToWorld, imageWidth, imageHeight, overlayW, overlayD, rotRad, storeyHeight, holes, offset = [0, 0], bodyHandlers, ghostOpacity, pickTag, walls, merge = false }: PartProps) {
   const { lenX, lenZ, centre } = areaDims(area, pixelToWorld, imageWidth, imageHeight, overlayW, overlayD)
   const isSlab = FLOOR_SLAB_TYPES.has(area.elementType)
   const holeKey = JSON.stringify(holes ?? [])
@@ -159,7 +166,10 @@ function JoistPart({ area, pixelToWorld, imageWidth, imageHeight, overlayW, over
   const structureY = (isSlab ? -SLAB_T / 2 : -(SUBFLOOR_T + joistProfile(area.elementType).depth / 2))
   useFloorExplode(ref, level * storeyHeight + structureY, level, -JOIST_DROP)
   useEffect(() => () => disposeGroup(joists), [joists])
-  useInstallReveal(joists, JOIST_PHASE)
+  useInstallReveal(joists, JOIST_PHASE, 0, !merge)
+  // The picked floor keeps every joist so each can still be tapped.
+  const pickedJoists = useFloorplanLocalStore((s) => s.selectedArea?.kind === 'floor' && s.selectedArea.id === area.id)
+  const joistsShown = useMergedDisplay(joists, merge && !pickedJoists)
   // Apply ghost opacity whenever it changes.
   useEffect(() => {
     joists.traverse((o) => {
@@ -176,14 +186,14 @@ function JoistPart({ area, pixelToWorld, imageWidth, imageHeight, overlayW, over
     <group ref={ref}>
       {/* The floor, and every joist in it, take part in tap-again (tapCycle). */}
       <group userData={{ pick: pickTag && { ...pickTag, members: true } }}>
-        <primitive object={joists} position={[centre.x + offset[0], 0, centre.z + offset[1]]} rotation={[0, rotRad, 0]} {...(bodyHandlers ?? {})} />
+        <primitive object={joistsShown} position={[centre.x + offset[0], 0, centre.z + offset[1]]} rotation={[0, rotRad, 0]} {...(bodyHandlers ?? {})} />
       </group>
     </group>
   )
 }
 
 /** The plywood subfloor deck (individual sheets) + a sheet-count nameplate. */
-function DeckPart({ area, pixelToWorld, imageWidth, imageHeight, overlayW, overlayD, rotRad, storeyHeight, holes, offset = [0, 0], bodyHandlers, ghostOpacity, pickTag }: PartProps) {
+function DeckPart({ area, pixelToWorld, imageWidth, imageHeight, overlayW, overlayD, rotRad, storeyHeight, holes, offset = [0, 0], bodyHandlers, ghostOpacity, pickTag, merge = false }: PartProps) {
   const { lenX, lenZ, centre } = areaDims(area, pixelToWorld, imageWidth, imageHeight, overlayW, overlayD)
   const holeKey = JSON.stringify(holes ?? [])
   const outline = areaOutline(area, imageWidth, imageHeight, overlayW, overlayD)
@@ -195,7 +205,8 @@ function DeckPart({ area, pixelToWorld, imageWidth, imageHeight, overlayW, overl
   const level = area.level ?? 0
   useFloorExplode(ref, level * storeyHeight, level, DECK_LIFT)
   useEffect(() => () => disposeGroup(deck), [deck])
-  useInstallReveal(deck, SHEET_PHASE, DECK_DELAY)
+  useInstallReveal(deck, SHEET_PHASE, DECK_DELAY, !merge)
+  const deckShown = useMergedDisplay(deck, merge && !picked)
   // Apply ghost opacity whenever it changes.
   useEffect(() => {
     deck.traverse((o) => {
@@ -210,7 +221,7 @@ function DeckPart({ area, pixelToWorld, imageWidth, imageHeight, overlayW, overl
   const sheetCount = (deck.userData.sheetCount as number) ?? 0
   // The deck's plate floats beside it with every other plate — see FloatingNameplates.
   useNameplateSource(`floor:${area.id ?? level}`, lenX < 0.1 || lenZ < 0.1 || sheetCount === 0 || ghostOpacity === 0 ? null : {
-    object: deck,
+    object: deckShown,
     title: 'Subfloor',
     figure: `${sheetCount} sheets · 4×8`,
     fields: null,
@@ -222,7 +233,7 @@ function DeckPart({ area, pixelToWorld, imageWidth, imageHeight, overlayW, overl
     <group ref={ref}>
       <group userData={{ pick: pickTag }}>
         <primitive
-          object={deck}
+          object={deckShown}
           position={[centre.x + offset[0], -SUBFLOOR_T / 2, centre.z + offset[1]]}
           rotation={[0, rotRad, 0]}
           {...(bodyHandlers ?? {})}
@@ -236,6 +247,7 @@ export default function FloorJoistsLayer() {
   const drawings = useAppStore((s) => s.drawings)
   const overlay: FloorplanOverlayState = useAppStore((s) => s.floorplanOverlay)
   const floorsAreas = useAppStore((s) => s.floorsAreas)
+  const heavy = useHeavyModel()
   const placedObjects = useAppStore((s) => s.placedObjects)
   const visibleLayers = useAppStore((s) => s.visibleLayers)
   const wizardInputs = useAppStore((s) => s.wizardInputs)
@@ -440,14 +452,14 @@ export default function FloorJoistsLayer() {
         {structural.map((area) => {
           const gop = areaOpacity(area)
           if (gop === 0) return null
-          return <JoistPart key={area.id} area={area} {...partProps} walls={drawing?.parsedWalls} holes={holesByArea[area.id]} offset={liveFor(area)} bodyHandlers={handlersFor(area)} ghostOpacity={gop} pickTag={pickTagFor(area)} />
+          return <JoistPart key={area.id} area={area} {...partProps} walls={drawing?.parsedWalls} holes={holesByArea[area.id]} offset={liveFor(area)} bodyHandlers={handlersFor(area)} ghostOpacity={gop} pickTag={pickTagFor(area)} merge={heavy} />
         })}
       </group>
       <group name="floor-sheeting">
         {decked.map((area) => {
           const gop = areaOpacity(area)
           if (gop === 0) return null
-          return <DeckPart key={area.id} area={area} {...partProps} holes={holesByArea[area.id]} offset={liveFor(area)} bodyHandlers={handlersFor(area)} ghostOpacity={gop} pickTag={pickTagFor(area)} />
+          return <DeckPart key={area.id} area={area} {...partProps} holes={holesByArea[area.id]} offset={liveFor(area)} bodyHandlers={handlersFor(area)} ghostOpacity={gop} pickTag={pickTagFor(area)} merge={heavy} />
         })}
       </group>
       {/* PICK TARGET — one invisible slab per floor area, carrying the handlers.

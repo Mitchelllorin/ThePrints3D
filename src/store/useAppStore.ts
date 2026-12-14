@@ -2276,6 +2276,23 @@ export const useAppStore = create<AppState>()(
         // own came up wearing last night's house, print and rooms included.
         s.drawings = [drawing]
         s.selectedDrawingId = drawing.id
+        // ...and nothing built on the last job stays either. The floors, roofs,
+        // ceilings, doors, stairs and runs of whatever was on the table before
+        // used to stay where they were, so a second Describe in a session came
+        // up wearing the first one's slabs and roof, and its doors hung in air.
+        s.placedObjects = []
+        s.floorsAreas = []
+        s.roofAreas = []
+        s.roomCeilings = []
+        s.balconies = []
+        s.plumbingLines = []
+        s.electricalLines = []
+        s.hvacLines = []
+        s.circuits = []
+        s.buildResult = null
+        s.constructionDecisions = []
+        s.describePending = null
+        s.describeNote = null
         s.floorplanOverlay = {
           ...deepCopy(DEFAULT_FLOORPLAN_OVERLAY),
           drawingId: drawing.id,
@@ -3356,17 +3373,52 @@ export const useAppStore = create<AppState>()(
         }
         set((s) => { markTypicals(s.placedObjects, new Set(s.placedObjects.filter((o) => o.id.startsWith('described-')).map((o) => o.id))) })
 
+        // What is inside every suite — the kitchen run, the tub, toilet and
+        // vanity, the washer and dryer — each with its back to its wall, and a
+        // balcony off every living room. All in one go: a building's worth of
+        // fixtures one at a time is a history entry and a redraw each.
+        const fits = plan.fixtures ?? []
+        const bals = plan.balconies ?? []
+        if (fits.length || bals.length) {
+          const objs: PlacedObject[] = fits.map((f, i) => {
+            const pxX = px(f.x, 'x'), pxY = px(f.y, 'y')
+            const a = toWorld(pxX, pxY)
+            const e = toWorld(px(f.x + f.faceX * 100, 'x'), px(f.y + f.faceY * 100, 'y'))
+            const item = getCatalogItem(f.type)
+            return {
+              id: `fitout-${f.type}-${stamp}-${i}`, type: f.type, label: f.label,
+              x: a.x, z: a.z,
+              // The model's front is its +Z: turn +Z to face the room.
+              rotationY: Math.atan2(e.x - a.x, e.z - a.z),
+              scaleX: f.wMm / 1000 / (item?.defaultW ?? 1),
+              scaleY: f.hMm ? f.hMm / 1000 / (item?.defaultH ?? 1) : 1,
+              scaleZ: f.dMm / 1000 / (item?.defaultD ?? 1),
+              pxX, pxY, level: f.level,
+            }
+          })
+          set((s) => {
+            s.placedObjects.push(...objs)
+            bals.forEach((bl, i) => s.balconies.push({
+              id: `balcony-described-${stamp}-${i}`, level: bl.level,
+              x1: px(bl.x1, 'x'), y1: px(bl.y1, 'y'), x2: px(bl.x2, 'x'), y2: px(bl.y2, 'y'),
+              depthM: bl.depthMm / 1000, kind: 'wood', guard: 'glass', stack: bl.stack,
+            }))
+          })
+        }
+
         get().standWalls()
 
         if (b.roof) {
           const roof = b.roof
           set((s) => {
             s.roofAreas = s.roofAreas.filter((r) => !r.id.startsWith('auto-'))
-            s.roofAreas.push({
-              id: `roof-described-${stamp}-apt`,
-              x1: px(0, 'x'), y1: px(0, 'y'), x2: px(plan.widthMm, 'x'), y2: px(plan.depthMm, 'y'),
+            // One roof area a box: an L is two, not one over the whole yard.
+            const boxes = plan.rects ?? [{ x1: 0, y1: 0, x2: plan.widthMm, y2: plan.depthMm }]
+            boxes.forEach((r, i) => s.roofAreas.push({
+              id: `roof-described-${stamp}-apt${boxes.length > 1 ? `-${i}` : ''}`,
+              x1: px(r.x1, 'x'), y1: px(r.y1, 'y'), x2: px(r.x2, 'x'), y2: px(r.y2, 'y'),
               elementType: roof.element, size: roof.pitch, material: '', level: plan.levels - 1,
-            } as TracedLine)
+            } as TracedLine))
           })
         }
         get().putCeilingOn()

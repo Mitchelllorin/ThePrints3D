@@ -7,7 +7,7 @@ const CUBIC_FEET_PER_CUBIC_YARD = FEET_PER_YARD ** 3
 
 export interface MaterialEstimateOptions {
   ceilingHeightFt?: number
-  studSpacingIn?: 16 | 24
+  studSpacingIn?: number
   wasteFactorPct?: number
   drywallSheetSize?: '4x8' | '4x12'
   itemUnitCosts?: Partial<Record<MaterialItem['id'], number>>
@@ -32,7 +32,7 @@ export interface MaterialItem {
 export interface MaterialReport {
   assumptions: {
     ceilingHeightFt: number
-    studSpacingIn: 16 | 24
+    studSpacingIn: number
     wasteFactorPct: number
     drywallSheetSize: '4x8' | '4x12'
   }

@@ -184,6 +184,11 @@ export function deviceMountHeightM(type: string, ceilingM = 2.4): number | null 
     // Wall cabinet: centre at 69", so a 30"-high one hangs 18" over a 36"
     // countertop. Same treatment devices get — a fixed centre, not floor + h/2.
     case 'upper-cabinet': return 1.7526
+    // A range hood: its bottom 30" over a 36" cooktop, so 66" (1.68 m) to the
+    // bottom of a 0.4 m hood.
+    case 'range-hood':   return 1.876
+    // A kitchen sink is set in the counter: its rim at the 36" countertop.
+    case 'kitchen-sink': return 0.82
     case 'drain-stack':  return 1.20     // floor to ceiling, centred
     case 'return-grille': return 0.30    // low on the wall
     case 'supply-register': return 0.01  // in the floor at the wall
