@@ -177,7 +177,29 @@ export interface CorpusTruth {
   walls: unknown[]
   /** How many of those the user drew or moved themselves. */
   userWallCount: number
+  /**
+   * How many walls the reader made up and the user deleted. A print where the
+   * only fix was deleting the extras is as much an answer as one where walls
+   * were traced in: the walls left standing are the ones the user kept.
+   */
+  removedCount?: number
+  /**
+   * The doors and windows the user placed on this sheet, in its pixel space:
+   * `{type, x, y, widthPx, angle}`. Their answer for where the openings are,
+   * kept so a later model can learn to read doors and windows too.
+   */
+  openings?: unknown[]
   at: number
+}
+
+/** Did the user check the WALLS on this print, by adding or deleting any? */
+export function wallsReviewed(t: CorpusTruth | undefined | null): boolean {
+  return !!t && ((t.userWallCount ?? 0) > 0 || (t.removedCount ?? 0) > 0)
+}
+
+/** Is there anything of the user's own on this print to learn from? */
+export function truthIsUseful(t: CorpusTruth | undefined | null): boolean {
+  return wallsReviewed(t) || (t?.openings?.length ?? 0) > 0
 }
 
 /** A correction, tied to the pixels it was made against. */
@@ -488,13 +510,41 @@ export async function rememberTruth(
   sheetId: string,
   walls: unknown[],
   userWallCount: number,
+  extra: { removedCount?: number } = {},
 ): Promise<void> {
   if (!corpusAvailable()) return
   try {
     const d = await db()
     const sheet = (await d.get(SHEETS, sheetId)) as CorpusSheet | undefined
     if (!sheet) return
-    sheet.truth = { walls, userWallCount, at: Date.now() }
+    // Merged, not replaced: the doors and windows are written on their own
+    // schedule and a wall fix must not wipe them.
+    sheet.truth = { ...sheet.truth, walls, userWallCount, ...extra, at: Date.now() }
+    await d.put(SHEETS, sheet)
+  } catch {
+    // Storage is a courtesy, never a blocker — same rule as every other write here.
+  }
+}
+
+/**
+ * Record where the user put the doors and windows on a sheet.
+ *
+ * Kept beside the wall truth, never instead of it. A sheet with no wall fixes
+ * yet still keeps the reader's walls here, but `userWallCount` stays 0 so
+ * nothing mistakes them for the user's answer.
+ */
+export async function rememberOpeningsTruth(
+  sheetId: string,
+  openings: unknown[],
+  wallsNow: unknown[],
+): Promise<void> {
+  if (!corpusAvailable()) return
+  try {
+    const d = await db()
+    const sheet = (await d.get(SHEETS, sheetId)) as CorpusSheet | undefined
+    if (!sheet) return
+    const base = sheet.truth ?? { walls: wallsNow, userWallCount: 0, at: 0 }
+    sheet.truth = { ...base, openings, at: Date.now() }
     await d.put(SHEETS, sheet)
   } catch {
     // Storage is a courtesy, never a blocker — same rule as every other write here.

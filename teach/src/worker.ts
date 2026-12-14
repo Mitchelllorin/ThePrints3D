@@ -45,7 +45,11 @@ export default {
     let body: {
       version?: number
       deviceId?: string
-      sheets?: { id?: string; truth?: { at?: number; userWallCount?: number }; rasterDataUrl?: string }[]
+      sheets?: {
+        id?: string
+        truth?: { at?: number; userWallCount?: number; removedCount?: number; openings?: unknown[] }
+        rasterDataUrl?: string
+      }[]
     }
     try {
       body = JSON.parse(text)
@@ -56,7 +60,9 @@ export default {
     if (
       body.version !== 1 || !body.deviceId || !SAFE.test(body.deviceId) ||
       !sheet?.id || !SAFE.test(sheet.id) ||
-      !sheet.truth?.userWallCount || typeof sheet.truth.at !== 'number' ||
+      // Something of the user's own: walls traced in, walls deleted, or doors placed.
+      !(sheet.truth?.userWallCount || sheet.truth?.removedCount || sheet.truth?.openings?.length) ||
+      typeof sheet.truth?.at !== 'number' ||
       !String(sheet.rasterDataUrl ?? '').startsWith('data:image/')
     ) {
       return json({ error: 'bad_shape' }, 400)
@@ -64,7 +70,7 @@ export default {
 
     // One file per print per fix: a re-fixed print lands next to the earlier
     // one, and training keeps the newest.
-    const key = `prints/${sheet.id}/${body.deviceId}-${Math.floor(sheet.truth.at)}.json`
+    const key = `prints/${sheet.id}/${body.deviceId}-${Math.floor(sheet.truth!.at!)}.json`
     await env.TEACH_BUCKET.put(key, text, { httpMetadata: { contentType: 'application/json' } })
     return json({ ok: true })
   },

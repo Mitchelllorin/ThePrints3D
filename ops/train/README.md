@@ -129,7 +129,11 @@ ever had, and they are the way it gets better from use.
    ```
 
    Prints the user never touched are skipped: their walls are the detector's
-   own guess. Real prints are split into train and val by print, never by crop.
+   own guess. A print counts as checked when walls were traced in or the
+   made-up ones were deleted. Real prints are split into train and val by
+   print, never by crop. Where doors and windows were placed, a second set is
+   written under `data/synth/openings/` (door 128, window 255) for a future
+   door and window reader; the wall training ignores it.
 3. Fine-tune the current model rather than starting over:
 
    ```bash
