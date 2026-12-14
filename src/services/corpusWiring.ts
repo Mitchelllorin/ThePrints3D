@@ -28,6 +28,7 @@ import {
   allCorrections, captureSheet, correctionsForSheet, listSheets, rememberCorrections, rememberTruth,
 } from './corpus'
 import { deriveTuning, evidenceFromCorrections, setDetectorTuning } from './detectorTuning'
+import { sendPending, sharingOn } from './contribute'
 
 /** in-session drawing id → the sheet's content hash in the corpus. */
 const sheetIdByDrawing = new Map<string, string>()
@@ -126,6 +127,11 @@ export async function learnFromCorpus(): Promise<void> {
   const [sheets, corrections] = await Promise.all([listSheets(), allCorrections()])
   const detected = new Map(sheets.map((s) => [s.id, s.read?.wallCount ?? 0]))
   setDetectorTuning(deriveTuning(evidenceFromCorrections(corrections, detected)))
+  // Only if this build has somewhere to send to AND the user turned it on.
+  if (sharingOn()) {
+    const bySheet = (id: string) => Promise.resolve(corrections.filter((c) => c.sheetId === id))
+    void sendPending(sheets, bySheet)
+  }
 }
 
 let learnTimer: ReturnType<typeof setTimeout> | null = null
@@ -182,7 +188,7 @@ export function startCorpusCapture(): () => void {
         truthTimers.delete(d.id)
         const now = useAppStore.getState().drawings.find((x) => x.id === d.id)
         if (!now) return
-        void rememberTruth(sheetId, now.parsedWalls, userWallCount)
+        void rememberTruth(sheetId, now.parsedWalls, userWallCount).then(learnSoon)
       }, 1500))
     }
   })

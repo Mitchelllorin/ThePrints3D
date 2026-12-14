@@ -1,0 +1,12 @@
+name = "theprints3d-teach"
+main = "src/worker.ts"
+compatibility_date = "2024-11-01"
+
+# Where shared prints are kept. Create it with:
+#   wrangler r2 bucket create theprints3d-teach
+[[r2_buckets]]
+binding = "TEACH_BUCKET"
+bucket_name = "theprints3d-teach"
+
+[vars]
+MAX_BYTES = "6291456"

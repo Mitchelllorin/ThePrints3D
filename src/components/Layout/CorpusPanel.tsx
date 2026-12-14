@@ -29,6 +29,8 @@ import {
 } from '../../services/corpus'
 import { describeTuning, getDetectorTuning, resetDetectorTuning } from '../../services/detectorTuning'
 import { learnFromCorpus } from '../../services/corpusWiring'
+import { learnedTypeCount, resetDescribeMemory } from '../../services/describe/describeMemory'
+import { resetSharing, setSharingConsent, sharingAvailable, sharingConsent } from '../../services/contribute'
 import styles from './WorkspaceLayout.module.css'
 
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`
@@ -86,6 +88,15 @@ export default function CorpusPanel() {
 
   useEffect(() => refresh(), [refresh])
 
+  /** Sharing fixed prints to teach the app. Off by default; only offered when the build allows it. */
+  const [sharing, setSharing] = useState(() => sharingConsent())
+  const toggleSharing = () => {
+    const next = !sharing
+    setSharingConsent(next)
+    setSharing(next)
+    if (next) void learnFromCorpus()
+  }
+
   /** What the phone has learned from the fixes, re-read when the panel opens. */
   const [learned, setLearned] = useState(() => describeTuning(getDetectorTuning()))
   useEffect(() => {
@@ -125,8 +136,12 @@ export default function CorpusPanel() {
 
   const doForget = async () => {
     await forgetEverything()
-    // What it learned came from what was just erased, so it goes too.
+    // What it learned came from what was just erased, so it goes too, and
+    // sharing goes back to off.
     resetDetectorTuning()
+    resetDescribeMemory()
+    resetSharing()
+    setSharing(false)
     setArmed(false)
     refresh()
   }
@@ -155,9 +170,30 @@ export default function CorpusPanel() {
       </div>
 
       <p className={styles.sectionNote}>{learned}</p>
+      {learnedTypeCount() > 0 && (
+        <p className={styles.sectionNote}>
+          Describe has learned your usual answers for {learnedTypeCount()} kind{learnedTypeCount() === 1 ? '' : 's'} of building.
+        </p>
+      )}
+
+      {sharingAvailable() && (
+        <>
+          <button className={styles.specBtn} onClick={toggleSharing} aria-pressed={sharing}>
+            {sharing ? 'Sharing fixed prints: on' : 'Share fixed prints to teach the app'}
+          </button>
+          <p className={styles.sectionNote}>
+            Off unless you turn it on. When on, prints you have fixed are sent with
+            the walls you fixed, so the next update reads prints better for
+            everyone. File names and any text on the sheet are never sent.
+          </p>
+        </>
+      )}
 
       <p className={styles.sectionNote}>
-        Everything here stays on this device — nothing is uploaded. What you
+        {sharing
+          ? 'Everything here is kept on this device. Prints you fixed are also sent to teach the app, because you turned sharing on. '
+          : 'Everything here stays on this device — nothing is uploaded. '}
+        What you
         corrected is kept for good. Space goes on the drawings themselves, so
         when it runs low the original files go first, then the pictures of the
         prints you corrected least.
