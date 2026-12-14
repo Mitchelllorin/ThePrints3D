@@ -41,4 +41,13 @@ describe('one floor, then one room on it', () => {
     expect(st().isolatedRoom).toBeNull()
     expect(st().isolatedFloor).toBe(1)
   })
+  it('a part in a suite steps back to the suite', () => {
+    const suite = { ...room, id: '1:200,200', label: 'Suite 201', kind: 'suite' as const }
+    st().setIsolatedRoom(suite)
+    st().setIsolatedRoom({ ...suite, id: 'part:tub', label: 'Bathtub', kind: 'part', objectId: 'tub', parent: suite })
+    expect(st().isolatedRoom?.kind).toBe('part')
+    expect(st().isolatedFloor).toBe(1)
+    st().setIsolatedRoom(st().isolatedRoom?.parent ?? null)
+    expect(st().isolatedRoom?.label).toBe('Suite 201')
+  })
 })

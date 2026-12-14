@@ -2,8 +2,10 @@
  * ONE FLOOR OR ONE ROOM ON SCREEN — the scene half of isolation.
  *
  * The floor bar picks a floor; this cuts the building down to it, swings the
- * camera onto it, and puts a tag in each room you can tap to cut down to that
- * room. Back out with the floor bar: the floor number goes back to the whole
+ * camera onto it, and puts a tag in each suite or room you can tap to cut down
+ * to it. Inside a suite or room, a tap on any part of it (PlacedObjectsLayer)
+ * cuts down to that one part: the detail. Back out with the floor bar: Back
+ * goes up one step, the floor number goes back to the whole
  * floor, All goes back to the whole building. The maths is in
  * services/isolateView, where a test can reach it.
  *
@@ -33,6 +35,7 @@ import {
   roomsOnFloor, suitesOnFloor, type FloorRoom, type NamedPoint, type SectionCut, type Storeys,
 } from '../../services/isolateView'
 import { PARTY_WALL_COLOR } from './partyWallColor'
+import { partBox, partCut } from '../../services/partDetail'
 import styles from './IsolationView.module.css'
 
 /** The walls the model stands up, and the print-to-world transform for them. */
@@ -67,8 +70,13 @@ export default function IsolationView() {
   const planView = useFloorplanLocalStore((s) => s.planView)
   const { gl, size } = useThree()
   const { toWorld, walls, storeys } = useIsolationInputs()
+  // The part a detail is of, when one is picked (services/partDetail).
+  const part = useAppStore((s) => isolatedRoom?.kind === 'part'
+    ? s.placedObjects.find((o) => o.id === isolatedRoom.objectId) ?? null
+    : null)
 
   const cut: SectionCut | null = useMemo(() => {
+    if (part) return partCut(partBox(part, storeys.ceilingM, storeys.storeyM))
     if (isolatedRoom) {
       return roomCut(isolatedRoom.rect, isolatedRoom.level, toWorld, storeys,
         wallPadPx(walls, isolatedRoom.level), FLOOR_ASSEMBLY_H + 0.02)
@@ -79,7 +87,7 @@ export default function IsolationView() {
       return floorCut(isolatedFloor, storeys, FLOOR_ASSEMBLY_H, lowest)
     }
     return null
-  }, [isolatedRoom, isolatedFloor, toWorld, storeys, walls])
+  }, [part, isolatedRoom, isolatedFloor, toWorld, storeys, walls])
 
   // THE CUT. Off while tracing (you are drawing on the plan, it has to be all
   // there) and while exploded (the pieces leave the box).

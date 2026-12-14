@@ -12,6 +12,10 @@
  * A floor with party walls goes floor → suite → room: its suites get the tags
  * first, its party walls show orange, and Back steps up one rung at a time.
  *
+ * The last rung is a detail: in a suite or room, tap any part of it (a tub, a
+ * door, a bulkhead, a sprinkler head) and it is cut out on its own with what
+ * it meets round it. Parts pulls it into its pieces; Back goes to the suite.
+ *
  * HOLD A FLOOR to see past it (faded to 15%). That was the first step of a
  * three-tap cycle (normal → faded → isolated), which made the thing people want
  * most, one floor on its own, the slowest to reach. Isolating is the tap now;
@@ -36,6 +40,17 @@ export default function FloorBar({ floors }: { floors: number[] }) {
   const setIsolatedRoom = useFloorplanLocalStore((s) => s.setIsolatedRoom)
   const toggleGhostedLevel = useFloorplanLocalStore((s) => s.toggleGhostedLevel)
   const hold = useRef<{ timer: number | null; fired: boolean }>({ timer: null, fired: false })
+  // A part on its own: whether it has parts to pull apart (doors and windows
+  // are openings, drawn whole), and whether they are pulled apart now.
+  const detailExplodeId = useFloorplanLocalStore((s) => s.detailExplodeId)
+  const setDetailExplodeId = useFloorplanLocalStore((s) => s.setDetailExplodeId)
+  const partHasParts = useAppStore((s) => {
+    if (isolatedRoom?.kind !== 'part') return false
+    const o = s.placedObjects.find((x) => x.id === isolatedRoom.objectId)
+    return !!o && o.type !== 'door' && o.type !== 'window'
+  })
+  const partId = isolatedRoom?.kind === 'part' ? isolatedRoom.objectId ?? null : null
+  const exploded = partId !== null && detailExplodeId === partId
   // The isolated floor has party walls: they show orange, so say what orange is.
   const partyWalls = useAppStore((s) => isolatedFloor !== null && s.drawings.some((d) =>
     d.parsedWalls.some((w) => (w.level ?? 0) === isolatedFloor && isPartyWall(w))))
@@ -125,6 +140,21 @@ export default function FloorBar({ floors }: { floors: number[] }) {
               ? `Back to the whole of ${isolatedRoom.parent.label}`
               : `Back to the whole of ${levelSpoken(isolatedRoom.level)}`}
           >Back</button>
+          {partHasParts && partId && (
+            // The same Explode the edit rail has, here where the detail is, so
+            // a part can be pulled into its pieces without going into edit mode.
+            <button
+              type="button"
+              className={`${styles.floorBtn} ${exploded ? styles.floorBtnActive : ''}`}
+              aria-pressed={exploded}
+              onClick={() => setDetailExplodeId(exploded ? null : partId)}
+              aria-label={exploded ? `Put ${isolatedRoom.label} back together` : `Pull ${isolatedRoom.label} apart into its pieces`}
+            >Parts</button>
+          )}
+          {isolatedRoom.kind !== 'part' && (
+            // The next step down, said once, as plain text.
+            <span className={styles.floorKey}>Tap a part for its detail</span>
+          )}
         </div>
       )}
       {partyWalls && (

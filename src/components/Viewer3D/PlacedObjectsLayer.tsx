@@ -23,7 +23,9 @@ import { Edges, Line } from '@react-three/drei'
 import { useExplodeChildren } from './explodeRuntime'
 import { useAppStore } from '../../store/useAppStore'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
-import { getCatalogItem, deviceMountHeightM, isWallMountedType } from '../../data/objectCatalog'
+import { getCatalogItem, isWallMountedType } from '../../data/objectCatalog'
+import { partCentreY, partLabel, partSize } from '../../services/partDetail'
+import { sectionKeeps } from './sectionCut'
 import { placementPose, roomEdgeWalls, type PlanTransform, type PlanWall } from '../../services/planPlacement'
 import ObjectModel from './ObjectModels'
 import DoorLeaves from './DoorLeaves'
@@ -99,13 +101,7 @@ function DetailExplode({ amount, children }: { amount: number; children: React.R
 }
 
 function dims(obj: PlacedObject) {
-  const item = getCatalogItem(obj.type)
-  return {
-    w: (item?.defaultW ?? 1) * obj.scaleX,
-    d: (item?.defaultD ?? 1) * obj.scaleZ,
-    h: (item?.defaultH ?? 1) * obj.scaleY,
-    color: item?.color ?? '#9ca3af',
-  }
+  return { ...partSize(obj), color: getCatalogItem(obj.type)?.color ?? '#9ca3af' }
 }
 
 export default function PlacedObjectsLayer() {
@@ -170,8 +166,33 @@ export default function PlacedObjectsLayer() {
   // (FixtureBlocks), except on the floor you isolate and the one you pick.
   const heavy = useHeavyModel()
   const isolatedFloor = useFloorplanLocalStore((s) => s.isolatedFloor)
+  const isolatedRoom = useFloorplanLocalStore((s) => s.isolatedRoom)
+  const setIsolatedRoom = useFloorplanLocalStore((s) => s.setIsolatedRoom)
 
   if (placedObjects.length === 0) return null
+
+  /**
+   * TAP A PART TO SEE IT ON ITS OWN — the detail rung. Once a suite or a room
+   * is cut out, a tap on anything in it (a tub, a door, a bulkhead, a
+   * sprinkler head) cuts down to that part, the way a callout bubble on a
+   * plan sends you to its detail. Out of edit mode only: in edit mode a tap
+   * picks the thing up to move it. A click, not a press, so starting to orbit
+   * with a finger on a part does not count. The ray also hits parts the cut
+   * has hidden, so only a hit inside the cut is taken.
+   */
+  const pickPart = (e: ThreeEvent<MouseEvent>, obj: PlacedObject) => {
+    if (editMode || placeObjectType || !isolatedRoom) return
+    if ((obj.level ?? 0) !== isolatedRoom.level || !sectionKeeps(e.point)) return
+    e.stopPropagation()
+    if (isolatedRoom.kind === 'part' && isolatedRoom.objectId === obj.id) return
+    // From one part to the next, the way back stays the suite or room.
+    const parent = isolatedRoom.kind === 'part' ? isolatedRoom.parent : isolatedRoom
+    if (!parent) return
+    setIsolatedRoom({
+      id: `part:${obj.id}`, level: parent.level, rect: parent.rect,
+      label: partLabel(obj), kind: 'part', objectId: obj.id, parent,
+    })
+  }
 
   const shown = allSuiteLayersOn(suiteLayers) ? placedObjects : placedObjects.filter((o) => objectShown(o, suiteLayers))
   const asBlock = (o: PlacedObject) => heavy
@@ -353,9 +374,7 @@ export default function PlacedObjectsLayer() {
         const boxD = isOpening ? 0.06 : d
         // Windows sit at their sill height; electrical devices mount on the
         // wall/ceiling at a standard height; everything else sits on the floor.
-        const mountY = obj.type === 'window'
-          ? (obj.sillM ?? 0.9) + h / 2
-          : deviceMountHeightM(obj.type, ceilingM) ?? h / 2
+        const mountY = partCentreY(obj, h, ceilingM)
         const model = isOpening ? null : (
           <ObjectModel
             type={obj.type} w={w} h={h} d={d} color={color} subtype={obj.subtype}
@@ -382,6 +401,7 @@ export default function PlacedObjectsLayer() {
                 if (!tapCycle.mine(e, `object:${obj.id}`)) return
                 beginDrag(e, obj, 'move')
               }}
+              onClick={(e) => pickPart(e, obj)}
               onPointerOver={editMode ? (e) => { e.stopPropagation(); setEditHover({ kind: 'object', id: obj.id }) } : undefined}
               onPointerOut={editMode ? () => setEditHover(null) : undefined}
             >

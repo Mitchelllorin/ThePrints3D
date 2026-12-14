@@ -246,6 +246,19 @@ suite gets a tag (its plan name, "Suite 201", where the building was
 described). Tap a suite to cut down to it; its rooms get tags; Back steps up
 one rung at a time.
 
+**14 Dec 2026 — a part on its own, the detail.** Mitchell's goal: pick a
+floor, pick a suite, then look at one thing in it, a bulkhead or a sprinkler
+head. With a suite or a room cut out (and edit mode off), tap any placed part
+in it and it is cut out on its own: a box round the part pushed out 45 cm, so
+the wall it is on, the ceiling over it and the floor under it stay in the
+picture (services/partDetail.ts). The camera swings onto it. The floor bar
+shows the suite and the part, Back goes to the suite, and Parts pulls the
+part into its pieces (the same Explode the edit rail has). It is a tap, not a
+press, so starting to orbit with a finger on a part does not pick it, and only
+a part inside the cut on screen can be picked. Any placed object counts, so a
+bulkhead or a sprinkler head is a detail as soon as it is in the catalogue.
+Walls are not pickable this way yet.
+
 X-ray already had card buttons on walls and objects, so it needed nothing.
 
 After pass 1 every displaced function is reachable **two** ways — old gesture and
