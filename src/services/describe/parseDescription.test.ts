@@ -383,3 +383,23 @@ describe('normalizeDescription', () => {
     ['one hundred twenty', '120'],
   ])('%s → %s', (raw, want) => expect(normalizeDescription(raw)).toBe(want))
 })
+
+describe('every wall size a multi-family job uses (13 Dec 2026)', () => {
+  it('reads 2x10 and 2x12 walls', () => {
+    expect(p('2x10 exterior walls').studSize).toBe('2x10')
+    expect(p('2x12 walls').studSize).toBe('2x12')
+  })
+  it('keeps 2x10 joists as joists, not walls', () => {
+    const s = p('2x10 joists')
+    expect(s.joistSize).toBe('2x10')
+    expect(s.studSize).toBeUndefined()
+  })
+  it('reads 2-1/2 inch steel studs', () => {
+    const s = p('2-1/2 steel studs')
+    expect(s.material).toBe('steel')
+    expect(s.steelWidth).toBe('2-1/2')
+  })
+  it('reads 8 inch on centre', () => {
+    expect(p('2x6 walls at 8 oc').studSpacingIn).toBe(8)
+  })
+})

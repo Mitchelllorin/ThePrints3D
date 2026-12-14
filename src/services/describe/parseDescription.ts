@@ -60,7 +60,7 @@ export interface DescribedOpening {
 
 export type RoofType = 'gable' | 'hip' | 'shed' | 'flat' | 'gambrel' | 'saltbox' | 'truss'
 export type FloorType = 'slab' | 'joists' | 'i-joist' | 'skids' | 'none'
-export type SteelWidth = '1-5/8' | '3-5/8' | '6' | '8'
+export type SteelWidth = '1-5/8' | '2-1/2' | '3-5/8' | '6' | '8'
 
 export interface DescribeSpec {
   /** Outside face to outside face. First number is the front wall. */
@@ -90,10 +90,10 @@ export interface DescribeSpec {
   wallHeightMm?: number
   material?: 'wood' | 'steel'
   /** Dimensional lumber stud size. */
-  studSize?: '2x4' | '2x6' | '2x8'
+  studSize?: '2x4' | '2x6' | '2x8' | '2x10' | '2x12'
   steelWidth?: SteelWidth
-  /** Wall stud spacing. The wall framer builds 16 or 24 only. */
-  studSpacingIn?: 16 | 24
+  /** Wall stud spacing: 16 is the norm, 24 is rare, 8 for walls that call for it. */
+  studSpacingIn?: 8 | 16 | 24
   roofType?: RoofType
   /** Rise per 12 of run. */
   pitch?: number
@@ -524,12 +524,18 @@ export function parseDescription(raw: string): DescribeSpec {
   r.take(/\b(?:i\s?joists?|tji'?s?|tjis|engineered\s+(?:floor\s+)?joists?)\b(?:\s+floor)?/, () => { spec.floor = 'i-joist' })
 
   // ── 3. Studs. ──
+  // 2x10 and 2x12 count as wall studs only when a wall word follows: on their
+  // own they are far more often a joist, a rafter or a header.
+  r.take(/\b2\s*(?:x|by)\s*(10|12)\s+(?:studs?|walls?|framing|framed|exterior(?:\s+walls?)?)\b/, (m) => {
+    if (spec.studSize && spec.studSize !== `2x${m[1]}`) { note(m[0]); return }
+    spec.studSize = `2x${m[1]}` as DescribeSpec['studSize']
+  })
   r.take(/\b2\s*(?:x|by)\s*(4|6|8)\b(?!\s*(?:x|by|ft|in|m\b|mm))(?:\s+(?:studs?|walls?|framing|framed|exterior|construction))?/, (m) => {
     if (spec.studSize && spec.studSize !== `2x${m[1]}`) { note(m[0]); return }
     spec.studSize = `2x${m[1]}` as DescribeSpec['studSize']
   })
   const steelSize: Record<string, SteelWidth> = {
-    '1.625': '1-5/8', '1.63': '1-5/8', '3.625': '3-5/8', '3.63': '3-5/8', '362': '3-5/8', '6': '6', '600': '6', '8': '8', '800': '8',
+    '1.625': '1-5/8', '1.63': '1-5/8', '2.5': '2-1/2', '250': '2-1/2', '3.625': '3-5/8', '3.63': '3-5/8', '362': '3-5/8', '6': '6', '600': '6', '8': '8', '800': '8',
   }
   // "metal siding", "steel roof", "a steel building" are not steel studs: "metal"
   // only counts next to a stud word or a stud size, and "steel" never in front
@@ -563,7 +569,8 @@ export function parseDescription(raw: string): DescribeSpec {
     // Nominal metric spacings: 400 mm is "16 inch" framing, 600 is "24".
     if (Math.abs(n - 16) < 0.6) spec.studSpacingIn = 16
     else if (Math.abs(n - 24) < 0.6) spec.studSpacingIn = 24
-    else note(`${said.trim()} (walls frame at 16 or 24 OC)`)
+    else if (Math.abs(n - 8) < 0.4) spec.studSpacingIn = 8
+    else note(`${said.trim()} (walls frame at 8, 16 or 24 OC)`)
   }
   r.take(new RegExp(String.raw`(?:\bat|@)\s*(${N})\s*(in|mm|cm)?(?:\s+oc)?\b(?!\s*(?:ft|m\b|x|by|/))`), (m) => takeSpacing(m[1], m[2], m[0]))
   r.take(new RegExp(String.raw`\b(${N})\s*(in|mm|cm)?\s+oc\b`), (m) => takeSpacing(m[1], m[2], m[0]))

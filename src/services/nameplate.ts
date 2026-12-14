@@ -54,11 +54,14 @@ const STUD_DEPTH_MM: Record<string, number> = {
   '2x4': 88.9,    // 3-1/2"
   '2x6': 139.7,   // 5-1/2"
   '2x8': 184.15,  // 7-1/4"
+  '2x10': 234.95, // 9-1/4"
+  '2x12': 285.75, // 11-1/4"
 }
 
 /** Steel web widths as sold, keyed by the nominal name. */
 const STEEL_DEPTH_MM: Record<string, number> = {
   '1-5/8': 41.3,
+  '2-1/2': 63.5,
   '3-5/8': 92.1,
   '6': 152.4,
   '8': 203.2,
@@ -164,6 +167,7 @@ export function wallTitle(wallRole?: string): string {
     case 'interior-bearing': return 'Bearing'
     case 'partition': return 'Partition'
     case 'interior-non-bearing': return 'Interior'
+    case 'interior-plumbing': return 'Plumbing'
     default: return 'Wall'
   }
 }

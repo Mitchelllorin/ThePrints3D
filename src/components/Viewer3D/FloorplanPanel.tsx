@@ -9,8 +9,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '../../store/useAppStore'
 import { useUISettingsStore } from '../../store/useUISettingsStore'
 import PanelBoard from './PanelBoard'
-import { useConfigStore } from '../../store/useConfigStore'
-import { useFloorplanLocalStore, defaultWallTypeForRole } from '../../store/useFloorplanLocalStore'
+import { useConfigStore, STUD_SPACINGS_IN } from '../../store/useConfigStore'
+import { useFloorplanLocalStore, defaultWallTypeForRole, FRAMING_TO_WALLTYPE } from '../../store/useFloorplanLocalStore'
 import { convertLength, formatLengthFromMm, formatMeasureMm } from '../../services/unitConverter'
 import { parseSizeMm } from '../../services/drawnProject'
 import { roughOpening, tubAlcoveM } from '../../services/roughOpening'
@@ -33,7 +33,7 @@ import {
   MIN_TREAD_M, MIN_WIDTH_M,
 } from '../../services/stairs'
 import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
-import { WALL_TYPES } from '../../data/members'
+import { WALL_TYPES, wallTypesOf, masonryWallTypes, isMasonryFraming } from '../../data/members'
 import styles from './AmbientGuide.module.css'
 import CeilingStep from './CeilingStep'
 import BuildingSetup from '../Layout/BuildingSetup'
@@ -71,11 +71,20 @@ function unitPrecision(unit: string): number {
 // ── Wall-type picker options (stamped on every wall in a trace session) ───────
 // The picker's list is the member catalogue's wall types — see data/members.ts.
 const FRAMING_TYPES = WALL_TYPES
+// Wood, steel and masonry as their own rows and groups, so a 2x4 and a 3-5/8"
+// steel stud are never side by side in one long list of near-identical names.
+const FRAMING_GROUPS = [
+  { label: 'Wood', types: wallTypesOf('wood') },
+  { label: 'Steel', types: wallTypesOf('steel') },
+  { label: 'Masonry', types: masonryWallTypes() },
+] as const
 
 const WALL_ROLES = [
   { key: 'exterior-bearing',     label: 'Exterior bearing',     short: 'Exterior' },
   { key: 'interior-bearing',     label: 'Interior bearing',     short: 'Int. bearing' },
   { key: 'interior-non-bearing', label: 'Interior non-bearing', short: 'Int. non-bearing' },
+  // A wet wall: drains and vents run in it, so it defaults to 2x6.
+  { key: 'interior-plumbing',    label: 'Plumbing wall',        short: 'Plumbing' },
   { key: 'partition',            label: 'Partition',            short: 'Partition' },
 ] as const
 
@@ -272,6 +281,7 @@ export default function FloorplanPanel() {
 
   // The ONE active unit — calibration estimate, input, and label all read it.
   const activeUnit     = useConfigStore((s) => s.activeUnit)
+  const jobSpacingIn   = useConfigStore((s) => s.studSpacingIn)
   const lengthFormat   = useConfigStore((s) => s.lengthFormat)
   const roofOverhangIn = useConfigStore((s) => s.roofOverhangIn)
   // Nudge step for moving a selected wall, expressed in the active unit.
@@ -1875,12 +1885,16 @@ export default function FloorplanPanel() {
             </div>
             {framingActive && (
               <>
-                <span className={styles.stepHint}>Framing</span>
-                <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
-                  {FRAMING_TYPES.map((ft) => (
-                    <button key={ft.key} className={activeWallType === ft.key ? styles.action : styles.secondary} onClick={() => pickFraming(ft.key)}>{ft.label}</button>
-                  ))}
-                </div>
+                {FRAMING_GROUPS.map((g) => (
+                  <div key={g.label}>
+                    <span className={styles.stepHint}>{g.label}</span>
+                    <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
+                      {g.types.map((ft) => (
+                        <button key={ft.key} className={activeWallType === ft.key ? styles.action : styles.secondary} onClick={() => pickFraming(ft.key)}>{ft.label}</button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
                 <span className={styles.stepHint}>Role</span>
                 <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
                   {WALL_ROLES.map((r) => (
@@ -2109,9 +2123,21 @@ export default function FloorplanPanel() {
               <select
                 className={styles.select}
                 value={userWalls[selectedWallIndex].framingType ?? 'wood-2x4'}
-                onChange={(e) => { updateUserWall(drawing.id, selectedWallIndex, { framingType: e.target.value }); if (modelReady) buildModel() }}
+                onChange={(e) => {
+                  const framingType = e.target.value
+                  // Picked by hand: it stays this size when the role changes.
+                  updateUserWall(drawing.id, selectedWallIndex, {
+                    framingType, sizeByHand: true,
+                    ...(FRAMING_TO_WALLTYPE[framingType] ? { wallType: FRAMING_TO_WALLTYPE[framingType] } : {}),
+                  })
+                  if (modelReady) buildModel()
+                }}
               >
-                {FRAMING_TYPES.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+                {FRAMING_GROUPS.map((g) => (
+                  <optgroup key={g.label} label={g.label}>
+                    {g.types.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+                  </optgroup>
+                ))}
               </select>
             </label>
             <label className={styles.row}>
@@ -2119,11 +2145,40 @@ export default function FloorplanPanel() {
               <select
                 className={styles.select}
                 value={userWalls[selectedWallIndex].wallRole ?? 'interior-non-bearing'}
-                onChange={(e) => { updateUserWall(drawing.id, selectedWallIndex, { wallRole: e.target.value }); if (modelReady) buildModel() }}
+                onChange={(e) => {
+                  const wallRole = e.target.value
+                  const w = userWalls[selectedWallIndex]
+                  // Until a size is picked by hand, the size follows the role:
+                  // exterior 2x8, plumbing 2x6, the rest 2x4.
+                  const follow = !w.sizeByHand && !isMasonryFraming(w.framingType)
+                  const framingType = follow ? defaultWallTypeForRole(wallRole) : undefined
+                  updateUserWall(drawing.id, selectedWallIndex, {
+                    wallRole, roleByHand: true,
+                    ...(framingType ? { framingType, wallType: FRAMING_TO_WALLTYPE[framingType] } : {}),
+                  })
+                  if (modelReady) buildModel()
+                }}
               >
                 {WALL_ROLES.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
               </select>
             </label>
+            {!isMasonryFraming(userWalls[selectedWallIndex].framingType) && (
+              <label className={styles.row}>
+                <span className={styles.propLabel}>Spacing</span>
+                <select
+                  className={styles.select}
+                  value={String(userWalls[selectedWallIndex].studSpacingIn ?? '')}
+                  onChange={(e) => {
+                    const v = Number(e.target.value)
+                    updateUserWall(drawing.id, selectedWallIndex, { studSpacingIn: v || undefined })
+                    if (modelReady) buildModel()
+                  }}
+                >
+                  <option value="">Job spacing ({jobSpacingIn}" OC)</option>
+                  {STUD_SPACINGS_IN.map((n) => <option key={n} value={n}>{n}" OC</option>)}
+                </select>
+              </label>
+            )}
             {/* STUD PACKS — built-up studs under a point load: where a beam,
                 girder or post above bears on this wall. A 3-pack or a 5-pack is
                 what gets built. Placed by distance from the wall's start, the

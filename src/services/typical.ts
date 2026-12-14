@@ -20,7 +20,7 @@ import type { ParsedWall, PlacedObject } from '../types'
 export const TYPICAL_OBJECT_FIELDS = ['subtype', 'scaleX', 'scaleY', 'scaleZ', 'sillM', 'brand'] as const
 /** What makes two walls the same wall type. Not where it runs or what is in it. */
 export const TYPICAL_WALL_FIELDS = [
-  'framingType', 'wallType', 'wallRole', 'roleByHand', 'sizeByHand',
+  'framingType', 'wallType', 'wallRole', 'roleByHand', 'sizeByHand', 'studSpacingIn',
   'interiorMaterial', 'exteriorMaterial', 'boardKind',
 ] as const
 

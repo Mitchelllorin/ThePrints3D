@@ -131,10 +131,10 @@ function WallMesh({ plan, opacity, storeyHeight, detailExplode, selected, merge 
     framingType: plan.wall.framingType,
     wallRole: plan.wall.wallRole,
     lengthM: length,
-    spacingMm: studSpacingIn * IN_MM,
+    spacingMm: (plan.wall.studSpacingIn ?? studSpacingIn) * IN_MM,
     activeUnit,
     lengthFormat,
-  }), [plan.wall.framingType, plan.wall.wallRole, length, studSpacingIn, activeUnit, lengthFormat])
+  }), [plan.wall.framingType, plan.wall.wallRole, plan.wall.studSpacingIn, length, studSpacingIn, activeUnit, lengthFormat])
   useNameplateSource(`wall:${plan.index}`, length < 0.05 || opacity === 0 ? null : {
     object: display,
     title: wallTitle(plan.wall.wallRole),
