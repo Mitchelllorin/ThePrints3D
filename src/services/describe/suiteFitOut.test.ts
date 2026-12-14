@@ -24,7 +24,7 @@ describe('suiteFitOut', () => {
   const get = (name: string) => f.fixtures.find((x) => x.name === name)!
 
   it('lays out the kitchen, the bath and the laundry the way a suite plan shows them', () => {
-    for (const n of ['fridge', 'kitchen sink', 'dishwasher', 'range', 'range hood', 'bathtub', 'toilet', 'vanity', 'washer', 'dryer']) {
+    for (const n of ['fridge', 'kitchen sink', 'dishwasher', 'range', 'range hood', 'bathtub', 'toilet', 'vanity', 'stacked washer/dryer']) {
       expect(f.fixtures.some((x) => x.name === n), n).toBe(true)
     }
     // Kitchen on the bedroom-side party wall, past the bedroom.
@@ -58,6 +58,13 @@ describe('suiteFitOut', () => {
     expect(laundry.u + laundry.wMm / 2).toBeLessThan(frame.entryU - frame.entryWMm / 2)
   })
 
+  it('puts one stacked washer and dryer in the laundry closet, not a pair', () => {
+    const s = get('stacked washer/dryer')
+    expect(s.type).toBe('stacked-washer-dryer')
+    expect(s.hMm).toBeGreaterThan(60 * IN)
+    expect(f.fixtures.some((x) => x.type === 'washer' || x.type === 'dryer')).toBe(false)
+  })
+
   it('centres the patio door on the living room and keeps the balcony inside the suite', () => {
     const p = patioOf(frame)
     expect(p.u).toBeCloseTo(18 * FT)
@@ -73,7 +80,7 @@ describe('planApartment fit-out', () => {
     expect(fx.filter((x) => x.type === 'toilet')).toHaveLength(32)
     expect(fx.filter((x) => x.type === 'bathtub')).toHaveLength(32)
     expect(fx.filter((x) => x.type === 'refrigerator')).toHaveLength(32)
-    expect(fx.filter((x) => x.type === 'washer')).toHaveLength(32)
+    expect(fx.filter((x) => x.type === 'stacked-washer-dryer')).toHaveLength(32)
     expect(p.openings.filter((o) => o.subtype === 'Bifold')).toHaveLength(64)
     // Every fixture sits inside its own suite.
     for (const x of fx) {

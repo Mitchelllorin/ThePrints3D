@@ -88,10 +88,17 @@ export const OBJECT_CATALOG: ObjectCatalogItem[] = [
   { type: 'bathroom-sink',  label: 'Bathroom Vanity', short: 'Vanity',   icon: '🚰', defaultW: 0.6,  defaultD: 0.5,  defaultH: 0.85, color: '#e2e8f0' },
   { type: 'shower',         label: 'Shower',          short: 'Shower',   icon: '🚿', defaultW: 0.9,  defaultD: 0.9,  defaultH: 2.0,  color: '#bae6fd' },
   { type: 'washer',         label: 'Washer',          short: 'Washer',   icon: '🌀', defaultW: 0.6,  defaultD: 0.6,  defaultH: 0.9,  color: '#e2e8f0' },
+  // A condo's laundry: a 24" washer with its dryer stacked on top, in a closet
+  // the width of one machine (Mitchell, 14 Dec 2026: "washer and dryers in
+  // condos are usually stackers").
+  { type: 'stacked-washer-dryer', label: 'Stacked Washer/Dryer', short: 'Stacker', icon: '🌀', defaultW: 0.6, defaultD: 0.66, defaultH: 1.8, color: '#e2e8f0' },
   { type: 'dryer',          label: 'Dryer',           short: 'Dryer',    icon: '♨️', defaultW: 0.6,  defaultD: 0.6,  defaultH: 0.9,  color: '#e2e8f0' },
   { type: 'water-heater',   label: 'Water Heater',    short: 'Wtr Htr',  icon: '🛢️', defaultW: 0.6,  defaultD: 0.6,  defaultH: 1.5,  color: '#d6d3d1' },
   // ── Vertical circulation — H defaults to one storey rise; scale to fit. ──
   { type: 'stairs',         label: 'Stairs',          short: 'Stairs',   icon: '🪜', defaultW: 1.0,  defaultD: 3.6,  defaultH: 2.9,  color: '#a16207' },
+  // A parkade's drive ramp: W is the drive width, D its run, H the storey it
+  // climbs. Its front (+Z) is the low end, at the parkade gate or the level below.
+  { type: 'parkade-ramp',   label: 'Parkade Ramp',    short: 'Ramp',     icon: '⛛', defaultW: 6.1,  defaultD: 20.1, defaultH: 2.9,  color: '#a8a29e' },
   { type: 'elevator',       label: 'Elevator',        short: 'Lift',     icon: '🛗', defaultW: 1.7,  defaultD: 1.7,  defaultH: 2.9,  color: '#94a3b8' },
   // Ceiling details a suite's prints show: a framed drop round a duct run or
   // over the uppers, and a residential sprinkler head (services/describe/suiteFitOut).
@@ -120,7 +127,7 @@ export const OBJECT_CATALOG: ObjectCatalogItem[] = [
  *  from — in tray order. See services/mepWorkflow for the standard. */
 export const MEP_TRAY_ORDER: Record<'electrical' | 'plumbing' | 'hvac', string[]> = {
   electrical: ['duplex-outlet', 'gfci-outlet', 'switch', 'ceiling-light', 'recessed-light', 'exhaust-fan', 'panel-box', 'device-box', 'junction-box', 'light-box'],
-  plumbing: ['toilet', 'bathroom-sink', 'kitchen-sink', 'bathtub', 'shower', 'washer', 'dishwasher', 'drain-stack', 'water-heater'],
+  plumbing: ['toilet', 'bathroom-sink', 'kitchen-sink', 'bathtub', 'shower', 'washer', 'stacked-washer-dryer', 'dishwasher', 'drain-stack', 'water-heater'],
   hvac: ['supply-register', 'return-grille', 'furnace'],
 }
 
@@ -221,8 +228,8 @@ export const TRAY_ORDER: string[] = [
   'desk', 'dining-table',
   'kitchen-counter', 'base-cabinet', 'upper-cabinet', 'tall-cabinet', 'refrigerator', 'stove', 'range-hood', 'dishwasher', 'kitchen-sink',
   'toilet', 'bathtub', 'shower', 'bathroom-sink',
-  'washer', 'dryer', 'water-heater',
-  'stairs', 'elevator',
+  'washer', 'dryer', 'stacked-washer-dryer', 'water-heater',
+  'stairs', 'elevator', 'parkade-ramp',
 ]
 
 /** Vertical-circulation types (span a storey; sit on the floor and rise up). */
@@ -237,7 +244,7 @@ export const SUBTYPES: Record<string, string[]> = {
   // "Sliding" was one entry for two different doors: a 6-ft glass patio slider
   // and a closet's bypass pair. They are drawn, framed and bought differently,
   // so they are two Types now (services/doorStyle reads an old "Sliding").
-  door: ['Hinged Single', 'Hinged Double', 'Suite Entry (20 min)', 'Patio Slider', 'Pocket', 'Bypass', 'Bifold', 'Garage'],
+  door: ['Hinged Single', 'Hinged Double', 'Suite Entry (20 min)', 'Patio Slider', 'Pocket', 'Bypass', 'Bifold', 'Garage', 'Roll-up Gate'],
   window: ['Single-hung', 'Double-hung', 'Casement', 'Fixed'],
   stairs: ['Straight', 'L-shaped', 'U-shaped', 'Switchback'],
 }

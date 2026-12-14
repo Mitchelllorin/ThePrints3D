@@ -17,7 +17,7 @@
  */
 import { DRAWN_MARGIN_MM, type DrawnProjectSpec, type FloorChoice } from '../drawnProject'
 import { planHouse, type HouseLayout } from './housePlan'
-import { planApartment, aptShapeOf, type ApartmentLayout } from './apartmentPlan'
+import { planApartment, aptShapeOf, type ApartmentLayout, type AptGround } from './apartmentPlan'
 import { HOUSE_STYLES, applyHouseStyle, houseStyle, removeHouseStyle, type HouseStyleId } from './houseStyles'
 import {
   parseDescription,
@@ -249,7 +249,14 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
   const per = suitesPerFloorOf(spec)
   const items: SummaryItem[] = [
     { key: 'apt-storeys', step: 'building', text: spec.aptStoreys ? `${spec.aptStoreys} wood storey${spec.aptStoreys > 1 ? 's' : ''}` : 'Storeys', filled: !!spec.aptStoreys },
-    { key: 'podium', step: 'building', text: spec.podium === undefined ? 'Podium' : spec.podium ? 'Over a concrete podium' : 'No podium', filled: spec.podium !== undefined },
+    {
+      key: 'podium', step: 'building',
+      text: spec.podium === false ? 'Wood to grade'
+        : spec.groundFloor === 'concrete' ? 'Over a concrete podium'
+        : spec.groundFloor === 'steel' || spec.podium ? 'Steel stud ground floor'
+        : 'Ground floor',
+      filled: spec.podium !== undefined || spec.groundFloor !== undefined,
+    },
   ]
   // Below the podium: the parkade levels under grade. Asked once the podium is
   // settled, so a podium building is never left without its parkade question.
@@ -310,17 +317,33 @@ export function isApartment(spec: DescribeSpec): boolean {
     || spec.suitesPerFloor !== undefined || spec.suitesTotal !== undefined
 }
 
-/** Suites a floor, from what was said: per floor, or a total over the storeys. */
+/**
+ * Suites a floor, from what was said: per floor, or a total over the storeys
+ * that hold suites (a steel stud ground floor holds them too; a concrete
+ * podium doesn't).
+ */
 export function suitesPerFloorOf(spec: DescribeSpec): number | undefined {
   if (spec.suitesPerFloor) return spec.suitesPerFloor
-  if (spec.suitesTotal && spec.aptStoreys) return Math.max(2, Math.round(spec.suitesTotal / spec.aptStoreys))
+  const floors = (spec.aptStoreys ?? 0) + (groundFloorOf(spec) === 'steel' ? 1 : 0)
+  if (spec.suitesTotal && spec.aptStoreys) return Math.max(2, Math.round(spec.suitesTotal / floors))
   return undefined
+}
+
+/**
+ * What a described multi-family building's ground floor is. Steel stud unless
+ * a concrete podium was asked for, or wood to grade (Mitchell, 14 Dec 2026:
+ * "often the first floor of these lo-rises ... are steel stud framed then the
+ * 4 lvls or 5 of wood").
+ */
+export function groundFloorOf(spec: DescribeSpec): AptGround {
+  return spec.podium === false ? 'wood' : spec.groundFloor ?? 'steel'
 }
 
 export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
   return planApartment({
     woodStoreys: spec.aptStoreys ?? 4,
     podium: spec.podium ?? true,
+    ground: groundFloorOf(spec),
     parkadeLevels: spec.podium === false ? 0 : spec.parkadeLevels ?? 0,
     suitesPerFloor: suitesPerFloorOf(spec) ?? 8,
     suiteRooms: spec.layout !== 'shell',
@@ -411,17 +434,18 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
   if (key === 'podium') {
     return {
       id: 'podium', step: 'building', kind: 'choice',
-      prompt: 'A concrete podium (parkade) under the wood storeys?',
-      because: 'Cast concrete walls and a suspended slab at grade; the wood storeys stand on it. BCBC 3.2.1.2 treats it as its own building.',
-      options: [{ value: 'yes', label: 'Concrete podium' }, { value: 'no', label: 'Wood to grade' }],
-      suggested: 'yes',
-      current: spec.podium === undefined ? undefined : spec.podium ? 'yes' : 'no',
+      prompt: 'What is the ground floor?',
+      because: 'A low-rise is often a ground floor of suites framed in steel stud, the wood storeys over it and the parkade under it. A concrete podium is cast walls and a suspended slab at grade (BCBC 3.2.1.2 treats it as its own building).',
+      options: [{ value: 'steel', label: 'Steel stud suites' }, { value: 'yes', label: 'Concrete podium' }, { value: 'no', label: 'Wood to grade' }],
+      suggested: 'steel',
+      current: spec.podium === undefined && spec.groundFloor === undefined ? undefined
+        : spec.podium === false ? 'no' : spec.groundFloor === 'concrete' ? 'yes' : 'steel',
     }
   }
   if (key === 'parkade') {
     return {
       id: 'parkade', step: 'building', kind: 'choice',
-      prompt: 'How many parkade levels below grade, under the podium?',
+      prompt: 'How many parkade levels below grade, under the building?',
       because: 'Each one is cast concrete walls round a slab, with the exit stairs and the elevator carried down to the lowest. They show as P1 to P3 on the floor bar.',
       options: [{ value: '0', label: 'None' }, { value: '1', label: '1 (P1)' }, { value: '2', label: '2 (P1, P2)' }, { value: '3', label: '3 (P1 to P3)' }],
       suggested: '1',
@@ -766,7 +790,11 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
     case 'garage-side': next.garage = { ...next.garage, side: v === 'right' ? 'right' : 'left' }; return next
     case 'layout': next.layout = v === 'shell' ? 'shell' : 'rooms'; return next
     case 'apt-storeys': { const n = +v; if (n >= 1 && n <= 6) { next.aptStoreys = n; next.buildingType = next.buildingType ?? 'apartment' } return next }
-    case 'podium': next.podium = v === 'yes'; if (!next.podium) delete next.parkadeLevels; return next
+    case 'podium':
+      next.podium = v !== 'no'
+      if (next.podium) next.groundFloor = v === 'yes' ? 'concrete' : 'steel'
+      else { delete next.groundFloor; delete next.parkadeLevels }
+      return next
     case 'parkade': {
       const n = +v
       if (n === 0) next.parkadeLevels = 0
@@ -1050,7 +1078,8 @@ function toApartmentBuild(spec: DescribeSpec): DescribeBuild {
   const drawn: DrawnProjectSpec = {
     widthMm: main.widthMm, depthMm: main.depthMm,
     ...(plan.boxes && plan.boxes.length > 1 ? { wings: plan.boxes.slice(1) } : {}),
-    wallTypeKey: spec.podium === false ? wood : 'concrete',
+    // The ground storey's outside walls: wood to grade, 6" steel stud, or cast.
+    wallTypeKey: { wood, steel: 'steel-6', concrete: 'concrete' }[groundFloorOf(spec)],
     floor: 'slab',
     name,
   }

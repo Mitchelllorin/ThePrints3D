@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import * as THREE from 'three'
-import { doorStyle, doorTypeName, DOOR_TYPES, framedShiftM, doorOrderName, isSuiteEntry } from './doorStyle'
+import { doorStyle, doorTypeName, DOOR_TYPES, framedShiftM, doorOrderName, isSuiteEntry, isRollUpGate } from './doorStyle'
 import { roughOpening } from './roughOpening'
 import { lvlHeaderFor, buildWallFraming } from './framingGeometry'
 import { SUBTYPES, getCatalogItem, isWallMountedType } from '../data/objectCatalog'
@@ -37,8 +37,9 @@ describe('doorStyle', () => {
   it('offers every Type the card lists, and names each style back', () => {
     expect(SUBTYPES.door).toEqual(DOOR_TYPES.map((t) => t.name))
     // Suite Entry is a hinged single with a rating; a single still names back
-    // as Hinged Single, and the card reads the rating off the subtype.
-    for (const t of DOOR_TYPES) if (t.name !== 'Suite Entry (20 min)') expect(doorTypeName(t.style)).toBe(t.name)
+    // as Hinged Single, and the card reads the rating off the subtype. A
+    // roll-up gate is an overhead door the same way.
+    for (const t of DOOR_TYPES) if (t.name !== 'Suite Entry (20 min)' && t.name !== 'Roll-up Gate') expect(doorTypeName(t.style)).toBe(t.name)
   })
 
   it('a suite entry door is a hinged single, rated and self-closing on the order', () => {
@@ -130,5 +131,16 @@ describe('doorOrderName', () => {
     expect(doorOrderName(door(32 * IN, 'Hinged Single'))).toBe('Door, 32" LH')
     expect(doorOrderName({ ...door(32 * IN, 'Hinged Single'), swing: 'right' })).toBe('Door, 32" RH')
     expect(doorOrderName({ type: 'sofa', scaleX: 1 })).toBeNull()
+  })
+})
+
+describe('a parkade roll-up gate', () => {
+  it('is drawn and ordered as an overhead door, framed like a garage door', () => {
+    const gate = door(20 * 12 * IN, 'Roll-up Gate')
+    expect(doorStyle(gate)).toBe('garage')
+    expect(DOOR_TYPES.some((t) => t.name === 'Roll-up Gate')).toBe(true)
+    expect(doorOrderName(gate)).toMatch(/^Roll-up parkade gate/)
+    expect(isRollUpGate(gate)).toBe(true)
+    expect(isRollUpGate(door(20 * 12 * IN, 'Garage'))).toBe(false)
   })
 })

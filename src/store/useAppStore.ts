@@ -233,6 +233,7 @@ import { createPresetDrawing, type PresetDifficulty } from '../services/presetDr
 import { readCachedPro } from '../services/billing'
 import { useConfigStore } from './useConfigStore'
 import { useFloorplanLocalStore, defaultWallTypeForRole, FRAMING_TO_WALLTYPE } from './useFloorplanLocalStore'
+import { swapFraming } from '../services/framingSwap'
 import {
   DEFAULT_WIZARD_STATE,
   completeWizardGroup as completeWizardGroupState,
@@ -639,6 +640,10 @@ interface AppState {
   adoptDetectedWall: (id: string, wallIndex: number) => number
   /** Patch a single user-traced wall by its index within the drawing's user walls. */
   updateUserWall: (id: string, userIndex: number, patch: Partial<ParsedWall>) => void
+  /** Every framed wall on one floor to wood or to steel, each keeping its depth
+   *  (services/framingSwap). Concrete and block stay. One undo step. Returns
+   *  how many walls changed. */
+  setFloorFraming: (id: string, level: number, to: 'wood' | 'steel') => number
   /** The open TYP. question, if a change to a door, window or wall has one. */
   typicalAsk: TypicalAsk | null
   /**
@@ -831,7 +836,7 @@ interface AppState {
   /** Drag-move a floor area by a pixel-space delta (both corners). */
   translateFloorsArea: (id: string, dxPx: number, dyPx: number) => void
   /** Patch a floor area's pixel rect (Stretch) or its X-ray flag. */
-  updateFloorsArea: (id: string, patch: Partial<Pick<TracedLine, 'x1' | 'y1' | 'x2' | 'y2' | 'transparent'>>) => void
+  updateFloorsArea: (id: string, patch: Partial<Pick<TracedLine, 'x1' | 'y1' | 'x2' | 'y2' | 'transparent' | 'elementType' | 'size' | 'material'>>) => void
   /** Clone the floor area(s) on `fromLevel` up to the next storey — a guaranteed
    *  full upper floor matching the one below (no perspective-prone re-tracing). */
   carryFloorUp: (fromLevel: number, toLevel?: number) => void
@@ -1759,6 +1764,25 @@ export const useAppStore = create<AppState>()(
 
     // Patch a single user-traced wall (by index among user walls), e.g. to
     // change its interior/exterior finish materials.
+    setFloorFraming: (id, level, to) => {
+      const d0 = get().drawings.find((dr) => dr.id === id)
+      const n = d0 ? d0.parsedWalls.filter((w) => w.source === 'user' && (w.level ?? 0) === level && swapFraming(w.framingType, to)).length : 0
+      if (!n) return 0
+      pushHistory()
+      set((s) => {
+        const d = s.drawings.find((dr) => dr.id === id)
+        if (!d) return
+        for (const w of d.parsedWalls) {
+          if (w.source !== 'user' || (w.level ?? 0) !== level) continue
+          const ft = swapFraming(w.framingType, to)
+          if (!ft) continue
+          w.framingType = ft
+          w.wallType = FRAMING_TO_WALLTYPE[ft] ?? w.wallType
+        }
+      })
+      return n
+    },
+
     updateUserWall: (id, userIndex, patch) => {
       pushHistory()
       set((s) => {
@@ -3351,9 +3375,11 @@ export const useAppStore = create<AppState>()(
             cx: px((r.x1 + r.x2) / 2, 'x'), cy: px((r.y1 + r.y2) / 2, 'y'),
           }))
           // The ground storey's shell came from the drawn project; over a podium it is rated too.
-          if (plan.firstWoodLevel > 0) for (const w of d.parsedWalls) if (w.source === 'user' && (w.level ?? 0) === 0) w.fireSeparation = '2 h podium (BCBC 3.2.1.2)'
+          if (plan.ground === 'concrete') for (const w of d.parsedWalls) if (w.source === 'user' && (w.level ?? 0) === 0) w.fireSeparation = '2 h podium (BCBC 3.2.1.2)'
           for (const w of plan.walls) {
-            const f = FRAMING[w.kind]
+            const f0 = FRAMING[w.kind]
+            // A steel ground floor's walls: the same depth, in steel stud.
+            const f = w.steel ? { ...f0, framing: swapFraming(f0.framing, 'steel') ?? f0.framing } : f0
             d.parsedWalls.push({
               x1: px(w.x1, 'x'), y1: px(w.y1, 'y'), x2: px(w.x2, 'x'), y2: px(w.y2, 'y'),
               thickness: T(f.framing),
@@ -3401,6 +3427,21 @@ export const useAppStore = create<AppState>()(
           const yaw = -Math.atan2(e.z - a.z, e.x - a.x)
           const item = getCatalogItem(o.type)
           const baseW = item?.defaultW ?? 0.9144, baseH = item?.defaultH ?? 2.032, baseD = item?.defaultD ?? 0.12
+          if (o.type === 'ramp') {
+            // A parkade ramp: its low end (the model's front) toward the gate
+            // or the level below, a storey of rise over its run.
+            const ramp = getCatalogItem('parkade-ramp')
+            const f = o.faceTo ? toWorld(px(o.faceTo.x, 'x'), px(o.faceTo.y, 'y')) : e
+            get().addPlacedObject({
+              id: `described-ramp-${genId()}`, type: 'parkade-ramp', label: o.label,
+              x: a.x, z: a.z, rotationY: Math.atan2(f.x - a.x, f.z - a.z),
+              scaleX: o.widthMm / 1000 / (ramp?.defaultW ?? 1), scaleY: 1,
+              scaleZ: (o.runMm ?? 20000) / 1000 / (ramp?.defaultD ?? 1),
+              pxX, pxY, level: o.level,
+            })
+            hung++
+            continue
+          }
           if (o.type === 'stairs' || o.type === 'elevator') {
             // An elevator is drawn at the hoistway's built size, its landing
             // door turned to face the hall (services/elevatorShaft).

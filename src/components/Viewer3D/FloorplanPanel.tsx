@@ -11,13 +11,14 @@ import { useUISettingsStore } from '../../store/useUISettingsStore'
 import PanelBoard from './PanelBoard'
 import { useConfigStore, STUD_SPACINGS_IN } from '../../store/useConfigStore'
 import { useFloorplanLocalStore, defaultWallTypeForRole, FRAMING_TO_WALLTYPE } from '../../store/useFloorplanLocalStore'
+import { floorFramingFamily } from '../../services/framingSwap'
 import { convertLength, formatLengthFromMm, formatMeasureMm } from '../../services/unitConverter'
 import { parseSizeMm } from '../../services/drawnProject'
 import { roughOpening, tubAlcoveM } from '../../services/roughOpening'
 import { getCatalogItem, trayItems, electricalTrayItems, SUBTYPES } from '../../data/objectCatalog'
 import { stockSizes } from '../../data/objectSizes'
 import { pocketConflictsIn } from '../../services/pocketWall'
-import { doorStyle, doorTypeName, isHinged, isSlider, isSuiteEntry } from '../../services/doorStyle'
+import { doorStyle, doorTypeName, isHinged, isSlider, isSuiteEntry, isRollUpGate } from '../../services/doorStyle'
 import { SUITE_ENTRY_DOOR } from '../../services/bcbc/multiFamily'
 import { isDrawnSheet } from '../../services/drawnProject'
 import { planViewCamera } from '../../services/builtScene'
@@ -136,6 +137,8 @@ export default function FloorplanPanel() {
   const processWithSeeds = useAppStore((s) => s.processWithSeeds)
   const deleteUserWall  = useAppStore((s) => s.deleteUserWall)
   const updateUserWall  = useAppStore((s) => s.updateUserWall)
+  const setFloorFraming = useAppStore((s) => s.setFloorFraming)
+  const updateFloorsArea = useAppStore((s) => s.updateFloorsArea)
   const placedObjects   = useAppStore((s) => s.placedObjects)
   const removePlacedObject = useAppStore((s) => s.removePlacedObject)
   const updatePlacedObject = useAppStore((s) => s.updatePlacedObject)
@@ -250,6 +253,8 @@ export default function FloorplanPanel() {
   const wallTrimArmed = useFloorplanLocalStore((s) => s.wallTrimArmed)
   const setWallTrimArmed = useFloorplanLocalStore((s) => s.setWallTrimArmed)
   const editModeActive = useFloorplanLocalStore((s) => s.editMode)
+  // The edit rail's Specs on a floor or roof opens this card in edit mode too.
+  const areaPanelOpen = useFloorplanLocalStore((s) => s.activePanel === 'area')
   const removeRoofArea = useAppStore((s) => s.removeRoofArea)
   const removeFloorsArea = useAppStore((s) => s.removeFloorsArea)
   const addRoofAreas = useAppStore((s) => s.addRoofAreas)
@@ -2093,10 +2098,44 @@ export default function FloorplanPanel() {
         )}
 
         {/* ── Selected floor/roof area (tap to select → delete or clone) ── */}
-        {selectedArea && !editModeActive && (
+        {selectedArea && (!editModeActive || areaPanelOpen) && (
           <div className={styles.step}>
             <span className={styles.stepLabel}>{selectedArea.kind === 'roof' ? 'Roof' : 'Floor'} area selected</span>
             <span className={styles.stepHint}>Drag it to move; or delete / clone. Tap another to select.</span>
+            {/* WHAT THIS FLOOR IS FRAMED WITH, after the fact. A described
+                building lays a slab over the parkade and I-joists above; a
+                floor could not be told otherwise once it was down. */}
+            {selectedArea.kind === 'floor' && (() => {
+              const fl = floorsAreas.find((a) => a.id === selectedArea.id)
+              if (!fl) return null
+              const slab = fl.elementType === 'Concrete Slab'
+              return (
+                <>
+                  <span className={styles.stepHint}>Floor type</span>
+                  <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
+                    {FLOORS_PICKER.element.map((e) => (
+                      <button
+                        key={e}
+                        className={fl.elementType === e ? styles.action : styles.secondary}
+                        onClick={() => updateFloorsArea(fl.id, e === 'Concrete Slab'
+                          ? { elementType: e, size: '8in', material: 'Concrete' }
+                          : { elementType: e, size: FLOORS_PICKER.size.includes(fl.size) ? fl.size : '16"', material: 'Wood' })}
+                      >{e}</button>
+                    ))}
+                  </div>
+                  {!slab && (
+                    <>
+                      <span className={styles.stepHint}>On-centre spacing</span>
+                      <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
+                        {FLOORS_PICKER.size.map((s) => (
+                          <button key={s} className={fl.size === s ? styles.action : styles.secondary} onClick={() => updateFloorsArea(fl.id, { size: s })}>{s}</button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </>
+              )
+            })()}
             {selectedArea.kind === 'roof' && (() => {
               const roof = roofAreas.find((a) => a.id === selectedArea.id)
               const curIn = Math.round(((roof?.ridge?.overhangM ?? roofOverhangIn * 0.0254) / 0.0254))
@@ -2173,6 +2212,25 @@ export default function FloorplanPanel() {
                 ))}
               </select>
             </label>
+            {/* THE WHOLE FLOOR AT ONCE: a low-rise's ground floor in steel stud
+                and the wood storeys over it is a floor-by-floor choice, not a
+                wall-by-wall one. Each wall keeps its depth; concrete stays. */}
+            {(() => {
+              const lv = userWalls[selectedWallIndex].level ?? 0
+              const fam = floorFramingFamily(userWalls, lv)
+              const swap = (to: 'wood' | 'steel') => {
+                if (setFloorFraming(drawing.id, lv, to) && modelReady) buildModel()
+              }
+              return (
+                <div className={styles.row}>
+                  <span className={styles.propLabel}>This floor</span>
+                  <div className={styles.btnRow}>
+                    <button className={fam === 'wood' ? styles.action : styles.secondary} onClick={() => swap('wood')}>All wood</button>
+                    <button className={fam === 'steel' ? styles.action : styles.secondary} onClick={() => swap('steel')}>All steel</button>
+                  </div>
+                </div>
+              )
+            })()}
             <label className={styles.row}>
               <span className={styles.propLabel}>Role</span>
               <select
@@ -2561,7 +2619,7 @@ export default function FloorplanPanel() {
             {objSubtypes ? (
               <select
                 className={styles.select}
-                value={isSuiteEntry(selectedObject) ? 'Suite Entry (20 min)' : selectedDoorStyle ? doorTypeName(selectedDoorStyle) : (selectedObject.subtype ?? objSubtypes[0])}
+                value={isSuiteEntry(selectedObject) ? 'Suite Entry (20 min)' : isRollUpGate(selectedObject) ? 'Roll-up Gate' : selectedDoorStyle ? doorTypeName(selectedDoorStyle) : (selectedObject.subtype ?? objSubtypes[0])}
                 onChange={(e) => updatePlacedObject(selectedObject.id, { subtype: e.target.value })}
               >
                 {objSubtypes.map((s) => <option key={s} value={s}>{s}</option>)}

@@ -38,7 +38,7 @@ export function roughOpeningRule(type: string, subtype?: string, widthM = 0): Ro
   if (type === 'window') return 'window'
   const s = (subtype ?? '').toLowerCase()
   if (s.includes('pocket')) return 'pocket'
-  if (s.includes('garage')) return 'garage'
+  if (s.includes('garage') || s.includes('roll-up') || s.includes('gate')) return 'garage'
   if (s.includes('patio')) return 'patio'
   // A plan saved before the slider was split in two says only "Sliding". The
   // 3D already draws a wide one as a patio door (see doorStyle), so it has to

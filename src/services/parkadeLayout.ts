@@ -57,6 +57,13 @@ export interface ParkadeInput {
   keepClear: KeepClear[]
   /** Floor to floor: what the ramp climbs. Zero or less draws no ramp. */
   rise: number
+  /**
+   * Ramps placed on this level as objects (a described building's, or one the
+   * user put down), as boxes in the level's frame. When there is one, the level
+   * lays out no ramp of its own and keeps its stalls and columns off them: the
+   * ramp is then wherever it was put, and moves when it is moved.
+   */
+  ramps?: Box[]
 }
 
 /** A rectangle in the level's frame. */
@@ -150,12 +157,14 @@ export function layoutParkade(input: ParkadeInput): ParkadeLayout {
   const out: ParkadeLayout = { columns: [], stalls: [], stallLines: [], aisles: [], ramp: null }
   if (u1 - u0 < P.stallW * 2 || v1 - v0 < P.stallD) return out
 
+  const placed = input.ramps ?? []
   const blocked = (b: Box) =>
     input.walls.some((w) => segmentHitsBox(w, b)) || input.keepClear.some((k) => nearBox(k, b))
+    || placed.some((r) => boxesOverlap(r, b))
 
   // ── The ramp: along the front, in the middle of the long side, where the
-  // parkade door is at grade. ──
-  if (input.rise > 0 && v1 - v0 >= P.rampW) {
+  // parkade door is at grade. None when one has been placed. ──
+  if (input.rise > 0 && v1 - v0 >= P.rampW && placed.length === 0) {
     const room = u1 - u0
     const pieces = rampPieces(input.rise, room)
     const len = pieces.reduce((s, p) => s + p.len, 0)
@@ -248,16 +257,29 @@ export function parkadeLevels(
 export function levelObstacles(
   level: number,
   walls: { x1: number; y1: number; x2: number; y2: number; thickness: number; level?: number }[],
-  objects: { type: string; level?: number; pxX?: number; pxY?: number }[],
+  objects: { type: string; level?: number; pxX?: number; pxY?: number; scaleX?: number; scaleZ?: number; rotationY?: number }[],
 ) {
+  const here = objects.filter((o) => (o.level ?? 0) === level && o.pxX !== undefined && o.pxY !== undefined)
   return {
     walls: walls.filter((w) => (w.level ?? 0) === level),
-    keep: objects
-      .filter((o) => (o.level ?? 0) === level && o.pxX !== undefined && o.pxY !== undefined)
+    keep: here
+      .filter((o) => o.type !== 'parkade-ramp')
       // A stair or the lift needs its landing; a door, room to open and walk through.
       .map((o) => ({ pxX: o.pxX as number, pxY: o.pxY as number, r: o.type === 'elevator' || o.type === 'stairs' ? 2.5 : 1.5 })),
+    ramps: here
+      .filter((o) => o.type === 'parkade-ramp')
+      .map((o) => ({
+        pxX: o.pxX as number, pxY: o.pxY as number,
+        wM: RAMP_DEFAULT.w * (o.scaleX ?? 1), dM: RAMP_DEFAULT.d * (o.scaleZ ?? 1), rotY: o.rotationY ?? 0,
+      })),
   }
 }
+
+/** The catalog's parkade ramp (data/objectCatalog), so a placed one's size can be read back. */
+const RAMP_DEFAULT = { w: 6.1, d: 20.1 }
+
+/** A placed ramp in print pixels and metres. */
+export interface PlacedRamp { pxX: number; pxY: number; wM: number; dM: number; rotY: number }
 
 /** One slab rectangle's parkade, with the level's walls and keep-clears brought into its frame. */
 export function areaParkade(
@@ -266,11 +288,21 @@ export function areaParkade(
   walls: { x1: number; y1: number; x2: number; y2: number; thickness: number }[],
   keep: { pxX: number; pxY: number; r: number }[],
   rise: number,
+  ramps: PlacedRamp[] = [],
+  rotRad = 0,
 ): ParkadeLayout {
   const cx = (area.x1 + area.x2) / 2, cy = (area.y1 + area.y2) / 2
   const loc = (px: number, py: number) => ({ x: ((px - cx) / f.imageWidth) * f.overlayW, z: ((py - cy) / f.imageHeight) * f.overlayD })
   const pxToM = f.overlayW / f.imageWidth
   return layoutParkade({
+    ramps: ramps.map((r) => {
+      const c = loc(r.pxX, r.pxY)
+      // Its run is its model's +Z, turned by its rotation less the print's.
+      const phi = r.rotY - rotRad
+      const hx = (Math.abs(Math.sin(phi)) * r.dM + Math.abs(Math.cos(phi)) * r.wM) / 2
+      const hz = (Math.abs(Math.cos(phi)) * r.dM + Math.abs(Math.sin(phi)) * r.wM) / 2
+      return { x1: c.x - hx, z1: c.z - hz, x2: c.x + hx, z2: c.z + hz }
+    }),
     lenX: (Math.abs(area.x2 - area.x1) / f.imageWidth) * f.overlayW,
     lenZ: (Math.abs(area.y2 - area.y1) / f.imageHeight) * f.overlayD,
     walls: walls.map((w) => {
@@ -289,10 +321,17 @@ export function areaParkade(
 export function levelParkade(
   areas: { x1: number; y1: number; x2: number; y2: number }[],
   f: PlanFrame,
-  obstacles: ReturnType<typeof levelObstacles>,
+  obstacles: { walls: ReturnType<typeof levelObstacles>['walls']; keep: ReturnType<typeof levelObstacles>['keep']; ramps?: PlacedRamp[] },
   rise: number,
+  rotRad = 0,
 ): ParkadeLayout[] {
   const size = (a: { x1: number; y1: number; x2: number; y2: number }) => Math.abs(a.x2 - a.x1) * Math.abs(a.y2 - a.y1)
   const biggest = areas.reduce((b, a) => (b === null || size(a) > size(b) ? a : b), null as (typeof areas)[number] | null)
-  return areas.map((a) => areaParkade(a, f, obstacles.walls, obstacles.keep, a === biggest ? rise : 0))
+  // A ramp placed anywhere on the level stands for the level's ramp.
+  const ramps = obstacles.ramps ?? []
+  return areas.map((a) => {
+    const own = areaParkade(a, f, obstacles.walls, obstacles.keep, a === biggest ? rise : 0, ramps, rotRad)
+    if (ramps.length && own.ramp) own.ramp = null
+    return own
+  })
 }

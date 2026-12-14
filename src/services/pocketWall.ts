@@ -36,7 +36,7 @@ const IN_WALL_DEVICES = new Set([
 ])
 /** Fixtures that stand against a wall and take their water and drain from it. */
 const WALL_FED_FIXTURES = new Set([
-  'toilet', 'kitchen-sink', 'bathroom-sink', 'washer', 'dishwasher', 'shower', 'bathtub', 'water-heater',
+  'toilet', 'kitchen-sink', 'bathroom-sink', 'washer', 'stacked-washer-dryer', 'dishwasher', 'shower', 'bathtub', 'water-heater',
 ])
 
 const tradeOf = (type: string, wired: boolean): PocketConflict['trade'] =>

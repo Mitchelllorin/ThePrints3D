@@ -42,7 +42,7 @@ describe('planApartment', () => {
     const stairs = p.openings.filter((o) => o.type === 'stairs')
     expect(stairs).toHaveLength(2 * 4) // levels 0..3 climb to the next
     expect(p.openings.filter((o) => o.type === 'elevator')).toHaveLength(5)
-    expect(p.openings.some((o) => o.label === 'Parkade door')).toBe(true)
+    expect(p.openings.some((o) => o.label === 'Parkade gate' && o.subtype === 'Roll-up Gate')).toBe(true)
   })
 
   it('without a podium, the first storey is wood on a slab with its own front door', () => {
@@ -83,3 +83,67 @@ describe('Describe it, multi-family', () => {
     expect(nextQuestion(s2)?.id).toBe('suites')
   })
 })
+
+describe('a steel stud ground floor under the wood (the default)', () => {
+  const steel = { ...base, ground: 'steel' as const, parkadeLevels: 2 }
+
+  it('puts suites on the ground floor in steel stud, and wood above', () => {
+    const p = planApartment(steel)
+    expect(p.ground).toBe('steel')
+    expect(p.firstWoodLevel).toBe(1)
+    const ground = p.walls.filter((w) => w.level === 0)
+    expect(ground.length).toBeGreaterThan(10)
+    expect(ground.every((w) => w.steel)).toBe(true)
+    expect(p.walls.filter((w) => w.level === 1).some((w) => w.steel)).toBe(false)
+    expect(p.rooms.filter((r) => r.level === 0 && r.name.startsWith('Suite ')).length).toBe(8)
+    expect(p.totalSuites).toBe(8 * 5)
+  })
+
+  it('puts the elevator in a central core', () => {
+    const p = planApartment(steel)
+    const lifts = p.openings.filter((o) => o.type === 'elevator')
+    const W = Math.max(...p.walls.map((w) => Math.max(w.x1, w.x2)))
+    for (const l of lifts) expect(Math.abs(l.x - W / 2)).toBeLessThan(W * 0.15)
+  })
+
+  it('enters the parkade through a roll-up gate far wider than a garage door, with a ramp down a level', () => {
+    const p = planApartment(steel)
+    const gate = p.openings.find((o) => o.label === 'Parkade gate')!
+    expect(gate.subtype).toBe('Roll-up Gate')
+    expect(gate.widthMm).toBeGreaterThanOrEqual(18 * FT)
+    expect(gate.level).toBe(-1)
+    const ramps = p.openings.filter((o) => o.type === 'ramp')
+    expect(ramps.map((r) => r.level).sort((a, b) => a - b)).toEqual([-2, -1])
+    for (const r of ramps) { expect(r.runMm).toBeGreaterThan(20 * FT); expect(r.faceTo).toBeTruthy() }
+  })
+
+  it('a concrete podium still holds no suites', () => {
+    const p = planApartment({ ...base, ground: 'concrete' })
+    expect(p.rooms.some((r) => r.level === 0 && r.name.startsWith('Suite '))).toBe(false)
+    expect(p.walls.some((w) => w.steel)).toBe(false)
+  })
+})
+
+describe('the ground floor, described', () => {
+  it('is steel stud unless a podium or wood to grade is said', () => {
+    expect(toBuild(answerAllOf('4 storey apartment building')).apartment?.plan.ground).toBe('steel')
+    expect(parseDescription('4 storey apartment, steel stud ground floor').groundFloor).toBe('steel')
+    expect(parseDescription('4 storey apartment, first floor steel stud').groundFloor).toBe('steel')
+    expect(parseDescription('4 storey apartment over a concrete podium').groundFloor).toBe('concrete')
+  })
+
+  it('asks what the ground floor is, steel suggested, and "no" builds wood to grade', () => {
+    let spec = parseDescription('4 storey apartment building')
+    let q = nextQuestion(spec)
+    for (let i = 0; i < 20 && q && q.id !== 'podium'; i++) { spec = answerQuestion(spec, q.id, q.suggested ?? q.options?.[0]?.value ?? ''); q = nextQuestion(spec) }
+    expect(q?.id).toBe('podium')
+    expect(q?.suggested).toBe('steel')
+    expect(toBuild(answerAllOf(answerQuestion(spec, 'podium', 'no'))).apartment?.plan.ground).toBe('wood')
+  })
+})
+
+function answerAllOf(spec: ReturnType<typeof parseDescription> | string) {
+  let s = typeof spec === 'string' ? parseDescription(spec) : spec
+  for (let i = 0; i < 40; i++) { const q = nextQuestion(s); if (!q) break; s = answerQuestion(s, q.id, q.suggested ?? q.options?.[0]?.value ?? '') }
+  return s
+}

@@ -58,6 +58,7 @@ export const PLUMBING_FIXTURES: Record<string, PlumbingRule> = {
   'kitchen-sink': { drainM: 16 * IN, supplyM: 19 * IN, drainIn: 1.5, supplyIn: 0.5, note: 'Kitchen sink: 1.5" drain (2" if disposal+dishwasher).' },
   shower:      { drainM: 0,        supplyM: 48 * IN, drainIn: 2,   supplyIn: 0.5, note: 'Shower: 2" drain at floor, valve ~48", head ~78".' },
   tub:         { drainM: 0,        supplyM: 12 * IN, drainIn: 1.5, supplyIn: 0.5, note: 'Tub: 1.5" drain, spout ~4" above rim.' },
+  'stacked-washer-dryer': { drainM: 42 * IN, supplyM: 44 * IN, drainIn: 2, supplyIn: 0.5, note: 'Stacked laundry: box ~42–48" AFF, 2" standpipe.' },
   washer:      { drainM: 42 * IN,  supplyM: 44 * IN, drainIn: 2,   supplyIn: 0.5, note: 'Laundry box ~42–48" AFF, 2" standpipe.' },
   'water-heater': { drainM: 0,     supplyM: 0,       drainIn: 0,   supplyIn: 0.75, note: 'WH: 3/4" supply typical.' },
 }
@@ -192,6 +193,8 @@ export interface DedicatedCircuit {
 export const DEDICATED_240V: Readonly<Record<string, DedicatedCircuit>> = {
   stove: { amps: 40, conductors: 3, label: 'Range' },
   dryer: { amps: 30, conductors: 3, label: 'Dryer' },
+  // A stacker's dryer is the same 30 A, 240 V load as one on the floor.
+  'stacked-washer-dryer': { amps: 30, conductors: 3, label: 'Stacked washer/dryer' },
   'water-heater': { amps: 30, conductors: 2, label: 'Water heater' },
 }
 

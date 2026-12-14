@@ -814,6 +814,7 @@ const PLUMBING_FIXTURE_LABELS: Record<string, string> = {
   shower: 'Showers',
   washer: 'Washing machines',
   dryer: 'Dryers',
+  'stacked-washer-dryer': 'Stacked washer/dryers',
   'water-heater': 'Water heaters',
   // The stack is where every drain in the house ends up — plumbing's source, not
   // a fixture, and it was landing in the furniture list because nothing here

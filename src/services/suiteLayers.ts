@@ -60,7 +60,7 @@ const BATH = new Set(['toilet', 'bathtub', 'bathroom-sink', 'shower'])
 const KITCHEN = new Set([
   'kitchen-sink', 'refrigerator', 'stove', 'range-hood', 'dishwasher',
   'base-cabinet', 'upper-cabinet', 'tall-cabinet', 'kitchen-counter',
-  'washer', 'dryer', 'water-heater',
+  'washer', 'dryer', 'stacked-washer-dryer', 'water-heater',
 ])
 
 export type SuiteObjectPart = 'entry' | 'passage' | 'patio' | 'kitchen' | 'bath' | 'bulkhead' | 'sprinkler' | null

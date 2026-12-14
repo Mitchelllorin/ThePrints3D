@@ -44,7 +44,7 @@ describe('Describe it fits out the suites', () => {
     expect(of('bathtub')).toHaveLength(suites)
     expect(of('refrigerator')).toHaveLength(suites)
     expect(of('stove')).toHaveLength(suites)
-    expect(of('washer')).toHaveLength(suites)
+    expect(of('stacked-washer-dryer')).toHaveLength(suites)
     expect(objs.filter((o) => o.type === 'door' && o.subtype === 'Patio Slider')).toHaveLength(suites)
     expect(objs.filter((o) => o.type === 'door' && o.subtype === 'Bifold')).toHaveLength(2 * suites)
     // Fixtures sit on the suites' floors, sized as the plan says.

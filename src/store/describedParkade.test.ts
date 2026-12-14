@@ -31,14 +31,24 @@ function parkadeOf() {
   return byLevel
 }
 
+/** Ramps put down on a level as objects (the described building's, editable). */
+const placedRamps = (lv: number) => useAppStore.getState().placedObjects.filter((o) => o.type === 'parkade-ramp' && (o.level ?? 0) === lv)
+
 describe('a described parkade is drawn as a parkade', () => {
   beforeEach(() => useConfigStore.getState().set({ buildType: 'residential-single', mfPodium: true, mfParkadeLevels: 0 }))
 
-  it('"with a parkade" builds one level below grade', () => {
+  it('"with a parkade" builds one level below grade, under a steel stud ground floor of suites', () => {
     const spec = describeAndBuild('4 storey apartment building with a parkade')
     expect(spec.parkadeLevels).toBe(1)
     const p = parkadeOf()
-    expect([...p.keys()].sort()).toEqual([-1, 0])
+    expect([...p.keys()].sort()).toEqual([-1])
+  })
+
+  it('over a concrete podium, the podium storey is parkade too', () => {
+    useConfigStore.getState().set({ mfPodium: true })
+    const spec = describeAndBuild('4 storey apartment building on a concrete podium with a parkade')
+    expect(spec.groundFloor).toBe('concrete')
+    expect([...parkadeOf().keys()].sort()).toEqual([-1, 0])
   })
 
   it('a podium alone asks how many parkade levels, and builds what it suggests', () => {
@@ -62,14 +72,24 @@ describe('a described parkade is drawn as a parkade', () => {
   it('every parkade level has columns, stalls and, below grade, a ramp up', () => {
     describeAndBuild('4 storey apartment building with a 2 level parkade')
     const p = parkadeOf()
-    expect([...p.keys()].sort()).toEqual([-1, -2, 0].sort())
+    expect([...p.keys()].sort()).toEqual([-1, -2].sort())
     for (const [lv, plans] of p) {
       const stalls = plans.reduce((n, x) => n + x.stalls.length, 0)
       const columns = plans.reduce((n, x) => n + x.columns.length, 0)
       expect(stalls, `stalls on ${lv}`).toBeGreaterThan(8)
       expect(columns, `columns on ${lv}`).toBeGreaterThan(2)
-      expect(plans.some((x) => x.ramp), `ramp on ${lv}`).toBe(lv < 0)
+      // The ramp down is a placed object, so it can be moved; the level lays
+      // out none of its own over it, and no stall sits on it.
+      expect(plans.some((x) => x.ramp), `laid-out ramp on ${lv}`).toBe(false)
+      expect(placedRamps(lv), `placed ramp on ${lv}`).toHaveLength(1)
     }
+  })
+
+  it('moving the placed ramp off a level gives the level its own ramp back', () => {
+    describeAndBuild('4 storey apartment building with a 2 level parkade')
+    const ramp = placedRamps(-2)[0]
+    useAppStore.getState().removePlacedObject(ramp.id)
+    expect(parkadeOf().get(-2)!.some((x) => x.ramp)).toBe(true)
   })
 
   it('an L over a parkade fills both wings, with one ramp a level', () => {
@@ -77,7 +97,7 @@ describe('a described parkade is drawn as a parkade', () => {
     const p = parkadeOf()
     expect(p.get(-1)!.length).toBe(2)
     for (const plans of p.values()) for (const x of plans) expect(x.stalls.length).toBeGreaterThan(0)
-    expect(p.get(-1)!.filter((x) => x.ramp).length).toBe(1)
+    for (const lv of [-1, -2]) expect(p.get(lv)!.filter((x) => x.ramp).length + placedRamps(lv).length).toBe(1)
   })
 
   it('a house never gets a parkade', () => {
