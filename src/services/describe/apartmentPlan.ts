@@ -38,6 +38,7 @@
 import type { PlanOpening, PlanRoom } from './housePlan'
 import { MAX_BELOW_GRADE } from '../levels'
 import { footprintOutline, insetOutline, type FootprintBox, type Rect } from '../footprint'
+import { suiteFitOut, patioOf, FIT, type Facing } from './suiteFitOut'
 
 const FT = 304.8
 const IN = 25.4
@@ -101,6 +102,35 @@ export interface AptFloor {
   kind: 'slab' | 'suspended-slab' | 'joists'
 }
 
+/**
+ * A fixture laid out in a suite: a toilet, the tub, the kitchen run, the
+ * washer and dryer. Its back is to a wall; `faceX, faceY` is the way its front
+ * faces on the plan (a unit vector).
+ */
+export interface AptFixture {
+  /** Catalog type (data/objectCatalog). */
+  type: string
+  label: string
+  /** Centre, mm. */
+  x: number; y: number
+  faceX: number; faceY: number
+  /** Along the wall, out from it, and tall, mm (tall left out: the catalog's). */
+  wMm: number; dMm: number; hMm?: number
+  level: number
+  /** The suite it is in. */
+  suite: string
+}
+
+/** A balcony off a suite's outside wall, on the wall's centreline, mm. */
+export interface AptBalcony {
+  x1: number; y1: number; x2: number; y2: number
+  level: number
+  depthMm: number
+  /** The same balcony on every floor above. */
+  stack: boolean
+  suite: string
+}
+
 export interface ApartmentLayout {
   widthMm: number
   depthMm: number
@@ -123,6 +153,10 @@ export interface ApartmentLayout {
   boxes?: FootprintBox[]
   /** Where each box sits, the main box's top-left at the origin. */
   rects?: Rect[]
+  /** What is laid out inside the suites: the kitchens, baths, laundry. */
+  fixtures?: AptFixture[]
+  /** One a suite, off the living room, on the first floor up off the ground; they stack. */
+  balconies?: AptBalcony[]
 }
 
 // ─── Standard sizes ──────────────────────────────────────────────────────────
@@ -159,6 +193,79 @@ const WIN = {
 
 export const APT_MAX_WOOD = 6
 
+type Pt = { x: number; y: number }
+
+/**
+ * The rest of one suite, in its own frame (see suiteFitOut): `at(u, v)` is the
+ * plan point u along the corridor from the bedroom-side party wall and v in
+ * from the outside edge. Adds the patio door (in place of the living window),
+ * the balcony, and with `rooms` the closets, laundry and fixtures.
+ */
+function fitSuite(o: {
+  at: (u: number, v: number) => Pt
+  widthMm: number
+  depthMm: number
+  shellHalfMm: number
+  level: number
+  name: string
+  rooms: boolean
+  balcony: boolean
+  walls: AptWall[]
+  openings: PlanOpening[]
+  fixtures: AptFixture[]
+  balconies: AptBalcony[]
+}) {
+  const { at, level, name } = o
+  const axis = (du: number, dv: number): 'x' | 'y' => {
+    const A = at(0, 0), B = at(du, dv)
+    return Math.abs(B.x - A.x) >= Math.abs(B.y - A.y) ? 'x' : 'y'
+  }
+  const face = (f: Facing): Pt => {
+    const [du, dv] = f === 'u+' ? [1, 0] : f === 'u-' ? [-1, 0] : f === 'v+' ? [0, 1] : [0, -1]
+    const A = at(0, 0), B = at(du * 1000, dv * 1000)
+    const L = Math.hypot(B.x - A.x, B.y - A.y) || 1
+    return { x: (B.x - A.x) / L, y: (B.y - A.y) / L }
+  }
+  // The patio door onto the balcony, where the living window was.
+  const patio = patioOf({ widthMm: o.widthMm, bedWMm: BED_W })
+  const P = at(patio.u, 0)
+  o.openings.push({
+    type: 'door', subtype: 'Patio Slider', label: `${name} patio door`, x: P.x, y: P.y, along: axis(1, 0),
+    widthMm: FIT.patio.w, heightMm: FIT.patio.h, level, exterior: true,
+  })
+  if (o.balcony) {
+    const A = at(patio.balconyU1, o.shellHalfMm), B = at(patio.balconyU2, o.shellHalfMm)
+    o.balconies.push({ x1: A.x, y1: A.y, x2: B.x, y2: B.y, level, depthMm: FIT.balconyDepthMm, stack: true, suite: name })
+  }
+  if (!o.rooms) return
+  const entryU = o.widthMm - BATH_W - DOOR.suite.w / 2 - 6 * IN
+  const f = suiteFitOut({
+    widthMm: o.widthMm, depthMm: o.depthMm, shellHalfMm: o.shellHalfMm,
+    bedWMm: BED_W, bedDMm: BED_D, bathWMm: BATH_W, bathDMm: BATH_D,
+    entryU, entryWMm: DOOR.suite.w,
+  })
+  for (const w of f.walls) {
+    const A = at(w.u1, w.v1), B = at(w.u2, w.v2)
+    o.walls.push({ x1: A.x, y1: A.y, x2: B.x, y2: B.y, level, kind: 'partition' })
+  }
+  for (const d of f.doors) {
+    const C = at(d.u, d.v)
+    o.openings.push({
+      type: 'door', subtype: d.subtype, label: `${name} ${d.name} door`, x: C.x, y: C.y,
+      along: d.along === 'u' ? axis(1, 0) : axis(0, 1), widthMm: d.wMm, heightMm: d.hMm, level,
+      ...(d.into ? { swingInto: at(d.into.u, d.into.v) } : {}),
+    })
+  }
+  for (const x of f.fixtures) {
+    const C = at(x.u, x.v)
+    const F = face(x.facing)
+    o.fixtures.push({
+      type: x.type, label: `${name} ${x.name}`, x: C.x, y: C.y, faceX: F.x, faceY: F.y,
+      wMm: x.wMm, dMm: x.dMm, ...(x.hMm ? { hMm: x.hMm } : {}), level, suite: name,
+    })
+  }
+}
+
 export function planApartment(p: ApartmentProgram): ApartmentLayout {
   if (p.shape) return planShapedApartment(p, p.shape)
   const wood = Math.max(1, Math.min(APT_MAX_WOOD, Math.round(p.woodStoreys)))
@@ -179,12 +286,15 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
   const openings: PlanOpening[] = []
   const rooms: PlanRoom[] = []
   const floors: AptFloor[] = []
+  const fixtures: AptFixture[] = []
+  const balconies: AptBalcony[] = []
+  // Balconies start on the first floor up off the ground and stack from there.
+  const balconyLevel = Math.max(1, firstWood)
 
   const cy1 = SUITE_D          // corridor, front face line
   const cy2 = SUITE_D + CORRIDOR
   const xL = BAY, xR = W - BAY // the suites run between these
 
-  type Pt = { x: number; y: number }
   /** `into`: a point in the room it opens into. `hinge`: a point nearer its hinge jamb. */
   const door = (x: number, y: number, along: 'x' | 'y', level: number, d: { w: number; h: number }, label: string, subtype = 'Hinged Single', exterior = false, into?: Pt, hinge?: Pt) =>
     openings.push({
@@ -324,7 +434,14 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
         { x: entryX, y: (outY + corrY) / 2 }, { x: x2 - BATH_W, y: corrY })
       // Windows on the outside wall: bedroom and living.
       win(x1 + BED_W / 2, outY, 'x', lv, WIN.bedroom, `${name} bedroom window`)
-      win(x1 + BED_W + (x2 - x1 - BED_W) / 2, outY, 'x', lv, WIN.living, `${name} living window`)
+      // The living room's patio door and balcony, the closets, the kitchen and
+      // the bath's fixtures.
+      fitSuite({
+        at: (u, v) => ({ x: x1 + u, y: outY + dir * v }),
+        widthMm: x2 - x1, depthMm: Math.abs(corrY - outY), shellHalfMm: s, level: lv, name,
+        rooms: p.suiteRooms, balcony: lv === balconyLevel,
+        walls, openings, fixtures, balconies,
+      })
       if (!p.suiteRooms) return
       // Bedroom on the outside wall.
       const bedY = (front ? s : D - s) + dir * BED_D
@@ -353,7 +470,8 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     `${ft(CORRIDOR)}' corridor down the middle, an exit stair at each end, an elevator`,
     'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2): set the rated assembly on them',
   ]
-  return { widthMm: W, depthMm: D, levels, firstWoodLevel: firstWood, belowGrade: below, walls, openings, rooms, floors, totalSuites, summary }
+  if (fixtures.length || balconies.length) summary.splice(2, 0, fitOutSummary(p.suiteRooms))
+  return { widthMm: W, depthMm: D, levels, firstWoodLevel: firstWood, belowGrade: below, walls, openings, rooms, floors, totalSuites, summary, fixtures, balconies }
 }
 
 // ─── L, U and T buildings ────────────────────────────────────────────────────
@@ -464,6 +582,9 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
   const openings: PlanOpening[] = []
   const rooms: PlanRoom[] = []
   const floors: AptFloor[] = []
+  const fixtures: AptFixture[] = []
+  const balconies: AptBalcony[] = []
+  const balconyLevel = Math.max(1, firstWood)
   const OUT = 1000
 
   // ── Pieces in a wing's own frame. ──
@@ -653,7 +774,12 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
         wDoor(w, entryU, corrV, 'x', lv, DOOR.suite, `${name} entry`, 'Suite Entry (20 min)', false,
           [entryU, (outV + corrV) / 2], [u2 - BATH_W, corrV])
         wWin(w, u1 + BED_W / 2, outV, 'x', lv, WIN.bedroom, `${name} bedroom window`)
-        wWin(w, u1 + BED_W + (u2 - u1 - BED_W) / 2, outV, 'x', lv, WIN.living, `${name} living window`)
+        fitSuite({
+          at: (u, v) => w.at(u1 + u, outV + dir * v),
+          widthMm: u2 - u1, depthMm: Math.abs(corrV - outV), shellHalfMm: s, level: lv, name,
+          rooms: p.suiteRooms, balcony: lv === balconyLevel,
+          walls, openings, fixtures, balconies,
+        })
         if (!p.suiteRooms) return
         const edge = front ? s : D - s
         const bedV = edge + dir * BED_D
@@ -683,5 +809,12 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     `${ft(CORRIDOR)}' corridor turning through ${cores.length === 1 ? 'a core' : 'two cores'} with the lobby and the elevator, an exit stair at the end of every wing`,
     'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2): set the rated assembly on them',
   ]
-  return { widthMm: W, depthMm: Dtot, levels, firstWoodLevel: firstWood, belowGrade: below, walls, openings, rooms, floors, totalSuites, summary, boxes, rects }
+  if (fixtures.length || balconies.length) summary.splice(2, 0, fitOutSummary(p.suiteRooms))
+  return { widthMm: W, depthMm: Dtot, levels, firstWoodLevel: firstWood, belowGrade: below, walls, openings, rooms, floors, totalSuites, summary, boxes, rects, fixtures, balconies }
+}
+
+function fitOutSummary(rooms: boolean): string {
+  return rooms
+    ? 'In every suite: a kitchen run on the party wall (fridge, sink, dishwasher, range and hood), a tub, toilet and vanity in the bath, a laundry closet with a washer and dryer, a bedroom closet, and a 6\' patio slider onto a 6\' deep balcony (from the first floor up)'
+    : 'In every suite: a 6\' patio slider onto a 6\' deep balcony (from the first floor up)'
 }

@@ -3367,6 +3367,39 @@ export const useAppStore = create<AppState>()(
         }
         set((s) => { markTypicals(s.placedObjects, new Set(s.placedObjects.filter((o) => o.id.startsWith('described-')).map((o) => o.id))) })
 
+        // What is inside every suite — the kitchen run, the tub, toilet and
+        // vanity, the washer and dryer — each with its back to its wall, and a
+        // balcony off every living room. All in one go: a building's worth of
+        // fixtures one at a time is a history entry and a redraw each.
+        const fits = plan.fixtures ?? []
+        const bals = plan.balconies ?? []
+        if (fits.length || bals.length) {
+          const objs: PlacedObject[] = fits.map((f, i) => {
+            const pxX = px(f.x, 'x'), pxY = px(f.y, 'y')
+            const a = toWorld(pxX, pxY)
+            const e = toWorld(px(f.x + f.faceX * 100, 'x'), px(f.y + f.faceY * 100, 'y'))
+            const item = getCatalogItem(f.type)
+            return {
+              id: `fitout-${f.type}-${stamp}-${i}`, type: f.type, label: f.label,
+              x: a.x, z: a.z,
+              // The model's front is its +Z: turn +Z to face the room.
+              rotationY: Math.atan2(e.x - a.x, e.z - a.z),
+              scaleX: f.wMm / 1000 / (item?.defaultW ?? 1),
+              scaleY: f.hMm ? f.hMm / 1000 / (item?.defaultH ?? 1) : 1,
+              scaleZ: f.dMm / 1000 / (item?.defaultD ?? 1),
+              pxX, pxY, level: f.level,
+            }
+          })
+          set((s) => {
+            s.placedObjects.push(...objs)
+            bals.forEach((bl, i) => s.balconies.push({
+              id: `balcony-described-${stamp}-${i}`, level: bl.level,
+              x1: px(bl.x1, 'x'), y1: px(bl.y1, 'y'), x2: px(bl.x2, 'x'), y2: px(bl.y2, 'y'),
+              depthM: bl.depthMm / 1000, kind: 'wood', guard: 'glass', stack: bl.stack,
+            }))
+          })
+        }
+
         get().standWalls()
 
         if (b.roof) {

@@ -30,8 +30,10 @@ describe('planApartment', () => {
     expect(entries).toHaveLength(32)
     const corridorYs = [28 * FT, 34 * FT]
     expect(entries.every((o) => corridorYs.some((y) => Math.abs(o.y - y) < 1))).toBe(true)
-    const living = p.openings.filter((o) => /living window/.test(o.label))
+    // The living room opens onto its balcony: a patio slider where its window was.
+    const living = p.openings.filter((o) => /patio door/.test(o.label))
     expect(living).toHaveLength(32)
+    expect(living.every((o) => o.subtype === 'Patio Slider' && o.exterior)).toBe(true)
     expect(living.every((o) => o.y === 0 || Math.abs(o.y - p.depthMm) < 1)).toBe(true)
   })
 

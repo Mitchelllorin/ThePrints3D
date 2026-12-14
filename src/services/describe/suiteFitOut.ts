@@ -1,0 +1,220 @@
+/**
+ * DESCRIBE IT — WHAT GOES INSIDE A SUITE.
+ *
+ * Mitchell, 14 Dec 2026: "everything that goes into one of those buildings ...
+ * what's normally on a prints, like they normally lay out the toilet and the
+ * bathtub and stuff like that, where that goes in the unit ... the party
+ * walls, the interior walls in the suite, the passage doors, the suite entry
+ * doors, the patio doors, the balconies, it's all got to be in there, so that
+ * we can pull it apart and layer it out and in."
+ *
+ * A one-bed rental suite on a wood-frame mid-rise's architectural plan shows
+ * the same things every time. The party walls, the corridor wall with the
+ * rated entry door, the bedroom and the bath were already laid out by
+ * apartmentPlan; this adds the rest of the sheet:
+ *
+ *   - The KITCHEN as a straight run on a party wall (back to back with the
+ *     neighbour's bath, so the wet wall is shared): fridge, a counter with the
+ *     sink, the dishwasher beside the sink, the range, a short counter past
+ *     it; two wall cabinets over the sink counter and the dishwasher, a hood
+ *     over the range.
+ *   - The BATH as an 8 x 8 with a 60 x 30 alcove tub across the corridor end,
+ *     the toilet on the party wall (15" to its centre from anything beside it,
+ *     21" clear in front), the vanity on the partition clear of the door.
+ *   - A LAUNDRY closet by the entry with the washer and dryer side by side and
+ *     a 4' bifold.
+ *   - A reach-in CLOSET in the bedroom, 2' deep and 6' long, with a 4' bifold.
+ *   - The living room's outside wall gets a 6' PATIO SLIDER in place of the
+ *     window, and a 6' deep BALCONY outside it (none at grade).
+ *
+ * Everything is worked out in the suite's own frame and handed back for the
+ * planner to turn and place, so the bar and the L, U and T wings share it:
+ *
+ *   u: along the corridor, 0 at the bedroom-side party wall, `widthMm` at the
+ *      bath-side party wall.
+ *   v: from the outside of the building (0) to the corridor wall's centreline
+ *      (`depthMm`). The outside wall's centreline is at `shellHalfMm`.
+ *
+ * Every fixture sits with its back to a wall and says which way its front
+ * faces, so the store can turn it whichever way the suite is turned. Pure: no
+ * React, no store.
+ */
+
+const FT = 304.8
+const IN = 25.4
+
+/** Which way a fixture's front faces, in the suite frame. */
+export type Facing = 'u+' | 'u-' | 'v+' | 'v-'
+
+export interface FitOutFixture {
+  /** Catalog type (data/objectCatalog). */
+  type: string
+  /** What the suite calls it: "toilet", "kitchen sink". */
+  name: string
+  /** Centre, suite frame, mm. */
+  u: number
+  v: number
+  /** Along the wall it backs on, and out from it, mm. */
+  wMm: number
+  dMm: number
+  /** Height, mm; left out, the catalog's. */
+  hMm?: number
+  facing: Facing
+}
+
+export interface FitOutWall { u1: number; v1: number; u2: number; v2: number }
+
+export interface FitOutDoor {
+  name: string
+  u: number
+  v: number
+  /** The suite-frame axis its wall runs along. */
+  along: 'u' | 'v'
+  wMm: number
+  hMm: number
+  subtype: string
+  /** A point in the room it opens into. */
+  into?: { u: number; v: number }
+  exterior?: boolean
+}
+
+export interface SuiteFitOut {
+  walls: FitOutWall[]
+  doors: FitOutDoor[]
+  fixtures: FitOutFixture[]
+}
+
+export interface SuiteFrame {
+  /** Party wall to party wall, centrelines, mm. */
+  widthMm: number
+  /** Outside edge of the building to the corridor wall's centreline, mm. */
+  depthMm: number
+  /** Half the outside wall: its centreline is this far in from v = 0. */
+  shellHalfMm: number
+  /** The bedroom: this wide from u = 0 and this deep from the shell's centreline. */
+  bedWMm: number
+  bedDMm: number
+  /** The bath: this wide back from u = widthMm, this deep back from the corridor wall. */
+  bathWMm: number
+  bathDMm: number
+  /** The entry door's centre, u. */
+  entryU: number
+  entryWMm: number
+}
+
+/** Back of a fixture off a wall's centreline: half a 2x6 rated wall and its board, plus a hair. */
+const OFF_RATED = 4 * IN
+/** Off a 2x4 partition's centreline. */
+const OFF_PART = 3 * IN
+
+/** The sizes the plan uses, in mm (W along the wall, D out from it, H). */
+export const FIT = {
+  fridge: { w: 30 * IN, d: 30 * IN, h: 68 * IN },
+  counter: { d: 25 * IN, h: 36 * IN },
+  sink: { w: 30 * IN, d: 21 * IN },
+  dishwasher: { w: 24 * IN, d: 24 * IN, h: 34 * IN },
+  range: { w: 30 * IN, d: 26 * IN, h: 36 * IN },
+  hood: { w: 30 * IN, d: 18 * IN },
+  upper: { d: 12 * IN, h: 30 * IN },
+  tub: { w: 60 * IN, d: 30 * IN },
+  toilet: { w: 16 * IN, d: 28 * IN },
+  vanity: { w: 30 * IN, d: 21 * IN },
+  washer: { w: 27 * IN, d: 30 * IN },
+  closetDepth: 24 * IN,
+  closetLen: 6 * FT,
+  laundryW: 5 * FT,
+  laundryD: 32 * IN,
+  bifold: { w: 48 * IN, h: 80 * IN },
+  patio: { w: 72 * IN, h: 80 * IN },
+  /** How far the balcony comes out, and how much shorter than the living room's wall it is. */
+  balconyDepthMm: 6 * FT,
+} as const
+
+/** The patio door's centre on the outside wall, and the balcony's run along it. */
+export function patioOf(f: Pick<SuiteFrame, 'widthMm' | 'bedWMm'>): { u: number; balconyU1: number; balconyU2: number } {
+  const living1 = f.bedWMm, living2 = f.widthMm
+  const u = (living1 + living2) / 2
+  // A foot in from each end of the living room's wall: clear of the party wall
+  // and the bedroom, so the balcony does not run past the suite.
+  const half = Math.max(FIT.patio.w / 2 + 6 * IN, (living2 - living1) / 2 - 1 * FT)
+  return { u, balconyU1: u - half, balconyU2: u + half }
+}
+
+/** The rest of a suite's plan: kitchen, bath fixtures, closets, laundry. */
+export function suiteFitOut(f: SuiteFrame): SuiteFitOut {
+  const walls: FitOutWall[] = []
+  const doors: FitOutDoor[] = []
+  const fixtures: FitOutFixture[] = []
+  const W = f.widthMm, D = f.depthMm
+  const fx = (type: string, name: string, u: number, v: number, wMm: number, dMm: number, facing: Facing, hMm?: number) =>
+    fixtures.push({ type, name, u, v, wMm, dMm, facing, ...(hMm ? { hMm } : {}) })
+
+  // ── The kitchen: a straight run on the bedroom-side party wall (u = 0),
+  // from the corridor end toward the outside. ──
+  {
+    const back = OFF_RATED
+    let v = D - OFF_RATED                       // the run starts at the corridor wall's face
+    const put = (type: string, name: string, len: number, depth: number, h?: number) => {
+      const c = v - len / 2
+      fx(type, name, back + depth / 2, c, len, depth, 'u+', h)
+      v -= len
+      return c
+    }
+    put('refrigerator', 'fridge', FIT.fridge.w, FIT.fridge.d, FIT.fridge.h)
+    const sinkLen = 36 * IN
+    const sinkV = put('kitchen-counter', 'sink counter', sinkLen, FIT.counter.d, FIT.counter.h)
+    fx('kitchen-sink', 'kitchen sink', back + FIT.sink.d / 2 + 2 * IN, sinkV, FIT.sink.w, FIT.sink.d, 'u+')
+    fx('upper-cabinet', 'upper cabinet', back + FIT.upper.d / 2, sinkV, sinkLen, FIT.upper.d, 'u+', FIT.upper.h)
+    const dwV = put('dishwasher', 'dishwasher', FIT.dishwasher.w, FIT.dishwasher.d, FIT.dishwasher.h)
+    fx('upper-cabinet', 'upper cabinet', back + FIT.upper.d / 2, dwV, FIT.dishwasher.w, FIT.upper.d, 'u+', FIT.upper.h)
+    const rangeV = put('stove', 'range', FIT.range.w, FIT.range.d, FIT.range.h)
+    fx('range-hood', 'range hood', back + FIT.hood.d / 2, rangeV, FIT.hood.w, FIT.hood.d, 'u+')
+    put('kitchen-counter', 'counter', 15 * IN, FIT.counter.d, FIT.counter.h)
+  }
+
+  // ── The bath, an 8 x 8 against the corridor wall on the far party wall. ──
+  {
+    const bu1 = W - f.bathWMm                    // the bath's partition
+    const bv1 = D - f.bathDMm                    // its wall across the suite (the door's)
+    const uEnd = W - OFF_RATED                   // the party wall's face
+    const vEnd = D - OFF_RATED                   // the corridor wall's face
+    // Tub across the corridor end, tight to the party wall.
+    fx('bathtub', 'bathtub', uEnd - FIT.tub.w / 2, vEnd - FIT.tub.d / 2, FIT.tub.w, FIT.tub.d, 'v-')
+    // Toilet on the party wall, between the door's wall and the tub, 15" to
+    // its centre clear of the tub's front.
+    const tubFront = vEnd - FIT.tub.d
+    const toiletV = Math.min(tubFront - 15 * IN, bv1 + OFF_PART + (tubFront - bv1 - OFF_PART) / 2)
+    fx('toilet', 'toilet', uEnd - FIT.toilet.d / 2, toiletV, FIT.toilet.w, FIT.toilet.d, 'u-')
+    // Vanity on the partition, past where the door swings.
+    const vanityV = Math.min(tubFront - FIT.vanity.w / 2 - 2 * IN, bv1 + 28 * IN + 6 * IN + FIT.vanity.w / 2)
+    fx('bathroom-sink', 'vanity', bu1 + OFF_PART + FIT.vanity.d / 2, vanityV, FIT.vanity.w, FIT.vanity.d, 'u+')
+  }
+
+  // ── The laundry closet on the corridor wall, beside the entry. ──
+  {
+    const u2 = f.entryU - f.entryWMm / 2 - 6 * IN
+    const u1 = u2 - FIT.laundryW
+    const v1 = D - FIT.laundryD
+    if (u1 > FIT.fridge.d + 3 * FT) {
+      walls.push({ u1, v1, u2, v2: v1 }, { u1, v1, u2: u1, v2: D }, { u1: u2, v1, u2, v2: D })
+      const cu = (u1 + u2) / 2
+      doors.push({ name: 'laundry closet', u: cu, v: v1, along: 'u', wMm: FIT.bifold.w, hMm: FIT.bifold.h, subtype: 'Bifold', into: { u: cu, v: v1 - 2 * FT } })
+      const wv = D - OFF_RATED - FIT.washer.d / 2
+      fx('washer', 'washer', cu - FIT.washer.w / 2 - 1 * IN, wv, FIT.washer.w, FIT.washer.d, 'v-')
+      fx('dryer', 'dryer', cu + FIT.washer.w / 2 + 1 * IN, wv, FIT.washer.w, FIT.washer.d, 'v-')
+    }
+  }
+
+  // ── A reach-in closet in the bedroom, on its wall across the suite. ──
+  {
+    const bedWall = f.shellHalfMm + f.bedDMm
+    const v1 = bedWall - FIT.closetDepth
+    const u2 = Math.min(FIT.closetLen, f.bedWMm - 4 * FT)
+    if (u2 > 3 * FT) {
+      walls.push({ u1: 0, v1, u2, v2: v1 }, { u1: u2, v1, u2, v2: bedWall })
+      doors.push({ name: 'bedroom closet', u: u2 / 2, v: v1, along: 'u', wMm: Math.min(FIT.bifold.w, u2 - 12 * IN), hMm: FIT.bifold.h, subtype: 'Bifold', into: { u: u2 / 2, v: v1 - 2 * FT } })
+    }
+  }
+
+  return { walls, doors, fixtures }
+}
