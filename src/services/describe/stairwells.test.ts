@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { planApartment, type ApartmentProgram } from './apartmentPlan'
+import { planApartment, APT_STOREY_M, APT_CEILING_M, type ApartmentProgram } from './apartmentPlan'
 import { solveStair } from '../stairs'
 
 // Mitchell, 14 Dec 2026: "they usually go the same direction as the hallway
@@ -49,7 +49,7 @@ describe('the exit stairwells', () => {
     })
 
     it(`fits both flights, the mid landing and the floor landing in the shaft (${name})`, () => {
-      const sol = solveStair({ totalRiseM: 2.76, shape: 'switchback', treadM: 0.28, widthM: 44 * 25.4 / 1000 })
+      const sol = solveStair({ totalRiseM: APT_STOREY_M, shape: 'switchback', treadM: 0.28, widthM: 44 * 25.4 / 1000 })
       for (const st of stairs) {
         const inner = st.x < W / 2 ? 16 * FT : W - 16 * FT
         const nearEnd = Math.abs(st.x - endOf(st.x)) + st.runMm! / 2
@@ -68,8 +68,8 @@ describe('the exit stairwells', () => {
         expect(w!.y).toBeCloseTo(st.y)
         expect(Math.abs(w!.x - endOf(st.x))).toBeLessThan(200)
         // Over the mid landing, half a storey up, and under the ceiling.
-        expect(w!.sillM!).toBeGreaterThan(2.76 / 2)
-        expect(w!.sillM! + w!.heightMm / 1000).toBeLessThan(2.44)
+        expect(w!.sillM!).toBeGreaterThan(APT_STOREY_M / 2)
+        expect(w!.sillM! + w!.heightMm / 1000).toBeLessThan(APT_CEILING_M)
       }
       // None below grade.
       expect(p.openings.some((o) => o.type === 'window' && o.level < 0)).toBe(false)
@@ -108,11 +108,16 @@ describe('the exit stairwells', () => {
 
   it('reaches every room in the end bays from the corridor', () => {
     const p = planApartment({ ...base, podium: false })
-    for (const name of ['Lobby', 'Storage (west)', 'Storage (east)', 'Storage (east, front)']) {
+    for (const name of ['Lobby', 'Bike room', 'Storage (east)', 'Garbage / recycling']) {
       expect(p.rooms.some((r) => r.name === name && r.level === 0), name).toBe(true)
     }
-    for (const label of ['Lobby door', 'Storage door (west)', 'Storage door (east)', 'Storage door (east, front)']) {
+    for (const label of ['Lobby door', 'Bike room door', 'Storage door (east)', 'Garbage room door']) {
       expect(p.openings.some((o) => o.label === label && o.level === 0), label).toBe(true)
+    }
+    // Storage above grade, where the garbage and bike rooms are at grade.
+    for (const name of ['Storage (west)', 'Storage (east, front)']) {
+      expect(p.rooms.some((r) => r.name === name && r.level === 1), name).toBe(true)
+      expect(p.rooms.some((r) => r.name === name && r.level === 0), name).toBe(false)
     }
   })
 })

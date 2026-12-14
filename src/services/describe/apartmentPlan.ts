@@ -241,8 +241,16 @@ const SHAFT_W = 9 * FT
 const STAIR_TREAD = 280
 /** At grade, the exit passage from the stair out through the end wall. */
 const PASS_W = 4 * FT
-/** The storey the stairs are laid out for: an 8 ft ceiling and the floor over it. */
-const NOMINAL_STOREY_M = 2.44 + 0.32
+/**
+ * FLOOR TO FLOOR, 9'-8" (Mitchell said yes, 14 Dec 2026, to the City of
+ * Vancouver Housing Design and Technical Guidelines' recommended 2946 mm). The
+ * ceiling is that less the floor over it: about 8'-7", over the guideline's 8'
+ * clear. A described apartment frames at this unless a wall height was given.
+ */
+export const APT_STOREY_M = 2.946
+export const APT_CEILING_M = Math.round((APT_STOREY_M - 0.32) * 1000) / 1000
+/** The storey the stairs are laid out for. */
+const NOMINAL_STOREY_M = APT_STOREY_M
 /** Both flights and the mid landing, end to end: the floor landing is the floor inside the door. */
 const STAIR_LEN = Math.round(solveStair({
   totalRiseM: NOMINAL_STOREY_M, shape: 'switchback', treadM: STAIR_TREAD / 1000, widthM: STAIR_W / 1000,
@@ -252,6 +260,8 @@ const STANDPIPE_OD = 168
 const LOBBY_D = 20 * FT
 /** The parkade's electrical and mechanical rooms: each this deep across the west end bay. */
 const SVC_D = 10 * FT
+/** The bike room in a podium's parkade, beside the lobby, clear of the way through to the elevator. */
+const BIKE_W = 14 * FT, BIKE_D = 16 * FT
 /** A suite floor's electrical closet, in the core off the corridor. */
 const CLOSET_W = 54 * IN, CLOSET_D = 5 * FT
 /** From a wall's centreline to the back of what hangs on it: half a party wall. */
@@ -277,9 +287,9 @@ const WIN = {
   bedroom: { w: 36 * IN, h: 48 * IN, sill: 0.61 },
   living: { w: 72 * IN, h: 60 * IN, sill: 0.46 },
   stair: { w: 24 * IN, h: 48 * IN, sill: 0.91 },
-  // At the mid landing, half a storey up (about 1.38 m on an 8 ft ceiling):
-  // the sill just over the landing, the head under the ceiling.
-  landing: { w: 36 * IN, h: 30 * IN, sill: 1.5 },
+  // At the mid landing, half a storey up (about 1.47 m at 9'-8" floor to
+  // floor): the sill just over the landing, the head under the ceiling.
+  landing: { w: 36 * IN, h: 30 * IN, sill: 1.6 },
 }
 
 export const APT_MAX_WOOD = 6
@@ -517,6 +527,38 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       { type: 'water-heater', label: 'Domestic hot water tank 2', x: s + 500, y: ym + 1800, faceX: 1, faceY: 0, wMm: 700, dMm: 700, hMm: 1800, level: lv, suite: 'Mechanical room' },
     )
   }
+  /**
+   * AT GRADE, A GARBAGE / RECYCLING ROOM AND A BIKE ROOM (Mitchell said yes,
+   * 14 Dec 2026, to what the City of Vancouver housing guidelines ask for).
+   * The garbage room is the east end bay's front, a double door out through
+   * the front wall for pickup. The bike room is by the lobby: over wood or
+   * steel, the west end bay's back across the corridor's end from it; over a
+   * concrete podium, where that bay is service rooms, a block room in the
+   * parkade's front corner beside the lobby.
+   */
+  const gradeRooms = (lv: number, podium: boolean) => {
+    const east = stairs[1]
+    const gy2 = east.passY // the front room ends at the east exit passage
+    rooms.push({ name: 'Garbage / recycling', level: lv, x1: xR, y1: 0, x2: W, y2: podium ? gy2 : yA })
+    door((xR + W) / 2, 0, 'x', lv, DOOR.entry, 'Garbage room door (outside, pickup)', 'Hinged Double', true, { x: (xR + W) / 2, y: -OUT })
+    if (podium) {
+      walls.push(
+        { x1: xR, y1: s, x2: xR, y2: gy2, level: lv, kind: 'service-room' },
+        { x1: xR, y1: gy2, x2: east.inner, y2: gy2, level: lv, kind: 'service-room' },
+      )
+      door(xR, gy2 / 2, 'y', lv, DOOR.exit, 'Garbage room door', 'Hinged Single', false, { x: xR - 3 * FT, y: gy2 / 2 }, { x: xR, y: s })
+      const bx2 = xL + BIKE_W, by2 = s + BIKE_D
+      walls.push(
+        { x1: xL, y1: s, x2: xL, y2: by2, level: lv, kind: 'service-room' },
+        { x1: bx2, y1: s, x2: bx2, y2: by2, level: lv, kind: 'service-room' },
+        { x1: xL, y1: by2, x2: bx2, y2: by2, level: lv, kind: 'service-room' },
+      )
+      rooms.push({ name: 'Bike room', level: lv, x1: xL, y1: 0, x2: bx2, y2: by2 })
+      door(xL, by2 / 2, 'y', lv, DOOR.exit, 'Bike room door', 'Hinged Single', false, { x: xL + 3 * FT, y: by2 / 2 }, { x: xL, y: s })
+    } else {
+      rooms.push({ name: 'Bike room', level: lv, x1: 0, y1: yB, x2: xL, y2: D })
+    }
+  }
   /** The electrical closet on a suite floor: in the core beside the elevator lobby, off the corridor, stacked floor over floor so the feeders run straight up. */
   const electricalCloset = (lv: number) => {
     const x1 = coreX1, x2 = coreX1 + CLOSET_W, y1 = cy1 - CLOSET_D
@@ -564,6 +606,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     rooms.push({ name: 'Parkade', level: 0, x1: xL, y1: 0, x2: xR, y2: D })
     serviceRooms(0)
     parkadeExtinguishers(0, ', parkade')
+    gradeRooms(0, true)
   }
 
   // ── The parkade below grade: P1 down to P3, each a level of its own. ──
@@ -653,13 +696,17 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       walls.push({ x1: v1, y1: yB, x2: v2, y2: yB, level: lv, kind: 'corridor' })
       const vx = (v1 + v2) / 2
       const [bx1, bx2] = st.dir < 0 ? [0, xL] : [xR, W]
+      // At grade (no podium) the east front is the garbage room and the west
+      // back the bike room: gradeRooms names them.
+      const atGrade = firstSuite && !concrete
       const front = st.dir < 0 ? (firstSuite ? 'Lobby' : 'Storage') : 'Storage (east, front)'
       const back = st.dir < 0 ? 'Storage (west)' : 'Storage (east)'
-      rooms.push({ name: front, level: lv, x1: bx1, y1: 0, x2: bx2, y2: yA })
-      rooms.push({ name: back, level: lv, x1: bx1, y1: yB, x2: bx2, y2: D })
-      const frontDoor = st.dir < 0 ? (firstSuite ? 'Lobby door' : 'Storage door') : 'Storage door (east, front)'
+      if (!(atGrade && st.dir > 0)) rooms.push({ name: front, level: lv, x1: bx1, y1: 0, x2: bx2, y2: yA })
+      if (!(atGrade && st.dir < 0)) rooms.push({ name: back, level: lv, x1: bx1, y1: yB, x2: bx2, y2: D })
+      const frontDoor = st.dir < 0 ? (firstSuite ? 'Lobby door' : 'Storage door') : atGrade ? 'Garbage room door' : 'Storage door (east, front)'
+      const backDoor = st.dir < 0 && atGrade ? 'Bike room door' : `Storage door (${st.side})`
       door(vx, yA, 'x', lv, DOOR.interior, frontDoor, 'Hinged Single', false, { x: vx, y: yA / 2 })
-      door(vx, yB, 'x', lv, DOOR.interior, `Storage door (${st.side})`, 'Hinged Single', false, { x: vx, y: (yB + D) / 2 })
+      door(vx, yB, 'x', lv, DOOR.interior, backDoor, 'Hinged Single', false, { x: vx, y: (yB + D) / 2 })
     }
     if (firstSuite && !concrete) door(xL / 2, 0, 'x', lv, DOOR.entry, 'Front entrance', 'Hinged Double', true, { x: xL / 2, y: -OUT })
     // The core in the middle: the shaft at its outside end, a lobby in front of
@@ -671,8 +718,11 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     // Two fire extinguishers in the corridor, one near each end.
     extinguisher(xL + 3 * FT, cy1, 0, 1, lv, `Fire extinguisher (west, floor ${lv + 1})`)
     extinguisher(xR - 3 * FT, cy2, 0, -1, lv, `Fire extinguisher (east, floor ${lv + 1})`)
-    // At grade, each stair lets out to the outside.
-    if (firstSuite && !concrete) for (const st of stairs) stairExit(st, lv, false)
+    // At grade, each stair lets out to the outside; the garbage and bike rooms.
+    if (firstSuite && !concrete) {
+      for (const st of stairs) stairExit(st, lv, false)
+      gradeRooms(lv, false)
+    }
 
     // ── The suites. ──
     let n = 0
@@ -734,6 +784,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       : `${per} suites a floor, ${totalSuites} in all; each 24' x 28' with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
     `${ft(CORRIDOR)}' corridor down the middle, an exit stair at the end of it at each end, in a concrete shaft${below || concrete ? ' from the parkade up' : ''}: two flights a floor running the corridor's way, a window and the standpipe at the mid landing; the elevator in a core in the middle`,
     'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2): set the rated assembly on them',
+    `At grade, a garbage / recycling room with a double door out the front for pickup, and a bike room by the lobby; 9'-8" floor to floor`,
   ]
   if (steel && below) summary.push(parkadeText(below, 'east'))
   if (fixtures.length || balconies.length) summary.splice(2, 0, fitOutSummary(p.suiteRooms))

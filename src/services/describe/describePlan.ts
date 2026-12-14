@@ -17,7 +17,7 @@
  */
 import { DRAWN_MARGIN_MM, type DrawnProjectSpec, type FloorChoice } from '../drawnProject'
 import { planHouse, type HouseLayout } from './housePlan'
-import { planApartment, aptShapeOf, type ApartmentLayout, type AptGround } from './apartmentPlan'
+import { planApartment, aptShapeOf, APT_CEILING_M, type ApartmentLayout, type AptGround } from './apartmentPlan'
 import { HOUSE_STYLES, applyHouseStyle, houseStyle, removeHouseStyle, type HouseStyleId } from './houseStyles'
 import {
   parseDescription,
@@ -1025,6 +1025,11 @@ function buildConfig(spec: DescribeSpec): DescribeBuild['config'] {
   return config
 }
 
+/** An apartment's: 9'-8" floor to floor unless a wall height was given (see APT_STOREY_M). */
+function aptConfig(spec: DescribeSpec): DescribeBuild['config'] {
+  return { ceilingHeightM: APT_CEILING_M, ...buildConfig(spec) }
+}
+
 /**
  * A house: the plan laid out, the garage as a wing, the storey above as walls
  * of its own. "Outside walls only" keeps the storeys, the garage and its doors
@@ -1090,7 +1095,7 @@ function toApartmentBuild(spec: DescribeSpec): DescribeBuild {
   const roofType = spec.roofType ?? 'flat'
   const roof = { element: ROOF_ELEMENT[roofType], pitch: `${roofType === 'flat' ? 0 : spec.pitch ?? 4}:12` }
   return {
-    drawn, config: buildConfig(spec), roof, openings: [], drawOutline: false,
+    drawn, config: aptConfig(spec), roof, openings: [], drawOutline: false,
     apartment: { plan, originMm: { x: DRAWN_MARGIN_MM, y: DRAWN_MARGIN_MM }, woodWallTypeKey: wood },
   }
 }
@@ -1113,7 +1118,7 @@ function toDrawnApartmentBuild(spec: DescribeSpec): DescribeBuild {
       name: `Apartment ${spec.shape ? `${spec.shape} ` : ''}drawn by hand`.replace(/\s+/g, ' '),
       page: { originMm: { x: 0, y: 0 }, wMm: w, dMm: d }, blank: true,
     },
-    config: buildConfig(spec),
+    config: aptConfig(spec),
     roof: { element: ROOF_ELEMENT[roofType], pitch: `${roofType === 'flat' ? 0 : spec.pitch ?? 4}:12` },
     openings: [],
     drawOutline: true,
