@@ -38,7 +38,7 @@ interface TradeRow {
 /** A row backed by a boolean in UI settings. */
 interface FlagRow {
   kind: 'flag'
-  key: 'sheathingVisible' | 'wrapVisible' | 'claddingVisible' | 'drywallVisible'
+  key: 'sheathingVisible' | 'wrapVisible' | 'claddingVisible' | 'trimVisible' | 'flashingVisible' | 'drywallVisible'
     | 'gridVisible' | keyof SuiteLayerFlags
     | 'elevatorWallsVisible' | 'elevatorSteelVisible' | 'elevatorCarVisible'
   label: string
@@ -70,7 +70,9 @@ const GROUPS: Group[] = [
     rows: [
       { kind: 'flag', key: 'sheathingVisible', label: 'Sheathing', color: '#c9a273' },
       { kind: 'flag', key: 'wrapVisible', label: 'Tyvek® / barrier', color: '#eef2f6' },
-      { kind: 'flag', key: 'claddingVisible', label: 'Cladding', color: '#8fa3b8' },
+      { kind: 'flag', key: 'claddingVisible', label: 'Cladding (siding, brick, block)', color: '#8fa3b8' },
+      { kind: 'flag', key: 'trimVisible', label: 'Exterior trim', color: '#f2f0ea' },
+      { kind: 'flag', key: 'flashingVisible', label: 'Flashing', color: '#c7ccd1' },
       { kind: 'flag', key: 'drywallVisible', label: 'Board (drywall)', color: '#e8e6e1' },
     ],
   },

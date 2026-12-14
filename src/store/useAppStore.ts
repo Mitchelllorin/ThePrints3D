@@ -4,7 +4,7 @@ import { roomAt, roomWalls } from '../services/roomRegions'
 import { layOutSuiteInBox, SUITE_MIN, type BoxSide } from '../services/describe/apartmentPlan'
 import { current, enableMapSet } from 'immer'
 import { immer } from 'zustand/middleware/immer'
-import { wallCoversLevel } from '../services/constructionCode'
+import { wallCoversLevel, CLADDING_FACE, type CladdingKind } from '../services/constructionCode'
 
 // Trade-layer visibility uses a Set in the immer store.
 enableMapSet()
@@ -644,6 +644,9 @@ interface AppState {
    *  (services/framingSwap). Concrete and block stay. One undo step. Returns
    *  how many walls changed. */
   setFloorFraming: (id: string, level: number, to: 'wood' | 'steel') => number
+  /** Clad every outside wall of one floor in one finish (a CladdingKind), one
+   *  undo. Returns how many walls took it. */
+  setFloorCladding: (id: string, level: number, kind: string) => number
   /** The open TYP. question, if a change to a door, window or wall has one. */
   typicalAsk: TypicalAsk | null
   /**
@@ -1762,8 +1765,6 @@ export const useAppStore = create<AppState>()(
       })
     },
 
-    // Patch a single user-traced wall (by index among user walls), e.g. to
-    // change its interior/exterior finish materials.
     setFloorFraming: (id, level, to) => {
       const d0 = get().drawings.find((dr) => dr.id === id)
       const n = d0 ? d0.parsedWalls.filter((w) => w.source === 'user' && (w.level ?? 0) === level && swapFraming(w.framingType, to)).length : 0
@@ -1783,6 +1784,27 @@ export const useAppStore = create<AppState>()(
       return n
     },
 
+    setFloorCladding: (id, level, kind) => {
+      const outside = (w: ParsedWall) => w.source === 'user' && (w.level ?? 0) === level && (w.wallRole ?? 'exterior-bearing').startsWith('exterior')
+      const d0 = get().drawings.find((dr) => dr.id === id)
+      const n = d0 ? d0.parsedWalls.filter(outside).length : 0
+      if (!n) return 0
+      pushHistory()
+      set((s) => {
+        const d = s.drawings.find((dr) => dr.id === id)
+        if (!d) return
+        for (const w of d.parsedWalls) {
+          if (!outside(w)) continue
+          w.cladding = kind
+          const face = CLADDING_FACE[kind as CladdingKind]
+          if (face) w.exteriorMaterial = face
+        }
+      })
+      return n
+    },
+
+    // Patch a single user-traced wall (by index among user walls), e.g. to
+    // change its interior/exterior finish materials.
     updateUserWall: (id, userIndex, patch) => {
       pushHistory()
       set((s) => {

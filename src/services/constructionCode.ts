@@ -230,7 +230,7 @@ export type CladdingKind =
   | 'none'
   | 'vinyl-lap' | 'fiber-cement-lap' | 'wood-lap'
   | 'panel' | 'stucco'
-  | 'brick-veneer' | 'stone-veneer'
+  | 'brick-veneer' | 'stone-veneer' | 'block-veneer'
 
 export interface CladdingSpec {
   label: string
@@ -247,7 +247,34 @@ export interface CladdingSpec {
   /** True for veneers that need a foundation LEDGE to bear on — they carry their
    *  own weight down to the footing rather than hanging off the wall. */
   needsLedge: boolean
+  /**
+   * Laid masonry: the unit's MODULE (unit plus one mortar joint), metres. Laid
+   * in running bond, each course offset half a unit. Brick is 8" × 2-2/3"
+   * (3 courses to 8"); concrete block 16" × 8".
+   */
+  unit?: { w: number; h: number; mortar: number; mortarColor: string }
 }
+
+/** The face colour preset (WALL_MATERIALS) a solid wall shows for each cladding. */
+export const CLADDING_FACE: Readonly<Record<CladdingKind, string | undefined>> = {
+  'none': undefined,
+  'vinyl-lap': 'vinylSiding', 'fiber-cement-lap': 'fiberCement', 'wood-lap': 'woodSiding',
+  'panel': 'metalPanel', 'stucco': 'stucco',
+  'brick-veneer': 'brick', 'block-veneer': 'concrete', 'stone-veneer': 'stone',
+}
+
+/** Every cladding offered, in the order the pickers list them. */
+export const CLADDING_OPTIONS: ReadonlyArray<{ value: CladdingKind; label: string }> = [
+  { value: 'none', label: 'None (dried-in)' },
+  { value: 'vinyl-lap', label: 'Vinyl lap siding' },
+  { value: 'fiber-cement-lap', label: 'Fiber-cement lap (Hardie)' },
+  { value: 'wood-lap', label: 'Wood bevel siding' },
+  { value: 'panel', label: 'Rainscreen panel' },
+  { value: 'stucco', label: 'Stucco (3-coat)' },
+  { value: 'brick-veneer', label: 'Brick veneer (+ledge)' },
+  { value: 'block-veneer', label: 'Concrete block veneer (+ledge)' },
+  { value: 'stone-veneer', label: 'Adhered stone veneer' },
+]
 
 export function claddingSpec(kind: CladdingKind): CladdingSpec | null {
   switch (kind) {
@@ -265,7 +292,17 @@ export function claddingSpec(kind: CladdingKind): CladdingSpec | null {
       return { label: 'Stucco · 3-coat over lath', thicknessM: 0.022, gapM: 0, color: '#cfc7b8', exposureM: null, needsLedge: false }
     case 'brick-veneer':
       // Nominal 3-5/8" brick with a 1" drained cavity. Bears on a brick ledge.
-      return { label: 'Brick veneer · 3-5/8" + 1" cavity', thicknessM: 0.092, gapM: 0.025, color: '#9c4a34', exposureM: 0.194, needsLedge: true }
+      return {
+        label: 'Brick veneer · 3-5/8" + 1" cavity', thicknessM: 0.092, gapM: 0.025, color: '#9c4a34', exposureM: null, needsLedge: true,
+        unit: { w: 0.2032, h: 0.0677, mortar: 0.0095, mortarColor: '#cfc8bd' },
+      }
+    case 'block-veneer':
+      // Split-face concrete block veneer, 3-5/8" units with a 1" drained cavity,
+      // on the same ledge, ties and weeps as brick.
+      return {
+        label: 'Concrete block veneer · split-face 3-5/8" + 1" cavity', thicknessM: 0.092, gapM: 0.025, color: '#a8a296', exposureM: null, needsLedge: true,
+        unit: { w: 0.4064, h: 0.2032, mortar: 0.0095, mortarColor: '#cbc6bc' },
+      }
     case 'stone-veneer':
       return { label: 'Adhered stone veneer', thicknessM: 0.038, gapM: 0, color: '#8d8577', brand: 'Cultured Stone (Boral)', exposureM: null, needsLedge: true }
     case 'none':
