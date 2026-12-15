@@ -49,7 +49,35 @@ What a merge to main does, and doesn't:
 12. **The go**, then: merge to main, and run *Build Android AAB* with the
     production track.
 
-## Build 68, 14 December 2026: the browser viewer, on top of main
+## The viewer on main, 15 December 2026: next Play run 79
+
+Mitchell's go (15 December) for the browser link alone. Main had moved to
+`98d5919` (PR #123, built as run 78), so the viewer commit was fitted onto it
+again and checked twice there, then pushed to main as `a07b1e2`. Nothing else
+from this branch went in. Two changes from the build 68 plan:
+
+- The website is not this repository. theprints3d.com is ThePrints3D---Site
+  (Next.js static export, uploaded to Cloudflare Pages from the laptop; no
+  Cloudflare build runs on push). The viewer is in that repository at
+  `public/view/` (`4121700`), and the GitHub Pages change was dropped from the
+  app commit. It is live once the site is uploaded again.
+- The link now also carries main's newer framing settings (outside and inside
+  wall types) and the trim and flashing layers.
+
+| Step | Pass 1 | Pass 2 (fresh clones, `npm ci`) |
+|---|---|---|
+| Types | clean | clean |
+| Tests | 191 files, 2119 passed, 2 skipped | the same |
+| Lint | changed app files clean; site lint clean with `public/view/**` left out | the same |
+| Build | app `--mode capacitor` 1.0.79 / 79; viewer 2.2 MB; site export has `out/view/` | the same; the fresh viewer build is byte-identical to the site's copy |
+| Phone | describe an apartment over 2 parkade levels, Share: picture + job file + a 9,600-character link; drawn building shares a link; the link opens in the site export's /view at 360x640, P2 to floor 5; P1 isolates; a damaged link says so | all clear |
+| Site pages | /view 360 wide, no errors | Contact is 385 wide at 360 (the "Get the app" card, from site PR #7): not this change, reported |
+
+Held: the Play upload. Run 79 (if no other run starts first), production
+track, is main `a07b1e2`: run 78's app plus the browser link in Share. Only
+after /view has been opened on a phone and a second go.
+
+## Build 68, 14 December 2026: the browser viewer, on top of main (superseded)
 
 Runs 61 to 67 were all built from main; 67 is main at `925536d` (PR #100). Main
 and this branch each built parkade levels and L-shaped buildings their own way
