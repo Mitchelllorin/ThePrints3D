@@ -359,6 +359,8 @@ function fitSuite(o: {
   bed2WMm?: number
   /** Inside wall thickness. Left out, a 2x4. */
   insideThicknessMm?: number
+  /** The longest the balcony runs along the wall, centred on the patio door. Left out, the living room's wall. */
+  balconyMaxMm?: number
 }) {
   const { at, level, name } = o
   const bedW = o.bedWMm ?? BED_W
@@ -380,7 +382,8 @@ function fitSuite(o: {
     widthMm: FIT.patio.w, heightMm: FIT.patio.h, level, exterior: true,
   })
   if (o.balcony) {
-    const A = at(patio.balconyU1, o.shellHalfMm), B = at(patio.balconyU2, o.shellHalfMm)
+    const half = Math.min((patio.balconyU2 - patio.balconyU1) / 2, (o.balconyMaxMm ?? Infinity) / 2)
+    const A = at(patio.u - half, o.shellHalfMm), B = at(patio.u + half, o.shellHalfMm)
     o.balconies.push({ x1: A.x, y1: A.y, x2: B.x, y2: B.y, level, depthMm: FIT.balconyDepthMm, stack: true, suite: name })
   }
   if (!o.rooms) return
@@ -848,6 +851,27 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
 // ─── L, U and T buildings ────────────────────────────────────────────────────
 
 /**
+ * CLEAR SPACE ROUND A SHAPED BUILDING'S WINGS. These are drafting choices for
+ * a building that reads as designed, not code minimums (Mitchell, 15 Dec 2026:
+ * "one or two of them have their balconies squished into the other because
+ * there's no space consideration").
+ */
+export const WING_CLEAR = {
+  /** A U's arms: their inside walls at least this far apart, 36' between balcony fronts. */
+  courtMm: 48 * FT,
+  /** Round a balcony's ends and front: no other wing, and no balcony off another face, nearer than this. */
+  balconyMm: 4 * FT,
+  /** A window no nearer than this to the face of a wing that meets its wall at an inside corner. */
+  windowMm: 6 * FT,
+}
+
+/** A corner suite runs this far down the side of the building from the front corner. */
+const CORNER_L = 40 * FT
+/** The longest a balcony on a shaped building runs: wider suites keep a balcony the size of the rest. */
+const BALCONY_MAX = 12 * FT
+
+
+/**
  * AN L, A U OR A T: WINGS ROUND A CORE.
  *
  * A shaped mid-rise is the same double-loaded corridor, bent. Each straight
@@ -901,7 +925,16 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     /** True when u runs across the sheet (x), false when it runs down (y). */
     uAlongX: boolean
   }
-  interface Core { x: number; open: { w: boolean; e: boolean } }
+  interface Core {
+    x: number
+    open: { w: boolean; e: boolean }
+    /** The side of the core that is an outside wall: an outside corner of the building. */
+    outer?: 'w' | 'e'
+    /** A corner suite and a suite beside it down the outside side, wrapping the corner. */
+    wrap?: boolean
+    /** A suite across the front too (a core without the lobby). */
+    front?: boolean
+  }
 
   const wingLen = (suites: number, bays: number) => bays * BAY + Math.ceil(suites / 2) * SUITE_W
   // Share the suites out: the bar along the front gets the odd one.
@@ -914,21 +947,39 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
   const cores: Core[] = []
   const rects: Rect[] = []
   const boxes: FootprintBox[] = []
+  if (shape === 'L') cores.push({ x: 0, open: { w: true, e: false }, outer: 'e' })
+  else if (shape === 'U') cores.push({ x: 0, open: { w: false, e: true }, outer: 'w' }, { x: 0, open: { w: true, e: false }, outer: 'e' })
+  else cores.push({ x: 0, open: { w: true, e: true } })
+
+  // WHO GETS THE SUITES. Each wing keeps two at least, and a U's front wing
+  // four, so the courtyard between its arms is a courtyard. What is over goes
+  // first round the outside corners: a corner suite with windows on two faces
+  // and one beside it, where the core was a blank wall (Mitchell, 15 Dec 2026:
+  // "it looks like they're just putting boxes together"), then across the
+  // front of a core that has no lobby. The rest goes to the wings.
+  const wingMin = shape === 'U' && per >= 8 ? [4, 2, 2] : Array.from({ length: nWings }, () => 2)
+  let spare = per - wingMin.reduce((t, n) => t + n, 0)
+  let cornerCount = 0
+  for (const c of cores) if (c.outer && spare >= 2) { c.wrap = true; spare -= 2; cornerCount += 2 }
+  for (let i = 1; i < cores.length; i++) if (cores[i].wrap && spare >= 1) { cores[i].front = true; spare -= 1; cornerCount += 1 }
+  const wingSuites = share(per - cornerCount - wingMin.reduce((t, n) => t + n, 0), nWings).map((n, i) => n + wingMin[i])
+
   if (shape === 'L') {
-    const [nA, nB] = share(per, 2)
+    const [nA, nB] = wingSuites
     const LA = wingLen(nA, 1), LB = wingLen(nB, 1)
     wings.push({ name: 'west wing', suites: nA, len: LA, bayStart: true, bayEnd: false, at: (u, v) => ({ x: u, y: v }), uAlongX: true })
-    cores.push({ x: LA, open: { w: true, e: false } })
+    cores[0].x = LA
     // Down from the core, its front row on the outside (east) face.
     wings.push({ name: 'south wing', suites: nB, len: LB, bayStart: false, bayEnd: true, at: (u, v) => ({ x: LA + D - v, y: D + u }), uAlongX: false })
     rects.push({ x1: 0, y1: 0, x2: LA + D, y2: D }, { x1: LA, y1: D, x2: LA + D, y2: D + LB })
     boxes.push({ widthMm: LA + D, depthMm: D }, { widthMm: D, depthMm: LB, attach: { side: 'bottom', offsetMm: LA } })
   } else if (shape === 'U') {
-    const [nBase, nL, nR] = share(per, 3)
-    const L0 = wingLen(nBase, 0), LL = wingLen(nL, 1), LR = wingLen(nR, 1)
-    cores.push({ x: 0, open: { w: false, e: true } })
+    const [nBase, nL, nR] = wingSuites
+    // The courtyard: the arms' inside walls at least WING_CLEAR.courtMm apart,
+    // the front wing's suites spread wider if it has too few to fill it.
+    const L0 = Math.max(wingLen(nBase, 0), WING_CLEAR.courtMm), LL = wingLen(nL, 1), LR = wingLen(nR, 1)
     wings.push({ name: 'front wing', suites: nBase, len: L0, bayStart: false, bayEnd: false, at: (u, v) => ({ x: D + u, y: v }), uAlongX: true })
-    cores.push({ x: D + L0, open: { w: true, e: false } })
+    cores[1].x = D + L0
     wings.push({ name: 'west wing', suites: nL, len: LL, bayStart: false, bayEnd: true, at: (u, v) => ({ x: v, y: D + u }), uAlongX: false })
     wings.push({ name: 'east wing', suites: nR, len: LR, bayStart: false, bayEnd: true, at: (u, v) => ({ x: 2 * D + L0 - v, y: D + u }), uAlongX: false })
     rects.push({ x1: 0, y1: 0, x2: 2 * D + L0, y2: D }, { x1: 0, y1: D, x2: D, y2: D + LL }, { x1: D + L0, y1: D, x2: 2 * D + L0, y2: D + LR })
@@ -938,15 +989,36 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
       { widthMm: D, depthMm: LR, attach: { side: 'bottom', offsetMm: D + L0 } },
     )
   } else {
-    const [nW, nE, nS] = share(per, 3)
+    const [nW, nE, nS] = wingSuites
     const LW = wingLen(nW, 1), LE = wingLen(nE, 1), LS = wingLen(nS, 1)
     wings.push({ name: 'west wing', suites: nW, len: LW, bayStart: true, bayEnd: false, at: (u, v) => ({ x: u, y: v }), uAlongX: true })
-    cores.push({ x: LW, open: { w: true, e: true } })
+    cores[0].x = LW
     wings.push({ name: 'east wing', suites: nE, len: LE, bayStart: false, bayEnd: true, at: (u, v) => ({ x: LW + D + u, y: v }), uAlongX: true })
     wings.push({ name: 'south wing', suites: nS, len: LS, bayStart: false, bayEnd: true, at: (u, v) => ({ x: LW + v, y: D + u }), uAlongX: false })
     rects.push({ x1: 0, y1: 0, x2: LW + D + LE, y2: D }, { x1: LW, y1: D, x2: LW + D, y2: D + LS })
     boxes.push({ widthMm: LW + D + LE, depthMm: D }, { widthMm: D, depthMm: LS, attach: { side: 'bottom', offsetMm: LW } })
   }
+  // The inside corners, where one wing's wall meets another's: three of the
+  // four squares round the point are building.
+  const inBuilding = (x: number, y: number) => rects.some((r) => x > r.x1 && x < r.x2 && y > r.y1 && y < r.y2)
+  const insideCorners = footprintOutline(rects).filter((c) =>
+    [[1, 1], [1, -1], [-1, 1], [-1, -1]].filter(([dx, dy]) => inBuilding(c.x + dx * 10, c.y + dy * 10)).length === 3)
+  const atInsideCorner = (q: Pt) => insideCorners.some((c) => Math.hypot(c.x - q.x, c.y - q.y) < 10)
+
+  // The elevator, the same place on every level: in the core's inside square,
+  // off the corridor, never on an outside wall. An L has one inside square and
+  // shares it with the garbage room; the elevator takes the half by the corridor
+  // that turns down the south wing.
+  const c0 = cores[0]
+  const elevRoom: Rect = shape === 'L'
+    ? { x1: c0.x + a / 2, y1: b, x2: c0.x + a, y2: D }
+    : { x1: c0.x + b, y1: b, x2: c0.x + D, y2: D }
+  const elevSide = shape === 'L' ? elevRoom.x2 : elevRoom.x1
+  const elev = { x: (elevRoom.x1 + elevRoom.x2) / 2, y: (elevRoom.y1 + elevRoom.y2) / 2 }
+  const elevFace = { x: elevSide, y: elev.y }
+  /** Across the front of a core: all of it, or the part the corner suite leaves. */
+  const frontSpan = (c: Core): [number, number] => !c.wrap ? [c.x, c.x + D] : c.outer === 'w' ? [c.x + a, c.x + D] : [c.x, c.x + b]
+  const lobbyX = (frontSpan(c0)[0] + frontSpan(c0)[1]) / 2
   const W = Math.max(...rects.map((r) => r.x2))
   const Dtot = Math.max(...rects.map((r) => r.y2))
   // The shell's centreline, all the way round.
@@ -960,6 +1032,66 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
   const balconies: AptBalcony[] = []
   const balconyLevel = Math.max(1, firstWood)
   const OUT = 1000
+
+  /** A suite the core lays out, put in after the wings so the numbers run round the wings first. */
+  interface Pending { at: (u: number, v: number) => Pt; width: number; lv: number; endWindow?: boolean }
+  const cornerSuites: Pending[] = []
+  const frontSuites: Pending[] = []
+  let n = 0
+
+  /**
+   * ONE SUITE, in its own frame: u along the corridor from the bedroom's party
+   * wall, v in from the outside face (0) to the corridor (`depth`). The same
+   * 1-bed as the bar's, whatever way it faces. `endWindow` gives the bedroom a
+   * second window in the outside wall at u = 0 (a corner suite). `bedFar` puts
+   * the bedroom window at the far side of the bedroom, clear of an inside
+   * corner at u = 0.
+   */
+  const putSuite = (at: (u: number, v: number) => Pt, width: number, depth: number, lv: number, o: { endWindow?: boolean; bedFar?: boolean } = {}) => {
+    n++
+    const name = `Suite ${lv + 1}${String(n).padStart(2, '0')}`
+    const axis = (du: number, dv: number): 'x' | 'y' => {
+      const A = at(0, 0), B = at(du, dv)
+      return Math.abs(B.x - A.x) >= Math.abs(B.y - A.y) ? 'x' : 'y'
+    }
+    const A = at(0, 0), B = at(width, depth)
+    rooms.push({ name, level: lv, x1: Math.min(A.x, B.x), y1: Math.min(A.y, B.y), x2: Math.max(A.x, B.x), y2: Math.max(A.y, B.y) })
+    const entryU = width - BATH_W - DOOR.suite.w / 2 - 6 * IN
+    const E = at(entryU, depth)
+    openings.push({ type: 'door', subtype: 'Suite Entry (20 min)', label: `${name} entry`, x: E.x, y: E.y, along: axis(1, 0),
+      widthMm: DOOR.suite.w, heightMm: DOOR.suite.h, level: lv, swingInto: at(entryU, depth / 2), hingeNear: at(width - BATH_W, depth) })
+    const bedU = o.bedFar ? BED_W - WIN.bedroom.w / 2 - 6 * IN : BED_W / 2
+    const W1 = at(bedU, 0)
+    openings.push({ type: 'window', subtype: 'Single Hung', label: `${name} bedroom window`, x: W1.x, y: W1.y, along: axis(1, 0),
+      widthMm: WIN.bedroom.w, heightMm: WIN.bedroom.h, level: lv, sillM: WIN.bedroom.sill })
+    if (o.endWindow) {
+      const W2 = at(0, s + BED_D / 2)
+      openings.push({ type: 'window', subtype: 'Single Hung', label: `${name} bedroom side window`, x: W2.x, y: W2.y, along: axis(0, 1),
+        widthMm: WIN.bedroom.w, heightMm: WIN.bedroom.h, level: lv, sillM: WIN.bedroom.sill })
+    }
+    fitSuite({ insideThicknessMm: p.insideThicknessMm, at, widthMm: width, depthMm: depth, shellHalfMm: s, level: lv, name,
+      rooms: p.suiteRooms, balcony: lv === balconyLevel, balconyMaxMm: BALCONY_MAX, walls, openings, fixtures, balconies })
+    if (!p.suiteRooms) return
+    const part = (u1: number, v1: number, u2: number, v2: number) => {
+      const P = at(u1, v1), Q = at(u2, v2)
+      walls.push({ x1: P.x, y1: P.y, x2: Q.x, y2: Q.y, level: lv, kind: 'partition' })
+    }
+    const inner = (label: string, u: number, v: number, d: { w: number; h: number }, into: [number, number], hinge: [number, number]) => {
+      const C = at(u, v)
+      openings.push({ type: 'door', subtype: 'Hinged Single', label, x: C.x, y: C.y, along: axis(1, 0), widthMm: d.w, heightMm: d.h, level: lv,
+        swingInto: at(...into), hingeNear: at(...hinge) })
+    }
+    const bedV = s + BED_D
+    part(BED_W, s, BED_W, bedV)
+    part(0, bedV, BED_W, bedV)
+    const bedDoorU = BED_W - DOOR.interior.w / 2 - 6 * IN
+    inner(`${name} bedroom door`, bedDoorU, bedV, DOOR.interior, [bedDoorU, bedV - BED_D / 2], [BED_W, bedV])
+    const bathV = depth - BATH_D
+    part(width - BATH_W, depth, width - BATH_W, bathV)
+    part(width - BATH_W, bathV, width, bathV)
+    const bathDoorU = width - BATH_W + DOOR.bath.w / 2 + 6 * IN
+    inner(`${name} bath door`, bathDoorU, bathV, DOOR.bath, [bathDoorU, bathV + BATH_D / 2], [width - BATH_W, bathV])
+  }
 
   // ── Pieces in a wing's own frame. ──
   const along = (w: Wing, l: 'x' | 'y'): 'x' | 'y' => (l === 'x') === w.uAlongX ? 'x' : 'y'
@@ -1018,39 +1150,74 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     const x = c.x
     // The corridor turning through it: its front wall right across, the back
     // wall of each run that comes in from the side, and the two walls of the
-    // run that goes down to the wing below.
+    // run that goes down to the wing below. A closed side's stretch of the
+    // front wall is left out where the corner suite runs through it.
     walls.push({ x1: x + a, y1: a, x2: x + b, y2: a, level: lv, kind: 'corridor' })
-    walls.push({ x1: x, y1: a, x2: x + a, y2: a, level: lv, kind: c.open.w ? 'corridor' : 'partition' })
-    walls.push({ x1: x + b, y1: a, x2: x + D, y2: a, level: lv, kind: c.open.e ? 'corridor' : 'partition' })
+    if (c.open.w || !c.wrap) walls.push({ x1: x, y1: a, x2: x + a, y2: a, level: lv, kind: c.open.w ? 'corridor' : 'partition' })
+    if (c.open.e || !c.wrap) walls.push({ x1: x + b, y1: a, x2: x + D, y2: a, level: lv, kind: c.open.e ? 'corridor' : 'partition' })
     if (c.open.w) walls.push({ x1: x, y1: b, x2: x + a, y2: b, level: lv, kind: 'corridor' })
     if (c.open.e) walls.push({ x1: x + b, y1: b, x2: x + D, y2: b, level: lv, kind: 'corridor' })
     const topL = c.open.w ? b : a, topR = c.open.e ? b : a
     walls.push({ x1: x + a, y1: topL, x2: x + a, y2: D, level: lv, kind: 'corridor' })
     walls.push({ x1: x + b, y1: topR, x2: x + b, y2: D, level: lv, kind: 'corridor' })
-    // The front: the lobby on the first wood storey of the first core.
+    // The front: the lobby on the first wood storey of the first core, a
+    // suite across a core without one when there are suites for it.
+    const [f1, f2] = frontSpan(c)
+    if (c.wrap) {
+      const cx = c.outer === 'w' ? x + a : x + b
+      walls.push({ x1: cx, y1: s, x2: cx, y2: a, level: lv, kind: 'suite-separation' })
+    }
     const lobby = i === 0 && ground
     const front = lobby ? 'Lobby' : 'Common room'
-    rooms.push({ name: cores.length > 1 ? `${front}${lobby ? '' : ` ${i + 1}`}` : front, level: lv, x1: x, y1: 0, x2: x + D, y2: a })
-    door(x + (a + b) / 2, a, 'x', lv, DOOR.exit, `${front} door${i ? ` ${i + 1}` : ''}`, 'Hinged Single', false, { x: x + (a + b) / 2, y: a / 2 })
-    win(x + D / 4, 0, 'x', lv, WIN.living, `${front} window (west)${i ? ` ${i + 1}` : ''}`)
-    win(x + (3 * D) / 4, 0, 'x', lv, WIN.living, `${front} window (east)${i ? ` ${i + 1}` : ''}`)
-    if (lobby && !concrete) door(x + D / 2, 0, 'x', lv, DOOR.entry, 'Front entrance', 'Hinged Double', true, { x: x + D / 2, y: -OUT })
-    // The two back corners: the elevator in the first core, storage otherwise.
+    if (c.front && !lobby) {
+      frontSuites.push({ at: (u, v) => ({ x: f1 + u, y: v }), width: f2 - f1, lv })
+    } else {
+      rooms.push({ name: cores.length > 1 ? `${front}${lobby ? '' : ` ${i + 1}`}` : front, level: lv, x1: f1, y1: 0, x2: f2, y2: a })
+      door(x + (a + b) / 2, a, 'x', lv, DOOR.exit, `${front} door${i ? ` ${i + 1}` : ''}`, 'Hinged Single', false, { x: x + (a + b) / 2, y: a / 2 })
+      win(f1 + (f2 - f1) / 4, 0, 'x', lv, WIN.living, `${front} window (west)${i ? ` ${i + 1}` : ''}`)
+      win(f1 + (3 * (f2 - f1)) / 4, 0, 'x', lv, WIN.living, `${front} window (east)${i ? ` ${i + 1}` : ''}`)
+      if (lobby && !concrete) door((f1 + f2) / 2, 0, 'x', lv, DOOR.entry, 'Front entrance', 'Hinged Double', true, { x: (f1 + f2) / 2, y: -OUT })
+    }
+    // Round the outside corner: the corner suite, windows on the front and
+    // the side, and one beside it down the side.
+    if (c.wrap) {
+      const ox = c.outer === 'w' ? x : x + D, dir = c.outer === 'w' ? 1 : -1
+      if (!p.suitesByHand) walls.push({ x1: ox + dir * s, y1: CORNER_L, x2: ox + dir * a, y2: CORNER_L, level: lv, kind: 'suite-separation' })
+      cornerSuites.push(
+        { at: (u, v) => ({ x: ox + dir * v, y: u }), width: CORNER_L, lv, endWindow: true },
+        { at: (u, v) => ({ x: ox + dir * v, y: CORNER_L + u }), width: D - CORNER_L, lv },
+      )
+    }
+    // The back corners: the elevator (and in an L the garbage room beside it)
+    // in the first core's inside square, storage and garbage in the others.
     const right = { x1: x + b, y1: topR, x2: x + D, y2: D }
     const left = { x1: x, y1: topL, x2: x + a, y2: D }
-    if (i === 0) {
-      openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: (right.x1 + right.x2) / 2, y: (right.y1 + right.y2) / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv, faceTo: { x: right.x1, y: (right.y1 + right.y2) / 2 } })
-      rooms.push({ name: 'Elevator', level: lv, ...right })
-    } else {
-      rooms.push({ name: `Storage ${i + 1}`, level: lv, ...right })
-    }
-    door(x + b, (right.y1 + D) / 2, 'y', lv, DOOR.interior, i === 0 ? 'Elevator lobby door' : `Storage door ${i + 1}`, 'Hinged Single', false,
-      { x: (right.x1 + right.x2) / 2, y: (right.y1 + D) / 2 })
     const garbage = !p.leaveOut?.includes('garbage')
     const room = garbage ? 'Garbage / storage' : 'Storage', roomDoor = garbage ? 'Garbage room door' : 'Back storage door'
-    rooms.push({ name: i === 0 ? room : garbage ? `${room} ${i + 1}` : `${room} ${i + 1}, back`, level: lv, ...left })
-    door(x + a, (left.y1 + D) / 2, 'y', lv, DOOR.interior, i === 0 ? roomDoor : `${roomDoor} ${i + 1}`, 'Hinged Single', false,
-      { x: (left.x1 + left.x2) / 2, y: (left.y1 + D) / 2 })
+    const sideDoor = (r: Rect, sx: number, name: string) => door(sx, (r.y1 + r.y2) / 2, 'y', lv, DOOR.interior, name, 'Hinged Single', false,
+      { x: (r.x1 + r.x2) / 2, y: (r.y1 + r.y2) / 2 })
+    if (i === 0) {
+      openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: elev.x, y: elev.y, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv, faceTo: elevFace })
+      rooms.push({ name: 'Elevator', level: lv, ...elevRoom })
+      sideDoor(elevRoom, elevSide, 'Elevator lobby door')
+    }
+    if (shape === 'L') {
+      // The other half of the inside square: the garbage room, its door on the corridor in from the west wing.
+      const g = { x1: x, y1: b, x2: x + a / 2, y2: D }
+      walls.push({ x1: g.x2, y1: b, x2: g.x2, y2: D, level: lv, kind: 'partition' })
+      rooms.push({ name: room, level: lv, ...g })
+      door((g.x1 + g.x2) / 2, b, 'x', lv, DOOR.interior, roomDoor, 'Hinged Single', false, { x: (g.x1 + g.x2) / 2, y: (b + D) / 2 })
+      if (!c.wrap) { rooms.push({ name: 'Storage', level: lv, ...right }); sideDoor(right, x + b, 'Storage door') }
+      return
+    }
+    if (i !== 0 && !(c.wrap && c.outer === 'e')) {
+      rooms.push({ name: `Storage ${i + 1}`, level: lv, ...right })
+      sideDoor(right, x + b, `Storage door ${i + 1}`)
+    }
+    if (!(c.wrap && c.outer === 'w')) {
+      rooms.push({ name: i === 0 ? room : garbage ? `${room} ${i + 1}` : `${room} ${i + 1}, back`, level: lv, ...left })
+      sideDoor(left, x + a, i === 0 ? roomDoor : `${roomDoor} ${i + 1}`)
+    }
   }
   // The core and the plain bar share these.
   function door(x: number, y: number, l: 'x' | 'y', level: number, d: { w: number; h: number }, label: string, subtype = 'Hinged Single', exterior = false, into?: Pt, hinge?: Pt) {
@@ -1078,9 +1245,8 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
   if (concrete) {
     everyBox(0, below > 0 ? 'suspended-slab' : 'slab')
     for (const w of wings) { stairCore(w, 0, ', parkade'); outsideExits(w, 0) }
-    const c0 = cores[0]
-    openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: c0.x + (b + D) / 2, y: (b + D) / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: 0, faceTo: { x: c0.x + b, y: (b + D) / 2 } })
-    door(c0.x + D / 2, 0, 'x', 0, DOOR.entry, 'Front entrance (lobby)', 'Hinged Double', true, { x: c0.x + D / 2, y: -OUT })
+    openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: elev.x, y: elev.y, along: 'x', widthMm: 7 * FT, heightMm: 0, level: 0, faceTo: elevFace })
+    door(lobbyX, 0, 'x', 0, DOOR.entry, 'Front entrance (lobby)', 'Hinged Double', true, { x: lobbyX, y: -OUT })
     // The parkade door: in the middle of the first wing's front.
     const w0 = wings[0]
     wDoor(w0, w0.len / 2, 0, 'x', 0, DOOR.parkade, 'Parkade gate', 'Roll-up Gate', true)
@@ -1093,8 +1259,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     everyBox(lv, k === below ? 'slab' : 'suspended-slab')
     outline(lv, 'foundation')
     for (const w of wings) stairCore(w, lv, `, P${k}`)
-    const c0 = cores[0]
-    openings.push({ type: 'elevator', subtype: '', label: `Elevator (P${k})`, x: c0.x + (b + D) / 2, y: (b + D) / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv, faceTo: { x: c0.x + b, y: (b + D) / 2 } })
+    openings.push({ type: 'elevator', subtype: '', label: `Elevator (P${k})`, x: elev.x, y: elev.y, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv, faceTo: elevFace })
     rects.forEach((r, i) => rooms.push({ name: `Parkade P${k}${rects.length > 1 ? `.${i + 1}` : ''}`, level: lv, ...r }))
     if (!steel) continue
     if (k === 1) {
@@ -1120,21 +1285,22 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     } else {
       everyBox(0, below > 0 ? 'suspended-slab' : 'slab')
     }
+    n = 0
     cores.forEach((c, i) => coreLevel(c, i, lv, firstSuite))
 
-    let n = 0
     for (const w of wings) {
       const xL = w.bayStart ? BAY : 0
       const xR = w.len - (w.bayEnd ? BAY : 0)
       const nFront = Math.ceil(w.suites / 2)
       const nBack = w.suites - nFront
+      const frontW = (xR - xL) / nFront
       const backW = (xR - xL) / nBack
 
       // Corridor walls, end to end (a core end is open: the corridor turns there).
       wWall(w, xL, a, xR, a, lv, 'corridor')
       wWall(w, xL, b, xR, b, lv, 'corridor')
       // Laid out by hand, only the end walls of each row: the rest is open.
-      for (let i = 0; i <= nFront; i++) if (!p.suitesByHand || i === 0 || i === nFront) wWall(w, xL + i * SUITE_W, s, xL + i * SUITE_W, a, lv, 'suite-separation')
+      for (let i = 0; i <= nFront; i++) if (!p.suitesByHand || i === 0 || i === nFront) wWall(w, xL + i * frontW, s, xL + i * frontW, a, lv, 'suite-separation')
       // Where a back line runs along a stair shaft, the shaft's wall is that stretch.
       for (let i = 0; i <= nBack; i++) {
         if (p.suitesByHand && i !== 0 && i !== nBack) continue
@@ -1159,61 +1325,113 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
       }
       if (firstSuite && !concrete) outsideExits(w, lv)
 
-      // The suites: the same 24 x 28 module as the bar, numbered right round.
+      // The suites: the same 1-bed as the bar, numbered right round. A suite
+      // whose outside wall runs into an inside corner is turned end for end,
+      // so its bedroom is at the corner and its living room and balcony are
+      // away from the other wing; its bedroom window goes to the far side of
+      // the bedroom.
       const suite = (u1: number, u2: number, front: boolean) => {
-        n++
-        const name = `Suite ${lv + 1}${String(n).padStart(2, '0')}`
         const outV = front ? 0 : D
-        const corrV = front ? a : b
         const dir = front ? 1 : -1
-        rooms.push({ name, level: lv, ...wRect(w, u1, outV, u2, corrV) })
-        const entryU = u2 - BATH_W - DOOR.suite.w / 2 - 6 * IN
-        wDoor(w, entryU, corrV, 'x', lv, DOOR.suite, `${name} entry`, 'Suite Entry (20 min)', false,
-          [entryU, (outV + corrV) / 2], [u2 - BATH_W, corrV])
-        wWin(w, u1 + BED_W / 2, outV, 'x', lv, WIN.bedroom, `${name} bedroom window`)
-        fitSuite({ insideThicknessMm: p.insideThicknessMm,
-          at: (u, v) => w.at(u1 + u, outV + dir * v),
-          widthMm: u2 - u1, depthMm: Math.abs(corrV - outV), shellHalfMm: s, level: lv, name,
-          rooms: p.suiteRooms, balcony: lv === balconyLevel,
-          walls, openings, fixtures, balconies,
-        })
-        if (!p.suiteRooms) return
-        const edge = front ? s : D - s
-        const bedV = edge + dir * BED_D
-        wWall(w, u1 + BED_W, edge, u1 + BED_W, bedV, lv, 'partition')
-        wWall(w, u1, bedV, u1 + BED_W, bedV, lv, 'partition')
-        const bedDoorU = u1 + BED_W - DOOR.interior.w / 2 - 6 * IN
-        wDoor(w, bedDoorU, bedV, 'x', lv, DOOR.interior, `${name} bedroom door`, 'Hinged Single', false,
-          [bedDoorU, bedV - dir * BED_D / 2], [u1 + BED_W, bedV])
-        const bathV = corrV - dir * BATH_D
-        wWall(w, u2 - BATH_W, corrV, u2 - BATH_W, bathV, lv, 'partition')
-        wWall(w, u2 - BATH_W, bathV, u2, bathV, lv, 'partition')
-        const bathDoorU = u2 - BATH_W + DOOR.bath.w / 2 + 6 * IN
-        wDoor(w, bathDoorU, bathV, 'x', lv, DOOR.bath, `${name} bath door`, 'Hinged Single', false,
-          [bathDoorU, bathV + dir * BATH_D / 2], [u2 - BATH_W, bathV])
+        const flip = atInsideCorner(w.at(u2, outV))
+        const corner = flip || atInsideCorner(w.at(u1, outV))
+        const at = flip
+          ? (u: number, v: number) => w.at(u2 - u, outV + dir * v)
+          : (u: number, v: number) => w.at(u1 + u, outV + dir * v)
+        putSuite(at, u2 - u1, SUITE_D, lv, { bedFar: corner })
       }
       if (p.suitesByHand) continue
-      for (let i = 0; i < nFront; i++) suite(xL + i * SUITE_W, xL + (i + 1) * SUITE_W, true)
+      for (let i = 0; i < nFront; i++) suite(xL + i * frontW, xL + (i + 1) * frontW, true)
       for (let i = 0; i < nBack; i++) suite(xL + i * backW, xL + (i + 1) * backW, false)
     }
+    // Round the outside corners and across the front of a core without the lobby.
+    if (!p.suitesByHand) for (const q of [...cornerSuites, ...frontSuites]) putSuite(q.at, q.width, SUITE_D, q.lv, { endWindow: q.endWindow })
+    cornerSuites.length = 0
+    frontSuites.length = 0
   }
+
+  dropCrowdedBalconies(balconies, openings, rects, s)
 
   if (steel) for (const w of walls) if (w.level === 0) w.steel = true
 
   const totalSuites = per * (levels - suiteStart)
   const ft = (mm: number) => Math.round(mm / FT)
   const wingText = wings.map((w) => `${w.suites} on the ${w.name}`).join(', ')
+    + (cornerCount ? `, ${cornerCount} round the outside corner${cores.filter((c) => c.wrap).length > 1 ? 's' : ''}` : '')
   const summary = [
     `${wood} wood storey${wood === 1 ? '' : 's'}${groundText(ground)}${below ? `, ${below} parkade level${below === 1 ? '' : 's'} below grade (P1${below > 1 ? ` to P${below}` : ''})` : ''}, ${shape}-shaped, ${ft(W)}' x ${ft(Dtot)}' overall`,
     p.suitesByHand
       ? `Sized for about ${per} suites a floor (${wingText}), left open for you to lay out: draw the walls between suites, then ▦ Suite puts a studio, a one-bed or a two-bed in each space`
-      : `${per} suites a floor (${wingText}), ${totalSuites} in all; each 24' x 28' with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
+      : `${per} suites a floor (${wingText}), ${totalSuites} in all; most 24' x 28', ${cornerCount ? `a corner suite ${ft(CORNER_L)}' x 28' with windows on two sides, ` : ''}each with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
     `${ft(CORRIDOR)}' corridor turning through ${cores.length === 1 ? 'a core' : 'two cores'} with the lobby and the elevator, an exit stair at the end of every wing, ${stairWindowText(p.stairWindowFloors).toLowerCase()}`,
+    ...(p.suitesByHand
+      ? shape === 'U' ? [`The courtyard is at least ${ft(WING_CLEAR.courtMm)}' wide between the arms`] : []
+      : [`Room between the wings: where one wing meets another, the suite at the inside corner has its bedroom at the corner and its living room and balcony away from it, no window within ${ft(WING_CLEAR.windowMm)}' of the other wing and no balcony within ${ft(WING_CLEAR.balconyMm)}' of it${shape === 'U' ? `, and the courtyard at least ${ft(WING_CLEAR.courtMm)}' wide between the arms` : ''}`]),
     'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2): set the rated assembly on them',
   ]
   if (steel && below) summary.push(parkadeText(below, 'west'))
   if (fixtures.length || balconies.length) summary.splice(2, 0, fitOutSummary(p.suiteRooms))
   return { widthMm: W, depthMm: Dtot, levels, firstWoodLevel: firstWood, ground, belowGrade: below, walls, openings, rooms, floors, totalSuites, ...(p.suitesByHand ? { byHand: true } : {}), summary, boxes, rects, fixtures, balconies }
+}
+
+/**
+ * THE LAST CHECK ON A SHAPED BUILDING'S BALCONIES. A balcony with another wing
+ * of the building, or a balcony off another face, inside WING_CLEAR.balconyMm
+ * of its ends or its front is taken off, and its patio doors on every floor
+ * go back to living room windows (Mitchell, 15 Dec 2026: balconies "squished
+ * into" the next wing). The layout above keeps clear of this; this catches
+ * whatever it misses. Balconies side by side along one wall are left alone:
+ * paired balconies either side of a party wall are ordinary.
+ */
+export function dropCrowdedBalconies(balconies: AptBalcony[], openings: PlanOpening[], rects: readonly Rect[], shellHalfMm: number): number {
+  const inside = (x: number, y: number) => rects.some((r) => x > r.x1 && x < r.x2 && y > r.y1 && y < r.y2)
+  const shapes = balconies.map((bl) => {
+    const dx = bl.x2 - bl.x1, dy = bl.y2 - bl.y1
+    const L = Math.hypot(dx, dy) || 1
+    const t = { x: dx / L, y: dy / L }
+    let out = { x: -t.y, y: t.x }
+    const mx = (bl.x1 + bl.x2) / 2, my = (bl.y1 + bl.y2) / 2
+    if (inside(mx + out.x * (shellHalfMm + 50), my + out.y * (shellHalfMm + 50))) out = { x: -out.x, y: -out.y }
+    // The balcony itself, from the outside face out, and the room kept round it.
+    const box = (grow: number) => {
+      const pts = [
+        { x: bl.x1 - t.x * grow + out.x * (shellHalfMm + 1), y: bl.y1 - t.y * grow + out.y * (shellHalfMm + 1) },
+        { x: bl.x2 + t.x * grow + out.x * (shellHalfMm + 1), y: bl.y2 + t.y * grow + out.y * (shellHalfMm + 1) },
+      ]
+      const far = shellHalfMm + bl.depthMm + grow
+      pts.push({ x: pts[0].x + out.x * (far - shellHalfMm - 1), y: pts[0].y + out.y * (far - shellHalfMm - 1) })
+      pts.push({ x: pts[1].x + out.x * (far - shellHalfMm - 1), y: pts[1].y + out.y * (far - shellHalfMm - 1) })
+      return { x1: Math.min(...pts.map((q) => q.x)), y1: Math.min(...pts.map((q) => q.y)), x2: Math.max(...pts.map((q) => q.x)), y2: Math.max(...pts.map((q) => q.y)) }
+    }
+    return { bl, out, own: box(0), room: box(WING_CLEAR.balconyMm), face: out.x * bl.x1 + out.y * bl.y1 }
+  })
+  const overlap = (A: Rect, B: Rect) => Math.min(A.x2, B.x2) - Math.max(A.x1, B.x1) > 1 && Math.min(A.y2, B.y2) - Math.max(A.y1, B.y1) > 1
+  const gone = new Set<number>()
+  shapes.forEach((sh, i) => {
+    if (rects.some((r) => overlap(sh.room, r))) { gone.add(i); return }
+    for (let j = 0; j < i; j++) {
+      if (gone.has(j)) continue
+      const o = shapes[j]
+      if (o.bl.level !== sh.bl.level) continue
+      const sameWall = Math.abs(o.out.x - sh.out.x) < 1e-6 && Math.abs(o.out.y - sh.out.y) < 1e-6 && Math.abs(o.face - sh.face) < 1
+      if (!sameWall && overlap(sh.room, o.own)) { gone.add(i); return }
+    }
+  })
+  if (!gone.size) return 0
+  for (const i of [...gone].sort((p, q) => q - p)) {
+    const { bl } = shapes[i]
+    const mx = (bl.x1 + bl.x2) / 2, my = (bl.y1 + bl.y2) / 2
+    // The patio door over this balcony, on its floor and every floor it stacks to.
+    for (const o of openings) {
+      if (o.type !== 'door' || o.subtype !== 'Patio Slider' || o.level < bl.level) continue
+      if (Math.abs((o.x - mx) * (bl.y2 - bl.y1) - (o.y - my) * (bl.x2 - bl.x1)) / Math.hypot(bl.x2 - bl.x1, bl.y2 - bl.y1) > shellHalfMm + 10) continue
+      if (Math.hypot(o.x - mx, o.y - my) > Math.hypot(bl.x2 - bl.x1, bl.y2 - bl.y1)) continue
+      Object.assign(o, { type: 'window', subtype: 'Single Hung', label: o.label.replace(/patio door$/, 'living room window'), widthMm: WIN.living.w, heightMm: WIN.living.h, sillM: WIN.living.sill })
+      delete (o as { exterior?: boolean }).exterior
+    }
+    balconies.splice(i, 1)
+  }
+  return gone.size
 }
 
 /** What the wood stands on, for the first line of a summary. */

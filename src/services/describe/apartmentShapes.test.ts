@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { planApartment, aptShapeOf, type AptShape } from './apartmentPlan'
+import { planApartment, aptShapeOf, dropCrowdedBalconies, WING_CLEAR, type AptShape, type AptBalcony } from './apartmentPlan'
+import type { PlanOpening } from './housePlan'
 import { footprintOutline, insetOutline, placeBoxes } from '../footprint'
 
 const FT = 304.8
@@ -93,8 +94,73 @@ describe('apartment shapes from a description', () => {
 
   it('an L is wider than it is deep only by its wings, about the size a framer expects', () => {
     const p = plan('L', { suitesPerFloor: 8 })
-    // Two wings of four suites: 12' end bay + two 24' suites, then a 62' core.
+    // Three suites a wing and two round the outside corner: a 12' end bay and
+    // two 24' suites a wing, then a 62' core.
     expect(Math.round(p.widthMm / FT)).toBe(12 + 48 + 62)
     expect(Math.round(p.depthMm / FT)).toBe(62 + 12 + 48)
+  })
+})
+
+describe('room between the wings', () => {
+  const outsideOf = (p: ReturnType<typeof plan>) => footprintOutline(p.rects!)
+  const insideCorners = (p: ReturnType<typeof plan>) => {
+    const inB = (x: number, y: number) => p.rects!.some((r) => x > r.x1 && x < r.x2 && y > r.y1 && y < r.y2)
+    return outsideOf(p).filter((c) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].filter(([dx, dy]) => inB(c.x + dx * 10, c.y + dy * 10)).length === 3)
+  }
+
+  for (const shape of ['L', 'U', 'T'] as const) {
+    for (const per of [8, 12, 20]) {
+      it(`${shape}, ${per} a floor: no window or balcony crowds the other wing`, () => {
+        const p = plan(shape, { suitesPerFloor: per })
+        const corners = insideCorners(p)
+        expect(corners.length).toBe(shape === 'L' ? 1 : 2)
+        for (const o of p.openings) {
+          if (!(o.type === 'window' || (o.type === 'door' && o.subtype === 'Patio Slider'))) continue
+          for (const c of corners) {
+            const along = o.along === 'x' ? Math.abs(o.x - c.x) : Math.abs(o.y - c.y)
+            const across = o.along === 'x' ? Math.abs(o.y - c.y) : Math.abs(o.x - c.x)
+            if (across > 10) continue
+            expect(along - o.widthMm / 2, `${o.label} on level ${o.level}`).toBeGreaterThanOrEqual(WING_CLEAR.windowMm - 1)
+          }
+        }
+        // Every suite keeps its balcony: none was laid where it had to be dropped.
+        const copy = structuredClone(p.balconies)
+        expect(dropCrowdedBalconies(copy, structuredClone(p.openings), p.rects!, SHELL / 2)).toBe(0)
+        expect(p.balconies).toHaveLength(per)
+        // The elevator is inside the building, not up against an outside wall.
+        const el = p.openings.find((o) => o.type === 'elevator' && o.level === 1)!
+        const out = outsideOf(p)
+        for (let i = 0; i < out.length; i++) {
+          const a = out[i], b = out[(i + 1) % out.length]
+          if (Math.abs(a.x - b.x) < 1) {
+            if (el.y > Math.min(a.y, b.y) && el.y < Math.max(a.y, b.y)) expect(Math.abs(el.x - a.x)).toBeGreaterThan(4 * FT)
+          } else if (el.x > Math.min(a.x, b.x) && el.x < Math.max(a.x, b.x)) expect(Math.abs(el.y - a.y)).toBeGreaterThan(4 * FT)
+        }
+        if (shape === 'U') expect(p.rects![2].x1 - p.rects![1].x2).toBeGreaterThanOrEqual(WING_CLEAR.courtMm - 1)
+      })
+    }
+  }
+
+  it('puts a two-sided corner suite round an outside corner when there are suites to spare', () => {
+    const p = plan('L', { suitesPerFloor: 12 })
+    const suites = p.rooms.filter((r) => r.level === 1 && r.name.startsWith('Suite '))
+    expect(suites).toHaveLength(12)
+    expect(suites.some((r) => Math.round(Math.max(r.x2 - r.x1, r.y2 - r.y1) / FT) === 40)).toBe(true)
+    expect(p.summary.join(' ')).toContain('round the outside corner')
+  })
+
+  it('drops a balcony that would sit in the other wing\'s face, and gives that suite a window instead', () => {
+    const half = SHELL / 2
+    // An L: a 120' wing along the top and a 62' wing down the left side.
+    const rects = [{ x1: 0, y1: 0, x2: 120 * FT, y2: 62 * FT }, { x1: 0, y1: 62 * FT, x2: 62 * FT, y2: 150 * FT }]
+    const y = 62 * FT - half
+    const bal = (x1: number, suite: string): AptBalcony => ({ x1, y1: y, x2: x1 + 12 * FT, y2: y, level: 1, depthMm: 6 * FT, stack: true, suite })
+    const door = (x: number, level: number): PlanOpening => ({ type: 'door', subtype: 'Patio Slider', label: 'Suite 1 patio door', x, y, along: 'x', widthMm: 6 * FT, heightMm: 2032, level, exterior: true })
+    const balconies = [bal(64 * FT, 'Suite 1'), bal(90 * FT, 'Suite 2')]
+    const openings = [door(70 * FT, 1), door(70 * FT, 2), door(96 * FT, 1)]
+    expect(dropCrowdedBalconies(balconies, openings, rects, half)).toBe(1)
+    expect(balconies.map((b) => b.suite)).toEqual(['Suite 2'])
+    expect(openings.filter((o) => o.x === 70 * FT).every((o) => o.type === 'window' && o.label === 'Suite 1 living room window')).toBe(true)
+    expect(openings.find((o) => o.x === 96 * FT)!.type).toBe('door')
   })
 })
