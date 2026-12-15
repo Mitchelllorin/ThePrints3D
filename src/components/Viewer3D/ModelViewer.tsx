@@ -47,6 +47,7 @@ import HoverNameplate from './HoverNameplate'
 import ExplodeDriver from './ExplodeDriver'
 import DrywallLayer from './DrywallLayer'
 import EnvelopeLayer from './EnvelopeLayer'
+import FoundationWaterproofingLayer from './FoundationWaterproofingLayer'
 import PlacedObjectsLayer from './PlacedObjectsLayer'
 import TradeLayersRenderer from './TradeLayersRenderer'
 import TourGhost from './TourGhost'
@@ -1313,6 +1314,7 @@ export default function ModelViewer() {
           <NameplateTracker />
           <DrywallLayer />
           <EnvelopeLayer />
+          <FoundationWaterproofingLayer />
           <PlacedObjectsLayer />
           <TradeLayersRenderer />
         </group>

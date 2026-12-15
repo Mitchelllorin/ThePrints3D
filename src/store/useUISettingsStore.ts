@@ -67,6 +67,8 @@ export interface UISettings {
   // checking the panel layout, and the wrap covers it up.
   sheathingVisible: boolean
   wrapVisible: boolean
+  /** Membrane, drainage board and perimeter drain on a parkade's walls below grade. */
+  foundationWaterproofingVisible: boolean
   /** Which water-resistive barrier: housewrap (default), felt, fluid-applied, or
    *  integrated (sheathing already carries it — ZIP System and similar). */
   wrbKind: WrbKind
@@ -233,6 +235,7 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   wetWallMethod: 'backer-board',
   sheathingVisible: false,
   wrapVisible: false,
+  foundationWaterproofingVisible: true,
   wrbKind: 'housewrap',
   woodSheathing: 'osb',
   cladding: 'none',
