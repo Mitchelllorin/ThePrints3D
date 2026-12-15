@@ -21,6 +21,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { useExplodeChildren } from './explodeRuntime'
+import { useCeilingOff } from './useViewedFloor'
 import { useAppStore } from '../../store/useAppStore'
 import { useConfigStore } from '../../store/useConfigStore'
 import { useUISettingsStore } from '../../store/useUISettingsStore'
@@ -340,6 +341,7 @@ export default function RoofLayer() {
   const overlay = useAppStore((s) => s.floorplanOverlay)
   const roofAreas = useAppStore((s) => s.roofAreas)
   const visibleLayers = useAppStore((s) => s.visibleLayers)
+  const ceilingOff = useCeilingOff()
   const roughIn = useRoughIn()
   const wizardInputs = useAppStore((s) => s.wizardInputs)
   const setRoofRidge = useAppStore((s) => s.setRoofRidge)
@@ -432,7 +434,8 @@ export default function RoofLayer() {
   }
 
   // Rough-in view: the roof is off while a trade is being worked (useRoughIn).
-  if (!visibleLayers.has('roof') || roofAreas.length === 0 || roughIn) return null
+  // It is off over a picked floor too, pulled apart or not.
+  if (ceilingOff || !visibleLayers.has('roof') || roofAreas.length === 0 || roughIn) return null
 
   return (
     <group name="roof" ref={groupRef}>

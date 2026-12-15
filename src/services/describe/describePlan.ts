@@ -17,7 +17,7 @@
  */
 import { DRAWN_MARGIN_MM, type DrawnProjectSpec, type FloorChoice } from '../drawnProject'
 import { planHouse, type HouseLayout } from './housePlan'
-import { planApartment, aptShapeOf, APT_CEILING_M, type ApartmentLayout, type AptGround } from './apartmentPlan'
+import { planApartment, aptShapeOf, stairWindowText, extrasFor, type AptExtra, APT_CEILING_M, type ApartmentLayout, type AptGround } from './apartmentPlan'
 import { HOUSE_STYLES, applyHouseStyle, houseStyle, removeHouseStyle, type HouseStyleId } from './houseStyles'
 import {
   parseDescription,
@@ -29,7 +29,7 @@ import {
   type SteelWidth,
   type WallRef,
 } from './parseDescription'
-import { getMember, getWallType } from '../../data/members'
+import { getMember, getWallType, wallTypeDepthM } from '../../data/members'
 
 const MM_PER_FT = 304.8
 const MM_PER_IN = 25.4
@@ -139,10 +139,54 @@ function framingText(spec: DescribeSpec): string | null {
   return null
 }
 
+/** The outside walls on the list. Said as "Outside walls" once the inside ones are listed too. */
+function outsideText(spec: DescribeSpec, split: boolean): string {
+  const t = framingText(spec)
+  if (!split) return t ?? 'Framing'
+  return t ? `Outside walls ${t}` : 'Outside walls'
+}
+
 function framingComplete(spec: DescribeSpec): boolean {
   if (!spec.studSpacingIn) return false
   if (spec.material === 'steel') return !!spec.steelWidth
   return !!spec.studSize
+}
+
+// ─── Which wall gets which stud ──────────────────────────────────────────────
+
+/** What the inside walls come out as: what was picked, or 2x4. */
+export function insideWallKey(spec: DescribeSpec): string {
+  return spec.insideWalls === 'same' ? wallTypeKey(spec) : spec.insideWalls ?? 'wood-2x4'
+}
+
+/** The walls between suites and along the corridor: what was picked, or two rows of 2x4. */
+export function partyWallKey(spec: DescribeSpec): string {
+  return spec.partyWalls === 'same' ? wallTypeKey(spec) : spec.partyWalls ?? 'wood-2x4-double'
+}
+
+function wallTypeText(key: string): string {
+  const t = getWallType(key)
+  if (!t) return key
+  const size = t.material === 'steel' ? `Steel ${t.steelWidth}` : t.studSize
+  return t.doubleGapIn ? `Double ${t.material === 'steel' ? `steel ${t.steelWidth}` : size}` : size
+}
+
+/**
+ * Inside walls, and on a multi-family building the party and corridor walls,
+ * each asked on its own after the outside walls.
+ */
+function wallItems(spec: DescribeSpec, apartment: boolean): SummaryItem[] {
+  const items: SummaryItem[] = [{
+    key: 'framing-inside', step: 'framing',
+    text: spec.insideWalls ? `Inside walls ${wallTypeText(insideWallKey(spec))}` : 'Inside walls',
+    filled: !!spec.insideWalls,
+  }]
+  if (apartment) items.push({
+    key: 'framing-party', step: 'framing',
+    text: spec.partyWalls ? `Suite and corridor walls ${wallTypeText(partyWallKey(spec))}` : 'Suite and corridor walls',
+    filled: !!spec.partyWalls,
+  })
+  return items
 }
 
 function roofComplete(spec: DescribeSpec): boolean {
@@ -204,7 +248,10 @@ export function summarize(spec: DescribeSpec): SummaryItem[] {
     text: spec.wallHeightMm ? `Walls ${lengthText(spec.wallHeightMm, metric)}` : 'Wall height',
     filled: !!spec.wallHeightMm,
   })
-  items.push({ key: 'framing', step: 'framing', text: framingText(spec) ?? 'Framing', filled: framingComplete(spec) })
+  items.push({ key: 'framing', step: 'framing', text: outsideText(spec, house || !!spec.insideWalls), filled: framingComplete(spec) })
+  // A garage, a shop or a house stood as outside walls only has no inside walls
+  // to ask about unless some were named.
+  if ((house && spec.layout !== 'shell') || spec.insideWalls) items.push(...wallItems(spec, false))
   items.push({
     key: 'floor', step: 'floor',
     text: spec.floor ? (spec.joistSize ? `${spec.joistSize} joists` : FLOOR_LABEL[spec.floor]) : 'Floor',
@@ -275,12 +322,21 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
     key: 'apt-shape', step: 'building', filled: true,
     text: spec.aptDrawn ? 'Outline drawn by hand, suites laid out on it' : shape ? `${shape}-shaped, wings round a core` : 'Straight, one corridor',
   })
+  // Never asked, so it holds nothing up: tap it to change which floors.
+  // An outline drawn by hand has no stairs laid out to put windows in.
+  if (!spec.aptDrawn) items.push({ key: 'stair-windows', step: 'building', text: stairWindowText(spec.stairWindowFloors), filled: true })
+  // The rooms and services that go in with it, each one in or out.
+  if (!spec.aptDrawn) for (const x of extrasOf(spec)) {
+    const out = spec.leaveOut?.includes(x)
+    items.push({ key: `extra-${x}`, step: 'building', text: out ? EXTRA_TEXT[x].out : EXTRA_TEXT[x].in, filled: true })
+  }
   items.push({
     key: 'walls', step: 'walls',
     text: spec.wallHeightMm ? `Walls ${lengthText(spec.wallHeightMm, metric)}` : 'Wall height',
     filled: !!spec.wallHeightMm,
   })
-  items.push({ key: 'framing', step: 'framing', text: framingText(spec) ?? 'Framing', filled: framingComplete(spec) })
+  items.push({ key: 'framing', step: 'framing', text: outsideText(spec, true), filled: framingComplete(spec) })
+  items.push(...wallItems(spec, true))
   const roof = spec.roofType
     ? `${ROOF_LABEL[spec.roofType]}${spec.roofType !== 'flat' && spec.pitch !== undefined ? ` ${spec.pitch}/12` : ''}`
     : 'Roof'
@@ -339,6 +395,41 @@ export function groundFloorOf(spec: DescribeSpec): AptGround {
   return spec.podium === false ? 'wood' : spec.groundFloor ?? 'steel'
 }
 
+/** The rooms and services this building goes up with, unless left out. */
+function extrasOf(spec: DescribeSpec): AptExtra[] {
+  return extrasFor({
+    podium: spec.podium ?? true, ground: groundFloorOf(spec),
+    parkadeLevels: spec.podium === false ? 0 : spec.parkadeLevels ?? 0, shape: aptShapeOf(spec.shape),
+  })
+}
+
+const EXTRA_TEXT: Record<AptExtra, { in: string; out: string; prompt: string; because: string }> = {
+  garbage: {
+    in: 'Garbage room', out: 'No garbage room', prompt: 'Put in a garbage / recycling room?',
+    because: 'By the corridor, with a door to the outside for pickup on a straight building. Left out, the space is storage, or open parkade.',
+  },
+  bikes: {
+    in: 'Bike room', out: 'No bike room', prompt: 'Put in a bike room?',
+    because: 'On the ground floor by the lobby. Left out, the space is storage, or open parkade.',
+  },
+  'service-rooms': {
+    in: 'Electrical and mechanical rooms', out: 'No electrical or mechanical rooms', prompt: 'Put electrical and mechanical rooms in the parkade?',
+    because: 'Block rooms behind the west stair, with the main distribution panel, the meters and the hot water tanks.',
+  },
+  closets: {
+    in: 'Electrical closets', out: 'No electrical closets', prompt: 'Put an electrical closet on each floor?',
+    because: 'Beside the elevator lobby with a panel in it, stacked floor over floor so the feeders run straight up.',
+  },
+  standpipes: {
+    in: 'Standpipes', out: 'No standpipes', prompt: 'Put a standpipe in each exit stair?',
+    because: 'A 6" riser at the mid landing, from the bottom level to the top floor. Leaving it out only takes it off the model; check what the code asks for.',
+  },
+  extinguishers: {
+    in: 'Fire extinguishers', out: 'No fire extinguishers', prompt: 'Put fire extinguishers on each floor?',
+    because: 'Two a floor, one near each stair, the parkade too. Leaving them out only takes them off the model; check what the code asks for.',
+  },
+}
+
 export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
   return planApartment({
     woodStoreys: spec.aptStoreys ?? 4,
@@ -348,7 +439,10 @@ export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
     suitesPerFloor: suitesPerFloorOf(spec) ?? 8,
     suiteRooms: spec.layout !== 'shell' && spec.layout !== 'hand',
     ...(spec.layout === 'hand' ? { suitesByHand: true } : {}),
+    ...(spec.leaveOut?.length ? { leaveOut: spec.leaveOut } : {}),
+    ...(spec.stairWindowFloors !== undefined ? { stairWindowFloors: spec.stairWindowFloors } : {}),
     shellThicknessMm: wallDepthMm(spec),
+    insideThicknessMm: (wallTypeDepthM(insideWallKey(spec)) ?? 0.0889) * 1000,
     shape: aptShapeOf(spec.shape),
   })
 }
@@ -483,6 +577,35 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       current: spec.aptDrawn ? 'draw' : aptShapeOf(spec.shape) ?? 'bar',
     }
   }
+  if (key.startsWith('extra-')) {
+    const x = key.slice('extra-'.length) as AptExtra
+    const t = EXTRA_TEXT[x]
+    if (!t) return null
+    return {
+      id: key, step: 'building', kind: 'choice', prompt: t.prompt, because: t.because,
+      options: [{ value: 'yes', label: 'Put in' }, { value: 'no', label: 'Leave out' }],
+      suggested: 'yes',
+      current: spec.leaveOut?.includes(x) ? 'no' : 'yes',
+    }
+  }
+  if (key === 'stair-windows') {
+    // A straight building's top floor has no flight up, so no landing to light.
+    const floors = (spec.aptStoreys ?? 4) + (groundFloorOf(spec) === 'wood' ? 0 : 1) - (aptShapeOf(spec.shape) ? 0 : 1)
+    const some = Array.from({ length: Math.max(0, floors - 1) }, (_, i) => i + 1)
+    const set = spec.stairWindowFloors
+    return {
+      id: 'stair-windows', step: 'building', kind: 'choice',
+      prompt: 'Which floors have windows in the stairwells?',
+      because: 'Counted from the ground floor up, in both exit stairs. Each one is an ordinary window after: move it, change it or delete it on any floor.',
+      options: [
+        { value: 'all', label: 'Every floor' },
+        ...some.map((n) => ({ value: String(n), label: n === 1 ? 'Floor 1 only' : `Floors 1 to ${n}` })),
+        { value: '0', label: 'None' },
+      ],
+      suggested: 'all',
+      current: set === undefined || set >= floors ? 'all' : String(set),
+    }
+  }
   if (key === 'layout' && isApartment(spec)) {
     // Mitchell, 14 Dec 2026: "I'd rather have it so that the user does it or
     // that the user has at least input if they want". Laying them out
@@ -588,6 +711,36 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       current: spec.wallHeightMm ? lengthText(spec.wallHeightMm, metric) : undefined,
     }
   }
+  if (key === 'framing-inside') {
+    return {
+      id: key, step: 'framing', kind: 'choice',
+      prompt: 'What are the inside walls framed with?',
+      because: 'Bedroom, bath and closet walls. Same as outside makes it one size all through.',
+      options: [
+        { value: 'wood-2x4', label: '2x4' }, { value: 'wood-2x6', label: '2x6' }, { value: 'wood-2x8', label: '2x8' },
+        { value: 'same', label: 'Same as outside' },
+        ...(isApartment(spec) ? [{ value: 'all-same', label: 'Every wall same as outside' }] : []),
+        { value: 'steel-2-1-2', label: 'Steel 2-1/2' }, { value: 'steel-3-5-8', label: 'Steel 3-5/8' }, { value: 'steel-6', label: 'Steel 6' },
+      ],
+      suggested: spec.material === 'steel' ? 'steel-3-5-8' : 'wood-2x4',
+      current: spec.insideWalls,
+    }
+  }
+  if (key === 'framing-party') {
+    return {
+      id: key, step: 'framing', kind: 'choice',
+      prompt: 'What are the walls between suites and along the corridor framed with?',
+      because: 'A double wall is two rows of studs with a 1" gap, so sound does not carry through the studs. The stairwell walls above the parkade match. Check the fire and sound rating of the one you pick.',
+      options: [
+        { value: 'wood-2x4-double', label: 'Double 2x4' }, { value: 'wood-2x4', label: '2x4' },
+        { value: 'wood-2x6', label: '2x6' }, { value: 'wood-2x8', label: '2x8' },
+        { value: 'same', label: 'Same as outside' },
+        { value: 'steel-3-5-8-double', label: 'Double steel 3-5/8' }, { value: 'steel-6', label: 'Steel 6' },
+      ],
+      suggested: spec.material === 'steel' ? 'steel-3-5-8-double' : 'wood-2x4-double',
+      current: spec.partyWalls,
+    }
+  }
   if (key === 'framing') {
     if (spec.material === 'steel' && !spec.steelWidth) {
       return {
@@ -625,7 +778,7 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
     }
     return {
       id: 'framing', step: 'framing', kind: 'choice',
-      prompt: 'What are the walls framed with?',
+      prompt: isApartment(spec) || isHouse(spec) ? 'What are the outside walls framed with?' : 'What are the walls framed with?',
       because: 'Sets the wall thickness, the stud count and the cut list.',
       options: [
         { value: '2x4@16', label: '2x4 @ 16' }, { value: '2x6@16', label: '2x6 @ 16' },
@@ -778,6 +931,11 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
       next.studSpacingIn = +m[3] as 8 | 16 | 24
       return next
     }
+    case 'framing-inside':
+      if (v === 'all-same') { next.insideWalls = 'same'; next.partyWalls = 'same' }
+      else if (v === 'same' || getWallType(v)) next.insideWalls = v
+      return next
+    case 'framing-party': if (v === 'same' || getWallType(v)) next.partyWalls = v; return next
     case 'framing-steel': next.steelWidth = v as SteelWidth; return next
     case 'framing-spacing': next.studSpacingIn = (+v === 24 ? 24 : +v === 8 ? 8 : 16); return next
     case 'framing-size': next.studSize = v as DescribeSpec['studSize']; next.material = 'wood'; return next
@@ -803,6 +961,11 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
       const n = +v
       if (n === 0) next.parkadeLevels = 0
       else if (n >= 1 && n <= 3) { next.parkadeLevels = n; next.podium = true }
+      return next
+    }
+    case 'stair-windows': {
+      if (v === 'all') delete next.stairWindowFloors
+      else if (/^\d$/.test(v)) next.stairWindowFloors = +v
       return next
     }
     case 'bldg-storeys': {
@@ -843,6 +1006,14 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
       return next
     }
     case 'suites': { const n = +v; if (n >= 2 && n <= 40) { next.suitesPerFloor = n; delete next.suitesTotal } return next }
+  }
+  if (id.startsWith('extra-')) {
+    const x = id.slice('extra-'.length) as AptExtra
+    const rest = (next.leaveOut ?? []).filter((k) => k !== x)
+    const out = v === 'no' ? [...rest, x] : rest
+    if (out.length) next.leaveOut = out
+    else delete next.leaveOut
+    return next
   }
   const cm = /^opening-count-(\d+)$/.exec(id)
   if (cm) { const n = +v; if (n > 0 && next.openings[+cm[1]]) next.openings[+cm[1]].count = n; return next }
@@ -889,6 +1060,10 @@ export interface DescribeBuild {
     defaultStudSize?: '2x4' | '2x6'
     framingMaterial?: 'wood' | 'steel'
     steelWidth?: SteelWidth
+    /** What the outside, inside and party walls are framed with, kept for walls drawn and suites laid out later. */
+    outsideWallType?: string
+    insideWallType?: string
+    partyWallType?: string
   }
   /** Joist member for the floor areas, when not the drawn project's 2x10. */
   joistElement?: string
@@ -988,6 +1163,7 @@ export function toBuild(spec: DescribeSpec): DescribeBuild {
   if (spec.material) config.framingMaterial = spec.material
   if (spec.studSize === '2x4' || spec.studSize === '2x6') config.defaultStudSize = spec.studSize
   if (spec.steelWidth) config.steelWidth = spec.steelWidth
+  Object.assign(config, wallConfig(spec))
 
   const joistElement = spec.floor === 'i-joist' ? 'I-Joist'
     : spec.floor === 'joists' && spec.joistSize && spec.joistSize !== '2x10' ? spec.joistSize
@@ -1022,7 +1198,16 @@ function buildConfig(spec: DescribeSpec): DescribeBuild['config'] {
   if (spec.material) config.framingMaterial = spec.material
   if (spec.studSize === '2x4' || spec.studSize === '2x6') config.defaultStudSize = spec.studSize
   if (spec.steelWidth) config.steelWidth = spec.steelWidth
-  return config
+  return { ...config, ...wallConfig(spec) }
+}
+
+/** The three walls, as the settings keep them. */
+function wallConfig(spec: DescribeSpec): DescribeBuild['config'] {
+  return {
+    ...(spec.studSize || spec.material === 'steel' ? { outsideWallType: wallTypeKey(spec) } : {}),
+    insideWallType: insideWallKey(spec),
+    partyWallType: partyWallKey(spec),
+  }
 }
 
 /** An apartment's: 9'-8" floor to floor unless a wall height was given (see APT_STOREY_M). */

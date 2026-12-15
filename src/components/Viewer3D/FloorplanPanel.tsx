@@ -32,6 +32,7 @@ import { suggestWetWalls } from '../../services/wetWalls'
 import {
   solveStair, stairIssues, stairOpeningM, stairShapeFromSubtype,
   MIN_TREAD_M, MIN_WIDTH_M,
+  stairMaterialForFloor, stairMaterialOf, STAIR_MATERIALS,
 } from '../../services/stairs'
 import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
 import { WALL_TYPES, wallTypesOf, masonryWallTypes, isMasonryFraming } from '../../data/members'
@@ -2772,6 +2773,13 @@ export default function FloorplanPanel() {
                 </span>
               </div>
               <div className={styles.stairRow}>
+                <span className={styles.propLabel}>Built of</span>
+                {STAIR_MATERIALS.map(({ key: m, label }) => (
+                  <button key={m} className={stairMaterialOf(selectedObject) === m ? styles.action : styles.secondary}
+                    onClick={() => updatePlacedObject(selectedObject.id, { stairMaterial: m })}>{label}</button>
+                ))}
+              </div>
+              <div className={styles.stairRow}>
                 <span className={styles.propLabel}>Tread</span>
                 {[10, 11, 12].map((inches) => {
                   const m = inches * 0.0254
@@ -2913,6 +2921,12 @@ export default function FloorplanPanel() {
                       onClick={() => setPlaceStairCfg({ subtype: full })}>{short}</button>
                   )
                 })}
+              </span>
+              <span className={styles.placeLevels}>
+                {STAIR_MATERIALS.map(({ key: m, label }) => (
+                  <button key={m} className={(placeStairCfg.stairMaterial ?? stairMaterialForFloor(drawing?.parsedWalls ?? [], activeLevel)) === m ? styles.action : styles.secondary}
+                    onClick={() => setPlaceStairCfg({ stairMaterial: m })}>{label}</button>
+                ))}
               </span>
               <span className={styles.placeLevels}>
                 {[10, 11, 12].map((inches) => {

@@ -46,6 +46,88 @@ export function stairShapeFromSubtype(subtype?: string): StairShape {
   return 'straight'
 }
 
+/** What a stair is built of. */
+export type StairMaterial = 'wood' | 'steel' | 'concrete'
+
+export const STAIR_MATERIALS: ReadonlyArray<{ key: StairMaterial; label: string; short: string }> = [
+  { key: 'wood', label: 'Wood', short: 'Wood' },
+  { key: 'steel', label: 'Steel', short: 'Steel' },
+  { key: 'concrete', label: 'Concrete', short: 'Conc.' },
+]
+
+/**
+ * What a placed stair is built of. One saved before a stair kept its material
+ * is concrete below grade and wood above.
+ */
+export function stairMaterialOf(o: { level?: number; stairMaterial?: StairMaterial }): StairMaterial {
+  return o.stairMaterial ?? ((o.level ?? 0) < 0 ? 'concrete' : 'wood')
+}
+
+/**
+ * What a floor's stairs are built of, until one is picked: concrete in the
+ * parkade, and above it whatever that floor is (Mitchell, 15 Dec 2026: "they're
+ * only concrete up until the end of the parkade, after that they're wood or
+ * steel or whatever everything else is"). Read off the floor's outside walls,
+ * so a cast podium has concrete stairs and a steel ground floor steel ones.
+ */
+export function stairMaterialForFloor(
+  walls: ReadonlyArray<{ framingType?: string; level?: number; wallRole?: string }>,
+  level: number,
+): StairMaterial {
+  if (level < 0) return 'concrete'
+  const here = walls.filter((w) => (w.level ?? 0) === level)
+  const outside = here.filter((w) => w.wallRole === 'exterior-bearing')
+  const n = { wood: 0, steel: 0, concrete: 0 }
+  for (const w of outside.length ? outside : here) {
+    const ft = w.framingType ?? 'wood-2x4'
+    if (ft.startsWith('steel-')) n.steel++
+    else if (ft === 'concrete') n.concrete++
+    else n.wood++
+  }
+  if (n.concrete > n.wood && n.concrete > n.steel) return 'concrete'
+  return n.steel > n.wood ? 'steel' : 'wood'
+}
+
+/** The slab under a concrete flight, square to the slope: 6". */
+export const STAIR_WAIST_M = 0.1524
+/** A concrete landing: 8". */
+export const STAIR_LANDING_M = 0.2032
+
+/**
+ * THE SIDE OF A CONCRETE FLIGHT, as points [run, height] from the foot of its
+ * first riser: up the risers and treads, then back down the sloped underside,
+ * one waist thick. The top riser is the edge of the landing or floor it
+ * reaches. `footM` is how far it carries on below its foot, into the landing
+ * it springs from; 0 on a floor.
+ */
+export function concreteFlightProfile(risers: number, riserM: number, treadM: number, footM = 0): Array<[number, number]> {
+  const n = Math.max(0, risers - 1)
+  if (n === 0) return []
+  const pts: Array<[number, number]> = [[0, 0 - footM]]
+  for (let i = 0; i < n; i++) pts.push([i * treadM, (i + 1) * riserM], [(i + 1) * treadM, (i + 1) * riserM])
+  const drop = STAIR_WAIST_M * Math.hypot(treadM, riserM) / treadM
+  const run = n * treadM
+  pts.push([run, Math.max(-footM, n * riserM - drop)])
+  // Where the underside meets the bottom of the foot.
+  const meet = ((drop - footM) * treadM) / riserM
+  if (meet > 0 && meet < run) pts.push([meet, 0 - footM])
+  return pts
+}
+
+/** Concrete in a solved stair, m3: every flight and its landings. */
+export function stairConcreteM3(s: StairSolution): number {
+  const doubled = s.shape === 'switchback' || s.shape === 'u-shaped'
+  let v = 0
+  s.flightRisers.forEach((risers, i) => {
+    const p = concreteFlightProfile(risers, s.riserM, s.treadM, i > 0 ? STAIR_LANDING_M : 0)
+    let a = 0
+    p.forEach(([x1, y1], k) => { const [x2, y2] = p[(k + 1) % p.length]; a += x1 * y2 - x2 * y1 })
+    v += (Math.abs(a) / 2) * s.widthM
+  })
+  for (const l of s.landingsM) v += l * s.widthM * (doubled ? 2 : 1) * STAIR_LANDING_M
+  return v
+}
+
 export interface StairInput {
   /** Floor-to-floor height the stair has to climb. */
   totalRiseM: number

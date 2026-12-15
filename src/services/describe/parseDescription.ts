@@ -32,6 +32,7 @@
  * Pure and side-effect free — the UI hands it a string and renders the result.
  */
 
+import type { AptExtra } from './apartmentPlan'
 import { STYLE_RE, applyHouseStyle, isTallStyle, styleOfMatch, type HouseStyle, type HouseStyleId } from './houseStyles'
 
 const MM_PER_FT = 304.8
@@ -100,6 +101,14 @@ export interface DescribeSpec {
   steelWidth?: SteelWidth
   /** Wall stud spacing: 16 is the norm, 24 is rare, 8 for walls that call for it. */
   studSpacingIn?: 8 | 16 | 24
+  /**
+   * The walls inside: a wall type key (data/members), or 'same' for whatever
+   * the outside walls are. Asked on its own, because one building can be 2x8
+   * outside and 2x4 in, or 2x6 all through (Mitchell, 15 Dec 2026).
+   */
+  insideWalls?: string
+  /** Multi-family: the walls between suites and along the corridor, the same way. */
+  partyWalls?: string
   roofType?: RoofType
   /** Rise per 12 of run. */
   pitch?: number
@@ -137,6 +146,10 @@ export interface DescribeSpec {
   groundFloor?: 'steel' | 'concrete'
   /** Multi-family: parkade levels below grade under the podium (1 to 3: P1 to P3). */
   parkadeLevels?: number
+  /** Multi-family: floors from grade up with a window in the exit stairs. 0 is none; left out, every floor. */
+  stairWindowFloors?: number
+  /** Multi-family: rooms and services left out of the building (all go in unless named here). */
+  leaveOut?: AptExtra[]
   /** Multi-family: suites on each storey ("8 suites a floor"). */
   suitesPerFloor?: number
   /** Multi-family: suites in all ("32 units"), when said instead of per floor. */
@@ -420,6 +433,35 @@ export function parseDescription(raw: string): DescribeSpec {
   if (APT_RE.test(text)) {
     spec.buildingType = spec.buildingType ?? 'apartment'
     r.take(/\b(?:apartments?|condos?|condominiums?|multi\s*-?\s*family|multi\s*-?\s*res(?:idential)?|rental\s+building|walk\s*-?\s*up|mid\s*-?\s*rise)(?:\s+(?:building|block))?\b/, () => { spec.buildingType = 'apartment' })
+    // Windows in the exit stairs: none, or only the lower floors. Before the
+    // storey count, which would read "first 2 floors" as the building's.
+    const STAIRS = String.raw`(?:exit\s+)?stair\s*(?:wells?|s|cases?)?`
+    const SW = String.raw`(?:${STAIRS}\s+(?:landing\s+)?windows?|windows?\s+(?:in|on)\s+(?:the\s+)?${STAIRS})`
+    r.take(new RegExp(String.raw`\b${SW}\s+(?:only\s+)?(?:on|for)\s+(?:only\s+)?(?:the\s+)?(?:first|bottom|lower|lowest)\s+(?:(\d)\s+)?(?:floors?|stor(?:e)?(?:y|ies|ys)|levels?)(?:\s+only)?\b`), (m) => {
+      const many = /(?:floors|stories|storeys|storys|levels)(?:\s+only)?$/.test(m[0])
+      spec.stairWindowFloors = m[1] ? +m[1] : many ? 2 : 1
+    })
+    r.take(new RegExp(String.raw`\b${SW}\s+on\s+(?:every|each|all)\s+(?:the\s+)?(?:floors?|stor(?:e)?(?:y|ies|ys)|levels?)\b`), () => { delete spec.stairWindowFloors })
+    // "no bike room", "no garbage room or standpipes": left out. Named without
+    // the "no", they go in, as they do anyway.
+    const EXTRA: Array<[AptExtra, string]> = [
+      ['garbage', String.raw`(?:garbage|recycling|trash)(?:\s*(?:\/|and|&)\s*recycling)?\s+rooms?`],
+      ['bikes', String.raw`(?:bike|bicycle)\s+(?:rooms?|storage)`],
+      ['service-rooms', String.raw`(?:service\s+rooms?|electrical\s*(?:\/|and|or|&)\s*mechanical\s+rooms?|mechanical\s*(?:\/|and|or|&)\s*electrical\s+rooms?)`],
+      ['closets', String.raw`electrical\s+closets?`],
+      ['standpipes', String.raw`stand\s*pipes?`],
+      ['extinguishers', String.raw`(?:fire\s+)?extinguishers?`],
+    ]
+    const ANY = `(?:${EXTRA.map(([, re]) => re).join('|')})`
+    // "no bike room, garbage room or stairwell windows" leaves out all three;
+    // "no bike room and a garbage room" leaves out one.
+    const OUT = `(?:${ANY}|${SW})`
+    r.take(new RegExp(String.raw`\b(?:no|without(?:\s+(?:an?|any))?)\s+${OUT}(?:(?:\s*,\s*${OUT})*\s*,?\s*(?:or(?:\s+an?)?|and)\s+(?:no\s+)?${OUT})*`), (m) => {
+      if (new RegExp(SW).test(m[0])) spec.stairWindowFloors = 0
+      const out = EXTRA.filter(([, re]) => new RegExp(re).test(m[0])).map(([k]) => k)
+      if (out.length) spec.leaveOut = [...new Set([...(spec.leaveOut ?? []), ...out])]
+    })
+    r.take(new RegExp(String.raw`\b(?:with\s+)?(?:an?\s+)?${ANY}`), () => {})
     // "a 2 level parkade", "two levels of underground parking", "3 storey
     // parkade": levels BELOW grade, under the podium. Taken before the storey
     // count, which would read "2 level" as the building's storeys.
@@ -539,6 +581,43 @@ export function parseDescription(raw: string): DescribeSpec {
   r.take(/\b(?:i\s?joists?|tji'?s?|tjis|engineered\s+(?:floor\s+)?joists?)\b(?:\s+floor)?/, () => { spec.floor = 'i-joist' })
 
   // ── 3. Studs. ──
+  // One size all through, or the inside and party walls named on their own,
+  // before a bare "2x6" reads as the outside walls.
+  const SIZE = String.raw`2\s*(?:x|by)\s*(4|6|8)\b(?:\s+(?:studs?|framing|framed|walls?))?`
+  const everyWall = (m: RegExpExecArray) => {
+    spec.studSize = `2x${m[1]}` as DescribeSpec['studSize']
+    spec.insideWalls = 'same'
+    spec.partyWalls = 'same'
+  }
+  const ALL = String.raw`(?:all|everything|every\s+wall)(?:\s+(?:of\s+)?(?:the\s+)?walls?)?(?:\s+(?:is|are|in))?`
+  r.take(new RegExp(String.raw`\b${ALL}\s+${SIZE}`), everyWall)
+  r.take(new RegExp(String.raw`\b${SIZE}\s+(?:throughout|everywhere|all\s+(?:through|over|around|the\s+way\s+through))\b`), everyWall)
+  const INSIDE = String.raw`(?:interiors?|insides?|partitions?)(?:\s+(?:walls?|partitions?))?`
+  const PARTY = String.raw`(?:party|corridor|suite\s+separation|demising)(?:\s+walls?)?`
+  const JOIN = String.raw`\s+(?:(?:is|are|in|of|with|framed)\s+)*`
+  const inside = (m: RegExpExecArray) => { spec.insideWalls = `wood-2x${m[1]}` }
+  const party = (m: RegExpExecArray) => { spec.partyWalls = `wood-2x${m[1]}` }
+  const DOUBLE = String.raw`(?:double|(?:two|2)\s+rows?\s+of)\s+2\s*(?:x|by)\s*4\b(?:\s+studs?)?`
+  r.take(new RegExp(String.raw`\b${DOUBLE}\s+(?:(?:for|on)\s+)?(?:the\s+)?${PARTY}\b`), () => { spec.partyWalls = 'wood-2x4-double' })
+  r.take(new RegExp(String.raw`\b${PARTY}${JOIN}${DOUBLE}`), () => { spec.partyWalls = 'wood-2x4-double' })
+  // "interior 2x4" or "2x4 interior": whichever comes first in the words, the
+  // name or the size, is how the whole description says it.
+  const firstName = r.s.search(new RegExp(String.raw`\b(?:exterior|outside|${INSIDE}|${PARTY})\b`))
+  const firstSize = r.s.search(new RegExp(String.raw`\b${SIZE}`))
+  const OUTSIDE = String.raw`(?:exteriors?|outside)(?:\s+walls?)?`
+  if (firstName >= 0 && firstSize >= 0) {
+    const outside = (m: RegExpExecArray) => {
+      if (spec.studSize && spec.studSize !== `2x${m[1]}`) return false
+      spec.studSize = `2x${m[1]}` as DescribeSpec['studSize']
+      return true
+    }
+    const pair = (name: string) => new RegExp(firstName < firstSize
+      ? String.raw`\b${name}${JOIN}${SIZE}`
+      : String.raw`\b${SIZE}\s+(?:(?:for|on)\s+)?(?:the\s+)?${name}\b`)
+    r.take(pair(PARTY), party)
+    r.take(pair(INSIDE), inside)
+    r.take(pair(OUTSIDE), outside)
+  }
   // 2x10 and 2x12 count as wall studs only when a wall word follows: on their
   // own they are far more often a joist, a rafter or a header.
   r.take(/\b2\s*(?:x|by)\s*(10|12)\s+(?:studs?|walls?|framing|framed|exterior(?:\s+walls?)?)\b/, (m) => {

@@ -12,8 +12,8 @@
  *   BIFOLD  narrow leaves with a reveal at every hinge, in pairs off the jambs.
  */
 import { Edges } from '@react-three/drei'
+import { FRAME, GLASS, OPENING_EDGE } from './openingFinish'
 import { bifoldLeaves, type DoorStyle } from '../../services/doorStyle'
-import { OPENING_LOOK as LOOK } from '../../services/openingLook'
 
 interface Props {
   style: Extract<DoorStyle, 'patio' | 'bypass' | 'bifold'>
@@ -27,16 +27,15 @@ interface Props {
   hand: 'left' | 'right'
 }
 
-const GLASS = LOOK.glass
 const OVERLAP = 0.05     // sliding panels lap each other at the middle stile
 
 export default function DoorLeaves({ style, w, h, d, color, xray, hand }: Props) {
   const solid = (key: string | number, x: number, z: number, pw: number) => (
     <mesh key={key} position={[x, 0, z]}>
       <boxGeometry args={[pw, h, d / 2]} />
-      <meshStandardMaterial color={color} roughness={0.55} metalness={0}
+      <meshStandardMaterial color={color} roughness={0.6} metalness={0.05}
         transparent={xray} opacity={xray ? 0.18 : 1} depthWrite={!xray} />
-      {!xray && <Edges color={LOOK.edge} lineWidth={LOOK.edgeWidth} />}
+      {!xray && <Edges color={OPENING_EDGE} lineWidth={1} />}
     </mesh>
   )
 
@@ -53,15 +52,15 @@ export default function DoorLeaves({ style, w, h, d, color, xray, hand }: Props)
           <group key={p.side} position={[p.x, 0, p.z]}>
             <mesh>
               <boxGeometry args={[pw, h, d / 3]} />
-              <meshStandardMaterial color={GLASS} roughness={0.1} metalness={0.1}
-                transparent opacity={xray ? 0.12 : LOOK.glassOpacity} depthWrite={false} />
-              {!xray && <Edges color={LOOK.frame} lineWidth={3} />}
+              <meshStandardMaterial color={GLASS} roughness={0.25} metalness={0}
+                transparent opacity={xray ? 0.12 : 0.45} depthWrite={false} />
+              {!xray && <Edges color={FRAME} lineWidth={2} />}
             </mesh>
             {/* The handle, on the sliding panel's leading stile. */}
             {p.side === moving && !xray && (
               <mesh position={[-moving * (pw / 2 - 0.06), 0, d / 4]}>
                 <boxGeometry args={[0.025, 0.3, 0.03]} />
-                <meshStandardMaterial color={LOOK.hardware} roughness={0.35} metalness={0.75} />
+                <meshStandardMaterial color="#334155" roughness={0.4} metalness={0.6} />
               </mesh>
             )}
           </group>

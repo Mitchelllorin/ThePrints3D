@@ -9,6 +9,8 @@ vi.mock('@capacitor/core', () => {
   }
 })
 vi.mock('./currentJob', () => ({ importJobFile: vi.fn() }))
+// The message is all that is tested here; the link itself is tested in shareLink.test.
+vi.mock('./shareLink', () => ({ currentSharePayload: vi.fn(), shareLinkFor: vi.fn() }))
 
 import * as core from '@capacitor/core'
 import { takeIncomingJob } from './incomingJob'
@@ -50,6 +52,14 @@ describe('the share message', () => {
     expect(shareMessage('Smith Reno', true)).toContain('.prints3d.json')
     expect(shareMessage(null, false)).toContain(PLAY_STORE_URL)
     expect(shareMessage(null, false)).not.toContain('.prints3d.json')
+  })
+
+  it('carries the browser link when there is one, so anyone can look without the app', () => {
+    const link = 'https://theprints3d.com/view/#b=abc'
+    expect(shareMessage('Smith Reno', true, link)).toContain(link)
+    expect(shareMessage(null, false, link)).toContain(link)
+    expect(shareMessage(null, false, link)).toContain(PLAY_STORE_URL)
+    expect(shareMessage('Smith Reno', true, null)).not.toContain('/view/')
   })
 
   it('names the job from its file name', () => {

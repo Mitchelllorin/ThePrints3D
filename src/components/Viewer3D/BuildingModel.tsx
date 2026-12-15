@@ -16,6 +16,7 @@ import { WALL_THICKNESS_M, wallMaterialPreset } from '../../services/constructio
 import { blockMaterial, FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
 import { explodeRuntime, FLOOR_SEP, systemOffset } from './explodeRuntime'
 import { applyFloorVisibility } from './floorVisibility'
+import { useCeilingOff } from './useViewedFloor'
 import { cinema } from '../../cinema/cinemaRuntime'
 import { applyMemberColours, applyTopPlatesHidden, ownedMaterial } from '../../services/memberColours'
 import { useUISettingsStore } from '../../store/useUISettingsStore'
@@ -827,6 +828,7 @@ export default function BuildingModel({ layers }: Props) {
   const explodeSpread = useConfigStore((s) => s.explodeSpread)
   const explodeMults = useConfigStore((s) => s.explodeSystemMultipliers)
   const isolatedFloor = useFloorplanLocalStore((s) => s.isolatedFloor)
+  const ceilingOff = useCeilingOff()
   const ghostedLevels = useFloorplanLocalStore((s) => s.ghostedLevels)
   // MEMBER PICKING. Every framing stick is already its own mesh carrying its id
   // and label; what was missing was anyone listening. These handlers sit on the
@@ -1292,8 +1294,8 @@ export default function BuildingModel({ layers }: Props) {
   useEffect(() => {
     const group = groupRef.current
     if (!group) return
-    applyFloorVisibility(group, isolatedFloor, ghostedLevels)
-  }, [isolatedFloor, ghostedLevels])
+    applyFloorVisibility(group, isolatedFloor, ghostedLevels, ceilingOff)
+  }, [isolatedFloor, ghostedLevels, ceilingOff])
 
   // Explode driver: each frame, ease the current progress toward the slider
   // target and fan every component out along its vector from the model centre,

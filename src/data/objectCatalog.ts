@@ -38,18 +38,18 @@ export const OBJECT_CATALOG: ObjectCatalogItem[] = [
   // was 0.9 x 2.05 m, which is 2'-11 3/8" x 6'-8 3/4": a size nobody sells,
   // and once the card started showing the rough opening it read as an app
   // that does not know what a door is.
-  { type: 'door',           label: 'Door',            short: 'Door',     icon: '🚪', defaultW: 0.9144, defaultD: 0.12, defaultH: 2.032, color: '#f59e0b' },
+  { type: 'door',           label: 'Door',            short: 'Door',     icon: '🚪', defaultW: 0.9144, defaultD: 0.12, defaultH: 2.032, color: '#cbbfa9' },
   // A 6068 slider — 6'-0" x 6'-8", the patio door every builder stocks. An 8'
   // is the same door stretched on the card.
-  { type: 'patio-door',     label: 'Patio Door',      short: 'Patio',    icon: '🚪', glyph: 'patio-slider', defaultW: 1.8288, defaultD: 0.12, defaultH: 2.032, color: '#7dd3fc', placesAs: { type: 'door', subtype: 'Patio Slider' } },
+  { type: 'patio-door',     label: 'Patio Door',      short: 'Patio',    icon: '🚪', glyph: 'patio-slider', defaultW: 1.8288, defaultD: 0.12, defaultH: 2.032, color: '#b4bfc5', placesAs: { type: 'door', subtype: 'Patio Slider' } },
   // A 4'-0" bifold, the closet door that goes in more than any other. Bypass and
   // pocket are one tap away on its Type.
   // SUITE ENTRY — the door from a suite to the public corridor in a
   // multi-family building. A 3068 hinged door carrying its rating: 20 min,
   // self-closing (BCBC 2024 3.1.8.12, 3.1.8.13).
-  { type: 'suite-entry-door', label: 'Suite Entry Door', short: 'Suite', icon: '🚪', defaultW: 0.9144, defaultD: 0.12, defaultH: 2.032, color: '#f97316', placesAs: { type: 'door', subtype: 'Suite Entry (20 min)' } },
-  { type: 'closet-door',    label: 'Closet Door',     short: 'Closet',   icon: '🚪', defaultW: 1.2192, defaultD: 0.12, defaultH: 2.032, color: '#f59e0b', placesAs: { type: 'door', subtype: 'Bifold' } },
-  { type: 'window',        label: 'Window',          short: 'Window',   icon: '🪟', defaultW: 1.2,  defaultD: 0.12, defaultH: 1.2,  color: '#7dd3fc' },
+  { type: 'suite-entry-door', label: 'Suite Entry Door', short: 'Suite', icon: '🚪', defaultW: 0.9144, defaultD: 0.12, defaultH: 2.032, color: '#7a5b42', placesAs: { type: 'door', subtype: 'Suite Entry (20 min)' } },
+  { type: 'closet-door',    label: 'Closet Door',     short: 'Closet',   icon: '🚪', defaultW: 1.2192, defaultD: 0.12, defaultH: 2.032, color: '#cbbfa9', placesAs: { type: 'door', subtype: 'Bifold' } },
+  { type: 'window',        label: 'Window',          short: 'Window',   icon: '🪟', defaultW: 1.2,  defaultD: 0.12, defaultH: 1.2,  color: '#b4bfc5' },
   { type: 'sofa',           label: 'Sofa',            short: 'Sofa',     icon: '🛋️', defaultW: 2.0,  defaultD: 0.9,  defaultH: 0.8,  color: '#6366f1' },
   { type: 'chair',          label: 'Chair',           short: 'Chair',    icon: '🪑', defaultW: 0.55, defaultD: 0.55, defaultH: 0.9,  color: '#22c55e' },
   { type: 'bed-double',     label: 'Bed (Double)',    short: 'Bed',      icon: '🛏️', defaultW: 1.5,  defaultD: 2.0,  defaultH: 0.5,  color: '#be185d' },

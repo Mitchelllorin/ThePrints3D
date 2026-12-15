@@ -1306,8 +1306,7 @@ export default function ModelViewer() {
           <LiveWallsLayer />
           <FloorJoistsLayer />
           <ParkadeLayer />
-          {/* Finished grade round a parkade, just above the grid so they never share a depth. */}
-          <GradeLayer y={-(FLOOR_ASSEMBLY_DEPTH + 0.01)} />
+          <GradeLayer />
           <CeilingLayer />
           <RoomCeilingLayer />
           <BalconyLayer />

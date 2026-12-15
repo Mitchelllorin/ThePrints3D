@@ -29,7 +29,7 @@ import ScreenDot from './ScreenDot'
 import { useConfigStore } from '../../store/useConfigStore'
 import { useFloorplanLocalStore, defaultWallTypeForRole, FRAMING_TO_WALLTYPE, type DragState } from '../../store/useFloorplanLocalStore'
 import { inferWallRole, perimeterTest } from '../../services/wallFacing'
-import { solveStair, stairShapeFromSubtype } from '../../services/stairs'
+import { stairMaterialForFloor, solveStair, stairShapeFromSubtype } from '../../services/stairs'
 import { seatInGap } from '../../services/openingSeat'
 import { isDrawnSheet, parseSizeMm } from '../../services/drawnProject'
 import { usePrintDrop } from '../../services/printPlane'
@@ -2800,7 +2800,7 @@ export default function FloorplanOverlay() {
       // Stair settings chosen before placing — you size a stair to the hole it
       // has to fit, so it lands already configured rather than needing a second
       // pass. Spread last so it only ever adds stair fields.
-      ...(placeObjectType === 'stairs' ? placeStairCfg : {}),
+      ...(placeObjectType === 'stairs' ? { ...placeStairCfg, stairMaterial: placeStairCfg.stairMaterial ?? stairMaterialForFloor(drawing?.parsedWalls ?? [], activeLevel) } : {}),
     })
     // A LIGHT NEEDS A CEILING. Placed anyway — where it goes is still right —
     // but with nothing over it to hang from, the workspace says so and offers
@@ -3267,12 +3267,10 @@ export default function FloorplanOverlay() {
       {placeObjectType && ghostItem && (
         <mesh ref={ghostRef} visible={false} position={[0, ghostItem.defaultH / 2, 0]}>
           <boxGeometry args={[ghostDims.w, ghostItem.defaultH, ghostDims.d]} />
-          {/* Hi-vis "grab me": the item's colour, glowing, with a bright outline so
-              it clearly reads as the thing to pick up and drag into place. */}
+          {/* Hi-vis "grab me": the item's colour with a bright outline so it
+              clearly reads as the thing to pick up and drag into place. */}
           <meshStandardMaterial
             color={ghostItem.color}
-            emissive={ghostItem.color}
-            emissiveIntensity={0.6}
             transparent
             opacity={0.85}
             depthWrite={false}

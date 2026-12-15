@@ -1,0 +1,9 @@
+/* Plain text at the edge of the ground, no plate behind it. */
+.tag {
+  color: var(--bp-text, #f1f5f9);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-shadow: var(--ink-on-model);
+  pointer-events: none;
+}

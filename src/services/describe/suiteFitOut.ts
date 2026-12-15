@@ -106,6 +106,8 @@ export interface SuiteFrame {
   /** The bath: this wide back from u = widthMm, this deep back from the corridor wall. */
   bathWMm: number
   bathDMm: number
+  /** A fixture's back off an inside wall's centreline. Left out, off a 2x4 partition. */
+  offPartMm?: number
   /** The entry door's centre, u. */
   entryU: number
   entryWMm: number
@@ -115,6 +117,11 @@ export interface SuiteFrame {
 const OFF_RATED = 4 * IN
 /** Off a 2x4 partition's centreline. */
 const OFF_PART = 3 * IN
+
+/** The same, for an inside wall of any thickness: half of it, its board and a hair. */
+export function offPartitionMm(thicknessMm: number | undefined): number {
+  return Math.max(OFF_PART, (thicknessMm ?? 0) / 2 + 0.75 * IN)
+}
 
 /** The sizes the plan uses, in mm (W along the wall, D out from it, H). */
 export const FIT = {
@@ -156,6 +163,7 @@ export function suiteFitOut(f: SuiteFrame): SuiteFitOut {
   const doors: FitOutDoor[] = []
   const fixtures: FitOutFixture[] = []
   const W = f.widthMm, D = f.depthMm
+  const offPart = f.offPartMm ?? OFF_PART
   const fx = (type: string, name: string, u: number, v: number, wMm: number, dMm: number, facing: Facing, hMm?: number) =>
     fixtures.push({ type, name, u, v, wMm, dMm, facing, ...(hMm ? { hMm } : {}) })
 
@@ -195,11 +203,11 @@ export function suiteFitOut(f: SuiteFrame): SuiteFitOut {
     // Toilet on the party wall, between the door's wall and the tub, 15" to
     // its centre clear of the tub's front.
     const tubFront = vEnd - FIT.tub.d
-    const toiletV = Math.min(tubFront - 15 * IN, bv1 + OFF_PART + (tubFront - bv1 - OFF_PART) / 2)
+    const toiletV = Math.min(tubFront - 15 * IN, bv1 + offPart + (tubFront - bv1 - offPart) / 2)
     fx('toilet', 'toilet', uEnd - FIT.toilet.d / 2, toiletV, FIT.toilet.w, FIT.toilet.d, 'u-')
     // Vanity on the partition, past where the door swings.
     const vanityV = Math.min(tubFront - FIT.vanity.w / 2 - 2 * IN, bv1 + 28 * IN + 6 * IN + FIT.vanity.w / 2)
-    fx('bathroom-sink', 'vanity', bu1 + OFF_PART + FIT.vanity.d / 2, vanityV, FIT.vanity.w, FIT.vanity.d, 'u+')
+    fx('bathroom-sink', 'vanity', bu1 + offPart + FIT.vanity.d / 2, vanityV, FIT.vanity.w, FIT.vanity.d, 'u+')
   }
 
   // ── The laundry closet on the corridor wall, beside the entry. ──
@@ -302,7 +310,7 @@ export function suiteCeiling(f: SuiteFrame, kitchenEndV: number): FitOutFixture[
   }
   // The duct run along the corridor wall, from the kitchen bulkhead to the bath.
   const dd = CEILING.ductBulkheadDMm
-  const du1 = OFF_RATED + kd, du2 = W - f.bathWMm - OFF_PART
+  const du1 = OFF_RATED + kd, du2 = W - f.bathWMm - (f.offPartMm ?? OFF_PART)
   if (du2 - du1 > 2 * FT) {
     out.push({ type: 'bulkhead', name: 'duct bulkhead', u: (du1 + du2) / 2, v: D - OFF_RATED - dd / 2, wMm: du2 - du1, dMm: dd, hMm: drop, facing: 'v-' })
   }

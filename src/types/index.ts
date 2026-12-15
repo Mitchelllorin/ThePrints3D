@@ -218,6 +218,8 @@ export interface PlacedObject {
    *  from the building. Storing it would let the two disagree. */
   /** Tread depth (going) in metres. Defaults to the 10" minimum. */
   treadM?: number
+  /** What it is built of. Unset: concrete below grade, wood above (stairMaterialOf). */
+  stairMaterial?: 'wood' | 'steel' | 'concrete'
   /** Clear stair width in metres. Defaults to the 36" minimum. */
   stairWidthM?: number
   /** Riser height to aim for; the solver still caps at the 7-3/4" maximum. */
