@@ -8,6 +8,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useExplodeChildren } from './explodeRuntime'
+import { useCeilingOff } from './useViewedFloor'
 import { useAppStore } from '../../store/useAppStore'
 import { useNameplateSource } from './nameplateRegistry'
 import { useSceneConfig } from '../../store/useSceneConfig'
@@ -89,6 +90,7 @@ export default function CeilingLayer() {
   const overlay = useAppStore((s) => s.floorplanOverlay)
   const floorsAreas = useAppStore((s) => s.floorsAreas)
   const visibleLayers = useAppStore((s) => s.visibleLayers)
+  const ceilingOff = useCeilingOff()
   const wizardInputs = useAppStore((s) => s.wizardInputs)
   const framingMaterial = useConfigStore((s) => s.framingMaterial)
   const boardT = useConfigStore((s) => s.ceilingBoard) === '5/8' ? 0.0159 : 0.0127
@@ -117,7 +119,9 @@ export default function CeilingLayer() {
   // hat track). Wood joists laid by Frame it would be a second ceiling.
   const steel = framingMaterial === 'steel' || isSteelJob(drawing?.parsedWalls ?? [])
   const ceilings = floorsAreas.filter((a) => CEILING_TYPES.has(a.elementType) && !(steel && a.id.startsWith('auto-')))
-  if (!visibleLayers.has('floors') || ceilings.length === 0) return null
+  // A floor is picked: the ceiling is off so you see the rooms. A hung ceiling
+  // sits 3" down, under the section cut, so the cut alone left it on.
+  if (ceilingOff || !visibleLayers.has('floors') || ceilings.length === 0) return null
 
   return (
     <group name="ceilings" ref={groupRef}>

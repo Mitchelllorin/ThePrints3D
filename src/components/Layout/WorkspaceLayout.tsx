@@ -36,7 +36,7 @@ import UpgradeSheet from '../Pro/UpgradeSheet'
 import ProSection from '../Pro/ProSection'
 import { markToured } from '../../onboarding/firstRun'
 import { sharePicture } from '../../services/sharePicture'
-import { solveStair, stairIssues, stairShapeFromSubtype } from '../../services/stairs'
+import { solveStair, stairIssues, stairMaterialOf, stairShapeFromSubtype } from '../../services/stairs'
 import { getCatalogItem } from '../../data/objectCatalog'
 import { objectsLikeThis, wallsLikeThis } from '../../services/typical'
 import { doorStyle, isHinged } from '../../services/doorStyle'
@@ -47,6 +47,7 @@ import { useUISettingsStore } from '../../store/useUISettingsStore'
 import { HEATING_SYSTEMS, type HeatingType } from '../../services/tradeRules'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { useConfigStore, type ActiveUnit, type StudSpacingIn } from '../../store/useConfigStore'
+import { wallTypesOf } from '../../data/members'
 import styles from './WorkspaceLayout.module.css'
 
 /** Edit rail steps. One tap = one of these, and one undo entry. */
@@ -67,6 +68,9 @@ function Slider({ label, val, min, max, step, unit = '', onChange }: {
     </label>
   )
 }
+
+/** Every stud wall a new wall can start as, for the Framing settings. */
+const WALL_PICKS = [...wallTypesOf('wood'), ...wallTypesOf('steel')].map((t) => ({ value: t.key, label: t.short }))
 
 function Toggle({ label, val, onChange }: { label: string; val: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -273,6 +277,10 @@ function SettingsContent() {
         <Select label="Material" val={cfg.framingMaterial} options={[{ value: 'wood', label: 'Wood' }, { value: 'steel', label: 'Steel (CFS)' }]} onChange={(v) => setCfg({ framingMaterial: v as 'wood' | 'steel' })} />
         <Select label="Stud spacing" val={String(cfg.studSpacingIn)} options={[{ value: '16', label: '16" OC' }, { value: '24', label: '24" OC' }, { value: '8', label: '8" OC' }]} onChange={(v) => setCfg({ studSpacingIn: Number(v) as StudSpacingIn })} />
         <Select label="Wall depth" val={cfg.defaultStudSize} options={[{ value: '2x4', label: '2×4 (3-1/2")' }, { value: '2x6', label: '2×6 (5-1/2")' }]} onChange={(v) => setCfg({ defaultStudSize: v as '2x4' | '2x6' })} />
+        {/* What a new wall is framed with until one is picked on the wall
+            itself: each kind of wall on its own. Describe It sets these too. */}
+        <Select label="Outside walls" val={cfg.outsideWallType} options={WALL_PICKS} onChange={(v) => setCfg({ outsideWallType: v })} />
+        <Select label="Inside walls" val={cfg.insideWallType} options={WALL_PICKS} onChange={(v) => setCfg({ insideWallType: v })} />
         <Select label="Corner" val={cfg.cornerType} options={[{ value: 'three-stud', label: 'Three-stud' }, { value: 'california', label: 'California (2-stud)' }]} onChange={(v) => setCfg({ cornerType: v as 'three-stud' | 'california' })} />
         {/* STEEL. Its own section used to show on every wood job too: five
             settings that did nothing unless the material was steel. They show
@@ -961,6 +969,7 @@ export default function WorkspaceLayout() {
     })
     const inches = (m: number) => Math.round(m / 0.0254)
     return {
+      material: stairMaterialOf(o),
       riserCount: sol.riserCount,
       riserIn: (sol.riserM / 0.0254).toFixed(2),
       treadIn: inches(sol.treadM),
@@ -2120,6 +2129,21 @@ export default function WorkspaceLayout() {
                 configurator belongs here with the rest of them. */}
             {stairEdit && (
               <>
+                <div className={styles.editRailGroup}>
+                  <span className={styles.editRailCaption}>Built of</span>
+                  <div className={styles.editRailPair}>
+                    {(['wood', 'concrete'] as const).map((m) => (
+                      <button key={m}
+                        className={`${styles.editRailBtn} ${stairEdit.material === m ? styles.editRailBtnOn : ''}`}
+                        // A word, not a number: as wide as it needs, 48px to tap.
+                        style={{ width: 'auto', minWidth: 48, height: 48, padding: '0 6px', fontSize: 13 }}
+                        aria-pressed={stairEdit.material === m}
+                        aria-label={m === 'wood' ? 'Wood stair' : 'Concrete stair'}
+                        onClick={() => stairEdit.set({ stairMaterial: m })}
+                      >{m === 'wood' ? 'Wood' : 'Conc.'}</button>
+                    ))}
+                  </div>
+                </div>
                 <div className={styles.editRailGroup}>
                   <span className={styles.editRailCaption}>Tread</span>
                   <div className={styles.editRailPair}>

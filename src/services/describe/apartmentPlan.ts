@@ -51,7 +51,7 @@
 import type { PlanOpening, PlanRoom } from './housePlan'
 import { MAX_BELOW_GRADE } from '../levels'
 import { footprintOutline, insetOutline, type FootprintBox, type Rect } from '../footprint'
-import { suiteFitOut, patioOf, FIT, type Facing } from './suiteFitOut'
+import { suiteFitOut, offPartitionMm, patioOf, FIT, type Facing } from './suiteFitOut'
 import { HOISTWAY_OUTSIDE_M } from '../elevatorShaft'
 import { solveStair } from '../stairs'
 
@@ -99,6 +99,8 @@ export interface ApartmentProgram {
   leaveOut?: AptExtra[]
   /** Outside wall thickness, so inside walls end on the shell's centreline. */
   shellThicknessMm: number
+  /** Inside wall thickness, so the bath and kitchen clear it. Left out, a 2x4. */
+  insideThicknessMm?: number
   /**
    * An L, U or T building: wings of suites round a core, instead of one
    * straight bar. Left out, the plain rectangle.
@@ -354,6 +356,8 @@ function fitSuite(o: {
   bedWMm?: number
   /** A two-bed's second bedroom, at the far party wall. */
   bed2WMm?: number
+  /** Inside wall thickness. Left out, a 2x4. */
+  insideThicknessMm?: number
 }) {
   const { at, level, name } = o
   const bedW = o.bedWMm ?? BED_W
@@ -384,6 +388,7 @@ function fitSuite(o: {
     widthMm: o.widthMm, depthMm: o.depthMm, shellHalfMm: o.shellHalfMm,
     bedWMm: bedW, bedDMm: BED_D, bathWMm: BATH_W, bathDMm: BATH_D,
     ...(o.bed2WMm ? { bed2WMm: o.bed2WMm } : {}),
+    offPartMm: offPartitionMm(o.insideThicknessMm),
     entryU, entryWMm: DOOR.suite.w,
   })
   for (const w of f.walls) {
@@ -789,7 +794,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       win(x1 + BED_W / 2, outY, 'x', lv, WIN.bedroom, `${name} bedroom window`)
       // The living room's patio door and balcony, the closets, the kitchen and
       // the bath's fixtures.
-      fitSuite({
+      fitSuite({ insideThicknessMm: p.insideThicknessMm,
         at: (u, v) => ({ x: x1 + u, y: outY + dir * v }),
         widthMm: x2 - x1, depthMm: Math.abs(corrY - outY), shellHalfMm: s, level: lv, name,
         rooms: p.suiteRooms, balcony: lv === balconyLevel,
@@ -1166,7 +1171,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
         wDoor(w, entryU, corrV, 'x', lv, DOOR.suite, `${name} entry`, 'Suite Entry (20 min)', false,
           [entryU, (outV + corrV) / 2], [u2 - BATH_W, corrV])
         wWin(w, u1 + BED_W / 2, outV, 'x', lv, WIN.bedroom, `${name} bedroom window`)
-        fitSuite({
+        fitSuite({ insideThicknessMm: p.insideThicknessMm,
           at: (u, v) => w.at(u1 + u, outV + dir * v),
           widthMm: u2 - u1, depthMm: Math.abs(corrV - outV), shellHalfMm: s, level: lv, name,
           rooms: p.suiteRooms, balcony: lv === balconyLevel,
@@ -1290,6 +1295,8 @@ export function layOutSuiteInBox(o: {
   balcony: boolean
   /** Studio, one-bed or two-bed. Left out, a one-bed. */
   kind?: SuiteKind
+  /** Inside wall thickness. Left out, a 2x4. */
+  insideThicknessMm?: number
 }): BoxSuite | null {
   const { box: b, shellHalfMm: sh, level, name } = o
   const kind = o.kind ?? '1bed'
@@ -1327,7 +1334,7 @@ export function layOutSuiteInBox(o: {
   }
   if (bedW) bedWindow(bedW / 2, `${name} bedroom window`)
   if (bed2W) bedWindow(widthMm - bed2W / 2, `${name} bedroom 2 window`)
-  fitSuite({ at, widthMm, depthMm, shellHalfMm: sh, level, name, rooms, balcony: o.balcony, walls, openings, fixtures, balconies, bedWMm: bedW, ...(bed2W ? { bed2WMm: bed2W } : {}) })
+  fitSuite({ at, insideThicknessMm: o.insideThicknessMm, widthMm, depthMm, shellHalfMm: sh, level, name, rooms, balcony: o.balcony, walls, openings, fixtures, balconies, bedWMm: bedW, ...(bed2W ? { bed2WMm: bed2W } : {}) })
   if (rooms) {
     const bedV = sh + BED_D
     if (bedW) {

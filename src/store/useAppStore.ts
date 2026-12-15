@@ -3354,7 +3354,8 @@ export const useAppStore = create<AppState>()(
         const mmPerPx = drawing.scaleMmPerPx ?? 10
         const px = (mm: number, axis: 'x' | 'y') => (mm + house.originMm[axis]) / mmPerPx
         const shellT = shellThicknessMm(b.drawn.wallTypeKey) / mmPerPx
-        const partitionT = shellThicknessMm('wood-2x4') / mmPerPx
+        const insideType = b.config.insideWallType ?? 'wood-2x4'
+        const partitionT = shellThicknessMm(insideType) / mmPerPx
         const topLevel = house.storeys - 1
         const stamp = Date.now()
 
@@ -3367,7 +3368,7 @@ export const useAppStore = create<AppState>()(
               x1: px(w.x1, 'x'), y1: px(w.y1, 'y'), x2: px(w.x2, 'x'), y2: px(w.y2, 'y'),
               thickness: inside ? partitionT : shellT,
               source: 'user',
-              framingType: inside ? 'wood-2x4' : b.drawn.wallTypeKey,
+              framingType: inside ? insideType : b.drawn.wallTypeKey,
               wallRole: w.kind === 'upper-shell' ? 'exterior-bearing' : 'interior-bearing',
               level: w.level,
             } as ParsedWall)
@@ -3477,6 +3478,8 @@ export const useAppStore = create<AppState>()(
         const px = (mm: number, axis: 'x' | 'y') => (mm + apt.originMm[axis]) / mmPerPx
         const stamp = Date.now()
         const T = (key: string) => shellThicknessMm(key) / mmPerPx
+        const insideType = b.config.insideWallType ?? 'wood-2x4'
+        const partyType = b.config.partyWallType ?? 'wood-2x4-double'
         const FRAMING: Record<string, { framing: string; role: string; rated?: string }> = {
           podium: { framing: 'concrete', role: 'interior-bearing', rated: '2 h podium (BCBC 3.2.1.2)' },
           // An exit stair's shaft: cast concrete from the parkade to the roof
@@ -3486,15 +3489,16 @@ export const useAppStore = create<AppState>()(
           // mechanical rooms in block, and each floor's electrical closet in
           // rated stud, both separated as service rooms (BCBC 3.6.2).
           'service-room': { framing: 'concrete', role: 'interior-non-bearing', rated: 'Service room fire separation (BCBC 3.6.2)' },
-          'service-closet': { framing: 'wood-2x4', role: 'interior-non-bearing', rated: 'Service room fire separation (BCBC 3.6.2)' },
+          'service-closet': { framing: insideType, role: 'interior-non-bearing', rated: 'Service room fire separation (BCBC 3.6.2)' },
           // A parkade level below grade: cast foundation walls all round.
           foundation: { framing: 'concrete', role: 'exterior-bearing' },
           shell: { framing: apt.woodWallTypeKey, role: 'exterior-bearing' },
           // Party walls, suite to suite and suite to corridor: two 2x4 walls
-          // side by side with an air gap, one wall (Mitchell, 14 Dec 2026).
-          'suite-separation': { framing: 'wood-2x4-double', role: 'interior-bearing', rated: '1 h fire separation (BCBC 3.3.4.2)' },
-          corridor: { framing: 'wood-2x4-double', role: 'interior-bearing', rated: '1 h corridor separation (BCBC 3.3.4.2)' },
-          partition: { framing: 'wood-2x4', role: 'interior-non-bearing' },
+          // side by side with an air gap, one wall (Mitchell, 14 Dec 2026),
+          // unless another wall was picked.
+          'suite-separation': { framing: partyType, role: 'interior-bearing', rated: '1 h fire separation (BCBC 3.3.4.2)' },
+          corridor: { framing: partyType, role: 'interior-bearing', rated: '1 h corridor separation (BCBC 3.3.4.2)' },
+          partition: { framing: insideType, role: 'interior-non-bearing' },
         }
         set((s) => {
           const d = s.drawings.find((x) => x.id === drawing.id)
@@ -3605,6 +3609,7 @@ export const useAppStore = create<AppState>()(
               scaleX: lift ? HOISTWAY_OUTSIDE_M.w / baseW : o.widthMm / 1000 / baseW,
               scaleY: lift || !o.faceTo ? 1 : storeyM / baseH,
               scaleZ: lift ? HOISTWAY_OUTSIDE_M.d / baseD : (o.runMm ?? 3600) / 1000 / baseD,
+              ...(lift ? {} : { stairMaterial: 'concrete' as const }),
               ...(!lift && o.flightWidthMm ? { stairWidthM: o.flightWidthMm / 1000 } : {}),
               ...(!lift && o.treadMm ? { treadM: o.treadMm / 1000 } : {}),
               pxX, pxY, level: o.level,
@@ -3691,6 +3696,8 @@ export const useAppStore = create<AppState>()(
       if (build.config.defaultStudSize) patch.defaultStudSize = build.config.defaultStudSize
       if (build.config.framingMaterial) patch.framingMaterial = build.config.framingMaterial
       if (build.config.steelWidth) patch.steelWidth = build.config.steelWidth
+      if (build.config.outsideWallType) patch.outsideWallType = build.config.outsideWallType
+      if (build.config.insideWallType) patch.insideWallType = build.config.insideWallType
       cfg.set(patch)
 
       const unplaced: string[] = []
@@ -3907,7 +3914,8 @@ export const useAppStore = create<AppState>()(
       const toWorld = overlayPixelToWorld(st.floorplanOverlay, drawing.rasterWidth ?? 1400, drawing.rasterHeight ?? 900)
       const centre = { x: (box.x1 + box.x2) / 2, y: (box.y1 + box.y2) / 2 }
       const inBox = (cx: number, cy: number) => cx > px(box.x1) && cx < px(box.x2) && cy > px(box.y1) && cy < px(box.y2)
-      const partT = shellThicknessMm('wood-2x4') / mmPerPx
+      const insideType = useConfigStore.getState().insideWallType
+      const partT = shellThicknessMm(insideType) / mmPerPx
       const same = (a: W, b: { x1: number; y1: number; x2: number; y2: number }) =>
         (Math.hypot(a.x1 - b.x1, a.y1 - b.y1) < 2 && Math.hypot(a.x2 - b.x2, a.y2 - b.y2) < 2) ||
         (Math.hypot(a.x1 - b.x2, a.y1 - b.y2) < 2 && Math.hypot(a.x2 - b.x1, a.y2 - b.y1) < 2)
@@ -3952,7 +3960,7 @@ export const useAppStore = create<AppState>()(
           const count = (d0.planRooms ?? []).filter((r) => r.level === lv && /^Suite\b/.test(r.name)).length
           const name = prior?.name ?? `Suite ${lv + 1}${String(count + 1).padStart(2, '0')}`
           if (!firstName) firstName = name
-          const suite = layOutSuiteInBox({ box, outside, shellHalfMm, level: lv, name, balcony: lv === balconyLevel, kind })!
+          const suite = layOutSuiteInBox({ box, outside, shellHalfMm, level: lv, name, balcony: lv === balconyLevel, kind, insideThicknessMm: shellThicknessMm(insideType) })!
           const walls = userOn(lv)
           set((s) => {
             const d = s.drawings.find((x) => x.id === drawing.id)
@@ -3969,7 +3977,7 @@ export const useAppStore = create<AppState>()(
               const seg = { x1: px(w.x1), y1: px(w.y1), x2: px(w.x2), y2: px(w.y2) }
               if (d.parsedWalls.some((x) => (x.level ?? 0) === lv && same(x, seg))) continue
               d.parsedWalls.push({
-                ...seg, thickness: partT, source: 'user', framingType: 'wood-2x4',
+                ...seg, thickness: partT, source: 'user', framingType: insideType,
                 wallRole: 'interior-non-bearing', roleByHand: true, level: lv, suiteKey: key,
               } as ParsedWall)
             }

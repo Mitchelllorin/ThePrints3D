@@ -17,6 +17,7 @@ import { useCutList, formatCutLength } from './useCutList'
 import { cutListCsvRows } from '../../services/cutList'
 import type { ParsedWall } from '../../types'
 import { doorOrderName } from '../../services/doorStyle'
+import { stairMaterialOf } from '../../services/stairs'
 import { getCatalogItem } from '../../data/objectCatalog'
 
 const LAYER_TITLE: Record<string, string> = {
@@ -62,6 +63,7 @@ export default function TakeoffContent() {
           widthM: (item?.defaultW ?? 1) * o.scaleX,
           heightM: (item?.defaultH ?? 1) * o.scaleY,
           subtype: o.subtype,
+          ...(o.type === 'stairs' ? { stairMaterial: stairMaterialOf(o), stairWidthM: o.stairWidthM, treadM: o.treadM } : {}),
           typId: o.typId,
         }
       }),

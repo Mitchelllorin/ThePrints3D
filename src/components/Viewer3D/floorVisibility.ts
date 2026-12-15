@@ -23,10 +23,12 @@ export function applyFloorVisibility(
   group: THREE.Object3D,
   isolatedFloor: number | null,
   ghostedLevels: readonly number[],
+  /** Take the ceilings off too, to look down into the rooms. */
+  ceilingOff = false,
 ): void {
   for (const child of group.children) {
     const level = (child.userData.level as number) ?? 0
-    const hidden = isolatedFloor !== null && level !== isolatedFloor
+    const hidden = (isolatedFloor !== null && level !== isolatedFloor) || (ceilingOff && child.userData.layer === 'ceiling')
     const ghosted = !hidden && ghostedLevels.includes(level)
     child.visible = !hidden
     child.traverse((node) => {

@@ -68,7 +68,7 @@ describe('Describe it, house styles by name', () => {
     const t = parseDescription('tudor with a hip roof')
     expect(t.roofType).toBe('hip')
     expect(t.pitch).toBeUndefined()
-    expect(nextQuestion({ ...t, bedrooms: 3, garage: { cars: 0 }, footprint: { widthMm: 36 * FT, depthMm: 28 * FT }, studSize: '2x6', studSpacingIn: 16 })?.id).toBe('roof-pitch')
+    expect(nextQuestion({ ...t, insideWalls: 'wood-2x4', bedrooms: 3, garage: { cars: 0 }, footprint: { widthMm: 36 * FT, depthMm: 28 * FT }, studSize: '2x6', studSpacingIn: 16 })?.id).toBe('roof-pitch')
   })
 
   it('a style with a garage named reads the garage as the house\'s', () => {

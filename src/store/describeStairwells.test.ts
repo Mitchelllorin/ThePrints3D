@@ -44,6 +44,7 @@ describe('Describe it: exit stairwells', () => {
     const storey = useConfigStore.getState().ceilingHeightM ?? 2.44
     for (const st of stairs) {
       expect(st.subtype).toBe('Switchback')
+      expect(st.stairMaterial).toBe('concrete')
       expect(st.stairWidthM).toBeCloseTo(44 * 0.0254, 3)
       expect(st.treadM).toBeCloseTo(0.28, 3)
       // Turned a quarter: the flights run along the corridor, not across it.

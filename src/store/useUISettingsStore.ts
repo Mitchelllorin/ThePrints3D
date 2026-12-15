@@ -31,6 +31,8 @@ export interface UISettings {
   logo3DFloatHeight: number
   // Grid
   gridVisible: boolean
+  /** The ground at grade, round a building with levels below it. */
+  gradeVisible: boolean
   gridOpacity: number
   gridColor: string
   gridCellSize: number
@@ -211,6 +213,7 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   logo3DFloatSpeed: 0.7,
   logo3DFloatHeight: 0.25,
   gridVisible: true,
+  gradeVisible: true,
   gridOpacity: 0.75,
   gridColor: '#2b3b5c',
   gridCellSize: 1,

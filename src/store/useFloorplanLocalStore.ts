@@ -9,6 +9,7 @@
 
 import { create } from 'zustand'
 import type { WallType } from '../services/wallTypeClassifier'
+import { useConfigStore } from './useConfigStore'
 import type { ParsedWall } from '../types'
 import { PLUMBING_DEFAULTS, ELECTRICAL_DEFAULTS, HVAC_DEFAULTS, FLOORS_DEFAULTS, ROOF_DEFAULTS } from '../data/traceLayers'
 import type { TraceLayer } from '../data/traceLayers'
@@ -61,13 +62,22 @@ export type SelectionGranularity =
  * Mitchell's defaults for multi-family work (13 Dec 2026): exterior 2x8, a
  * plumbing wall 2x6 (it carries the drains and vents), everything else 2x4.
  *
+ * Those are where the Framing settings start; Describe It's answers and the
+ * settings themselves change them, and a wall drawn after follows.
+ *
  * A default only, in both directions: pick a size by hand and it sticks (see
  * `wallTypeChosen`).
  */
 export function defaultWallTypeForRole(role: string): string {
-  if (role === 'exterior-bearing') return 'wood-2x8'
-  if (role === 'interior-plumbing') return 'wood-2x6'
-  return 'wood-2x4'
+  const cfg = useConfigStore.getState()
+  if (role === 'exterior-bearing') return cfg.outsideWallType
+  // Drains and vents need a 2x6 at least: a 2x4 inside wall steps up, a deeper one stays.
+  if (role === 'interior-plumbing') {
+    const inside = cfg.insideWallType
+    if (inside.startsWith('steel-')) return inside === 'steel-8' ? inside : 'steel-6'
+    return inside === 'wood-2x4' ? 'wood-2x6' : inside
+  }
+  return cfg.insideWallType
 }
 
 /** Picker framing key → engine WallType. Masonry (CMU) maps to a non-framed
@@ -286,7 +296,7 @@ interface FloorplanLocalState {
    *  You size a stair to the hole it has to fit, so deciding after you have
    *  dropped it is backwards — and the ghost can show the real footprint while
    *  you aim. Cleared when the placement is disarmed. */
-  placeStairCfg: { subtype?: string; treadM?: number; stairWidthM?: number; landingM?: number | null }
+  placeStairCfg: { subtype?: string; treadM?: number; stairWidthM?: number; landingM?: number | null; stairMaterial?: 'wood' | 'concrete' }
   /** When on, placement stays armed after each drop so you can place several
    *  (e.g. a row of electrical boxes) without re-selecting from the tray. */
   keepPlacing: boolean
@@ -557,6 +567,15 @@ const WALL_SHEET = {
   askDrawerOpen: false,
 } as const
 
+/**
+ * PICK A FLOOR, THEN DRAW OR PLACE ON IT. The floor bar only said which floor
+ * to show; drawing and placing kept their own floor, the ground one unless it
+ * was changed in the panel, so walls drawn after picking floor 2 went on 1.
+ */
+function workOnPickedFloor(s: Pick<FloorplanLocalState, 'isolatedFloor'>): { activeLevel?: number } {
+  return s.isolatedFloor !== null && s.isolatedFloor >= 0 ? { activeLevel: s.isolatedFloor } : {}
+}
+
 export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => ({
   traceMode: false,
   tracePaused: false,
@@ -667,7 +686,7 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   upgradeReason: null,
   coachBand: 0,
 
-  setTraceMode: (v) => set(v ? { traceMode: true, tracePaused: false, drawEditing: false, drawRooms: false, drawBalcony: false, drawSuites: false, drawStubs: false } : { traceMode: false, tracePaused: false, drawEditing: false, drawRooms: false, drawBalcony: false, drawSuites: false, drawStubs: false, traceStart: null, traceStroke: [], pendingWalls: null }),
+  setTraceMode: (v) => set((s) => v ? { ...workOnPickedFloor(s), traceMode: true, tracePaused: false, drawEditing: false, drawRooms: false, drawBalcony: false, drawSuites: false, drawStubs: false } : { traceMode: false, tracePaused: false, drawEditing: false, drawRooms: false, drawBalcony: false, drawSuites: false, drawStubs: false, traceStart: null, traceStroke: [], pendingWalls: null }),
   setTracePaused: (v) => set({ tracePaused: v }),
   setDrawEditing: (v) => set(v ? { drawEditing: true, drawRooms: false, drawBalcony: false, drawSuites: false, drawStubs: false, traceStart: null } : { drawEditing: false }),
   setWallNudge: (f) => set({ wallNudge: f }),
@@ -740,7 +759,11 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   setHvac: (patch) => set(patch),
   setFloors: (patch) => set(patch),
   setRoof: (patch) => set(patch),
-  setActiveLevel: (v) => set({ activeLevel: v }),
+  // With one floor picked, changing the floor you work on changes the one you
+  // see: the two drifted apart and walls went on a floor that was hidden.
+  setActiveLevel: (v) => set((s) => (s.isolatedFloor === null || s.isolatedFloor === v
+    ? { activeLevel: v }
+    : { activeLevel: v, isolatedFloor: v, isolatedRoom: null })),
   setIsolatedFloor: (v) => set((s) => {
     const next = s.isolatedFloor === v ? null : v
     // A room lives on its floor: going to another floor, or back to all of
@@ -765,7 +788,7 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   setSelectedWallIndex: (v) => set(v != null
     ? { selectedWallIndex: v, ...WALL_SHEET }
     : { selectedWallIndex: null, activePanel: null }),
-  setPlaceObjectType: (v) => set({ placeObjectType: v, placeGhost: null }),
+  setPlaceObjectType: (v) => set((s) => ({ ...(v ? workOnPickedFloor(s) : {}), placeObjectType: v, placeGhost: null })),
   setKeepPlacing: (v) => set({ keepPlacing: v }),
   setLineUpWithNewWalls: (v) => set({ lineUpWithNewWalls: v }),
   setPlaceStairCfg: (v) => set((s) => ({ placeStairCfg: { ...s.placeStairCfg, ...v } })),

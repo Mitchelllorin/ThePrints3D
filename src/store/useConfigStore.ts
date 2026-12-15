@@ -133,6 +133,13 @@ export interface AppConfig {
   studSpacingIn: StudSpacingIn
   /** Default dimensional-lumber size (wall depth) for framed walls. */
   defaultStudSize: '2x4' | '2x6'
+  /**
+   * What each kind of wall is framed with, as a wall type key (data/members),
+   * until one is picked on the wall itself. Outside and inside are each
+   * their own choice (Mitchell, 15 Dec 2026).
+   */
+  outsideWallType: string
+  insideWallType: string
   /** Corner framing style: three-stud (standard) or California/two-stud. */
   cornerType: 'three-stud' | 'california'
   /**
@@ -203,6 +210,8 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   mfSuitesPerFloor: 16,
   studSpacingIn: 16,
   defaultStudSize: '2x4',
+  outsideWallType: 'wood-2x8',
+  insideWallType: 'wood-2x4',
   cornerType: 'three-stud',
   cutWastePct: null,
   ceilingMember: 'auto',
