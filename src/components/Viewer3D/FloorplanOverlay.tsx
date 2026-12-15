@@ -29,7 +29,7 @@ import ScreenDot from './ScreenDot'
 import { useConfigStore } from '../../store/useConfigStore'
 import { useFloorplanLocalStore, defaultWallTypeForRole, FRAMING_TO_WALLTYPE, type DragState } from '../../store/useFloorplanLocalStore'
 import { inferWallRole, perimeterTest } from '../../services/wallFacing'
-import { defaultStairMaterial, solveStair, stairShapeFromSubtype } from '../../services/stairs'
+import { stairMaterialForFloor, solveStair, stairShapeFromSubtype } from '../../services/stairs'
 import { seatInGap } from '../../services/openingSeat'
 import { isDrawnSheet, parseSizeMm } from '../../services/drawnProject'
 import { usePrintDrop } from '../../services/printPlane'
@@ -2800,7 +2800,7 @@ export default function FloorplanOverlay() {
       // Stair settings chosen before placing — you size a stair to the hole it
       // has to fit, so it lands already configured rather than needing a second
       // pass. Spread last so it only ever adds stair fields.
-      ...(placeObjectType === 'stairs' ? { ...placeStairCfg, stairMaterial: placeStairCfg.stairMaterial ?? defaultStairMaterial(useConfigStore.getState().buildType) } : {}),
+      ...(placeObjectType === 'stairs' ? { ...placeStairCfg, stairMaterial: placeStairCfg.stairMaterial ?? stairMaterialForFloor(drawing?.parsedWalls ?? [], activeLevel) } : {}),
     })
     // A LIGHT NEEDS A CEILING. Placed anyway — where it goes is still right —
     // but with nothing over it to hang from, the workspace says so and offers

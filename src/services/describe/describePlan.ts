@@ -730,7 +730,7 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
     return {
       id: key, step: 'framing', kind: 'choice',
       prompt: 'What are the walls between suites and along the corridor framed with?',
-      because: 'A double wall is two rows of studs with a 1" gap, so sound does not carry through the studs. Check the fire and sound rating of the one you pick.',
+      because: 'A double wall is two rows of studs with a 1" gap, so sound does not carry through the studs. The stairwell walls above the parkade match. Check the fire and sound rating of the one you pick.',
       options: [
         { value: 'wood-2x4-double', label: 'Double 2x4' }, { value: 'wood-2x4', label: '2x4' },
         { value: 'wood-2x6', label: '2x6' }, { value: 'wood-2x8', label: '2x8' },

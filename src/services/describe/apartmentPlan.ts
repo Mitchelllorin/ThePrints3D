@@ -14,15 +14,16 @@
  *     separations (BCBC 3.3.1.1, 3.3.4.2).
  *   - Two exit stairs, one at each end of the building, at the end of the
  *     corridor, so they are as far apart as the building allows and no one is
- *     ever dead-ended. Each is a concrete shaft from the bottom of the parkade
- *     to the top floor: two flights a floor running the way the corridor
+ *     ever dead-ended. Each is a shaft from the bottom of the parkade to the
+ *     top floor, concrete to the end of the parkade and framed like the rest
+ *     of the floor above it (Mitchell, 15 Dec 2026): two flights a floor running the way the corridor
  *     does, doubling back at a mid landing against the end wall, with a
  *     window and the standpipe there (Mitchell, 14 Dec 2026). At grade each
  *     lets out through a short exit passage, diagonally opposite.
  *   - The elevator in a core in the middle of the front, with everything laid
  *     out round it (Mitchell, 14 Dec 2026: "the elevator shaft should be in
- *     the center like everything's built around it ... the stairwells ... are
- *     always concrete ... one at one end, one at the other end ... opposite").
+ *     the center like everything's built around it ... the stairwells ...
+ *     one at one end, one at the other end ... opposite").
  *
  * This writes that building down from a short program and returns it as data:
  * walls with what they are (podium concrete, suite separation, corridor,
@@ -155,7 +156,7 @@ export function aptShapeOf(shape?: string): AptShape | undefined {
 export type AptWallKind =
   /** Cast concrete: the podium's outside walls (the drawn shell). */
   | 'podium'
-  /** An exit stair's shaft, cast concrete, from the parkade to the top floor. */
+  /** An exit stair's shaft: cast concrete in the parkade and a podium, framed like the floor above that. */
   | 'stair-core'
   /** A service room's walls: the parkade's electrical and mechanical rooms, block. */
   | 'service-room'
@@ -478,7 +479,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
   type Stair = typeof stairs[number]
   /** From the end wall to the shaft's inner wall, in plan order. */
   const span = (st: Stair): [number, number] => st.dir < 0 ? [s, st.inner] : [st.inner, W - s]
-  /** The shaft's three inside walls, in concrete, on one level. */
+  /** The shaft's three inside walls on one level. */
   const stairShaft = (lv: number) => {
     for (const st of stairs) {
       const [a, b] = span(st)
@@ -729,7 +730,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       walls.push({ x1: x, y1: cy2, x2: x, y2: D - s, level: lv, kind: 'suite-separation' })
     }
 
-    // End bays: a stair at each end in a concrete shaft, the corridor carried
+    // End bays: a stair at each end in its shaft, the corridor carried
     // on to its door; a room either side of that short run, the lobby front
     // left on the first storey of suites.
     stairShaft(lv)
@@ -822,8 +823,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
   }
   // The standpipe in each stair, every level from the bottom of the parkade to the top floor.
   for (let lv = 0 - below; lv < levels; lv++) for (const st of stairs) standpipe(st, lv)
-  // The stair shafts stay concrete over a steel ground floor.
-  if (steel) for (const w of walls) if (w.level === 0 && w.kind !== 'stair-core') w.steel = true
+  if (steel) for (const w of walls) if (w.level === 0) w.steel = true
 
   const totalSuites = per * (levels - suiteStart)
   const ft = (mm: number) => Math.round(mm / FT)
@@ -832,7 +832,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     p.suitesByHand
       ? `Sized for about ${per} suites a floor, left open for you to lay out: draw the walls between suites, then ▦ Suite puts a studio, a one-bed or a two-bed in each space`
       : `${per} suites a floor, ${totalSuites} in all; each 24' x 28' with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
-    `${ft(CORRIDOR)}' corridor down the middle, an exit stair at the end of it at each end, in a concrete shaft${below || concrete ? ' from the parkade up' : ''}: two flights a floor running the corridor's way, ${has('standpipes') ? 'the standpipe at the mid landing, ' : ''}${stairWindowText(p.stairWindowFloors).toLowerCase()}; the elevator in a core in the middle`,
+    `${ft(CORRIDOR)}' corridor down the middle, an exit stair at the end of it at each end${below || concrete ? ', concrete through the parkade and framed like the floor above it' : ''}: two flights a floor running the corridor's way, ${has('standpipes') ? 'the standpipe at the mid landing, ' : ''}${stairWindowText(p.stairWindowFloors).toLowerCase()}; the elevator in a core in the middle`,
     'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2): set the rated assembly on them',
     [
       ...(has('garbage') ? ['a garbage / recycling room at grade with a double door out the front for pickup'] : []),
@@ -1135,14 +1135,14 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
       wWall(w, xL, b, xR, b, lv, 'corridor')
       // Laid out by hand, only the end walls of each row: the rest is open.
       for (let i = 0; i <= nFront; i++) if (!p.suitesByHand || i === 0 || i === nFront) wWall(w, xL + i * SUITE_W, s, xL + i * SUITE_W, a, lv, 'suite-separation')
-      // Where a back line runs along a stair shaft, the shaft's concrete is that stretch.
+      // Where a back line runs along a stair shaft, the shaft's wall is that stretch.
       for (let i = 0; i <= nBack; i++) {
         if (p.suitesByHand && i !== 0 && i !== nBack) continue
         const onShaft = (i === 0 && w.bayStart) || (i === nBack && w.bayEnd)
         wWall(w, xL + i * backW, b, xL + i * backW, onShaft ? D - STAIR_D : D - s, lv, 'suite-separation')
       }
 
-      // End bays: the exit stair at the back in its concrete shaft, storage at the front.
+      // End bays: the exit stair at the back in its shaft, storage at the front.
       for (const [u1, u2, end] of baysOf(w)) {
         const inner = end === s ? u2 : u1
         wWall(w, u1, D - STAIR_D, u2, D - STAIR_D, lv, 'stair-core')

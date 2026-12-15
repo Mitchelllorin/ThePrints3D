@@ -63,7 +63,7 @@ export interface TakeoffObject {
   heightM?: number
   subtype?: string
   /** A stair: what it is built of, one flight's width and its tread. */
-  stairMaterial?: 'wood' | 'concrete'
+  stairMaterial?: 'wood' | 'steel' | 'concrete'
   stairWidthM?: number
   treadM?: number
   /** The typical mark it belongs to (D1, W2), if any. */
@@ -1003,6 +1003,7 @@ function stairsSection(objects: TakeoffObject[], wallHeightM: number): TakeoffSe
   let riserWidthFt = 0
   let wide = false
   let castRisers = 0, castM3 = 0, castRailFt = 0
+  let steelRisers = 0, steelLandings = 0, steelSlopeFt = 0
   for (const st of stairs) {
     // One flight's width. The box on the plan is two flights wide on a stair
     // that doubles back, so it only stands in where no width is set.
@@ -1012,6 +1013,13 @@ function stairsSection(objects: TakeoffObject[], wallHeightM: number): TakeoffSe
       castRisers += c.riserCount
       castM3 += stairConcreteM3(c)
       for (const r of c.flightRisers) castRailFt += Math.hypot(Math.max(0, r - 1) * c.treadM, r * c.riserM) / M_PER_FT
+      continue
+    }
+    if (st.stairMaterial === 'steel') {
+      const c = solveStair({ totalRiseM: riseM, shape: stairShapeFromSubtype(st.subtype), widthM, treadM: st.treadM })
+      steelRisers += c.riserCount
+      steelLandings += c.landingsM.length
+      for (const r of c.flightRisers) steelSlopeFt += Math.hypot(Math.max(0, r - 1) * c.treadM, r * c.riserM) / M_PER_FT
       continue
     }
     if (widthM > WIDE_STAIR_M) wide = true
@@ -1048,6 +1056,13 @@ function stairsSection(objects: TakeoffObject[], wallHeightM: number): TakeoffSe
   }
   if (landings > 0) {
     items.push({ key: '__landing', label: 'Landing deck, 4×8 sheet', quantity: landings, unit: 'sheets' })
+  }
+  if (steelRisers > 0) {
+    // Comes shop built: what the fabricator prices from, not a cut list.
+    items.push({ key: '__steelSteps', label: 'Steel stair risers (steps)', quantity: steelRisers, unit: 'ea' })
+    items.push({ key: '__steelStringers', label: 'Stringers, steel channel, two a flight (ft)', quantity: Math.round(steelSlopeFt * 2), unit: 'ft' })
+    if (steelLandings > 0) items.push({ key: '__steelLandings', label: 'Steel stair landings', quantity: steelLandings, unit: 'ea' })
+    items.push({ key: '__steelHandrail', label: 'Handrail, steel stairs (ft)', quantity: Math.round(steelSlopeFt * HANDRAIL_WASTE), unit: 'ft' })
   }
   if (castRisers > 0) {
     // Cast in place, or the same volume precast. Rebar and forms are the

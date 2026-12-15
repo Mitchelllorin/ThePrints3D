@@ -36,7 +36,7 @@ import UpgradeSheet from '../Pro/UpgradeSheet'
 import ProSection from '../Pro/ProSection'
 import { markToured } from '../../onboarding/firstRun'
 import { sharePicture } from '../../services/sharePicture'
-import { solveStair, stairIssues, stairMaterialOf, stairShapeFromSubtype } from '../../services/stairs'
+import { solveStair, stairIssues, stairMaterialOf, stairShapeFromSubtype, STAIR_MATERIALS } from '../../services/stairs'
 import { getCatalogItem } from '../../data/objectCatalog'
 import { objectsLikeThis, wallsLikeThis } from '../../services/typical'
 import { doorStyle, isHinged } from '../../services/doorStyle'
@@ -2132,15 +2132,15 @@ export default function WorkspaceLayout() {
                 <div className={styles.editRailGroup}>
                   <span className={styles.editRailCaption}>Built of</span>
                   <div className={styles.editRailPair}>
-                    {(['wood', 'concrete'] as const).map((m) => (
+                    {STAIR_MATERIALS.map(({ key: m, label, short }) => (
                       <button key={m}
                         className={`${styles.editRailBtn} ${stairEdit.material === m ? styles.editRailBtnOn : ''}`}
                         // A word, not a number: as wide as it needs, 48px to tap.
                         style={{ width: 'auto', minWidth: 48, height: 48, padding: '0 6px', fontSize: 13 }}
                         aria-pressed={stairEdit.material === m}
-                        aria-label={m === 'wood' ? 'Wood stair' : 'Concrete stair'}
+                        aria-label={`${label} stair`}
                         onClick={() => stairEdit.set({ stairMaterial: m })}
-                      >{m === 'wood' ? 'Wood' : 'Conc.'}</button>
+                      >{short}</button>
                     ))}
                   </div>
                 </div>

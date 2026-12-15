@@ -241,6 +241,7 @@ import { readCachedPro } from '../services/billing'
 import { useConfigStore } from './useConfigStore'
 import { useFloorplanLocalStore, defaultWallTypeForRole, FRAMING_TO_WALLTYPE } from './useFloorplanLocalStore'
 import { swapFraming } from '../services/framingSwap'
+import { stairMaterialForFloor, stairMaterialOf } from '../services/stairs'
 import {
   DEFAULT_WIZARD_STATE,
   completeWizardGroup as completeWizardGroupState,
@@ -1879,6 +1880,11 @@ export const useAppStore = create<AppState>()(
           w.framingType = ft
           w.wallType = FRAMING_TO_WALLTYPE[ft] ?? w.wallType
         }
+        // Its stairs are built of what the floor is; a concrete one stays.
+        for (const o of s.placedObjects) {
+          if (o.type !== 'stairs' || (o.level ?? 0) !== level || stairMaterialOf(o) === 'concrete') continue
+          o.stairMaterial = to
+        }
       })
       return n
     },
@@ -3482,8 +3488,9 @@ export const useAppStore = create<AppState>()(
         const partyType = b.config.partyWallType ?? 'wood-2x4-double'
         const FRAMING: Record<string, { framing: string; role: string; rated?: string }> = {
           podium: { framing: 'concrete', role: 'interior-bearing', rated: '2 h podium (BCBC 3.2.1.2)' },
-          // An exit stair's shaft: cast concrete from the parkade to the roof
-          // (Mitchell, 14 Dec 2026), rated as the floors it passes (BCBC 3.4.4.1).
+          // An exit stair's shaft: cast concrete to the end of the parkade
+          // (a podium too) and, above that, framed like the suite and corridor walls (Mitchell,
+          // 15 Dec 2026). Rated as the floors it passes (BCBC 3.4.4.1).
           'stair-core': { framing: 'concrete', role: 'interior-bearing', rated: 'Exit stair shaft, rated as the floors (BCBC 3.4.4.1)' },
           // Services (Mitchell, 14 Dec 2026): the parkade's electrical and
           // mechanical rooms in block, and each floor's electrical closet in
@@ -3522,7 +3529,8 @@ export const useAppStore = create<AppState>()(
           }
           for (const w of plan.walls) {
             const suite = suiteOf(w)
-            const f0 = FRAMING[w.kind]
+            const castShaft = w.level < 0 || (w.level === 0 && plan.ground === 'concrete')
+            const f0 = w.kind === 'stair-core' && !castShaft ? { ...FRAMING[w.kind], framing: partyType } : FRAMING[w.kind]
             // A steel ground floor's walls: the same depth, in steel stud.
             const f = w.steel ? { ...f0, framing: swapFraming(f0.framing, 'steel') ?? f0.framing } : f0
             d.parsedWalls.push({
@@ -3609,7 +3617,7 @@ export const useAppStore = create<AppState>()(
               scaleX: lift ? HOISTWAY_OUTSIDE_M.w / baseW : o.widthMm / 1000 / baseW,
               scaleY: lift || !o.faceTo ? 1 : storeyM / baseH,
               scaleZ: lift ? HOISTWAY_OUTSIDE_M.d / baseD : (o.runMm ?? 3600) / 1000 / baseD,
-              ...(lift ? {} : { stairMaterial: 'concrete' as const }),
+              ...(lift ? {} : { stairMaterial: stairMaterialForFloor(get().drawings.find((d) => d.id === drawing.id)?.parsedWalls ?? [], o.level) }),
               ...(!lift && o.flightWidthMm ? { stairWidthM: o.flightWidthMm / 1000 } : {}),
               ...(!lift && o.treadMm ? { treadM: o.treadMm / 1000 } : {}),
               pxX, pxY, level: o.level,
