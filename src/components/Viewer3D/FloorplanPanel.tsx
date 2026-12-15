@@ -32,6 +32,7 @@ import { suggestWetWalls } from '../../services/wetWalls'
 import {
   solveStair, stairIssues, stairOpeningM, stairShapeFromSubtype,
   MIN_TREAD_M, MIN_WIDTH_M,
+  defaultStairMaterial, stairMaterialOf,
 } from '../../services/stairs'
 import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
 import { WALL_TYPES, wallTypesOf, masonryWallTypes, isMasonryFraming } from '../../data/members'
@@ -199,6 +200,7 @@ export default function FloorplanPanel() {
   const activeWallRole = useFloorplanLocalStore((s) => s.activeWallRole)
   const setActiveWallRole = useFloorplanLocalStore((s) => s.setActiveWallRole)
   const squareWalls    = useFloorplanLocalStore((s) => s.squareWalls)
+  const buildType      = useConfigStore((s) => s.buildType)
   const graphPaper     = useConfigStore((s) => s.graphPaper)
   const isMultiFamily  = useConfigStore((s) => s.buildType === 'residential-multi')
   const drawEditing    = useFloorplanLocalStore((s) => s.drawEditing)
@@ -2772,6 +2774,13 @@ export default function FloorplanPanel() {
                 </span>
               </div>
               <div className={styles.stairRow}>
+                <span className={styles.propLabel}>Built of</span>
+                {(['wood', 'concrete'] as const).map((m) => (
+                  <button key={m} className={stairMaterialOf(selectedObject) === m ? styles.action : styles.secondary}
+                    onClick={() => updatePlacedObject(selectedObject.id, { stairMaterial: m })}>{m === 'wood' ? 'Wood' : 'Concrete'}</button>
+                ))}
+              </div>
+              <div className={styles.stairRow}>
                 <span className={styles.propLabel}>Tread</span>
                 {[10, 11, 12].map((inches) => {
                   const m = inches * 0.0254
@@ -2913,6 +2922,12 @@ export default function FloorplanPanel() {
                       onClick={() => setPlaceStairCfg({ subtype: full })}>{short}</button>
                   )
                 })}
+              </span>
+              <span className={styles.placeLevels}>
+                {(['wood', 'concrete'] as const).map((m) => (
+                  <button key={m} className={(placeStairCfg.stairMaterial ?? defaultStairMaterial(buildType)) === m ? styles.action : styles.secondary}
+                    onClick={() => setPlaceStairCfg({ stairMaterial: m })}>{m === 'wood' ? 'Wood' : 'Concrete'}</button>
+                ))}
               </span>
               <span className={styles.placeLevels}>
                 {[10, 11, 12].map((inches) => {

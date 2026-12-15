@@ -48,4 +48,6 @@ export function showCeilingsFramed() {
   const app = useAppStore.getState()
   const hasCeilings = app.roomCeilings.some((r) => r.heightM != null || (r.bulkheads?.length ?? 0) > 0)
   if (hasCeilings && app.visibleLayers.has('roof')) app.toggleTradeLayerVisible('roof')
+  // A picked floor is shown with its ceiling off; these are what you came to see.
+  if (hasCeilings) useFloorplanLocalStore.getState().setCutShowsCeiling(true)
 }

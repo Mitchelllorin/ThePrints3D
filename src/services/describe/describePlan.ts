@@ -29,7 +29,7 @@ import {
   type SteelWidth,
   type WallRef,
 } from './parseDescription'
-import { getMember, getWallType } from '../../data/members'
+import { getMember, getWallType, wallTypeDepthM } from '../../data/members'
 
 const MM_PER_FT = 304.8
 const MM_PER_IN = 25.4
@@ -139,10 +139,54 @@ function framingText(spec: DescribeSpec): string | null {
   return null
 }
 
+/** The outside walls on the list. Said as "Outside walls" once the inside ones are listed too. */
+function outsideText(spec: DescribeSpec, split: boolean): string {
+  const t = framingText(spec)
+  if (!split) return t ?? 'Framing'
+  return t ? `Outside walls ${t}` : 'Outside walls'
+}
+
 function framingComplete(spec: DescribeSpec): boolean {
   if (!spec.studSpacingIn) return false
   if (spec.material === 'steel') return !!spec.steelWidth
   return !!spec.studSize
+}
+
+// ─── Which wall gets which stud ──────────────────────────────────────────────
+
+/** What the inside walls come out as: what was picked, or 2x4. */
+export function insideWallKey(spec: DescribeSpec): string {
+  return spec.insideWalls === 'same' ? wallTypeKey(spec) : spec.insideWalls ?? 'wood-2x4'
+}
+
+/** The walls between suites and along the corridor: what was picked, or two rows of 2x4. */
+export function partyWallKey(spec: DescribeSpec): string {
+  return spec.partyWalls === 'same' ? wallTypeKey(spec) : spec.partyWalls ?? 'wood-2x4-double'
+}
+
+function wallTypeText(key: string): string {
+  const t = getWallType(key)
+  if (!t) return key
+  const size = t.material === 'steel' ? `Steel ${t.steelWidth}` : t.studSize
+  return t.doubleGapIn ? `Double ${t.material === 'steel' ? `steel ${t.steelWidth}` : size}` : size
+}
+
+/**
+ * Inside walls, and on a multi-family building the party and corridor walls,
+ * each asked on its own after the outside walls.
+ */
+function wallItems(spec: DescribeSpec, apartment: boolean): SummaryItem[] {
+  const items: SummaryItem[] = [{
+    key: 'framing-inside', step: 'framing',
+    text: spec.insideWalls ? `Inside walls ${wallTypeText(insideWallKey(spec))}` : 'Inside walls',
+    filled: !!spec.insideWalls,
+  }]
+  if (apartment) items.push({
+    key: 'framing-party', step: 'framing',
+    text: spec.partyWalls ? `Suite and corridor walls ${wallTypeText(partyWallKey(spec))}` : 'Suite and corridor walls',
+    filled: !!spec.partyWalls,
+  })
+  return items
 }
 
 function roofComplete(spec: DescribeSpec): boolean {
@@ -204,7 +248,10 @@ export function summarize(spec: DescribeSpec): SummaryItem[] {
     text: spec.wallHeightMm ? `Walls ${lengthText(spec.wallHeightMm, metric)}` : 'Wall height',
     filled: !!spec.wallHeightMm,
   })
-  items.push({ key: 'framing', step: 'framing', text: framingText(spec) ?? 'Framing', filled: framingComplete(spec) })
+  items.push({ key: 'framing', step: 'framing', text: outsideText(spec, house || !!spec.insideWalls), filled: framingComplete(spec) })
+  // A garage, a shop or a house stood as outside walls only has no inside walls
+  // to ask about unless some were named.
+  if ((house && spec.layout !== 'shell') || spec.insideWalls) items.push(...wallItems(spec, false))
   items.push({
     key: 'floor', step: 'floor',
     text: spec.floor ? (spec.joistSize ? `${spec.joistSize} joists` : FLOOR_LABEL[spec.floor]) : 'Floor',
@@ -288,7 +335,8 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
     text: spec.wallHeightMm ? `Walls ${lengthText(spec.wallHeightMm, metric)}` : 'Wall height',
     filled: !!spec.wallHeightMm,
   })
-  items.push({ key: 'framing', step: 'framing', text: framingText(spec) ?? 'Framing', filled: framingComplete(spec) })
+  items.push({ key: 'framing', step: 'framing', text: outsideText(spec, true), filled: framingComplete(spec) })
+  items.push(...wallItems(spec, true))
   const roof = spec.roofType
     ? `${ROOF_LABEL[spec.roofType]}${spec.roofType !== 'flat' && spec.pitch !== undefined ? ` ${spec.pitch}/12` : ''}`
     : 'Roof'
@@ -394,6 +442,7 @@ export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
     ...(spec.leaveOut?.length ? { leaveOut: spec.leaveOut } : {}),
     ...(spec.stairWindowFloors !== undefined ? { stairWindowFloors: spec.stairWindowFloors } : {}),
     shellThicknessMm: wallDepthMm(spec),
+    insideThicknessMm: (wallTypeDepthM(insideWallKey(spec)) ?? 0.0889) * 1000,
     shape: aptShapeOf(spec.shape),
   })
 }
@@ -662,6 +711,36 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       current: spec.wallHeightMm ? lengthText(spec.wallHeightMm, metric) : undefined,
     }
   }
+  if (key === 'framing-inside') {
+    return {
+      id: key, step: 'framing', kind: 'choice',
+      prompt: 'What are the inside walls framed with?',
+      because: 'Bedroom, bath and closet walls. Same as outside makes it one size all through.',
+      options: [
+        { value: 'wood-2x4', label: '2x4' }, { value: 'wood-2x6', label: '2x6' }, { value: 'wood-2x8', label: '2x8' },
+        { value: 'same', label: 'Same as outside' },
+        ...(isApartment(spec) ? [{ value: 'all-same', label: 'Every wall same as outside' }] : []),
+        { value: 'steel-2-1-2', label: 'Steel 2-1/2' }, { value: 'steel-3-5-8', label: 'Steel 3-5/8' }, { value: 'steel-6', label: 'Steel 6' },
+      ],
+      suggested: spec.material === 'steel' ? 'steel-3-5-8' : 'wood-2x4',
+      current: spec.insideWalls,
+    }
+  }
+  if (key === 'framing-party') {
+    return {
+      id: key, step: 'framing', kind: 'choice',
+      prompt: 'What are the walls between suites and along the corridor framed with?',
+      because: 'A double wall is two rows of studs with a 1" gap, so sound does not carry through the studs. Check the fire and sound rating of the one you pick.',
+      options: [
+        { value: 'wood-2x4-double', label: 'Double 2x4' }, { value: 'wood-2x4', label: '2x4' },
+        { value: 'wood-2x6', label: '2x6' }, { value: 'wood-2x8', label: '2x8' },
+        { value: 'same', label: 'Same as outside' },
+        { value: 'steel-3-5-8-double', label: 'Double steel 3-5/8' }, { value: 'steel-6', label: 'Steel 6' },
+      ],
+      suggested: spec.material === 'steel' ? 'steel-3-5-8-double' : 'wood-2x4-double',
+      current: spec.partyWalls,
+    }
+  }
   if (key === 'framing') {
     if (spec.material === 'steel' && !spec.steelWidth) {
       return {
@@ -699,7 +778,7 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
     }
     return {
       id: 'framing', step: 'framing', kind: 'choice',
-      prompt: 'What are the walls framed with?',
+      prompt: isApartment(spec) || isHouse(spec) ? 'What are the outside walls framed with?' : 'What are the walls framed with?',
       because: 'Sets the wall thickness, the stud count and the cut list.',
       options: [
         { value: '2x4@16', label: '2x4 @ 16' }, { value: '2x6@16', label: '2x6 @ 16' },
@@ -852,6 +931,11 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
       next.studSpacingIn = +m[3] as 8 | 16 | 24
       return next
     }
+    case 'framing-inside':
+      if (v === 'all-same') { next.insideWalls = 'same'; next.partyWalls = 'same' }
+      else if (v === 'same' || getWallType(v)) next.insideWalls = v
+      return next
+    case 'framing-party': if (v === 'same' || getWallType(v)) next.partyWalls = v; return next
     case 'framing-steel': next.steelWidth = v as SteelWidth; return next
     case 'framing-spacing': next.studSpacingIn = (+v === 24 ? 24 : +v === 8 ? 8 : 16); return next
     case 'framing-size': next.studSize = v as DescribeSpec['studSize']; next.material = 'wood'; return next
@@ -976,6 +1060,10 @@ export interface DescribeBuild {
     defaultStudSize?: '2x4' | '2x6'
     framingMaterial?: 'wood' | 'steel'
     steelWidth?: SteelWidth
+    /** What the outside, inside and party walls are framed with, kept for walls drawn and suites laid out later. */
+    outsideWallType?: string
+    insideWallType?: string
+    partyWallType?: string
   }
   /** Joist member for the floor areas, when not the drawn project's 2x10. */
   joistElement?: string
@@ -1075,6 +1163,7 @@ export function toBuild(spec: DescribeSpec): DescribeBuild {
   if (spec.material) config.framingMaterial = spec.material
   if (spec.studSize === '2x4' || spec.studSize === '2x6') config.defaultStudSize = spec.studSize
   if (spec.steelWidth) config.steelWidth = spec.steelWidth
+  Object.assign(config, wallConfig(spec))
 
   const joistElement = spec.floor === 'i-joist' ? 'I-Joist'
     : spec.floor === 'joists' && spec.joistSize && spec.joistSize !== '2x10' ? spec.joistSize
@@ -1109,7 +1198,16 @@ function buildConfig(spec: DescribeSpec): DescribeBuild['config'] {
   if (spec.material) config.framingMaterial = spec.material
   if (spec.studSize === '2x4' || spec.studSize === '2x6') config.defaultStudSize = spec.studSize
   if (spec.steelWidth) config.steelWidth = spec.steelWidth
-  return config
+  return { ...config, ...wallConfig(spec) }
+}
+
+/** The three walls, as the settings keep them. */
+function wallConfig(spec: DescribeSpec): DescribeBuild['config'] {
+  return {
+    ...(spec.studSize || spec.material === 'steel' ? { outsideWallType: wallTypeKey(spec) } : {}),
+    insideWallType: insideWallKey(spec),
+    partyWallType: partyWallKey(spec),
+  }
 }
 
 /** An apartment's: 9'-8" floor to floor unless a wall height was given (see APT_STOREY_M). */

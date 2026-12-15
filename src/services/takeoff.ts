@@ -22,7 +22,7 @@ import { feetInches, schedule } from './typical'
 import { generateRoofPlanes, summarizeRoof } from './roofPlanes'
 import { pitchToRatio, joistProfile, ocToM } from '../data/traceLayers'
 import { roughOpening } from './roughOpening'
-import { solveStair, stairShapeFromSubtype } from './stairs'
+import { solveStair, stairConcreteM3, stairShapeFromSubtype } from './stairs'
 import { planFloorSupports } from './floorSupports'
 import { CEILING_BOARD, CEILING_JOISTS, ceilingJoistTakeoff } from './ceilingPlan'
 
@@ -62,6 +62,10 @@ export interface TakeoffObject {
   /** The door leaf / window unit height in metres. */
   heightM?: number
   subtype?: string
+  /** A stair: what it is built of, one flight's width and its tread. */
+  stairMaterial?: 'wood' | 'concrete'
+  stairWidthM?: number
+  treadM?: number
   /** The typical mark it belongs to (D1, W2), if any. */
   typId?: string
 }
@@ -998,10 +1002,20 @@ function stairsSection(objects: TakeoffObject[], wallHeightM: number): TakeoffSe
   let treadWidthFt = 0
   let riserWidthFt = 0
   let wide = false
+  let castRisers = 0, castM3 = 0, castRailFt = 0
   for (const st of stairs) {
-    const widthM = st.widthM && st.widthM > 0 ? st.widthM : DEFAULT_STAIR_WIDTH_M
+    // One flight's width. The box on the plan is two flights wide on a stair
+    // that doubles back, so it only stands in where no width is set.
+    const widthM = st.stairWidthM ?? (st.widthM && st.widthM > 0 ? st.widthM : DEFAULT_STAIR_WIDTH_M)
+    if (st.stairMaterial === 'concrete') {
+      const c = solveStair({ totalRiseM: riseM, shape: stairShapeFromSubtype(st.subtype), widthM, treadM: st.treadM })
+      castRisers += c.riserCount
+      castM3 += stairConcreteM3(c)
+      for (const r of c.flightRisers) castRailFt += Math.hypot(Math.max(0, r - 1) * c.treadM, r * c.riserM) / M_PER_FT
+      continue
+    }
     if (widthM > WIDE_STAIR_M) wide = true
-    const s = solveStair({ totalRiseM: riseM, shape: stairShapeFromSubtype(st.subtype), widthM })
+    const s = solveStair({ totalRiseM: riseM, shape: stairShapeFromSubtype(st.subtype), widthM, treadM: st.treadM })
     const flights = s.flightRisers.length
     // The top riser of a flight lands on the floor (or landing) above it, so a
     // flight of n risers only carries n−1 treads.
@@ -1034,6 +1048,13 @@ function stairsSection(objects: TakeoffObject[], wallHeightM: number): TakeoffSe
   }
   if (landings > 0) {
     items.push({ key: '__landing', label: 'Landing deck, 4×8 sheet', quantity: landings, unit: 'sheets' })
+  }
+  if (castRisers > 0) {
+    // Cast in place, or the same volume precast. Rebar and forms are the
+    // engineer's and the former's, so they are not guessed at here.
+    items.push({ key: '__castSteps', label: 'Concrete stair risers (steps)', quantity: castRisers, unit: 'ea' })
+    items.push({ key: '__castStairs', label: 'Concrete, stairs and landings (+5%)', quantity: round1((castM3 * FT_PER_M ** 3 * 1.05) / 27), unit: 'cu yd' })
+    items.push({ key: '__castHandrail', label: 'Handrail, concrete stairs (ft)', quantity: Math.round(castRailFt * HANDRAIL_WASTE), unit: 'ft' })
   }
   if (items.length === 0) return null
   return { title: 'Stairs', items }

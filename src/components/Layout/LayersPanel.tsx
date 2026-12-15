@@ -39,7 +39,7 @@ interface TradeRow {
 interface FlagRow {
   kind: 'flag'
   key: 'sheathingVisible' | 'wrapVisible' | 'claddingVisible' | 'trimVisible' | 'flashingVisible' | 'drywallVisible'
-    | 'gridVisible' | keyof SuiteLayerFlags
+    | 'gridVisible' | 'gradeVisible' | keyof SuiteLayerFlags
     | 'elevatorWallsVisible' | 'elevatorSteelVisible' | 'elevatorCarVisible'
   label: string
   color: string
@@ -85,9 +85,9 @@ const GROUPS: Group[] = [
     rows: [
       { kind: 'flag', key: 'partyWallsVisible', label: 'Party & corridor walls', color: '#e11d48' },
       { kind: 'flag', key: 'insideWallsVisible', label: 'Walls inside suites', color: '#a3a3a3' },
-      { kind: 'flag', key: 'entryDoorsVisible', label: 'Suite entry doors', color: '#b45309' },
-      { kind: 'flag', key: 'passageDoorsVisible', label: 'Passage & closet doors', color: '#d6a46b' },
-      { kind: 'flag', key: 'patioDoorsVisible', label: 'Patio doors', color: '#7dd3fc' },
+      { kind: 'flag', key: 'entryDoorsVisible', label: 'Suite entry doors', color: '#7a5b42' },
+      { kind: 'flag', key: 'passageDoorsVisible', label: 'Passage & closet doors', color: '#cbbfa9' },
+      { kind: 'flag', key: 'patioDoorsVisible', label: 'Patio doors', color: '#b4bfc5' },
       { kind: 'flag', key: 'kitchensVisible', label: 'Kitchens & laundry', color: '#94a3b8' },
       { kind: 'flag', key: 'bathFixturesVisible', label: 'Bath fixtures', color: '#f1f5f9' },
       { kind: 'flag', key: 'balconiesVisible', label: 'Balconies', color: '#9ca3af' },
@@ -118,6 +118,7 @@ const GROUPS: Group[] = [
     rows: [
       { kind: 'print', label: 'Print overlay', color: '#93c5fd' },
       { kind: 'flag', key: 'gridVisible', label: 'Grid', color: '#2b3b5c' },
+      { kind: 'flag', key: 'gradeVisible', label: 'Ground at grade', color: '#6f7a55' },
     ],
   },
 ]

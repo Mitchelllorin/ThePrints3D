@@ -23,6 +23,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { applySectionCut } from './sectionCut'
+import { useViewedFloor } from './useViewedFloor'
 import { useAppStore } from '../../store/useAppStore'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { useUISettingsStore } from '../../store/useUISettingsStore'
@@ -76,7 +77,13 @@ export default function IsolationView() {
     ? s.placedObjects.find((o) => o.id === isolatedRoom.objectId) ?? null
     : null)
 
+  const viewed = useViewedFloor()
   const cut: SectionCut | null = useMemo(() => {
+    if (traceMode) {
+      // DRAWING ON A FLOOR: only what is over it comes off. The print, the
+      // floors under it and all of the floor being drawn on stay.
+      return viewed === null ? null : floorCut(viewed, storeys, FLOOR_ASSEMBLY_H, true, showCeiling)
+    }
     if (part) return partCut(partBox(part, storeys.ceilingM, storeys.storeyM))
     if (isolatedRoom) {
       return roomCut(isolatedRoom.rect, isolatedRoom.level, toWorld, storeys,
@@ -88,11 +95,11 @@ export default function IsolationView() {
       return floorCut(isolatedFloor, storeys, FLOOR_ASSEMBLY_H, lowest, showCeiling)
     }
     return null
-  }, [part, isolatedRoom, isolatedFloor, toWorld, storeys, walls, showCeiling])
+  }, [part, isolatedRoom, isolatedFloor, toWorld, storeys, walls, showCeiling, traceMode, viewed])
 
-  // THE CUT. Off while tracing (you are drawing on the plan, it has to be all
-  // there) and while exploded (the pieces leave the box).
-  const cutting = cut !== null && !traceMode && explodeAmount < 0.01
+  // THE CUT. Off while exploded (the pieces leave the box); the layers that
+  // draw a ceiling or a roof take it off themselves then (useCeilingOff).
+  const cutting = cut !== null && explodeAmount < 0.01
   useEffect(() => {
     applySectionCut(gl, cutting && cut ? cut.planes : null)
     return () => applySectionCut(gl, null)

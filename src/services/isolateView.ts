@@ -242,6 +242,30 @@ export function cutTop(level: number, s: Storeys, showCeiling: boolean): number 
   return showCeiling ? (level + 1) * s.storeyM - CUT_UNDER_SUBFLOOR : top - CUT_UNDER_CEILING
 }
 
+/**
+ * WHICH FLOOR YOU ARE LOOKING INTO (Mitchell, 15 Dec 2026: "you go to pick a
+ * floor and you're looking at the top ... the ceiling, that's all you can
+ * see"). The floor picked on the floor bar. Drawing on a floor counts too: the
+ * cut used to stand down for the whole of drawing, so laying out suites on
+ * floor 2 and turning to 3D brought every storey over it back. Null is the
+ * whole building, and also while the work itself is up there: a roof, a
+ * ceiling or a trade run being drawn.
+ */
+export function viewedFloor(v: {
+  isolatedFloor: number | null
+  traceMode: boolean
+  activeLevel: number
+  /** Drawing something at or over the ceiling: a roof, ceilings, a trade run. */
+  drawingOverhead: boolean
+  /** The highest storey with walls on it. */
+  topLevel: number
+}): number | null {
+  if (!v.traceMode) return v.isolatedFloor
+  if (v.drawingOverhead) return null
+  if (v.isolatedFloor !== null) return v.activeLevel
+  return v.topLevel > v.activeLevel ? v.activeLevel : null
+}
+
 export interface SectionCut {
   planes: Array<[number, number, number, number]>
   /** The same space as a world box, for framing the camera. */

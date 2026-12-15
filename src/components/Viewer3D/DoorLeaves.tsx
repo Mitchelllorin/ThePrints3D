@@ -12,6 +12,7 @@
  *   BIFOLD  narrow leaves with a reveal at every hinge, in pairs off the jambs.
  */
 import { Edges } from '@react-three/drei'
+import { FRAME, GLASS, OPENING_EDGE } from './openingFinish'
 import { bifoldLeaves, type DoorStyle } from '../../services/doorStyle'
 
 interface Props {
@@ -26,17 +27,15 @@ interface Props {
   hand: 'left' | 'right'
 }
 
-const GLASS = '#9fd3f0'
 const OVERLAP = 0.05     // sliding panels lap each other at the middle stile
 
 export default function DoorLeaves({ style, w, h, d, color, xray, hand }: Props) {
-  const opacity = xray ? 0.18 : 0.8
   const solid = (key: string | number, x: number, z: number, pw: number) => (
     <mesh key={key} position={[x, 0, z]}>
       <boxGeometry args={[pw, h, d / 2]} />
       <meshStandardMaterial color={color} roughness={0.6} metalness={0.05}
-        transparent opacity={opacity} depthWrite={!xray} />
-      {!xray && <Edges color={color} lineWidth={2.5} />}
+        transparent={xray} opacity={xray ? 0.18 : 1} depthWrite={!xray} />
+      {!xray && <Edges color={OPENING_EDGE} lineWidth={1} />}
     </mesh>
   )
 
@@ -53,9 +52,9 @@ export default function DoorLeaves({ style, w, h, d, color, xray, hand }: Props)
           <group key={p.side} position={[p.x, 0, p.z]}>
             <mesh>
               <boxGeometry args={[pw, h, d / 3]} />
-              <meshStandardMaterial color={GLASS} roughness={0.1} metalness={0.1}
-                transparent opacity={xray ? 0.12 : 0.35} depthWrite={false} />
-              {!xray && <Edges color={color} lineWidth={3} />}
+              <meshStandardMaterial color={GLASS} roughness={0.25} metalness={0}
+                transparent opacity={xray ? 0.12 : 0.45} depthWrite={false} />
+              {!xray && <Edges color={FRAME} lineWidth={2} />}
             </mesh>
             {/* The handle, on the sliding panel's leading stile. */}
             {p.side === moving && !xray && (

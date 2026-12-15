@@ -101,6 +101,14 @@ export interface DescribeSpec {
   steelWidth?: SteelWidth
   /** Wall stud spacing: 16 is the norm, 24 is rare, 8 for walls that call for it. */
   studSpacingIn?: 8 | 16 | 24
+  /**
+   * The walls inside: a wall type key (data/members), or 'same' for whatever
+   * the outside walls are. Asked on its own, because one building can be 2x8
+   * outside and 2x4 in, or 2x6 all through (Mitchell, 15 Dec 2026).
+   */
+  insideWalls?: string
+  /** Multi-family: the walls between suites and along the corridor, the same way. */
+  partyWalls?: string
   roofType?: RoofType
   /** Rise per 12 of run. */
   pitch?: number
@@ -573,6 +581,43 @@ export function parseDescription(raw: string): DescribeSpec {
   r.take(/\b(?:i\s?joists?|tji'?s?|tjis|engineered\s+(?:floor\s+)?joists?)\b(?:\s+floor)?/, () => { spec.floor = 'i-joist' })
 
   // ── 3. Studs. ──
+  // One size all through, or the inside and party walls named on their own,
+  // before a bare "2x6" reads as the outside walls.
+  const SIZE = String.raw`2\s*(?:x|by)\s*(4|6|8)\b(?:\s+(?:studs?|framing|framed|walls?))?`
+  const everyWall = (m: RegExpExecArray) => {
+    spec.studSize = `2x${m[1]}` as DescribeSpec['studSize']
+    spec.insideWalls = 'same'
+    spec.partyWalls = 'same'
+  }
+  const ALL = String.raw`(?:all|everything|every\s+wall)(?:\s+(?:of\s+)?(?:the\s+)?walls?)?(?:\s+(?:is|are|in))?`
+  r.take(new RegExp(String.raw`\b${ALL}\s+${SIZE}`), everyWall)
+  r.take(new RegExp(String.raw`\b${SIZE}\s+(?:throughout|everywhere|all\s+(?:through|over|around|the\s+way\s+through))\b`), everyWall)
+  const INSIDE = String.raw`(?:interiors?|insides?|partitions?)(?:\s+(?:walls?|partitions?))?`
+  const PARTY = String.raw`(?:party|corridor|suite\s+separation|demising)(?:\s+walls?)?`
+  const JOIN = String.raw`\s+(?:(?:is|are|in|of|with|framed)\s+)*`
+  const inside = (m: RegExpExecArray) => { spec.insideWalls = `wood-2x${m[1]}` }
+  const party = (m: RegExpExecArray) => { spec.partyWalls = `wood-2x${m[1]}` }
+  const DOUBLE = String.raw`(?:double|(?:two|2)\s+rows?\s+of)\s+2\s*(?:x|by)\s*4\b(?:\s+studs?)?`
+  r.take(new RegExp(String.raw`\b${DOUBLE}\s+(?:(?:for|on)\s+)?(?:the\s+)?${PARTY}\b`), () => { spec.partyWalls = 'wood-2x4-double' })
+  r.take(new RegExp(String.raw`\b${PARTY}${JOIN}${DOUBLE}`), () => { spec.partyWalls = 'wood-2x4-double' })
+  // "interior 2x4" or "2x4 interior": whichever comes first in the words, the
+  // name or the size, is how the whole description says it.
+  const firstName = r.s.search(new RegExp(String.raw`\b(?:exterior|outside|${INSIDE}|${PARTY})\b`))
+  const firstSize = r.s.search(new RegExp(String.raw`\b${SIZE}`))
+  const OUTSIDE = String.raw`(?:exteriors?|outside)(?:\s+walls?)?`
+  if (firstName >= 0 && firstSize >= 0) {
+    const outside = (m: RegExpExecArray) => {
+      if (spec.studSize && spec.studSize !== `2x${m[1]}`) return false
+      spec.studSize = `2x${m[1]}` as DescribeSpec['studSize']
+      return true
+    }
+    const pair = (name: string) => new RegExp(firstName < firstSize
+      ? String.raw`\b${name}${JOIN}${SIZE}`
+      : String.raw`\b${SIZE}\s+(?:(?:for|on)\s+)?(?:the\s+)?${name}\b`)
+    r.take(pair(PARTY), party)
+    r.take(pair(INSIDE), inside)
+    r.take(pair(OUTSIDE), outside)
+  }
   // 2x10 and 2x12 count as wall studs only when a wall word follows: on their
   // own they are far more often a joist, a rafter or a header.
   r.take(/\b2\s*(?:x|by)\s*(10|12)\s+(?:studs?|walls?|framing|framed|exterior(?:\s+walls?)?)\b/, (m) => {

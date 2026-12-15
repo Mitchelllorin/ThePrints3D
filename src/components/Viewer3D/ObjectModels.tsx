@@ -12,9 +12,10 @@
  * no dedicated model falls back to a plain box, so new catalog entries still
  * render — just blockier — until they get a shape here.
  */
+import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { RoundedBox } from '@react-three/drei'
-import { solveStair, stairShapeFromSubtype, type StairShape } from '../../services/stairs'
+import { concreteFlightProfile, solveStair, stairShapeFromSubtype, STAIR_LANDING_M, type StairMaterial, type StairShape } from '../../services/stairs'
 import ElevatorShaftModel, { type ElevatorShow } from './ElevatorShaftModel'
 
 interface ModelProps {
@@ -26,7 +27,7 @@ interface ModelProps {
   /** Sub-type — e.g. stair shape: 'Straight' | 'L-shaped' | 'U-shaped' | 'Switchback'. */
   subtype?: string
   /** Stair configurator settings; unset falls back to the code minimums. */
-  stair?: { treadM?: number; widthM?: number; targetRiserM?: number; landingM?: number | null }
+  stair?: { material?: StairMaterial; treadM?: number; widthM?: number; targetRiserM?: number; landingM?: number | null }
   /** An elevator: its storey, its place in the stack and which of its layers show. */
   elevator?: { storeyM: number; bottom: boolean; top: boolean; show: ElevatorShow }
   /** Floor to floor: what a riser that runs through every level is drawn at. */
@@ -60,6 +61,23 @@ function Box({ args, pos = [0, 0, 0], color, rough = 0.7, metal = 0.05 }: PartPr
     <RoundedBox args={args} radius={radius} smoothness={3} position={pos} castShadow receiveShadow>
       <meshStandardMaterial color={color} roughness={rough} metalness={metal} />
     </RoundedBox>
+  )
+}
+
+const STAIR_CONCRETE = '#a9aaa6'
+
+/** A cast flight: the stepped side (services/stairs) run across its width. */
+function ConcreteFlight({ profile, width, pos, yaw }: { profile: Array<[number, number]>; width: number; pos: [number, number, number]; yaw: number }) {
+  const key = JSON.stringify(profile)
+  const geo = useMemo(() => {
+    const pts = (JSON.parse(key) as Array<[number, number]>).map(([x, y]) => new THREE.Vector2(x, y))
+    return new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: width, bevelEnabled: false })
+  }, [key, width])
+  useEffect(() => () => geo.dispose(), [geo])
+  return (
+    <mesh geometry={geo} position={pos} rotation={[0, yaw, 0]} castShadow receiveShadow>
+      <meshStandardMaterial color={STAIR_CONCRETE} roughness={0.92} metalness={0} />
+    </mesh>
   )
 }
 
@@ -275,6 +293,41 @@ export default function ObjectModel({ type, w, h, d, color, subtype, stair, elev
           ? treads1 * tread + landLen
           : Math.max(treads1, treads2) * tread + landLen
       const z0 = -extentZ / 2   // near end of the run, centred on the object
+
+      if (stair?.material === 'concrete') {
+        // CAST: solid flights on a sloped underside and slab landings, not
+        // boards. The same solve as the wood stair, so it stands in the same
+        // place. A profile runs along +X and is turned to run where it climbs.
+        const up = concreteFlightProfile(n1, riser, tread)
+        const on = concreteFlightProfile(n2, riser, tread, STAIR_LANDING_M)
+        const landY = floor + n1 * riser
+        const zl = z0 + treads1 * tread
+        const slab = (args: [number, number, number], x: number) => (
+          <mesh position={[x, landY - STAIR_LANDING_M / 2, zl + landLen / 2]} castShadow receiveShadow>
+            <boxGeometry args={args} />
+            <meshStandardMaterial color={STAIR_CONCRETE} roughness={0.92} metalness={0} />
+          </mesh>
+        )
+        const toZ = -Math.PI / 2, backZ = Math.PI / 2
+        if (shape === 'straight') return <ConcreteFlight profile={up} width={sw} pos={[sw / 2, floor, z0]} yaw={toZ} />
+        if (shape === 'l-shaped') {
+          return (
+            <>
+              <ConcreteFlight profile={up} width={sw} pos={[sw / 2, floor, z0]} yaw={toZ} />
+              {slab([sw, STAIR_LANDING_M, landLen], 0)}
+              <ConcreteFlight profile={on} width={sw} pos={[sw / 2, landY, zl + landLen / 2 - sw / 2]} yaw={0} />
+            </>
+          )
+        }
+        const lane = sw / 2 + 0.02
+        return (
+          <>
+            <ConcreteFlight profile={up} width={sw} pos={[-lane + sw / 2, floor, z0]} yaw={toZ} />
+            {slab([sw * 2 + 0.04, STAIR_LANDING_M, landLen], 0)}
+            <ConcreteFlight profile={on} width={sw} pos={[lane - sw / 2, landY, zl]} yaw={backZ} />
+          </>
+        )
+      }
 
       if (shape === 'l-shaped') {
         // Up +Z, landing at the corner, second flight turning along +X.

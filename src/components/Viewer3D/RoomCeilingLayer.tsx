@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useExplodeChildren } from './explodeRuntime'
+import { useCeilingOff } from './useViewedFloor'
 import { useAppStore } from '../../store/useAppStore'
 import { useSceneConfig } from '../../store/useSceneConfig'
 import { buildBulkhead, FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
@@ -41,6 +42,7 @@ export default function RoomCeilingLayer() {
   const drawings = useAppStore((s) => s.drawings)
   const overlay = useAppStore((s) => s.floorplanOverlay)
   const visibleLayers = useAppStore((s) => s.visibleLayers)
+  const ceilingOff = useCeilingOff()
   const wizardInputs = useAppStore((s) => s.wizardInputs)
   const scene = useSceneConfig(wizardInputs)
   const wallHeight = scene.wallHeightM
@@ -201,7 +203,9 @@ export default function RoomCeilingLayer() {
 
   useEffect(() => () => built.forEach(dispose), [built])
 
-  if (!visibleLayers.has('floors') || built.length === 0) return null
+  // A floor is picked: the ceiling is off so you see the rooms. A hung ceiling
+  // sits 3" down, under the section cut, so the cut alone left it on.
+  if (ceilingOff || !visibleLayers.has('floors') || built.length === 0) return null
   return (
     <group name="room-ceilings" ref={groupRef} position={[overlay.position[0], 0, overlay.position[1]]} rotation={[0, rotRad, 0]}>
       {built.map((p) => <primitive key={p.uuid} object={p} />)}
