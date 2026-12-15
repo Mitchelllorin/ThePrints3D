@@ -137,6 +137,8 @@ export interface DescribeSpec {
   groundFloor?: 'steel' | 'concrete'
   /** Multi-family: parkade levels below grade under the podium (1 to 3: P1 to P3). */
   parkadeLevels?: number
+  /** Multi-family: floors from grade up with a window in the exit stairs. 0 is none; left out, every floor. */
+  stairWindowFloors?: number
   /** Multi-family: suites on each storey ("8 suites a floor"). */
   suitesPerFloor?: number
   /** Multi-family: suites in all ("32 units"), when said instead of per floor. */
@@ -420,6 +422,16 @@ export function parseDescription(raw: string): DescribeSpec {
   if (APT_RE.test(text)) {
     spec.buildingType = spec.buildingType ?? 'apartment'
     r.take(/\b(?:apartments?|condos?|condominiums?|multi\s*-?\s*family|multi\s*-?\s*res(?:idential)?|rental\s+building|walk\s*-?\s*up|mid\s*-?\s*rise)(?:\s+(?:building|block))?\b/, () => { spec.buildingType = 'apartment' })
+    // Windows in the exit stairs: none, or only the lower floors. Before the
+    // storey count, which would read "first 2 floors" as the building's.
+    const STAIRS = String.raw`(?:exit\s+)?stair\s*(?:wells?|s|cases?)?`
+    const SW = String.raw`(?:${STAIRS}\s+(?:landing\s+)?windows?|windows?\s+(?:in|on)\s+(?:the\s+)?${STAIRS})`
+    r.take(new RegExp(String.raw`\b(?:no|without(?:\s+any)?)\s+${SW}\b`), () => { spec.stairWindowFloors = 0 })
+    r.take(new RegExp(String.raw`\b${SW}\s+(?:only\s+)?(?:on|for)\s+(?:only\s+)?(?:the\s+)?(?:first|bottom|lower|lowest)\s+(?:(\d)\s+)?(?:floors?|stor(?:e)?(?:y|ies|ys)|levels?)(?:\s+only)?\b`), (m) => {
+      const many = /(?:floors|stories|storeys|storys|levels)(?:\s+only)?$/.test(m[0])
+      spec.stairWindowFloors = m[1] ? +m[1] : many ? 2 : 1
+    })
+    r.take(new RegExp(String.raw`\b${SW}\s+on\s+(?:every|each|all)\s+(?:the\s+)?(?:floors?|stor(?:e)?(?:y|ies|ys)|levels?)\b`), () => { delete spec.stairWindowFloors })
     // "a 2 level parkade", "two levels of underground parking", "3 storey
     // parkade": levels BELOW grade, under the podium. Taken before the storey
     // count, which would read "2 level" as the building's storeys.

@@ -89,6 +89,12 @@ export interface ApartmentProgram {
    * each suite goes in with the ▦ Suite tool.
    */
   suitesByHand?: boolean
+  /**
+   * How many floors, from grade up, have a window in the exit stairs
+   * (Mitchell, 15 Dec 2026: "everything's got to be an option"). 0 is none;
+   * left out, every floor.
+   */
+  stairWindowFloors?: number
   /** Outside wall thickness, so inside walls end on the shell's centreline. */
   shellThicknessMm: number
   /**
@@ -104,6 +110,18 @@ export type AptGround = 'steel' | 'concrete' | 'wood'
 /** The ground floor a program asks for. */
 export function groundOf(p: Pick<ApartmentProgram, 'podium' | 'ground'>): AptGround {
   return p.ground ?? (p.podium ? 'concrete' : 'wood')
+}
+
+/** Whether the exit stairs have a window on this level: see ApartmentProgram.stairWindowFloors. */
+function hasStairWindow(p: Pick<ApartmentProgram, 'stairWindowFloors'>, level: number): boolean {
+  return p.stairWindowFloors === undefined || level < p.stairWindowFloors
+}
+
+/** "Stair windows on every floor", "Stair windows on floors 1 to 2", "No stair windows". */
+export function stairWindowText(floors?: number): string {
+  if (floors === undefined) return 'Stair windows on every floor'
+  if (floors <= 0) return 'No stair windows'
+  return floors === 1 ? 'Stair windows on floor 1 only' : `Stair windows on floors 1 to ${floors}`
 }
 
 /** The shapes a multi-family building is laid out in, other than a straight bar. */
@@ -461,8 +479,9 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       flightWidthMm: STAIR_W, treadMm: STAIR_TREAD, faceTo: { x: st.end, y: cyc },
     })
   /** The window at the mid landing, in the end wall. */
-  const landingWindow = (st: Stair, lv: number) =>
-    win(st.end, cyc, 'y', lv, WIN.landing, `Stair landing window (${st.side})`)
+  const landingWindow = (st: Stair, lv: number) => {
+    if (hasStairWindow(p, lv)) win(st.end, cyc, 'y', lv, WIN.landing, `Stair landing window (${st.side})`)
+  }
   /**
    * THE STANDPIPE (Mitchell, 14 Dec 2026: "the big sprinkler stack that goes
    * through from top to bottom ... right at that middle landing each floor"):
@@ -782,7 +801,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     p.suitesByHand
       ? `Sized for about ${per} suites a floor, left open for you to lay out: draw the walls between suites, then ▦ Suite puts a studio, a one-bed or a two-bed in each space`
       : `${per} suites a floor, ${totalSuites} in all; each 24' x 28' with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
-    `${ft(CORRIDOR)}' corridor down the middle, an exit stair at the end of it at each end, in a concrete shaft${below || concrete ? ' from the parkade up' : ''}: two flights a floor running the corridor's way, a window and the standpipe at the mid landing; the elevator in a core in the middle`,
+    `${ft(CORRIDOR)}' corridor down the middle, an exit stair at the end of it at each end, in a concrete shaft${below || concrete ? ' from the parkade up' : ''}: two flights a floor running the corridor's way, the standpipe at the mid landing, ${stairWindowText(p.stairWindowFloors).toLowerCase()}; the elevator in a core in the middle`,
     'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2): set the rated assembly on them',
     `At grade, a garbage / recycling room with a double door out the front for pickup, and a bike room by the lobby; 9'-8" floor to floor`,
   ]
@@ -1096,7 +1115,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
         wDoor(w, cu, D - STAIR_D, 'x', lv, DOOR.exit, `Exit stair door (${w.name})`, '45 min rated', false,
           [cu, D - STAIR_D / 2], [end === s ? u1 : u2, D - STAIR_D])
         if (lv < levels - 1) stairAt(w, u1, u2, lv, `Exit stair (${w.name})`)
-        wWin(w, cu, D, 'x', lv, WIN.stair, `Stair window (${w.name})`)
+        if (hasStairWindow(p, lv)) wWin(w, cu, D, 'x', lv, WIN.stair, `Stair window (${w.name})`)
         rooms.push({ name: `Exit stair (${w.name})`, level: lv, ...wRect(w, u1, D - STAIR_D, u2, D) })
         rooms.push({ name: `Storage (${w.name})`, level: lv, ...wRect(w, u1, 0, u2, LOBBY_D) })
         wDoor(w, cu, LOBBY_D, 'x', lv, DOOR.interior, `Storage door (${w.name})`, 'Hinged Single', false, [cu, LOBBY_D / 2])
@@ -1152,7 +1171,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     p.suitesByHand
       ? `Sized for about ${per} suites a floor (${wingText}), left open for you to lay out: draw the walls between suites, then ▦ Suite puts a studio, a one-bed or a two-bed in each space`
       : `${per} suites a floor (${wingText}), ${totalSuites} in all; each 24' x 28' with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
-    `${ft(CORRIDOR)}' corridor turning through ${cores.length === 1 ? 'a core' : 'two cores'} with the lobby and the elevator, an exit stair at the end of every wing`,
+    `${ft(CORRIDOR)}' corridor turning through ${cores.length === 1 ? 'a core' : 'two cores'} with the lobby and the elevator, an exit stair at the end of every wing, ${stairWindowText(p.stairWindowFloors).toLowerCase()}`,
     'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2): set the rated assembly on them',
   ]
   if (steel && below) summary.push(parkadeText(below, 'west'))

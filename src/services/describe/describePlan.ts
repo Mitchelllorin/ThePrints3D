@@ -17,7 +17,7 @@
  */
 import { DRAWN_MARGIN_MM, type DrawnProjectSpec, type FloorChoice } from '../drawnProject'
 import { planHouse, type HouseLayout } from './housePlan'
-import { planApartment, aptShapeOf, APT_CEILING_M, type ApartmentLayout, type AptGround } from './apartmentPlan'
+import { planApartment, aptShapeOf, stairWindowText, APT_CEILING_M, type ApartmentLayout, type AptGround } from './apartmentPlan'
 import { HOUSE_STYLES, applyHouseStyle, houseStyle, removeHouseStyle, type HouseStyleId } from './houseStyles'
 import {
   parseDescription,
@@ -275,6 +275,9 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
     key: 'apt-shape', step: 'building', filled: true,
     text: spec.aptDrawn ? 'Outline drawn by hand, suites laid out on it' : shape ? `${shape}-shaped, wings round a core` : 'Straight, one corridor',
   })
+  // Never asked, so it holds nothing up: tap it to change which floors.
+  // An outline drawn by hand has no stairs laid out to put windows in.
+  if (!spec.aptDrawn) items.push({ key: 'stair-windows', step: 'building', text: stairWindowText(spec.stairWindowFloors), filled: true })
   items.push({
     key: 'walls', step: 'walls',
     text: spec.wallHeightMm ? `Walls ${lengthText(spec.wallHeightMm, metric)}` : 'Wall height',
@@ -348,6 +351,7 @@ export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
     suitesPerFloor: suitesPerFloorOf(spec) ?? 8,
     suiteRooms: spec.layout !== 'shell' && spec.layout !== 'hand',
     ...(spec.layout === 'hand' ? { suitesByHand: true } : {}),
+    ...(spec.stairWindowFloors !== undefined ? { stairWindowFloors: spec.stairWindowFloors } : {}),
     shellThicknessMm: wallDepthMm(spec),
     shape: aptShapeOf(spec.shape),
   })
@@ -481,6 +485,24 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       options: [{ value: 'bar', label: 'Straight' }, { value: 'L', label: 'L' }, { value: 'U', label: 'U' }, { value: 'T', label: 'T' }, { value: 'draw', label: 'Draw it' }],
       suggested: 'bar',
       current: spec.aptDrawn ? 'draw' : aptShapeOf(spec.shape) ?? 'bar',
+    }
+  }
+  if (key === 'stair-windows') {
+    // A straight building's top floor has no flight up, so no landing to light.
+    const floors = (spec.aptStoreys ?? 4) + (groundFloorOf(spec) === 'wood' ? 0 : 1) - (aptShapeOf(spec.shape) ? 0 : 1)
+    const some = Array.from({ length: Math.max(0, floors - 1) }, (_, i) => i + 1)
+    const set = spec.stairWindowFloors
+    return {
+      id: 'stair-windows', step: 'building', kind: 'choice',
+      prompt: 'Which floors have windows in the stairwells?',
+      because: 'Counted from the ground floor up, in both exit stairs. Each one is an ordinary window after: move it, change it or delete it on any floor.',
+      options: [
+        { value: 'all', label: 'Every floor' },
+        ...some.map((n) => ({ value: String(n), label: n === 1 ? 'Floor 1 only' : `Floors 1 to ${n}` })),
+        { value: '0', label: 'None' },
+      ],
+      suggested: 'all',
+      current: set === undefined || set >= floors ? 'all' : String(set),
     }
   }
   if (key === 'layout' && isApartment(spec)) {
@@ -803,6 +825,11 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
       const n = +v
       if (n === 0) next.parkadeLevels = 0
       else if (n >= 1 && n <= 3) { next.parkadeLevels = n; next.podium = true }
+      return next
+    }
+    case 'stair-windows': {
+      if (v === 'all') delete next.stairWindowFloors
+      else if (/^\d$/.test(v)) next.stairWindowFloors = +v
       return next
     }
     case 'bldg-storeys': {
