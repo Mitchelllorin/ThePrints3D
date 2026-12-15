@@ -39,6 +39,7 @@ import FloatingNameplates from './FloatingNameplates'
 import NameplateTracker from './NameplateTracker'
 import FloorJoistsLayer from './FloorJoistsLayer'
 import ParkadeLayer from './ParkadeLayer'
+import GradeLayer from './GradeLayer'
 import CeilingLayer from './CeilingLayer'
 import RoomCeilingLayer from './RoomCeilingLayer'
 import BalconyLayer from './BalconyLayer'
@@ -1305,6 +1306,8 @@ export default function ModelViewer() {
           <LiveWallsLayer />
           <FloorJoistsLayer />
           <ParkadeLayer />
+          {/* Finished grade round a parkade, just above the grid so they never share a depth. */}
+          <GradeLayer y={-(FLOOR_ASSEMBLY_DEPTH + 0.01)} />
           <CeilingLayer />
           <RoomCeilingLayer />
           <BalconyLayer />

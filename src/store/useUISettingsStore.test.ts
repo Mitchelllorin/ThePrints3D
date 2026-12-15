@@ -103,7 +103,7 @@ describe('nameplates default to off', () => {
     const { useUISettingsStore } = await import('./useUISettingsStore')
     const s = useUISettingsStore.getState()
     expect(s.nameplateTier).toBe(0)
-    expect(s.settingsRev).toBe(7)
+    expect(s.settingsRev).toBe(8)
     expect(s.accentColor).toBe('#ff0000')
   })
 
@@ -111,5 +111,35 @@ describe('nameplates default to off', () => {
     installStorage({ settingsRev: 7, nameplateTier: 3 })
     const { useUISettingsStore } = await import('./useUISettingsStore')
     expect(useUISettingsStore.getState().nameplateTier).toBe(3)
+  })
+})
+
+/** Colour by member on by default (Mitchell, 15 Dec 2026: "Can we default the 🖼 to color coded"). */
+describe('colour by member', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals()
+    vi.resetModules()
+  })
+
+  it('is on for a fresh install', async () => {
+    installStorage()
+    const { DEFAULT_UI_SETTINGS, useUISettingsStore } = await import('./useUISettingsStore')
+    expect(DEFAULT_UI_SETTINGS.memberColours).toBe(true)
+    expect(useUISettingsStore.getState().memberColours).toBe(true)
+  })
+
+  it('comes on once for an install that saved the old off default', async () => {
+    installStorage({ settingsRev: 7, memberColours: false, accentColor: '#ff0000' })
+    const { useUISettingsStore } = await import('./useUISettingsStore')
+    const s = useUISettingsStore.getState()
+    expect(s.memberColours).toBe(true)
+    expect(s.settingsRev).toBe(8)
+    expect(s.accentColor).toBe('#ff0000')
+  })
+
+  it('turning it off after the update sticks', async () => {
+    installStorage({ settingsRev: 8, memberColours: false })
+    const { useUISettingsStore } = await import('./useUISettingsStore')
+    expect(useUISettingsStore.getState().memberColours).toBe(false)
   })
 })

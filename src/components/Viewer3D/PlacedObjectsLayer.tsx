@@ -31,6 +31,7 @@ import { placementPose, roomEdgeWalls, type PlanTransform, type PlanWall } from 
 import ObjectModel from './ObjectModels'
 import DoorLeaves from './DoorLeaves'
 import { doorStyle } from '../../services/doorStyle'
+import { OPENING_LOOK as LOOK, doorColour } from '../../services/openingLook'
 import { hingeSide, swingFace } from '../../services/doorSwing'
 import { useSceneConfig } from '../../store/useSceneConfig'
 import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
@@ -101,6 +102,52 @@ function DetailExplode({ amount, children }: { amount: number; children: React.R
     })
   })
   return <group ref={ref}>{children}</group>
+}
+
+/** A lever handle on both faces of a leaf, at the usual 36" off the floor. */
+function DoorLever({ x, y, d }: { x: number; y: number; d: number }) {
+  return (
+    <>
+      {[-1, 1].map((f) => (
+        <mesh key={f} position={[x, y, f * (d / 2 + 0.03)]}>
+          <boxGeometry args={[0.12, 0.022, 0.022]} />
+          <meshStandardMaterial color={LOOK.hardware} roughness={0.35} metalness={0.75} />
+        </mesh>
+      ))}
+    </>
+  )
+}
+
+/** A window: a white frame round a pane of tinted glass, in place of the cyan marker box. */
+function WindowUnit({ w, h, d, xray }: { w: number; h: number; d: number; xray: boolean }) {
+  const f = Math.min(LOOK.frameW, w / 4, h / 4)
+  const bars: Array<[number, number, number, number]> = [
+    [0, h / 2 - f / 2, w, f], [0, -h / 2 + f / 2, w, f],
+    [-w / 2 + f / 2, 0, f, h - 2 * f], [w / 2 - f / 2, 0, f, h - 2 * f],
+  ]
+  return (
+    <>
+      {bars.map(([x, y, bw, bh], i) => (
+        <mesh key={i} position={[x, y, 0]}>
+          <boxGeometry args={[bw, bh, d]} />
+          <meshStandardMaterial color={LOOK.frame} roughness={0.5} metalness={0}
+            transparent={xray} opacity={xray ? 0.18 : 1} depthWrite={!xray} />
+        </mesh>
+      ))}
+      <mesh>
+        <boxGeometry args={[w - 2 * f, h - 2 * f, d / 3]} />
+        <meshStandardMaterial color={LOOK.glass} roughness={0.05} metalness={0.3}
+          transparent opacity={xray ? 0.1 : LOOK.glassOpacity} depthWrite={false} />
+      </mesh>
+      {!xray && (
+        <mesh>
+          <boxGeometry args={[w, h, d]} />
+          <meshBasicMaterial visible={false} />
+          <Edges color={LOOK.edge} lineWidth={LOOK.edgeWidth} />
+        </mesh>
+      )}
+    </>
+  )
 }
 
 function dims(obj: PlacedObject) {
@@ -381,6 +428,9 @@ export default function PlacedObjectsLayer() {
          */
         const isDoubleDoor = style === 'double'
         const boxD = isOpening ? 0.06 : d
+        // A door is its slab's colour, not the catalogue's marker amber (see services/openingLook).
+        const slab = obj.type === 'door' ? doorColour(obj, style) : color
+        const xr = !!obj.transparent
         // Windows sit at their sill height; electrical devices mount on the
         // wall/ceiling at a standard height; everything else sits on the floor.
         const mountY = partCentreY(obj, h, ceilingM)
@@ -436,19 +486,19 @@ export default function PlacedObjectsLayer() {
                         <mesh key={i} position={[0, -h / 2 + ph * (i + 0.5), 0]}>
                           <boxGeometry args={[w, ph * 0.94, boxD]} />
                           <meshStandardMaterial
-                            color={color}
-                            roughness={0.55}
-                            metalness={0.08}
-                            transparent={!!obj.transparent}
-                            opacity={obj.transparent ? 0.18 : 0.92}
-                            depthWrite={!obj.transparent}
+                            color={slab}
+                            roughness={0.5}
+                            metalness={0.15}
+                            transparent={xr}
+                            opacity={xr ? 0.18 : 1}
+                            depthWrite={!xr}
                           />
-                          {!obj.transparent && <Edges color={color} lineWidth={1.5} />}
+                          {!xr && <Edges color={LOOK.edge} lineWidth={LOOK.edgeWidth} />}
                         </mesh>
                       )
                     })
                   ) : style === 'patio' || style === 'bypass' || style === 'bifold' ? (
-                    <DoorLeaves style={style} w={w} h={h} d={boxD} color={color}
+                    <DoorLeaves style={style} w={w} h={h} d={boxD} color={slab}
                       xray={!!obj.transparent} hand={obj.swing ?? 'left'} />
                   ) : isDoubleDoor ? (
                     // Two leaves, each half the opening, with a reveal where
@@ -460,15 +510,16 @@ export default function PlacedObjectsLayer() {
                       <mesh position={[(-side * w) / 4, 0, 0]}>
                         <boxGeometry args={[w / 2 - 0.012, h, boxD]} />
                         <meshStandardMaterial
-                          color={color}
-                          roughness={0.6}
-                          metalness={0.05}
-                          transparent
-                          opacity={obj.transparent ? 0.18 : 0.8}
-                          depthWrite={!obj.transparent}
+                          color={slab}
+                          roughness={0.55}
+                          metalness={0}
+                          transparent={xr}
+                          opacity={xr ? 0.18 : 1}
+                          depthWrite={!xr}
                         />
-                        {!obj.transparent && <Edges color={color} lineWidth={2.5} />}
+                        {!xr && <Edges color={LOOK.edge} lineWidth={LOOK.edgeWidth} />}
                       </mesh>
+                      {!xr && <DoorLever x={-side * (w / 2 - 0.07)} y={0.91 - h / 2} d={boxD} />}
                       </group>
                     ))
                   ) : style === 'single' ? (
@@ -480,25 +531,28 @@ export default function PlacedObjectsLayer() {
                       <mesh position={[(-hingeSide(obj) * w) / 2, 0, 0]} castShadow={false} receiveShadow={false}>
                         <boxGeometry args={[w, h, boxD]} />
                         <meshStandardMaterial
-                          color={color}
-                          roughness={0.6}
-                          metalness={0.05}
-                          transparent
-                          opacity={obj.transparent ? 0.18 : 0.8}
-                          depthWrite={!obj.transparent}
+                          color={slab}
+                          roughness={0.55}
+                          metalness={0}
+                          transparent={xr}
+                          opacity={xr ? 0.18 : 1}
+                          depthWrite={!xr}
                         />
-                        {!obj.transparent && <Edges color={color} lineWidth={2.5} />}
+                        {!xr && <Edges color={LOOK.edge} lineWidth={LOOK.edgeWidth} />}
                       </mesh>
+                      {!xr && <DoorLever x={-hingeSide(obj) * (w - 0.07)} y={0.91 - h / 2} d={boxD} />}
                     </group>
+                  ) : obj.type === 'window' ? (
+                    <WindowUnit w={w} h={h} d={boxD} xray={xr} />
                   ) : (
                     <mesh castShadow={!isOpening} receiveShadow={!isOpening}>
                       <boxGeometry args={[w, h, boxD]} />
                       <meshStandardMaterial
-                        color={color}
-                        roughness={0.6}
-                        metalness={0.05}
-                        transparent={isOpening || !!obj.transparent}
-                        opacity={obj.transparent ? 0.18 : isOpening ? 0.8 : 1}
+                        color={isOpening ? slab : color}
+                        roughness={0.55}
+                        metalness={0}
+                        transparent={!!obj.transparent}
+                        opacity={obj.transparent ? 0.18 : 1}
                         // Openings MUST write depth or a wall wins every depth test and
                         // hides the door/window from all but a straight-down view (the
                         // "disappears through a wall" bug). Only X-ray'd objects skip it.
@@ -507,7 +561,7 @@ export default function PlacedObjectsLayer() {
                       {/* An opening is a thin panel — edge-on from the top-down plan
                           view it collapses to a line, so a bold outline keeps it reading
                           from any angle even when the face is edge-on. */}
-                      {isOpening && !obj.transparent && <Edges color={color} lineWidth={2.5} />}
+                      {isOpening && !obj.transparent && <Edges color={LOOK.edge} lineWidth={LOOK.edgeWidth} />}
                     </mesh>
                   )}
                 </group>
