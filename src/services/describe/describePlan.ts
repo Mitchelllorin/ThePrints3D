@@ -17,7 +17,7 @@
  */
 import { DRAWN_MARGIN_MM, type DrawnProjectSpec, type FloorChoice } from '../drawnProject'
 import { planHouse, type HouseLayout } from './housePlan'
-import { planApartment, aptShapeOf, stairWindowText, APT_CEILING_M, type ApartmentLayout, type AptGround } from './apartmentPlan'
+import { planApartment, aptShapeOf, stairWindowText, extrasFor, type AptExtra, APT_CEILING_M, type ApartmentLayout, type AptGround } from './apartmentPlan'
 import { HOUSE_STYLES, applyHouseStyle, houseStyle, removeHouseStyle, type HouseStyleId } from './houseStyles'
 import {
   parseDescription,
@@ -278,6 +278,11 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
   // Never asked, so it holds nothing up: tap it to change which floors.
   // An outline drawn by hand has no stairs laid out to put windows in.
   if (!spec.aptDrawn) items.push({ key: 'stair-windows', step: 'building', text: stairWindowText(spec.stairWindowFloors), filled: true })
+  // The rooms and services that go in with it, each one in or out.
+  if (!spec.aptDrawn) for (const x of extrasOf(spec)) {
+    const out = spec.leaveOut?.includes(x)
+    items.push({ key: `extra-${x}`, step: 'building', text: out ? EXTRA_TEXT[x].out : EXTRA_TEXT[x].in, filled: true })
+  }
   items.push({
     key: 'walls', step: 'walls',
     text: spec.wallHeightMm ? `Walls ${lengthText(spec.wallHeightMm, metric)}` : 'Wall height',
@@ -342,6 +347,41 @@ export function groundFloorOf(spec: DescribeSpec): AptGround {
   return spec.podium === false ? 'wood' : spec.groundFloor ?? 'steel'
 }
 
+/** The rooms and services this building goes up with, unless left out. */
+function extrasOf(spec: DescribeSpec): AptExtra[] {
+  return extrasFor({
+    podium: spec.podium ?? true, ground: groundFloorOf(spec),
+    parkadeLevels: spec.podium === false ? 0 : spec.parkadeLevels ?? 0, shape: aptShapeOf(spec.shape),
+  })
+}
+
+const EXTRA_TEXT: Record<AptExtra, { in: string; out: string; prompt: string; because: string }> = {
+  garbage: {
+    in: 'Garbage room', out: 'No garbage room', prompt: 'Put in a garbage / recycling room?',
+    because: 'By the corridor, with a door to the outside for pickup on a straight building. Left out, the space is storage, or open parkade.',
+  },
+  bikes: {
+    in: 'Bike room', out: 'No bike room', prompt: 'Put in a bike room?',
+    because: 'On the ground floor by the lobby. Left out, the space is storage, or open parkade.',
+  },
+  'service-rooms': {
+    in: 'Electrical and mechanical rooms', out: 'No electrical or mechanical rooms', prompt: 'Put electrical and mechanical rooms in the parkade?',
+    because: 'Block rooms behind the west stair, with the main distribution panel, the meters and the hot water tanks.',
+  },
+  closets: {
+    in: 'Electrical closets', out: 'No electrical closets', prompt: 'Put an electrical closet on each floor?',
+    because: 'Beside the elevator lobby with a panel in it, stacked floor over floor so the feeders run straight up.',
+  },
+  standpipes: {
+    in: 'Standpipes', out: 'No standpipes', prompt: 'Put a standpipe in each exit stair?',
+    because: 'A 6" riser at the mid landing, from the bottom level to the top floor. Leaving it out only takes it off the model; check what the code asks for.',
+  },
+  extinguishers: {
+    in: 'Fire extinguishers', out: 'No fire extinguishers', prompt: 'Put fire extinguishers on each floor?',
+    because: 'Two a floor, one near each stair, the parkade too. Leaving them out only takes them off the model; check what the code asks for.',
+  },
+}
+
 export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
   return planApartment({
     woodStoreys: spec.aptStoreys ?? 4,
@@ -351,6 +391,7 @@ export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
     suitesPerFloor: suitesPerFloorOf(spec) ?? 8,
     suiteRooms: spec.layout !== 'shell' && spec.layout !== 'hand',
     ...(spec.layout === 'hand' ? { suitesByHand: true } : {}),
+    ...(spec.leaveOut?.length ? { leaveOut: spec.leaveOut } : {}),
     ...(spec.stairWindowFloors !== undefined ? { stairWindowFloors: spec.stairWindowFloors } : {}),
     shellThicknessMm: wallDepthMm(spec),
     shape: aptShapeOf(spec.shape),
@@ -485,6 +526,17 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       options: [{ value: 'bar', label: 'Straight' }, { value: 'L', label: 'L' }, { value: 'U', label: 'U' }, { value: 'T', label: 'T' }, { value: 'draw', label: 'Draw it' }],
       suggested: 'bar',
       current: spec.aptDrawn ? 'draw' : aptShapeOf(spec.shape) ?? 'bar',
+    }
+  }
+  if (key.startsWith('extra-')) {
+    const x = key.slice('extra-'.length) as AptExtra
+    const t = EXTRA_TEXT[x]
+    if (!t) return null
+    return {
+      id: key, step: 'building', kind: 'choice', prompt: t.prompt, because: t.because,
+      options: [{ value: 'yes', label: 'Put in' }, { value: 'no', label: 'Leave out' }],
+      suggested: 'yes',
+      current: spec.leaveOut?.includes(x) ? 'no' : 'yes',
     }
   }
   if (key === 'stair-windows') {
@@ -870,6 +922,14 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
       return next
     }
     case 'suites': { const n = +v; if (n >= 2 && n <= 40) { next.suitesPerFloor = n; delete next.suitesTotal } return next }
+  }
+  if (id.startsWith('extra-')) {
+    const x = id.slice('extra-'.length) as AptExtra
+    const rest = (next.leaveOut ?? []).filter((k) => k !== x)
+    const out = v === 'no' ? [...rest, x] : rest
+    if (out.length) next.leaveOut = out
+    else delete next.leaveOut
+    return next
   }
   const cm = /^opening-count-(\d+)$/.exec(id)
   if (cm) { const n = +v; if (n > 0 && next.openings[+cm[1]]) next.openings[+cm[1]].count = n; return next }
