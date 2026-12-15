@@ -32,6 +32,7 @@
  * Pure and side-effect free — the UI hands it a string and renders the result.
  */
 
+import type { AptExtra } from './apartmentPlan'
 import { STYLE_RE, applyHouseStyle, isTallStyle, styleOfMatch, type HouseStyle, type HouseStyleId } from './houseStyles'
 
 const MM_PER_FT = 304.8
@@ -137,6 +138,10 @@ export interface DescribeSpec {
   groundFloor?: 'steel' | 'concrete'
   /** Multi-family: parkade levels below grade under the podium (1 to 3: P1 to P3). */
   parkadeLevels?: number
+  /** Multi-family: floors from grade up with a window in the exit stairs. 0 is none; left out, every floor. */
+  stairWindowFloors?: number
+  /** Multi-family: rooms and services left out of the building (all go in unless named here). */
+  leaveOut?: AptExtra[]
   /** Multi-family: suites on each storey ("8 suites a floor"). */
   suitesPerFloor?: number
   /** Multi-family: suites in all ("32 units"), when said instead of per floor. */
@@ -420,6 +425,35 @@ export function parseDescription(raw: string): DescribeSpec {
   if (APT_RE.test(text)) {
     spec.buildingType = spec.buildingType ?? 'apartment'
     r.take(/\b(?:apartments?|condos?|condominiums?|multi\s*-?\s*family|multi\s*-?\s*res(?:idential)?|rental\s+building|walk\s*-?\s*up|mid\s*-?\s*rise)(?:\s+(?:building|block))?\b/, () => { spec.buildingType = 'apartment' })
+    // Windows in the exit stairs: none, or only the lower floors. Before the
+    // storey count, which would read "first 2 floors" as the building's.
+    const STAIRS = String.raw`(?:exit\s+)?stair\s*(?:wells?|s|cases?)?`
+    const SW = String.raw`(?:${STAIRS}\s+(?:landing\s+)?windows?|windows?\s+(?:in|on)\s+(?:the\s+)?${STAIRS})`
+    r.take(new RegExp(String.raw`\b${SW}\s+(?:only\s+)?(?:on|for)\s+(?:only\s+)?(?:the\s+)?(?:first|bottom|lower|lowest)\s+(?:(\d)\s+)?(?:floors?|stor(?:e)?(?:y|ies|ys)|levels?)(?:\s+only)?\b`), (m) => {
+      const many = /(?:floors|stories|storeys|storys|levels)(?:\s+only)?$/.test(m[0])
+      spec.stairWindowFloors = m[1] ? +m[1] : many ? 2 : 1
+    })
+    r.take(new RegExp(String.raw`\b${SW}\s+on\s+(?:every|each|all)\s+(?:the\s+)?(?:floors?|stor(?:e)?(?:y|ies|ys)|levels?)\b`), () => { delete spec.stairWindowFloors })
+    // "no bike room", "no garbage room or standpipes": left out. Named without
+    // the "no", they go in, as they do anyway.
+    const EXTRA: Array<[AptExtra, string]> = [
+      ['garbage', String.raw`(?:garbage|recycling|trash)(?:\s*(?:\/|and|&)\s*recycling)?\s+rooms?`],
+      ['bikes', String.raw`(?:bike|bicycle)\s+(?:rooms?|storage)`],
+      ['service-rooms', String.raw`(?:service\s+rooms?|electrical\s*(?:\/|and|or|&)\s*mechanical\s+rooms?|mechanical\s*(?:\/|and|or|&)\s*electrical\s+rooms?)`],
+      ['closets', String.raw`electrical\s+closets?`],
+      ['standpipes', String.raw`stand\s*pipes?`],
+      ['extinguishers', String.raw`(?:fire\s+)?extinguishers?`],
+    ]
+    const ANY = `(?:${EXTRA.map(([, re]) => re).join('|')})`
+    // "no bike room, garbage room or stairwell windows" leaves out all three;
+    // "no bike room and a garbage room" leaves out one.
+    const OUT = `(?:${ANY}|${SW})`
+    r.take(new RegExp(String.raw`\b(?:no|without(?:\s+(?:an?|any))?)\s+${OUT}(?:(?:\s*,\s*${OUT})*\s*,?\s*(?:or(?:\s+an?)?|and)\s+(?:no\s+)?${OUT})*`), (m) => {
+      if (new RegExp(SW).test(m[0])) spec.stairWindowFloors = 0
+      const out = EXTRA.filter(([, re]) => new RegExp(re).test(m[0])).map(([k]) => k)
+      if (out.length) spec.leaveOut = [...new Set([...(spec.leaveOut ?? []), ...out])]
+    })
+    r.take(new RegExp(String.raw`\b(?:with\s+)?(?:an?\s+)?${ANY}`), () => {})
     // "a 2 level parkade", "two levels of underground parking", "3 storey
     // parkade": levels BELOW grade, under the podium. Taken before the storey
     // count, which would read "2 level" as the building's storeys.
