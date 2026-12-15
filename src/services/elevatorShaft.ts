@@ -30,6 +30,16 @@
  *   - CAR: 6'-8" by 5'-5" inside, parked at the bottom landing; the
  *     counterweight hangs near the top, as it does when the car is down.
  *
+ *   - FOOTING: the pit slab is the shaft's mat footing, 18" of concrete a foot
+ *     past the walls all round, #5 bars both ways top and bottom. The block
+ *     goes up off it from the lowest parkade level to the roof.
+ *   - FURRING (Mitchell, 15 Dec 2026: "there's usually a cinder block wall
+ *     that goes all the way up right from the parkade on concrete rebar and
+ *     then they furred out with framing and then board it and you never
+ *     noticed it"): above the parkade, 2x4 studs at 16" o.c. stand against
+ *     every face of the block, with a layer of 5/8" Type X drywall on them,
+ *     framed round the landing door. In the parkade the block is left bare.
+ *
  * Each storey's elevator object draws its own piece of shaft; the bottom one
  * adds the pit and the car, the top one the overhead, the cap, the machine and
  * the counterweight. Pure: no React, no three.
@@ -59,6 +69,17 @@ export const HOISTWAY = {
   carInH: 8 * FT,
 } as const
 
+/** The furring on the block: a 2x4 on edge and a layer of 5/8" Type X. */
+export const FURRING = {
+  studD: 3.5 * IN,
+  studW: 1.5 * IN,
+  ocM: 16 * IN,
+  boardT: 0.625 * IN,
+} as const
+
+/** How far the finished (boarded) face stands off the block. */
+export const FURRED_T = FURRING.studD + FURRING.boardT
+
 /** The shaft's outside size: what the planner sets the elevator's footprint to. */
 export const HOISTWAY_OUTSIDE_M = {
   w: HOISTWAY.clearW + 2 * HOISTWAY.wallT,
@@ -66,7 +87,7 @@ export const HOISTWAY_OUTSIDE_M = {
 }
 
 /** Which On/Off an elevator part is on. */
-export type ShaftLayer = 'walls' | 'steel' | 'car'
+export type ShaftLayer = 'walls' | 'steel' | 'car' | 'furring'
 
 export interface ShaftPart {
   layer: ShaftLayer
@@ -81,6 +102,8 @@ export interface ShaftPart {
   metal?: boolean
   /** Many thin bars: drawn instanced. */
   rebar?: boolean
+  /** A furring stud or plate: drawn instanced, like the bars. */
+  stud?: boolean
 }
 
 const C = {
@@ -96,6 +119,8 @@ const C = {
   door: '#94a3b8',
   cwt: '#374151',
   machine: '#1f2937',
+  stud: '#c9a56c',
+  board: '#eceae6',
 }
 
 export interface ShaftOpts {
@@ -108,6 +133,8 @@ export interface ShaftOpts {
   bottom: boolean
   /** The highest landing: gets the overhead, the cap and the machine. */
   top: boolean
+  /** Furred out and boarded on the outside (a storey of suites, not the parkade). */
+  furred?: boolean
 }
 
 /** Every piece of one landing's shaft. */
@@ -143,9 +170,9 @@ export function shaftParts(o: ShaftOpts): ShaftPart[] {
   // ── The bars in the cells: up each wall at 16", and at each side of the door. ──
   const bar = (x: number, z: number, y0: number, y1: number) =>
     box('steel', '#5 rebar in a grouted cell', [H.rebarD, y1 - y0, H.rebarD], [x, (y0 + y1) / 2, z], C.rebar, { rebar: true })
-  const along = (from: number, to: number, place: (s: number) => void) => {
+  const along = (from: number, to: number, place: (s: number) => void, oc: number = H.rebarOcM) => {
     const L = to - from
-    const n = Math.max(1, Math.round(L / H.rebarOcM))
+    const n = Math.max(1, Math.round(L / oc))
     for (let i = 0; i <= n; i++) place(from + (L * i) / n)
   }
   const cx = w / 2 - t / 2, cz = d / 2 - t / 2
@@ -213,6 +240,71 @@ export function shaftParts(o: ShaftOpts): ShaftPart[] {
     box('car', 'Hoistway door panel, 90 min rated', [doorW / 2 - 0.01, doorH, 0.03], [s * doorW / 4, doorH / 2, d / 2 - t + 0.02], C.door, { metal: true })
   }
 
+  // ── Furred out and boarded: 2x4 at 16" against each face, 5/8" Type X on them. ──
+  if (o.furred) {
+    const F = FURRING
+    const fh = o.storeyM
+    const stud = (label: string, size: [number, number, number], pos: [number, number, number]) =>
+      box('furring', label, size, pos, C.stud, { stud: true })
+    const board = (size: [number, number, number], pos: [number, number, number]) =>
+      box('furring', 'Drywall, 5/8" Type X, on the furring', size, pos, C.board)
+    const sLabel = '2x4 furring stud @ 16" o.c.'
+    const pLabel = '2x4 furring plate'
+    const sc = F.studD / 2, bc = F.studD + F.boardT / 2
+    // One face: along x (front and back) or along z (the sides). `out` is the
+    // way off the block; `skip` is the door opening, if any, in local x.
+    const face = (alongX: boolean, out: number, len: number, skip?: [number, number]) => {
+      const studAt = (a: number, y0: number, y1: number) => {
+        const h = y1 - y0
+        if (alongX) stud(sLabel, [F.studW, h, F.studD], [a, (y0 + y1) / 2, out * (d / 2 + sc)])
+        else stud(sLabel, [F.studD, h, F.studW], [out * (w / 2 + sc), (y0 + y1) / 2, a])
+      }
+      const plateAt = (a0: number, a1: number, y: number, label = pLabel) => {
+        const L = a1 - a0, m = (a0 + a1) / 2
+        if (alongX) stud(label, [L, F.studW, F.studD], [m, y, out * (d / 2 + sc)])
+        else stud(label, [F.studD, F.studW, L], [out * (w / 2 + sc), y, m])
+      }
+      const boardAt = (a0: number, a1: number, y0: number, y1: number) => {
+        const L = a1 - a0, m = (a0 + a1) / 2, h = y1 - y0
+        if (L <= 0.01 || h <= 0.01) return
+        if (alongX) board([L, h, F.boardT], [m, (y0 + y1) / 2, out * (d / 2 + bc)])
+        else board([F.boardT, h, L], [out * (w / 2 + bc), (y0 + y1) / 2, m])
+      }
+      const a0 = -len / 2, a1 = len / 2
+      const n = Math.max(1, Math.round(len / F.ocM))
+      for (let i = 0; i <= n; i++) {
+        const a = Math.min(a1 - F.studW / 2, Math.max(a0 + F.studW / 2, a0 + (len * i) / n))
+        if (skip && a > skip[0] - F.studW && a < skip[1] + F.studW) {
+          // Over the door: a short stud from the header to the top plate.
+          studAt(a, doorH + F.studW * 2, fh - F.studW)
+          continue
+        }
+        studAt(a, F.studW, fh - F.studW)
+      }
+      plateAt(a0, a1, fh - F.studW / 2)
+      if (skip) {
+        plateAt(a0, skip[0], F.studW / 2)
+        plateAt(skip[1], a1, F.studW / 2)
+        // A stud each side of the opening, and a flat header over it.
+        studAt(skip[0] - F.studW / 2, F.studW, fh - F.studW)
+        studAt(skip[1] + F.studW / 2, F.studW, fh - F.studW)
+        plateAt(skip[0], skip[1], doorH + F.studW, '2x4 header over the landing door')
+        boardAt(a0, skip[0], 0, fh)
+        boardAt(skip[1], a1, 0, fh)
+        boardAt(skip[0], skip[1], doorH, fh)
+      } else {
+        plateAt(a0, a1, F.studW / 2)
+        boardAt(a0, a1, 0, fh)
+      }
+    }
+    // Front and back run past the sides to close the corners.
+    const across = w + 2 * FURRED_T
+    face(true, 1, across, [-doorW / 2 - 1.5 * IN, doorW / 2 + 1.5 * IN])
+    face(true, -1, across)
+    face(false, -1, d)
+    face(false, 1, d)
+  }
+
   // ── The bottom landing: the pit and the car. ──
   if (o.bottom) {
     const pit = H.pitM
@@ -221,7 +313,16 @@ export function shaftParts(o: ShaftOpts): ShaftPart[] {
     box('walls', 'Pit wall, cast concrete', [w, pit, pw], [0, -pit / 2, d / 2 - pw / 2], C.concrete)
     box('walls', 'Pit wall, cast concrete', [pw, pit, d - 2 * pw], [-w / 2 + pw / 2, -pit / 2, 0], C.concrete)
     box('walls', 'Pit wall, cast concrete', [pw, pit, d - 2 * pw], [w / 2 - pw / 2, -pit / 2, 0], C.concrete)
-    box('walls', 'Pit slab, 12" concrete', [w, 0.3, d], [0, -pit - 0.15, 0], C.concrete)
+    // The pit slab is the shaft's footing: 18" thick, a foot past the walls.
+    const ft = 18 * IN, past = 12 * IN
+    const fw = w + 2 * past, fd = d + 2 * past
+    box('walls', 'Pit slab and mat footing, 18" concrete, 1\'-0" past the walls', [fw, ft, fd], [0, -pit - ft / 2, 0], C.concrete)
+    // #5 at 12" each way, a mat near the bottom and one near the top, 3" cover.
+    const cover = 3 * IN, oc = 12 * IN
+    for (const y of [-pit - ft + cover, -pit - cover]) {
+      along(-fd / 2 + cover, fd / 2 - cover, (z) => box('steel', '#5 footing bar @ 12" each way', [fw - 2 * cover, H.rebarD, H.rebarD], [0, y, z], C.rebar, { rebar: true }), oc)
+      along(-fw / 2 + cover, fw / 2 - cover, (x) => box('steel', '#5 footing bar @ 12" each way', [H.rebarD, H.rebarD, fd - 2 * cover], [x, y + H.rebarD, 0], C.rebar, { rebar: true }), oc)
+    }
     for (const s of [-1, 1]) box('steel', 'Car buffer', [0.2, 0.6, 0.2], [s * 0.5, -pit + 0.3, carZ], C.steel, { metal: true })
     box('steel', 'Counterweight buffer', [0.2, 0.6, 0.2], [0, -pit + 0.3, cwtZ], C.steel, { metal: true })
 

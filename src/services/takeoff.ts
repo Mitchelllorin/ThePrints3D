@@ -20,6 +20,7 @@
 import type { ParsedWall, TracedLine } from '../types'
 import { feetInches, schedule } from './typical'
 import { generateRoofPlanes, summarizeRoof } from './roofPlanes'
+import { isSteelDeckRoof, steelDeckQuantities } from './steelDeckRoof'
 import { pitchToRatio, joistProfile, ocToM } from '../data/traceLayers'
 import { roughOpening } from './roughOpening'
 import { solveStair, stairConcreteM3, stairShapeFromSubtype } from './stairs'
@@ -206,10 +207,23 @@ function roofTakeoff(
   const byType = bucket()
   let surfaceSqFt = 0
   let eaveFt = 0, ridgeFt = 0, hipFt = 0, valleyFt = 0
+  // A steel deck (Q-deck) roof has no plywood: its deck and joists are counted on their own.
+  let deckSqFt = 0, owsj = 0
+  const owsjDepthsIn = new Set<number>()
   for (const r of roofs) {
     const lenX = (Math.abs(r.x2 - r.x1) * mmPerPx) / MM_PER_M
     const lenZ = (Math.abs(r.y2 - r.y1) * mmPerPx) / MM_PER_M
     if (lenX <= 0 || lenZ <= 0) continue
+    if (isSteelDeckRoof(r.elementType)) {
+      const q = steelDeckQuantities(lenX, lenZ)
+      const sqft = q.deckM2 / SQM_PER_SQFT
+      deckSqFt += sqft
+      surfaceSqFt += sqft
+      byType.add(r.elementType || 'Q-deck', sqft)
+      owsj += q.joists
+      owsjDepthsIn.add(Math.round(q.joistDepthM / 0.0254))
+      continue
+    }
     const pitch = r.ridge?.pitch ?? pitchToRatio(r.size)
     const structure = generateRoofPlanes({ lenX, lenZ }, r.elementType || 'gable', pitch, overhangM)
     const q = summarizeRoof(structure)
@@ -226,7 +240,14 @@ function roofTakeoff(
   metrics.eaveFt = eaveFt
   metrics.ridgeFt = ridgeFt + hipFt
   const items = byType.items('sq ft') // sloped covering area by roof type
-  items.push({ key: '__sheets', label: 'Roof sheathing (4×8)', quantity: Math.ceil(surfaceSqFt / SHEET_SQFT), unit: 'sheets' })
+  const plySqFt = surfaceSqFt - deckSqFt
+  if (plySqFt > 0) items.push({ key: '__sheets', label: 'Roof sheathing (4×8)', quantity: Math.ceil(plySqFt / SHEET_SQFT), unit: 'sheets' })
+  if (deckSqFt > 0) {
+    items.push({ key: '__qdeck', label: 'Steel roof deck (Q-deck), 1-1/2" 22 ga', quantity: Math.ceil(deckSqFt), unit: 'sq ft' })
+    items.push({ key: '__owsj', label: `Open-web steel joists, ${[...owsjDepthsIn].sort((a, b) => a - b).map((d) => `${d}"`).join(', ')} deep`, quantity: owsj, unit: 'ea' })
+    items.push({ key: '__polyiso', label: 'Polyiso insulation, 2 layers of 2"', quantity: Math.ceil(deckSqFt * 2), unit: 'sq ft' })
+    items.push({ key: '__sbs', label: '2-ply SBS membrane (base and cap)', quantity: Math.ceil(deckSqFt / 100), unit: 'squares' })
+  }
   if (eaveFt > 0) items.push({ key: '__fascia', label: 'Fascia / eave', quantity: round1(eaveFt), unit: 'ft' })
   const capFt = ridgeFt + hipFt
   if (capFt > 0) items.push({ key: '__ridgecap', label: 'Ridge & hip cap', quantity: round1(capFt), unit: 'ft' })

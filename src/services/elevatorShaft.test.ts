@@ -46,7 +46,8 @@ describe('elevator shaft', () => {
   })
 
   it('keeps every part inside its footprint', () => {
-    for (const p of [...mid, ...bottom, ...top]) {
+    // The mat footing under the pit runs a foot past the walls, below the parkade floor.
+    for (const p of [...mid, ...bottom, ...top].filter((q) => !/footing/.test(q.label))) {
       expect(Math.abs(p.pos[0]) + p.size[0] / 2, p.label).toBeLessThanOrEqual(HOISTWAY_OUTSIDE_M.w / 2 + 0.11)
       expect(Math.abs(p.pos[2]) + p.size[2] / 2, p.label).toBeLessThanOrEqual(HOISTWAY_OUTSIDE_M.d / 2 + 0.11)
     }
