@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { concreteFlightProfile, defaultStairMaterial, solveStair, stairConcreteM3, stairMaterialOf, STAIR_LANDING_M, STAIR_WAIST_M } from './stairs'
+import { concreteFlightProfile, stairMaterialForFloor, solveStair, stairConcreteM3, stairMaterialOf, STAIR_LANDING_M, STAIR_WAIST_M } from './stairs'
 import { computeTakeoff } from './takeoff'
 
-// Mitchell, 15 Dec 2026: the low-rise stairwells "still have wood stairs ...
-// those stairs are always concrete".
+// Mitchell, 15 Dec 2026: exit stairs are concrete to the end of the parkade,
+// then whatever the rest of that floor is.
 const exit = solveStair({ totalRiseM: 2.946, shape: 'switchback', treadM: 0.28, widthM: 1.1176 })
 
 describe('concrete stairs', () => {
@@ -35,12 +35,23 @@ describe('concrete stairs', () => {
       expect(x).toBeGreaterThanOrEqual(0); expect(y).toBeGreaterThanOrEqual(0)
     }
   })
-  it('knows which stairs are concrete, the ones already built included', () => {
-    expect(stairMaterialOf({ id: 'described-stairs-a', label: 'Exit stair (west)' })).toBe('concrete')
-    expect(stairMaterialOf({ id: 'described-stairs-a', label: 'Stairs' })).toBe('wood')
-    expect(stairMaterialOf({ id: 'described-stairs-a', label: 'Exit stair (west)', stairMaterial: 'wood' })).toBe('wood')
-    expect(defaultStairMaterial('residential-multi')).toBe('concrete')
-    expect(defaultStairMaterial('residential-single')).toBe('wood')
+  it('follows the floor above grade and is concrete below it', () => {
+    const wall = (level: number, framingType: string, wallRole = 'exterior-bearing') => ({ level, framingType, wallRole })
+    const walls = [wall(0, 'steel-6'), wall(0, 'concrete', 'interior-bearing'), wall(0, 'concrete', 'interior-bearing'), wall(1, 'wood-2x8'), wall(2, 'concrete')]
+    expect([-1, 0, 1, 2, 3].map((lv) => stairMaterialForFloor(walls, lv))).toEqual(['concrete', 'steel', 'wood', 'concrete', 'wood'])
+  })
+  it('reads a stair saved without a material, and keeps one that was picked', () => {
+    expect(stairMaterialOf({ level: -1 })).toBe('concrete')
+    expect(stairMaterialOf({ level: 2 })).toBe('wood')
+    expect(stairMaterialOf({ level: 2, stairMaterial: 'concrete' })).toBe('concrete')
+  })
+  it('orders a steel stair as steel', () => {
+    const s = computeTakeoff({
+      scaleMmPerPx: 10, wallHeightM: 2.626, walls: [{ x1: 0, y1: 0, x2: 100, y2: 0, thickness: 14, source: 'user' } as never],
+      plumbing: [], electrical: [], hvac: [], floors: [], roof: [],
+      placedObjects: [{ type: 'stairs', subtype: 'Switchback', widthM: 2.28, stairMaterial: 'steel', stairWidthM: 1.1176, treadM: 0.28 }],
+    }).find((x) => x.title === 'Stairs')!
+    expect(s.items.map((i) => i.key)).toEqual(['__steelSteps', '__steelStringers', '__steelLandings', '__steelHandrail'])
   })
   it('orders concrete for them and no stringers', () => {
     const s = computeTakeoff({

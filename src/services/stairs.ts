@@ -47,20 +47,45 @@ export function stairShapeFromSubtype(subtype?: string): StairShape {
 }
 
 /** What a stair is built of. */
-export type StairMaterial = 'wood' | 'concrete'
+export type StairMaterial = 'wood' | 'steel' | 'concrete'
+
+export const STAIR_MATERIALS: ReadonlyArray<{ key: StairMaterial; label: string; short: string }> = [
+  { key: 'wood', label: 'Wood', short: 'Wood' },
+  { key: 'steel', label: 'Steel', short: 'Steel' },
+  { key: 'concrete', label: 'Concrete', short: 'Conc.' },
+]
 
 /**
- * An apartment's exit stairs are concrete (Mitchell, 15 Dec 2026: "those
- * stairs are always concrete"). A building described before a stair kept its
- * material has them by name; anything else with none set is wood.
+ * What a placed stair is built of. One saved before a stair kept its material
+ * is concrete below grade and wood above.
  */
-export function stairMaterialOf(o: { id?: string; label?: string; stairMaterial?: StairMaterial }): StairMaterial {
-  return o.stairMaterial ?? (o.id?.startsWith('described-') && /^Exit stair/.test(o.label ?? '') ? 'concrete' : 'wood')
+export function stairMaterialOf(o: { level?: number; stairMaterial?: StairMaterial }): StairMaterial {
+  return o.stairMaterial ?? ((o.level ?? 0) < 0 ? 'concrete' : 'wood')
 }
 
-/** What a stair being placed starts as: concrete in a multi-family building, wood in a house. */
-export function defaultStairMaterial(buildType: string): StairMaterial {
-  return buildType === 'residential-multi' ? 'concrete' : 'wood'
+/**
+ * What a floor's stairs are built of, until one is picked: concrete in the
+ * parkade, and above it whatever that floor is (Mitchell, 15 Dec 2026: "they're
+ * only concrete up until the end of the parkade, after that they're wood or
+ * steel or whatever everything else is"). Read off the floor's outside walls,
+ * so a cast podium has concrete stairs and a steel ground floor steel ones.
+ */
+export function stairMaterialForFloor(
+  walls: ReadonlyArray<{ framingType?: string; level?: number; wallRole?: string }>,
+  level: number,
+): StairMaterial {
+  if (level < 0) return 'concrete'
+  const here = walls.filter((w) => (w.level ?? 0) === level)
+  const outside = here.filter((w) => w.wallRole === 'exterior-bearing')
+  const n = { wood: 0, steel: 0, concrete: 0 }
+  for (const w of outside.length ? outside : here) {
+    const ft = w.framingType ?? 'wood-2x4'
+    if (ft.startsWith('steel-')) n.steel++
+    else if (ft === 'concrete') n.concrete++
+    else n.wood++
+  }
+  if (n.concrete > n.wood && n.concrete > n.steel) return 'concrete'
+  return n.steel > n.wood ? 'steel' : 'wood'
 }
 
 /** The slab under a concrete flight, square to the slope: 6". */

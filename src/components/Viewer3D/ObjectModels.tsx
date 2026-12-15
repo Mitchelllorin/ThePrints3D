@@ -65,6 +65,8 @@ function Box({ args, pos = [0, 0, 0], color, rough = 0.7, metal = 0.05 }: PartPr
 }
 
 const STAIR_CONCRETE = '#a9aaa6'
+/** Painted steel stair: pan treads and channel stringers. */
+const STAIR_STEEL = '#7f868c'
 
 /** A cast flight: the stepped side (services/stairs) run across its width. */
 function ConcreteFlight({ profile, width, pos, yaw }: { profile: Array<[number, number]>; width: number; pos: [number, number, number]; yaw: number }) {
@@ -356,6 +358,31 @@ export default function ObjectModel({ type, w, h, d, color, subtype, stair, elev
         for (let i = 0; i < Math.max(0, sol.riserCount - 1); i++) {
           steps.push({ x: 0, y: floor + (i + 1) * riser, z: z0 + (i + 0.5) * tread, tw: sw, td: tread * 0.95, c: i % 2 ? light : body })
         }
+      }
+      if (stair?.material === 'steel') {
+        // STEEL: pan treads between a channel stringer each side of a flight.
+        const flights = [steps.slice(0, shape === 'straight' ? steps.length : treads1), shape === 'straight' ? [] : steps.slice(treads1)]
+        return (
+          <>
+            {[...steps, ...landings].map((s, i) => <Box key={i} args={[s.tw, TT, s.td]} pos={[s.x, s.y, s.z]} color={STAIR_STEEL} rough={0.6} metal={0.3} />)}
+            {flights.filter((f) => f.length > 1).flatMap((f, k) => {
+              const a = f[0], b = f[f.length - 1]
+              const alongX = Math.abs(b.x - a.x) > Math.abs(b.z - a.z)
+              const run = alongX ? b.x - a.x : b.z - a.z, rise = b.y - a.y
+              // A tread longer than first to last, so it reaches the floor and the landing.
+              const len = Math.hypot(run, rise) * (f.length / (f.length - 1))
+              const off = (alongX ? a.td : a.tw) / 2 - 0.02
+              return [-off, off].map((o) => (
+                <mesh key={`s${k}${o}`} castShadow receiveShadow
+                  position={[(a.x + b.x) / 2 + (alongX ? 0 : o), (a.y + b.y) / 2, (a.z + b.z) / 2 + (alongX ? o : 0)]}
+                  rotation={alongX ? [0, 0, Math.atan2(rise, run)] : [-Math.atan2(rise, run), 0, 0]}>
+                  <boxGeometry args={alongX ? [len, 0.254, 0.04] : [0.04, 0.254, len]} />
+                  <meshStandardMaterial color={shade(STAIR_STEEL, -0.12)} roughness={0.6} metalness={0.3} />
+                </mesh>
+              ))
+            })}
+          </>
+        )
       }
       return (
         <>

@@ -38,7 +38,7 @@ describe('the core and the exit stairs', () => {
       }
     })
 
-    it(`casts both stair shafts in concrete on every level (${name})`, () => {
+    it(`walls both stair shafts on every level (${name})`, () => {
       for (let lv = -p.belowGrade; lv < p.levels; lv++) {
         const cores = p.walls.filter((w) => w.level === lv && w.kind === 'stair-core')
         // Each shaft: its two long walls either side of the corridor's line and the wall with the door in it.
@@ -47,7 +47,8 @@ describe('the core and the exit stairs', () => {
         }
         expect(cores.filter((w) => w.y1 === w.y2 && Math.abs(w.y1 - corridorY) < 6 * FT), `level ${lv}`).toHaveLength(4)
       }
-      expect(p.walls.some((w) => w.kind === 'stair-core' && w.steel)).toBe(false)
+      // Framed in steel only on a steel ground floor.
+      expect(p.walls.filter((w) => w.kind === 'stair-core').every((w) => !!w.steel === (w.level === 0 && p.ground === 'steel'))).toBe(true)
     })
 
     it(`keeps every gate and door clear of the stair shafts (${name})`, () => {
