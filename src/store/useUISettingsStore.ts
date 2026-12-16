@@ -194,7 +194,7 @@ export interface UISettings {
  */
 export type NameplateTier = 0 | 1 | 2 | 3
 
-const SETTINGS_REV = 7
+const SETTINGS_REV = 8
 
 export const DEFAULT_UI_SETTINGS: UISettings = {
   // Menus/panels/toolbars default to ALMOST transparent so the workspace stays
@@ -242,7 +242,8 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   claddingVisible: false,
   trimVisible: true,
   flashingVisible: true,
-  memberColours: false,   // opt-in: not everybody wants a painted frame
+  // On by default (Mitchell, 15 Dec 2026: "Can we default the 🖼 to color coded").
+  memberColours: true,
   topPlatesHidden: false,
   nameplateTier: 0,
   presetMode: 'practice',
@@ -341,6 +342,13 @@ function load(): UISettings {
          of Settings, and that choice sticks from here. */
       if ((saved.settingsRev ?? 0) < 7) {
         stored.nameplateTier = 0
+      }
+      /* rev 8: colour by member ON for every install (Mitchell, 15 Dec 2026:
+         "Can we default the 🖼 to color coded"). It was opt-in, so every
+         stored copy carries `false`; this turns it on once, and turning it
+         off from Studs or Layers sticks from here. */
+      if ((saved.settingsRev ?? 0) < 8) {
+        stored.memberColours = true
       }
       if ((saved.settingsRev ?? 0) < SETTINGS_REV) {
         stored.settingsRev = SETTINGS_REV
