@@ -16,8 +16,10 @@
  *   - The KITCHEN as a straight run on a party wall (back to back with the
  *     neighbour's bath, so the wet wall is shared): fridge, a counter with the
  *     sink, the dishwasher beside the sink, the range, a short counter past
- *     it; two wall cabinets over the sink counter and the dishwasher, a hood
- *     over the range.
+ *     it; wall cabinets over the counters and the dishwasher, a hood over the
+ *     range. Base cabinets, countertop and uppers all stop on one line at a
+ *     short framed stub wall off the party wall, about 2', which separates
+ *     the kitchen from the living room.
  *   - The BATH as an 8 x 8 with a 60 x 30 alcove tub across the corridor end,
  *     the toilet on the party wall (15" to its centre from anything beside it,
  *     21" clear in front), the vanity on the partition clear of the door.
@@ -132,6 +134,12 @@ export const FIT = {
   range: { w: 30 * IN, d: 26 * IN, h: 36 * IN },
   hood: { w: 30 * IN, d: 18 * IN },
   upper: { d: 12 * IN, h: 30 * IN },
+  /** The short counter past the range, at the end of the run. */
+  endCounterW: 15 * IN,
+  /** How far the kitchen's stub wall runs past the countertop's front edge. */
+  stubPastCounter: 1 * IN,
+  /** The least clear space left between the stub wall and a bedroom wall past it. */
+  stubMinNiche: 18 * IN,
   tub: { w: 60 * IN, d: 30 * IN },
   toilet: { w: 16 * IN, d: 28 * IN },
   vanity: { w: 30 * IN, d: 21 * IN },
@@ -188,8 +196,26 @@ export function suiteFitOut(f: SuiteFrame): SuiteFitOut {
     fx('upper-cabinet', 'upper cabinet', back + FIT.upper.d / 2, dwV, FIT.dishwasher.w, FIT.upper.d, 'u+', FIT.upper.h)
     const rangeV = put('stove', 'range', FIT.range.w, FIT.range.d, FIT.range.h)
     fx('range-hood', 'range hood', back + FIT.hood.d / 2, rangeV, FIT.hood.w, FIT.hood.d, 'u+')
-    put('kitchen-counter', 'counter', 15 * IN, FIT.counter.d, FIT.counter.h)
+    const endV = put('kitchen-counter', 'counter', FIT.endCounterW, FIT.counter.d, FIT.counter.h)
+    // The uppers run to the same line as the counter, so the whole kitchen
+    // stops on one line at the stub wall (Mitchell, 15 Dec 2026).
+    fx('upper-cabinet', 'upper cabinet', back + FIT.upper.d / 2, endV, FIT.endCounterW, FIT.upper.d, 'u+', FIT.upper.h)
     kitchenEndV = v
+  }
+
+  // ── The kitchen's stub wall: where the counter and cabinets end, a short
+  // framed and drywalled wall comes off the party wall and separates the
+  // kitchen from the living room (Mitchell, 15 Dec 2026: "usually a framed and
+  // drywalled ... 2 ft wall that comes out from the party wall"). It runs out
+  // past the counter's front, so the countertop dies into it. In a one-bed the
+  // bedroom wall is a couple of feet past it, which leaves a niche between the
+  // two; it is left out only where that niche would be too tight to finish. ──
+  {
+    const stubV = kitchenEndV - offPart           // its kitchen face on the counter's end
+    const clearOf = f.bedWMm > 0 ? f.shellHalfMm + f.bedDMm : f.shellHalfMm
+    if (stubV - clearOf - 2 * offPart >= FIT.stubMinNiche) {
+      walls.push({ u1: 0, v1: stubV, u2: OFF_RATED + FIT.counter.d + FIT.stubPastCounter, v2: stubV })
+    }
   }
 
   // ── The bath, an 8 x 8 against the corridor wall on the far party wall. ──
