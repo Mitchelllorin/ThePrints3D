@@ -96,14 +96,14 @@ const GROUPS: Group[] = [
     ],
   },
   // THE ELEVATOR, pulled apart: the grouted block shaft and its pit, the steel
-  // (rebar, lintel and sill angles, rail brackets, rails), the furring and
-  // drywall on the block above the parkade, the car and doors.
+  // (rebar, lintel and sill angles, rail brackets, rails), the wall framed round
+  // the block above the parkade and its drywall, the car and doors.
   {
     title: 'Elevator',
     rows: [
       { kind: 'flag', key: 'elevatorWallsVisible', label: 'Shaft walls & pit', color: '#a8a39a' },
       { kind: 'flag', key: 'elevatorSteelVisible', label: 'Shaft steel & rebar', color: '#b45309' },
-      { kind: 'flag', key: 'elevatorFurringVisible', label: 'Shaft furring & drywall', color: '#c9a56c' },
+      { kind: 'flag', key: 'elevatorFurringVisible', label: 'Shaft framed wall & drywall', color: '#c9a56c' },
       { kind: 'flag', key: 'elevatorCarVisible', label: 'Car & doors', color: '#94a3b8' },
     ],
   },

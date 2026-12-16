@@ -53,7 +53,7 @@ import type { PlanOpening, PlanRoom } from './housePlan'
 import { MAX_BELOW_GRADE } from '../levels'
 import { footprintOutline, insetOutline, type FootprintBox, type Rect } from '../footprint'
 import { suiteFitOut, offPartitionMm, patioOf, FIT, type Facing } from './suiteFitOut'
-import { HOISTWAY_OUTSIDE_M, FURRED_T } from '../elevatorShaft'
+import { HOISTWAY_OUTSIDE_M, FRAMED_T } from '../elevatorShaft'
 import { solveStair } from '../stairs'
 
 const FT = 304.8
@@ -104,7 +104,7 @@ export interface ApartmentProgram {
    * of the front row, the shaft at the outside wall and a lobby in front of
    * it. centre: in the middle of the building both ways the corridor allows,
    * its door straight onto the corridor, the parkade ramp running round
-   * behind it; the core bay is 15 ft to take the shaft and the way into the
+   * behind it; the core bay is 16 ft to take the shaft, its framed wall and the way into the
    * electrical room beside it. Left out, front. Wings round a core keep their
    * own elevator in the core.
    */
@@ -280,10 +280,11 @@ const CORRIDOR = 6 * FT
 /** End bays: an exit stair (two 44" flights and a landing) fits in 12 x 22. */
 const BAY = 12 * FT
 /**
- * The core bay with the elevator in the centre: the furred shaft (about 10'-4"
- * across) and a 3 ft way past it to the electrical room behind.
+ * The core bay with the elevator in the centre: the shaft with its framed wall
+ * round it (about 12'-1" across) and a 3 ft way past it to the electrical room
+ * behind.
  */
-const CENTRE_CORE_W = 15 * FT
+const CENTRE_CORE_W = 16 * FT
 const STAIR_D = 22 * FT
 const STAIR_W = 44 * IN
 const STAIR_RUN = 10 * FT
@@ -471,14 +472,14 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
   // The core in the middle of the front row, and the shaft at its outside end.
   const coreX1 = END_BAY + nL * SUITE_W, coreX2 = coreX1 + coreW, coreCx = (coreX1 + coreX2) / 2
   const hoistD = HOISTWAY_OUTSIDE_M.d * 1000, hoistW = HOISTWAY_OUTSIDE_M.w * 1000
-  const furr = FURRED_T * 1000
+  const furr = FRAMED_T * 1000
   // Front: the shaft at the outside wall, its door to the lobby in front of it.
   // Centre: against the west side of the core, its boarded face on the
   // corridor wall's line, the door straight onto the corridor.
   const lift = centre
     ? { x: coreX1 + EXT_OFF + furr + hoistW / 2, y: SUITE_D - furr - hoistD / 2, face: { x: coreX1 + EXT_OFF + furr + hoistW / 2, y: SUITE_D + CORRIDOR / 2 } }
-    : { x: coreCx, y: s + hoistD / 2 + 6 * IN, face: { x: coreCx, y: SUITE_D } }
-  /** The shaft's furred faces, west and east, in the centre core. */
+    : { x: coreCx, y: s + furr + hoistD / 2 + 6 * IN, face: { x: coreCx, y: SUITE_D } }
+  /** The boarded faces of the wall framed round the shaft, west and east, in the centre core. */
   const liftW = lift.x - hoistW / 2 - furr, liftE = lift.x + hoistW / 2 + furr
   const elevator = (level: number, label: string): PlanOpening =>
     ({ type: 'elevator', subtype: '', label, x: lift.x, y: lift.y, along: 'x', widthMm: 7 * FT, heightMm: 0, level, faceTo: lift.face })
@@ -748,7 +749,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       // Down a level: the ramp runs past the elevator shaft in the middle,
       // behind it when the shaft is in the centre.
       const run = Math.min(RAMP.run, W - 2 * BAY - 2 * FT)
-      const ry = centre ? SUITE_D + 2 * FT + RAMP.w / 2 : s + hoistD + RAMP.w / 2 + 2 * FT
+      const ry = centre ? SUITE_D + 2 * FT + RAMP.w / 2 : lift.y + hoistD / 2 + RAMP.w / 2 + 2 * FT
       openings.push({ type: 'ramp', subtype: '', label: `Parkade ramp (P${k - 1} to P${k})`, x: coreCx, y: ry, along: 'x', widthMm: RAMP.w, heightMm: 0, level: lv, runMm: run, faceTo: { x: coreCx - run / 2 - 1000, y: ry } })
     }
   }

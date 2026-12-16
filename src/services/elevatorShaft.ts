@@ -33,12 +33,19 @@
  *   - FOOTING: the pit slab is the shaft's mat footing, 18" of concrete a foot
  *     past the walls all round, #5 bars both ways top and bottom. The block
  *     goes up off it from the lowest parkade level to the roof.
- *   - FURRING (Mitchell, 15 Dec 2026: "there's usually a cinder block wall
- *     that goes all the way up right from the parkade on concrete rebar and
- *     then they furred out with framing and then board it and you never
- *     noticed it"): above the parkade, 2x4 studs at 16" o.c. stand against
- *     every face of the block, with a layer of 5/8" Type X drywall on them,
- *     framed round the landing door. In the parkade the block is left bare.
+ *   - THE FRAMED WALL ROUND IT (Mitchell, 16 Dec 2026: "they frame around it
+ *     all the way up the wall is like 2 ft wide from the outside finished
+ *     board to inside"). Wood shrinks and block does not, so the wood floors
+ *     are kept off the block: a 2x6 bearing wall at 16" o.c. is framed round
+ *     every face of the shaft, a storey at a time, 1" off the block, and the
+ *     floors bear on it (WoodWorks, "Shaft Wall Solutions for Wood-Frame
+ *     Buildings": masonry shaft wall isolated from the wood floor framing by
+ *     a wood bearing wall). Mineral wool fills the stud bays and one layer of
+ *     5/8" Type X boards the outside. The block itself is the rated hoistway
+ *     (BCBC 3.5.3.1: the same rating as the floors, 1 h in a wood mid-rise).
+ *     From the boarded face to the inside of the shaft: 7-5/8" block, 1" gap,
+ *     5-1/2" stud, 5/8" board, 14-3/4" in all. In the parkade the block is
+ *     bare.
  *
  * Each storey's elevator object draws its own piece of shaft; the bottom one
  * adds the pit and the car, the top one the overhead, the cap, the machine and
@@ -69,16 +76,21 @@ export const HOISTWAY = {
   carInH: 8 * FT,
 } as const
 
-/** The furring on the block: a 2x4 on edge and a layer of 5/8" Type X. */
-export const FURRING = {
-  studD: 3.5 * IN,
+/**
+ * The wood bearing wall framed round the block above the parkade: 2x6 at
+ * 16" o.c., 1" off the block, mineral wool in the bays, one layer of 5/8"
+ * Type X on the outside.
+ */
+export const SHAFT_FRAMING = {
+  gap: 1 * IN,
+  studD: 5.5 * IN,
   studW: 1.5 * IN,
   ocM: 16 * IN,
   boardT: 0.625 * IN,
 } as const
 
-/** How far the finished (boarded) face stands off the block. */
-export const FURRED_T = FURRING.studD + FURRING.boardT
+/** How far the finished (boarded) face stands off the outside of the block. */
+export const FRAMED_T = SHAFT_FRAMING.gap + SHAFT_FRAMING.studD + SHAFT_FRAMING.boardT
 
 /** The shaft's outside size: what the planner sets the elevator's footprint to. */
 export const HOISTWAY_OUTSIDE_M = {
@@ -102,7 +114,7 @@ export interface ShaftPart {
   metal?: boolean
   /** Many thin bars: drawn instanced. */
   rebar?: boolean
-  /** A furring stud or plate: drawn instanced, like the bars. */
+  /** A stud, plate or header of the framed wall: drawn instanced, like the bars. */
   stud?: boolean
 }
 
@@ -121,6 +133,7 @@ const C = {
   machine: '#1f2937',
   stud: '#c9a56c',
   board: '#eceae6',
+  wool: '#c9b98f',
 }
 
 export interface ShaftOpts {
@@ -133,7 +146,7 @@ export interface ShaftOpts {
   bottom: boolean
   /** The highest landing: gets the overhead, the cap and the machine. */
   top: boolean
-  /** Furred out and boarded on the outside (a storey of suites, not the parkade). */
+  /** Framed round and boarded (a storey of suites, not the parkade). */
   furred?: boolean
 }
 
@@ -240,69 +253,75 @@ export function shaftParts(o: ShaftOpts): ShaftPart[] {
     box('car', 'Hoistway door panel, 90 min rated', [doorW / 2 - 0.01, doorH, 0.03], [s * doorW / 4, doorH / 2, d / 2 - t + 0.02], C.door, { metal: true })
   }
 
-  // ── Furred out and boarded: 2x4 at 16" against each face, 5/8" Type X on them. ──
+  // ── The framed wall round it: 2x6 at 16", 1" off the block, batts, 5/8" Type X. ──
   if (o.furred) {
-    const F = FURRING
+    const F = SHAFT_FRAMING
     const fh = o.storeyM
     const stud = (label: string, size: [number, number, number], pos: [number, number, number]) =>
       box('furring', label, size, pos, C.stud, { stud: true })
-    const board = (size: [number, number, number], pos: [number, number, number]) =>
-      box('furring', 'Drywall, 5/8" Type X, on the furring', size, pos, C.board)
-    const sLabel = '2x4 furring stud @ 16" o.c.'
-    const pLabel = '2x4 furring plate'
-    const sc = F.studD / 2, bc = F.studD + F.boardT / 2
-    // One face: along x (front and back) or along z (the sides). `out` is the
-    // way off the block; `skip` is the door opening, if any, in local x.
-    const face = (alongX: boolean, out: number, len: number, skip?: [number, number]) => {
-      const studAt = (a: number, y0: number, y1: number) => {
-        const h = y1 - y0
-        if (alongX) stud(sLabel, [F.studW, h, F.studD], [a, (y0 + y1) / 2, out * (d / 2 + sc)])
-        else stud(sLabel, [F.studD, h, F.studW], [out * (w / 2 + sc), (y0 + y1) / 2, a])
+    const sLabel = '2x6 bearing wall stud @ 16" o.c., 1" off the block'
+    const pLabel = '2x6 plate'
+    const tLabel = '2x6 double top plate: the floor bears here, not on the block'
+    const hdrH = 9.25 * IN
+    // One face: along x (front and back) or along z (the sides). `half` is
+    // the block's half size that way, `out` the way off it, `len` the stud
+    // wall's length and `boardLen` the board's; `skip` is the door opening.
+    const face = (alongX: boolean, out: number, len: number, boardLen: number, skip?: [number, number]) => {
+      const half = alongX ? d / 2 : w / 2
+      const sc = half + F.gap + F.studD / 2
+      const bc = half + F.gap + F.studD + F.boardT / 2
+      const put = (label: string, along: number, up: number, a: number, y: number, color: string, isStud: boolean, depth = F.studD, off = sc) => {
+        if (along <= 0.005 || up <= 0.005) return
+        const size: [number, number, number] = alongX ? [along, up, depth] : [depth, up, along]
+        const pos: [number, number, number] = alongX ? [a, y, out * off] : [out * off, y, a]
+        if (isStud) stud(label, size, pos)
+        else box('furring', label, size, pos, color)
       }
-      const plateAt = (a0: number, a1: number, y: number, label = pLabel) => {
-        const L = a1 - a0, m = (a0 + a1) / 2
-        if (alongX) stud(label, [L, F.studW, F.studD], [m, y, out * (d / 2 + sc)])
-        else stud(label, [F.studD, F.studW, L], [out * (w / 2 + sc), y, m])
-      }
-      const boardAt = (a0: number, a1: number, y0: number, y1: number) => {
-        const L = a1 - a0, m = (a0 + a1) / 2, h = y1 - y0
-        if (L <= 0.01 || h <= 0.01) return
-        if (alongX) board([L, h, F.boardT], [m, (y0 + y1) / 2, out * (d / 2 + bc)])
-        else board([F.boardT, h, L], [out * (w / 2 + bc), (y0 + y1) / 2, m])
-      }
+      const studAt = (a: number, y0: number, y1: number) => put(sLabel, F.studW, y1 - y0, a, (y0 + y1) / 2, C.stud, true)
+      const plateAt = (a0: number, a1: number, y: number, label = pLabel) => put(label, a1 - a0, F.studW, (a0 + a1) / 2, y, C.stud, true)
+      const batt = (a0: number, a1: number, y0: number, y1: number) =>
+        put('Mineral wool batts, 5-1/2", in the stud bays', a1 - a0, y1 - y0, (a0 + a1) / 2, (y0 + y1) / 2, C.wool, false, F.studD * 0.96)
+      const boardAt = (a0: number, a1: number, y0: number, y1: number) =>
+        put('Drywall, 5/8" Type X, on the framed wall', a1 - a0, y1 - y0, (a0 + a1) / 2, (y0 + y1) / 2, C.board, false, F.boardT, bc)
       const a0 = -len / 2, a1 = len / 2
+      const b0 = -boardLen / 2, b1 = boardLen / 2
+      const top = fh - 2 * F.studW
       const n = Math.max(1, Math.round(len / F.ocM))
       for (let i = 0; i <= n; i++) {
         const a = Math.min(a1 - F.studW / 2, Math.max(a0 + F.studW / 2, a0 + (len * i) / n))
         if (skip && a > skip[0] - F.studW && a < skip[1] + F.studW) {
-          // Over the door: a short stud from the header to the top plate.
-          studAt(a, doorH + F.studW * 2, fh - F.studW)
+          // Over the door: a cripple from the header to the top plate.
+          studAt(a, doorH + F.studW + hdrH, top)
           continue
         }
-        studAt(a, F.studW, fh - F.studW)
+        studAt(a, F.studW, top)
       }
-      plateAt(a0, a1, fh - F.studW / 2)
+      plateAt(a0, a1, fh - 1.5 * F.studW, tLabel)
+      plateAt(a0, a1, fh - 0.5 * F.studW, tLabel)
       if (skip) {
         plateAt(a0, skip[0], F.studW / 2)
         plateAt(skip[1], a1, F.studW / 2)
-        // A stud each side of the opening, and a flat header over it.
-        studAt(skip[0] - F.studW / 2, F.studW, fh - F.studW)
-        studAt(skip[1] + F.studW / 2, F.studW, fh - F.studW)
-        plateAt(skip[0], skip[1], doorH + F.studW, '2x4 header over the landing door')
-        boardAt(a0, skip[0], 0, fh)
-        boardAt(skip[1], a1, 0, fh)
+        // King and jack each side of the opening, a built-up header over it.
+        for (const k of [skip[0] - F.studW / 2, skip[0] - 1.5 * F.studW, skip[1] + F.studW / 2, skip[1] + 1.5 * F.studW]) studAt(k, F.studW, top)
+        put('2-ply 2x10 header over the landing door', skip[1] - skip[0] + 2 * F.studW, hdrH, (skip[0] + skip[1]) / 2, doorH + F.studW + hdrH / 2, C.stud, true)
+        batt(a0, skip[0] - 2 * F.studW, F.studW, top)
+        batt(skip[1] + 2 * F.studW, a1, F.studW, top)
+        batt(skip[0], skip[1], doorH + F.studW + hdrH, top)
+        boardAt(b0, skip[0], 0, fh)
+        boardAt(skip[1], b1, 0, fh)
         boardAt(skip[0], skip[1], doorH, fh)
       } else {
         plateAt(a0, a1, F.studW / 2)
-        boardAt(a0, a1, 0, fh)
+        batt(a0, a1, F.studW, top)
+        boardAt(b0, b1, 0, fh)
       }
     }
     // Front and back run past the sides to close the corners.
-    const across = w + 2 * FURRED_T
-    face(true, 1, across, [-doorW / 2 - 1.5 * IN, doorW / 2 + 1.5 * IN])
-    face(true, -1, across)
-    face(false, -1, d)
-    face(false, 1, d)
+    const studOut = F.gap + F.studD
+    face(true, 1, w + 2 * studOut, w + 2 * FRAMED_T, [-doorW / 2 - 1.5 * IN, doorW / 2 + 1.5 * IN])
+    face(true, -1, w + 2 * studOut, w + 2 * FRAMED_T)
+    face(false, -1, d + 2 * F.gap, d + 2 * studOut)
+    face(false, 1, d + 2 * F.gap, d + 2 * studOut)
   }
 
   // ── The bottom landing: the pit and the car. ──

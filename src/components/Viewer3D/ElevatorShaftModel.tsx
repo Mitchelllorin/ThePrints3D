@@ -1,6 +1,6 @@
 /**
  * One landing's piece of an elevator shaft (services/elevatorShaft): the block
- * walls and bond beam, the furring and drywall on them above the parkade, the bars in the cells, the steel angles and rails, the
+ * walls and bond beam, the framed wall and drywall round them above the parkade, the bars in the cells, the steel angles and rails, the
  * landing door, and at the ends of the stack the pit and car or the cap and
  * machine. Each part carries its own label so a tap names it.
  *
@@ -23,7 +23,7 @@ export default function ElevatorShaftModel({ w, d, floorY, storeyM, bottom, top,
   storeyM: number
   bottom: boolean
   top: boolean
-  /** A storey of suites: the block is furred out and boarded. */
+  /** A storey of suites: a wood wall is framed round the block and boarded. */
   furred?: boolean
   show: ElevatorShow
 }) {
@@ -76,7 +76,7 @@ export default function ElevatorShaftModel({ w, d, floorY, storeyM, bottom, top,
         </instancedMesh>
       )}
       {studs.length > 0 && (
-        <instancedMesh key={`s${studs.length}`} ref={studRef} args={[BOX, undefined, studs.length]} frustumCulled={false} userData={{ info: '2x4 furring on the block, 16" o.c.' }}>
+        <instancedMesh key={`s${studs.length}`} ref={studRef} args={[BOX, undefined, studs.length]} frustumCulled={false} userData={{ info: '2x6 bearing wall round the shaft, 16" o.c., 1" off the block' }}>
           <meshStandardMaterial color={studs[0].color} roughness={0.85} metalness={0} />
         </instancedMesh>
       )}

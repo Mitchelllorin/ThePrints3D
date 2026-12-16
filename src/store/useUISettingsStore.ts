@@ -55,7 +55,7 @@ export interface UISettings {
   elevatorWallsVisible: boolean
   elevatorSteelVisible: boolean
   elevatorCarVisible: boolean
-  /** The 2x4 furring and drywall on the shaft's block, above the parkade. */
+  /** The 2x6 wall framed round the shaft's block and its drywall, above the parkade. */
   elevatorFurringVisible: boolean
   drywallOrientation: 'vertical' | 'horizontal'
   /** Which interior board product goes on the studs. */

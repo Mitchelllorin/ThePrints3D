@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { planApartment } from './apartmentPlan'
-import { HOISTWAY_OUTSIDE_M, FURRED_T, shaftParts } from '../elevatorShaft'
+import { HOISTWAY_OUTSIDE_M, FRAMED_T, SHAFT_FRAMING, shaftParts } from '../elevatorShaft'
 import { parseDescription } from './parseDescription'
 import { answerQuestion, questionFor, summarize } from './describePlan'
 
@@ -12,7 +12,7 @@ describe('the elevator in the centre of a straight building', () => {
   const front = planApartment({ ...base, parkadeLevels: 2 })
   const centre = planApartment({ ...base, parkadeLevels: 2, elevatorAt: 'centre' })
   const lifts = centre.openings.filter((o) => o.type === 'elevator')
-  const hw = HOISTWAY_OUTSIDE_M.w * 1000, hd = HOISTWAY_OUTSIDE_M.d * 1000, furr = FURRED_T * 1000
+  const hw = HOISTWAY_OUTSIDE_M.w * 1000, hd = HOISTWAY_OUTSIDE_M.d * 1000, furr = FRAMED_T * 1000
 
   it('runs one stack from the bottom of the parkade to the top floor', () => {
     expect(lifts.map((l) => l.level).sort((a, b) => a - b)).toEqual(
@@ -30,8 +30,8 @@ describe('the elevator in the centre of a straight building', () => {
     expect(Math.abs(c.y - centre.depthMm / 2)).toBeLessThan(Math.abs(f.y - front.depthMm / 2))
     expect(c.y + hd / 2 + furr).toBeCloseTo(28 * FT, 3)
     expect(c.faceTo!.y).toBeGreaterThan(c.y)
-    // The core is 3 ft wider, so the building is too.
-    expect(centre.widthMm - front.widthMm).toBeCloseTo(3 * FT, 3)
+    // The core is 4 ft wider, so the building is too.
+    expect(centre.widthMm - front.widthMm).toBeCloseTo(4 * FT, 3)
   })
 
   it('stops the front corridor wall at the shaft and puts the electrical room behind it', () => {
@@ -75,7 +75,7 @@ describe('the elevator in the centre of a straight building', () => {
   })
 })
 
-describe('the shaft, block from the parkade up, furred and boarded above it', () => {
+describe('the shaft, block from the parkade up, a wood wall framed round it above', () => {
   const o = { w: HOISTWAY_OUTSIDE_M.w, d: HOISTWAY_OUTSIDE_M.d, storeyM: 2.95 }
   it('stands on an 18" mat footing with bars both ways, top and bottom', () => {
     const parts = shaftParts({ ...o, bottom: true, top: false })
@@ -84,7 +84,7 @@ describe('the shaft, block from the parkade up, furred and boarded above it', ()
     expect(footing.size[0]).toBeGreaterThan(o.w)
     expect(parts.filter((p) => /footing bar/.test(p.label)).length).toBeGreaterThan(20)
   })
-  it('is bare block in the parkade and furred on a suite floor, round the landing door', () => {
+  it('is bare block in the parkade and framed round on a suite floor, round the landing door', () => {
     expect(shaftParts({ ...o, bottom: false, top: false }).some((p) => p.layer === 'furring')).toBe(false)
     const parts = shaftParts({ ...o, bottom: false, top: false, furred: true })
     const studs = parts.filter((p) => p.stud && /stud/.test(p.label))
@@ -99,10 +99,38 @@ describe('the shaft, block from the parkade up, furred and boarded above it', ()
       const inDoor = Math.abs(p.pos[0]) + p.size[0] / 2 < doorHalf
       if (inDoor) expect(p.pos[1] - p.size[1] / 2).toBeGreaterThan(7 * 12 * 0.0254 - 0.01)
     }
-    // All of it within the furred depth of the block.
+    // All of it within the framed wall's depth of the block.
     for (const p of parts.filter((q) => q.layer === 'furring')) {
-      expect(Math.abs(p.pos[0]) + p.size[0] / 2).toBeLessThanOrEqual(o.w / 2 + FURRED_T + 1e-6)
-      expect(Math.abs(p.pos[2]) + p.size[2] / 2).toBeLessThanOrEqual(o.d / 2 + FURRED_T + 1e-6)
+      expect(Math.abs(p.pos[0]) + p.size[0] / 2).toBeLessThanOrEqual(o.w / 2 + FRAMED_T + 1e-6)
+      expect(Math.abs(p.pos[2]) + p.size[2] / 2).toBeLessThanOrEqual(o.d / 2 + FRAMED_T + 1e-6)
     }
+  })
+})
+
+describe('the wall framed round the shaft (Mitchell, 16 Dec 2026)', () => {
+  const IN = 0.0254
+  const o = { w: HOISTWAY_OUTSIDE_M.w, d: HOISTWAY_OUTSIDE_M.d, storeyM: 2.95, bottom: false, top: false, furred: true }
+  const framed = shaftParts(o).filter((p) => p.layer === 'furring')
+
+  it('is 7-5/8" block, a 1" gap, a 2x6 and 5/8" board: 14-3/4" from the boarded face to the inside', () => {
+    expect(SHAFT_FRAMING.studD).toBeCloseTo(5.5 * IN, 9)
+    expect((FRAMED_T + 7.625 * IN) / IN).toBeCloseTo(14.75, 6)
+  })
+
+  it('stands off the block: nothing framed touches it, so the floors bear on the wood wall', () => {
+    for (const p of framed) {
+      const offX = Math.abs(p.pos[0]) - p.size[0] / 2 - o.w / 2
+      const offZ = Math.abs(p.pos[2]) - p.size[2] / 2 - o.d / 2
+      expect(Math.max(offX, offZ)).toBeGreaterThanOrEqual(SHAFT_FRAMING.gap - 1e-6)
+    }
+    expect(framed.filter((p) => /double top plate/.test(p.label)).length).toBe(8)
+    expect(framed.some((p) => /Mineral wool/.test(p.label))).toBe(true)
+    expect(framed.some((p) => /header/.test(p.label))).toBe(true)
+  })
+
+  it('in a front building, clears the outside wall behind the shaft', () => {
+    const f = planApartment(base).openings.find((q) => q.type === 'elevator')!
+    const back = f.y - (HOISTWAY_OUTSIDE_M.d * 1000) / 2 - FRAMED_T * 1000
+    expect(back).toBeGreaterThanOrEqual(SHELL / 2 + 6 * 25.4 - 1e-6)
   })
 })

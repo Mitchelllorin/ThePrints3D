@@ -176,7 +176,7 @@ export default function PlacedObjectsLayer() {
     walls: s.elevatorWallsVisible, steel: s.elevatorSteelVisible, car: s.elevatorCarVisible,
     furring: s.elevatorFurringVisible,
   })))
-  // The shaft is furred and boarded on a storey of suites; in the parkade
+  // A wood wall is framed round the shaft on a storey of suites; in the parkade
   // (below grade, and the podium storey at grade) the block is left bare.
   const podiumParkade = useConfigStore((s) => s.buildType === 'residential-multi' && s.mfPodium)
   const furredAt = (level: number) => level >= 0 && !(podiumParkade && level === 0)

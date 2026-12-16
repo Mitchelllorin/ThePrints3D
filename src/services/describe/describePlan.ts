@@ -596,7 +596,7 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
     return {
       id: 'elevator-at', step: 'building', kind: 'choice',
       prompt: 'Where does the elevator go?',
-      because: 'At the front, the shaft is at the outside wall behind a lobby. In the centre, its door opens on the corridor, the parkade drives round it and the core is 3 ft wider. Either way it is block from the bottom of the parkade up, furred and boarded on the suite floors.',
+      because: 'At the front, the shaft is at the outside wall behind a lobby. In the centre, its door opens on the corridor, the parkade drives round it and the core is 4 ft wider. Either way it is block from the bottom of the parkade up, with a 2x6 bearing wall framed round it on the suite floors, 14-3/4" from the boarded face to the inside of the shaft.',
       options: [
         { value: 'front', label: 'At the front' },
         { value: 'centre', label: 'In the centre' },
