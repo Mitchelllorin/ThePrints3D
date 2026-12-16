@@ -88,7 +88,9 @@ function WallSkin({ wall, pixelToWorld, wallHeight, skinHeight, storeyHeight, ou
       height: skinHeight,
       thickness,
       outward,
-      sheathing: sheathingLayer(spec.material, woodSheathing),
+      // Cast or block walls (a podium's) take no sheathing board: the barrier
+      // and cladding go straight on the concrete.
+      sheathing: spec.isMasonry ? null : sheathingLayer(spec.material, woodSheathing),
       // wrbLayer returns null for 'integrated' — the sheathing already carries the
       // barrier (ZIP System), so adding one would be wrong, not just redundant.
       wrb: wrapVisible ? wrbLayer(wrbKind) : null,
@@ -98,17 +100,17 @@ function WallSkin({ wall, pixelToWorld, wallHeight, skinHeight, storeyHeight, ou
     g.userData.level = wall.level ?? 0   // so explode peels the skin per storey
     return g
      
-  }, [sheathe, length, skinHeight, thickness, outward, spec.material, woodSheathing, wrapVisible, wrbKind, openings, wall.level, ghostOpacity])
+  }, [sheathe, length, skinHeight, thickness, outward, spec.material, spec.isMasonry, woodSheathing, wrapVisible, wrbKind, openings, wall.level, ghostOpacity])
 
   // Cladding sits on TOP of whatever is already on the wall, so its standoff is
   // the running total: stud face + sheathing + barrier + its own cavity. Brick's
   // cavity is why a brick wall's outside face lands ~4" further out than a sided
   // one — modelled, not approximated.
   const skinM = useMemo(() => {
-    const sh = sheathingLayer(spec.material, woodSheathing)
+    const sh = spec.isMasonry ? null : sheathingLayer(spec.material, woodSheathing)
     const wr = wrapVisible ? wrbLayer(wrbKind) : null
-    return (sheathe ? sh.thicknessM : 0) + (sheathe && wr ? wr.thicknessM : 0)
-  }, [spec.material, woodSheathing, wrapVisible, wrbKind, sheathe])
+    return (sheathe && sh ? sh.thicknessM : 0) + (sheathe && wr ? wr.thicknessM : 0)
+  }, [spec.material, spec.isMasonry, woodSheathing, wrapVisible, wrbKind, sheathe])
 
   const clad = useMemo(() => {
     const cs = claddingSpec(cladding)
@@ -272,6 +274,9 @@ export default function EnvelopeLayer() {
       // from detection. Unlabelled means undecided; the perimeter test below is
       // what actually decides.
       wallMayTakeEnvelope(w)
+      // Below grade the soil sits on the wall: no sheathing, wrap or cladding.
+      // It gets the foundation waterproofing instead (FoundationWaterproofingLayer).
+      && (w.level ?? 0) >= 0
       && (tests.get(w.level ?? 0)?.(w) ?? false))
   }, [drawings, traceOwnWalls])
 

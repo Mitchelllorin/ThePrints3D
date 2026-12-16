@@ -3497,7 +3497,9 @@ export interface WallEnvelopeOpts {
   thickness: number
   /** Which face is OUTSIDE: +1 for the +Z face, -1 for the -Z face. */
   outward: 1 | -1
-  sheathing: EnvelopeLayer
+  /** Null on a cast or block wall: nothing is sheathed onto concrete, and the
+   *  barrier goes straight on its face. */
+  sheathing: EnvelopeLayer | null
   wrb: EnvelopeLayer | null
   openings?: WallOpening[]
   opacity?: number
@@ -3530,11 +3532,12 @@ export function buildWallEnvelope(opts: WallEnvelopeOpts): THREE.Group {
   const depth = Math.max(STUD_WIDTH_M, thickness)
   const half = length / 2
   // Stack outward from the stud face: sheathing first, then the wrap on top of it.
-  const sheathZ = outward * (depth / 2 + sheathing.thicknessM / 2)
-  const wrbZ = outward * (depth / 2 + sheathing.thicknessM + (wrb?.thicknessM ?? 0) / 2)
+  const sheathT = sheathing?.thicknessM ?? 0
+  const sheathZ = outward * (depth / 2 + sheathT / 2)
+  const wrbZ = outward * (depth / 2 + sheathT + (wrb?.thicknessM ?? 0) / 2)
 
   const sheathMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(sheathing.color), roughness: 0.9, metalness: 0,
+    color: new THREE.Color(sheathing?.color ?? '#000000'), roughness: 0.9, metalness: 0,
     transparent: opacity < 1, opacity,
   })
 
@@ -3551,7 +3554,7 @@ export function buildWallEnvelope(opts: WallEnvelopeOpts): THREE.Group {
 
   // Vertical panels: 4' wide, 8' tall.
   let count = 0
-  for (let x = -half; x < half - 0.02; x += SHEET_SHORT + SHEET_GAP) {
+  if (sheathing) for (let x = -half; x < half - 0.02; x += SHEET_SHORT + SHEET_GAP) {
     const w = Math.min(SHEET_SHORT, half - x)
     if (w < 0.05) continue
     for (let y = 0; y < height - 0.02; y += SHEET_LONG + SHEET_GAP) {
@@ -3621,7 +3624,7 @@ export function buildWallEnvelope(opts: WallEnvelopeOpts): THREE.Group {
     if (/housewrap|tyvek/i.test(wrb.label)) {
       const TAPE_W = 0.075                       // 3" sheathing tape
       const tapeT = wrb.thicknessM * 1.4
-      const tapeZ = outward * (depth / 2 + sheathing.thicknessM + wrb.thicknessM + tapeT / 2)
+      const tapeZ = outward * (depth / 2 + sheathT + wrb.thicknessM + tapeT / 2)
       const tapeMat = new THREE.MeshStandardMaterial({
         color: new THREE.Color('#c0392b'),        // red sheathing tape
         roughness: 0.55,
