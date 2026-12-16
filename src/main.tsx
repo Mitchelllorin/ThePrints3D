@@ -1,6 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { startJobAutosave } from './services/currentJob'
+import { openJob, startJobAutosave } from './services/currentJob'
 import { extend } from '@react-three/fiber'
 import * as THREE from 'three'
 import './index.css'
@@ -13,6 +13,8 @@ import { useUISettingsStore } from './store/useUISettingsStore'
 import { useConfigStore } from './store/useConfigStore'
 import { startCorpusCapture } from './services/corpusWiring'
 import { startSetHeights } from './services/setHeightsWiring'
+import { planViewCamera } from './services/builtScene'
+import { startTakeShareNote } from './services/resumeAfterShare'
 
 // Dev-only: expose the stores so verification scripts can inject state (e.g. a
 // roof area) and read it back without driving the full trace UI. Stripped in prod.
@@ -154,6 +156,22 @@ startSetHeights()
  * services/currentJob.
  */
 startJobAutosave()
+
+/**
+ * BACK TO THE DRAWING AFTER SHARING. If Android closed the app while a share
+ * was out, reopen that job past the front door, in the view it was in. See
+ * services/resumeAfterShare. App reads the same note to skip the front door.
+ */
+const shareNote = startTakeShareNote()
+if (shareNote) {
+  void openJob(shareNote.jobId, { flushFirst: false }).then((ok) => {
+    if (!ok || !shareNote.planView) return
+    // Plan view as the Plan button sets it: the mode, and the camera straight down.
+    useFloorplanLocalStore.getState().setPlanView(true)
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight)
+    useAppStore.getState().setCameraPreset(planViewCamera(useAppStore.getState().floorplanOverlay, aspect))
+  })
+}
 
 // The boundary wraps everything, including the front door: a throw during render
 // used to take the whole tree down to a blank page with nothing to tap. The
