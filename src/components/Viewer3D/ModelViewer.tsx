@@ -53,6 +53,9 @@ import PlacedObjectsLayer from './PlacedObjectsLayer'
 import TradeLayersRenderer from './TradeLayersRenderer'
 import TourGhost from './TourGhost'
 import TourUnderReveal from './TourUnderReveal'
+import WalkControls from './walk/WalkControls'
+import WalkHud from './walk/WalkHud'
+import { useWalkStore } from '../../store/useWalkStore'
 import { TUTORIAL_STEPS, clampStep } from '../../services/tutorial'
 import { requirePro } from '../Pro/usePro'
 import styles from './ModelViewer.module.css'
@@ -190,6 +193,10 @@ function CameraPresetApplier({ controlsRef }: { controlsRef: React.MutableRefObj
   useFrame(() => {
     const { cameraPreset, consumeCameraPreset } = useAppStore.getState()
     if (!cameraPreset) return
+    // Walking owns the camera; a reframe asked for meanwhile (a resize, a
+    // drawing settling) would yank you out of the building. The walk puts the
+    // orbit camera back where it was when you leave.
+    if (useWalkStore.getState().walking) { consumeCameraPreset(); return }
     camera.position.set(cameraPreset.position[0], cameraPreset.position[1], cameraPreset.position[2])
     if (controlsRef.current) {
       const ctrl = controlsRef.current
@@ -836,7 +843,14 @@ export default function ModelViewer() {
   /** Drawing, setting the scale, placing: one finger works on the plan, two
    *  fingers (and the wheel, the right button) move the view. */
   const oneFingerWorks = (traceMode && !tracePaused) || overlay.calibrationMode || placing
-  const orbitEnabled = !overlay.orbitLocked && !gestureLock && !editingSelection
+  const walking = useWalkStore((s) => s.walking)
+  const orbitEnabled = !overlay.orbitLocked && !gestureLock && !editingSelection && !walking
+  /** Walking is a way of looking. Anything that needs the plan, the pencil or
+   *  a rebuilt model ends it, and the orbit camera comes back where it was. */
+  const walkBlocked = planView || traceMode || calibratingNow || placing || (model.status !== 'ready' && model.status !== 'building')
+  useEffect(() => {
+    if (walking && walkBlocked) useWalkStore.getState().setWalking(false)
+  }, [walking, walkBlocked])
 
   /**
    * A LOCK MUST NOT OUTLIVE THE GESTURE THAT RAISED IT.
@@ -1219,7 +1233,8 @@ export default function ModelViewer() {
           onRestored={() => setGlLost(false)}
         />
         <CameraRig />
-        <CloseUpNear closeUp={closeUp} />
+        {/* Walking puts the eye inches from a wall, so the near plane comes in too. */}
+        <CloseUpNear closeUp={closeUp || walking} />
         <PrintAutoFrame />
         {/* One floor or one room on screen: the cut, the camera and the room tags. */}
         <IsolationView />
@@ -1364,6 +1379,8 @@ export default function ModelViewer() {
         <OrbitEnabledGuard controlsRef={controlsRef} enabled={orbitEnabled} />
         <CameraPresetApplier controlsRef={controlsRef} />
         <CameraTether controlsRef={controlsRef} />
+        {/* Walk mode: first person at eye height, over the orbit camera. */}
+        <WalkControls enabled={walking} />
         {/* Only spin when the workspace is genuinely idle: orbit is on, nothing
             is being traced or calibrated or placed, and nothing is selected for
             editing. Anything that owns the view owns the camera too. */}
@@ -1379,6 +1396,9 @@ export default function ModelViewer() {
       {/* The data plates, floating beside the parts they name and never on
           them or on each other — laid out by NameplateTracker in the canvas. */}
       <FloatingNameplates />
+
+      {/* Walk mode's thumbstick, floor readout and floor up / down. */}
+      <WalkHud />
 
       {/* The lower third. Renders nothing at all unless a shot is rolling and
           that shot has a caption up, so it costs the live app one null. */}

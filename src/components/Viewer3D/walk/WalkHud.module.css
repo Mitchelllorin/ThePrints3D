@@ -1,0 +1,98 @@
+/* Walk mode HUD. No panels: plain text with a strong shadow over the model,
+   outline-only controls, nothing filled (CLAUDE.md, "No panel by default"). */
+
+.readout,
+.hint {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-hud);
+  pointer-events: none;
+  color: #fff;
+  text-align: center;
+  white-space: nowrap;
+  text-shadow:
+    0 0 3px rgba(0, 0, 0, 0.95),
+    0 1px 2px rgba(0, 0, 0, 0.95),
+    0 0 8px rgba(0, 0, 0, 0.7);
+}
+
+/* Under the top icons, clear of the brand line on the left and the icons on
+   the right. */
+.readout {
+  top: calc(var(--top-icons-top) + 54px);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.hint {
+  top: calc(var(--top-icons-top) + 78px);
+  max-width: calc(100vw - 120px);
+  white-space: normal;
+  font-size: 13px;
+  line-height: 1.35;
+  opacity: 0.9;
+  animation: walkHintIn 0.3s ease-out both;
+}
+
+@keyframes walkHintIn {
+  from { opacity: 0; }
+  to { opacity: 0.9; }
+}
+
+/* The thumbstick: an outline where the thumb went down, a dot under it. */
+.ring,
+.knob {
+  position: fixed;
+  z-index: var(--z-hud);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}
+
+.ring {
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+
+.knob {
+  width: 28px;
+  height: 28px;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+
+/* Floor up / down: right edge, above the bottom drawer tab and below the
+   Settings tab, stacked so neither can sit on the other. */
+.levels {
+  position: fixed;
+  right: 10px;
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  z-index: var(--z-hud);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.levelBtn {
+  min-height: 48px;
+  min-width: 96px;
+  padding: 0 12px;
+  background: none;
+  border: 1.5px solid rgba(255, 255, 255, 0.8);
+  border-radius: 6px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  transition: opacity 0.15s;
+}
+
+.levelBtn:active { opacity: 0.7; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hint { animation: none; }
+}
