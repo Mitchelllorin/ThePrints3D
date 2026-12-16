@@ -416,7 +416,9 @@ export default function PlacedObjectsLayer() {
             position={[live.x, (obj.level ?? 0) * storeyHeight, live.z]} rotation={[0, live.rotationY, 0]}>
             <group
               position={[0, mountY, 0]}
-              userData={{ info: obj.label ?? obj.type, pick: { key: `object:${obj.id}`, select: () => select(obj.id) } }}
+              // A door is an opening to walk mode: its leaf is drawn shut, but you
+              // walk through it as if it stood open (walk/walkCollision).
+              userData={{ info: obj.label ?? obj.type, pick: { key: `object:${obj.id}`, select: () => select(obj.id) }, walkThrough: obj.type === 'door' }}
               onPointerDown={(e) => {
                 // In place mode the floorplan handles the next click — don't steal it.
                 if (placeObjectType) return

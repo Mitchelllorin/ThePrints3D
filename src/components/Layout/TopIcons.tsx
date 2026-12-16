@@ -1,5 +1,7 @@
 /**
- * TopIcons — persistent global actions, fixed top-right: Undo ↩ plus zoom.
+ * TopIcons — persistent global actions, fixed top-right: Undo ↩, Walk, zoom.
+ * Walk stands you in the model at eye height (Viewer3D/walk); while walking it
+ * reads Exit and the zooms step aside.
  * Sits BELOW the brand line, not level with it: the wordmark and the mark own
  * the top row on their own, and these four sit underneath.
  * (Clear lives at the foot of the left rail — the most destructive action wants
@@ -20,6 +22,9 @@
 import type { ReactNode } from 'react'
 import styles from './TopIcons.module.css'
 import { zoomCamera } from '../Viewer3D/cameraControls'
+import { useWalkStore } from '../../store/useWalkStore'
+import { useAppStore } from '../../store/useAppStore'
+import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 
 /** A plan sheet: page, folded corner, two lines of drawing on it. Drawn for the
  *  same reason the rail's glyphs are — a coloured emoji would be the one blob in
@@ -48,6 +53,22 @@ function SaveIcon() {
       <path d="M4 4h12.5L20 7.5V20H4z" />
       <path d="M8 4v5h7V4" />
       <path d="M7.5 20v-6h9v6" />
+    </svg>
+  )
+}
+
+/** A figure mid-stride: walk the building at eye height. */
+function WalkIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor"
+      strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden
+    >
+      <circle cx="13" cy="4" r="1.8" />
+      <path d="M12.5 7.5l-2 6 3 3v4.5" />
+      <path d="M10.5 13.5L8 21" />
+      <path d="M12.5 7.5l3.5 3 2.5 .5" />
+      <path d="M12 8.5L8.5 10.5 7 13.5" />
     </svg>
   )
 }
@@ -89,13 +110,30 @@ interface Props {
 }
 
 export default function TopIcons(p: Props) {
+  const walking = useWalkStore((s) => s.walking)
+  const setWalking = useWalkStore((s) => s.setWalking)
+  // Walking needs a 3D model and the 3D view: not the flat plan, not mid-trace.
+  const modelUp = useAppStore((s) => s.model.status === 'ready')
+  const planView = useFloorplanLocalStore((s) => s.planView)
+  const traceMode = useFloorplanLocalStore((s) => s.traceMode)
+  const canWalk = modelUp && !planView && !traceMode
   return (
     <div className={styles.bar}>
       <IconBtn label="Save" glyph={<SaveIcon />} showLabel onClick={p.onOpenJobs} />
       <IconBtn label="Open" glyph={<PlanSheetIcon />} showLabel onClick={p.onOpenPlan} />
       <IconBtn label="Undo" glyph="↩" showLabel disabled={!p.canUndo} onClick={p.onUndo} />
-      <IconBtn label="Zoom in" glyph="+" onClick={() => zoomCamera(0.83)} />
-      <IconBtn label="Zoom out" glyph="−" onClick={() => zoomCamera(1.2)} />
+      {(canWalk || walking) && (
+        <IconBtn
+          label={walking ? 'Exit' : 'Walk'}
+          glyph={walking ? '✕' : <WalkIcon />}
+          showLabel
+          active={walking}
+          onClick={() => setWalking(!walking)}
+        />
+      )}
+      {/* Zoom is the orbit camera's; walking, you zoom by walking closer. */}
+      {!walking && <IconBtn label="Zoom in" glyph="+" onClick={() => zoomCamera(0.83)} />}
+      {!walking && <IconBtn label="Zoom out" glyph="−" onClick={() => zoomCamera(1.2)} />}
     </div>
   )
 }
