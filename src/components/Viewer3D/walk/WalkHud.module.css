@@ -1,11 +1,9 @@
 /* Walk mode HUD. No panels: plain text with a strong shadow over the model,
    outline-only controls, nothing filled (CLAUDE.md, "No panel by default"). */
 
-.readout,
+.dash,
 .hint {
   position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
   z-index: var(--z-hud);
   pointer-events: none;
   color: #fff;
@@ -17,18 +15,51 @@
     0 0 8px rgba(0, 0, 0, 0.7);
 }
 
-/* Under the top icons, clear of the brand line on the left and the icons on
-   the right. */
-.readout {
-  top: calc(var(--top-icons-top) + 54px);
+/* The dash: under the top icons on the right, two lines of plain text, clear
+   of the minimap on the left (at 360 wide the map spans 52 to 164 px and the
+   dash, at most 40% of the width and 16 px off the edge, starts past 200). */
+.dash {
+  top: calc(var(--top-icons-top) + var(--top-icons-h) + 12px);
+  right: 16px;
+  max-width: 40vw;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
+.dash span:last-child {
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+/* The minimap: under the top icons, just past the left rail. Glass, not a slab: tint plus
+   blur at the .72 floor, so walls read on white sky and dark floors alike. */
+.map {
+  position: fixed;
+  top: calc(var(--top-icons-top) + var(--top-icons-h) + 12px);
+  left: calc(var(--rail-w) + 8px);
+  z-index: var(--z-hud);
+  pointer-events: none;
+  border-radius: 6px;
+  background: rgba(var(--bp-panel-rgb), 0.72);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 0 0 1px var(--hud-plate-line);
+}
+
+/* The how-to line: under both, centred, gone after a few seconds. */
 .hint {
-  top: calc(var(--top-icons-top) + 78px);
-  max-width: calc(100vw - 120px);
+  top: calc(var(--top-icons-top) + var(--top-icons-h) + 136px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 48px);
   white-space: normal;
   font-size: 13px;
   line-height: 1.35;

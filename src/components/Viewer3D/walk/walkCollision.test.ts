@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import * as THREE from 'three'
-import { buildSource, groundAt, pushOut, floorsAt, worldTriangles, type TriSource } from './walkCollision'
+import { buildSource, groundAt, pushOut, floorsAt, sliceAt, worldTriangles, type TriSource } from './walkCollision'
 
 /** An axis-aligned box's triangles, from its min and max corners. */
 function boxTris(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Float32Array {
@@ -140,5 +140,24 @@ describe('walk collision', () => {
     im.updateMatrixWorld()
     const w = world(worldTriangles(im))
     expect(groundAt(w, 5, 0, 0.1, 2, seen)).toBeCloseTo(1, 5)
+  })
+
+  it('cuts a plan of the walls at a set height, and leaves the floor out', () => {
+    // A 3 m room's two side walls 140 mm thick on a deck, cut at 1.2 m.
+    const w = world(
+      boxTris(-2, -0.019, -2, 2, 0, 2),
+      boxTris(-1.5, 0, -1.5, -1.36, 2.4, 1.5),
+      boxTris(1.36, 0, -1.5, 1.5, 2.4, 1.5),
+    )
+    const seg = sliceAt(w, 1.2, -3, -3, 3, 3, seen)
+    expect(seg.length).toBeGreaterThan(0)
+    expect(seg.length % 4).toBe(0)
+    // Every cut lies on a wall face, never out on the open deck.
+    for (let i = 0; i < seg.length; i += 2) {
+      expect(Math.abs(seg[i])).toBeGreaterThanOrEqual(1.36 - 1e-6)
+      expect(Math.abs(seg[i])).toBeLessThanOrEqual(1.5 + 1e-6)
+    }
+    // Above the walls there is nothing to draw.
+    expect(sliceAt(w, 3, -3, -3, 3, 3, seen)).toHaveLength(0)
   })
 })

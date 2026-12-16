@@ -7,13 +7,19 @@
  * a suite door. It is a mode you switch on over the orbit camera, which comes
  * back exactly where it was when you switch it off.
  *
- * The controls are the family's explorer controls (TheCell3D's FlyControls,
- * which grew out of ThePyramids3D's walk): press anywhere on the left half and
- * drag for a thumbstick, drag on the right half to look. The stick is a
- * throttle — a nudge creeps, the edge of the ring is a walk, past the ring is a
- * jog — with momentum, so you pick up pace and come to a stop instead of
- * starting and stopping dead. WASD / arrows, Shift to jog and Escape to leave
- * work on a keyboard.
+ * The controls, as Mitchell set them: one side moves, the other looks, and
+ * both together strafe.
+ *   Left thumb alone   a thumbstick wherever it lands. Up and down walk you
+ *                      forward and back; left and right turn you, like
+ *                      steering, so one thumb can drive you round a building.
+ *   Right thumb        look: drag to turn your head and tip it up and down.
+ *   Both thumbs down   the left thumb's left and right sidestep instead of
+ *                      turning, while the right thumb keeps looking.
+ * The stick is a throttle from TheCell3D's FlyControls — a nudge creeps, the
+ * edge of the ring is a walk, past the ring is a jog — with momentum, so you
+ * pick up pace and come to a stop instead of starting and stopping dead.
+ * Keyboard: W/S walk, A/D turn (sidestep while the mouse is held to look),
+ * Q/E always sidestep, Shift jogs, Escape leaves.
  *
  * Unlike the explorer apps it has collision, because here that is the point:
  * walls stop you, door openings let you through (door leaves are treated as
@@ -48,6 +54,13 @@ const FOOT_R = 0.12
 /** Clear height a surface needs over it to count as a floor to step to. */
 const FLOOR_HEADROOM = 2.0
 const GRAVITY = 9.81
+/** The minimap's plan is the building cut this far over your floor, the
+ *  height a drawn floor plan is cut at (about 4 ft), so it shows walls,
+ *  openings and stairs the way the drawings do. */
+const PLAN_CUT = 1.2
+/** How far round you the plan is cut, and how far you go before it is recut. */
+const PLAN_REACH = 14
+const PLAN_RECUT = 4
 
 const WALK = 1.4
 const JOG = 3       // × walk, past the ring or with Shift
@@ -55,6 +68,8 @@ const THROTTLE = 1.6
 const STICK = 56
 const BOOST_REACH = 2.2
 const LOOK = 0.0037
+/** Fastest turn with the stick hard over, radians a second (about 100°/s). */
+const TURN = 1.75
 const FOV = 70
 /** A mouse is one more finger. */
 const MOUSE = 'mouse'
@@ -79,6 +94,8 @@ export default function WalkControls({ enabled }: { enabled: boolean }) {
   const tick = useRef(0)
   const refreshAt = useRef<number[]>([])
   const dirty = useRef(false)
+  /** Where and at what floor the minimap's plan was last cut. */
+  const planAt = useRef({ x: Infinity, z: Infinity, feet: Infinity })
 
   useEffect(() => {
     if (!enabled) return undefined
@@ -137,7 +154,7 @@ export default function WalkControls({ enabled }: { enabled: boolean }) {
       if (/input|textarea|select/i.test(tag)) return
       keys.current[e.code] = true
       if (e.code === 'Escape') useWalkStore.getState().setWalking(false)
-      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault()
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault()
     }
     const onKeyUp = (e: KeyboardEvent) => { keys.current[e.code] = false }
     const onBlur = () => { keys.current = {} }
@@ -212,6 +229,9 @@ export default function WalkControls({ enabled }: { enabled: boolean }) {
       touch.current = { move: null, look: null }
       walkLive.stick = null
       walkLive.ready = false
+      walkLive.plan = []
+      walkLive.strafing = false
+      planAt.current = { x: Infinity, z: Infinity, feet: Infinity }
       w.clear()
 
       // Back to the orbit camera, exactly where it was.
@@ -241,6 +261,7 @@ export default function WalkControls({ enabled }: { enabled: boolean }) {
       if (!dirty.current) refreshAt.current.shift()
       dirty.current = false
       w.refresh(scene)
+      planAt.current.x = Infinity
     }
 
     const b = body.current
@@ -258,13 +279,19 @@ export default function WalkControls({ enabled }: { enabled: boolean }) {
       }
     }
 
-    // Input: forward and sideways, -1..1, and how hard.
+    // Input: forward, sideways and turn, -1..1. The other side's finger (or
+    // the mouse held to look) turns left/right from steering into sidestep.
+    const looking = !!touch.current.look
     let f = 0
     let s = 0
+    let turn = 0
     if (k.KeyW || k.ArrowUp) f += 1
     if (k.KeyS || k.ArrowDown) f -= 1
-    if (k.KeyD || k.ArrowRight) s += 1
-    if (k.KeyA || k.ArrowLeft) s -= 1
+    const side = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0)
+    if (looking) s += side
+    else turn += side
+    if (k.KeyE) s += 1
+    if (k.KeyQ) s -= 1
     let pace = k.ShiftLeft || k.ShiftRight ? JOG : 1
     const m = touch.current.move
     if (m) {
@@ -273,13 +300,17 @@ export default function WalkControls({ enabled }: { enabled: boolean }) {
       const mag = Math.hypot(rx, ry)
       if (mag > 0.02) {
         const push = Math.min(mag, 1) ** THROTTLE
-        s += (rx / mag) * push
         f += (-ry / mag) * push
+        if (looking) s += (rx / mag) * push
+        else turn += (rx / mag) * push
         if (mag > 1) pace = Math.max(pace, 1 + (JOG - 1) * Math.min(1, (mag - 1) / (BOOST_REACH - 1)))
       }
     }
     const len = Math.hypot(f, s)
     if (len > 1) { f /= len; s /= len }
+    // Steering turns the body, and the view with it.
+    if (turn) euler.current.y -= Math.max(-1, Math.min(1, turn)) * TURN * d
+    walkLive.strafing = looking && !!m
 
     // Walk on the level whichever way you are looking: heading only, no pitch.
     const yaw = euler.current.y
@@ -322,6 +353,15 @@ export default function WalkControls({ enabled }: { enabled: boolean }) {
     tick.current += 1
     if (tick.current % 6 === 0) {
       walkLive.feetY = b.feet
+      walkLive.x = b.x
+      walkLive.z = b.z
+      walkLive.heading = euler.current.y
+      walkLive.speed = Math.hypot(b.vx, b.vz)
+      const pa = planAt.current
+      if (Math.hypot(b.x - pa.x, b.z - pa.z) > PLAN_RECUT || Math.abs(b.feet - pa.feet) > 0.5) {
+        walkLive.plan = w.slice(b.x, b.z, PLAN_REACH, b.feet + PLAN_CUT)
+        planAt.current = { x: b.x, z: b.z, feet: b.feet }
+      }
       const floors = w.floors(b.x, b.z, FLOOR_HEADROOM)
       walkLive.canUp = floors.some((y) => y > b.feet + 0.5)
       walkLive.canDown = floors.some((y) => y < b.feet - 0.5)

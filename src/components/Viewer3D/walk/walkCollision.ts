@@ -329,6 +329,36 @@ export function pushOut(
   return [px, pz]
 }
 
+/**
+ * The plan at one height: where the wall-like triangles near the box
+ * [ax,bx]×[az,bz] cross the level plane `y`, as segments [x0,z0,x1,z1,…].
+ * This is what a floor plan is: the building cut through at a set height and
+ * looked at from above. The minimap draws it.
+ */
+export function sliceAt(
+  sources: TriSource[], y: number, ax: number, az: number, bx: number, bz: number, seen: Set<number>,
+): number[] {
+  const out: number[] = []
+  for (const src of sources) {
+    if (src.maxY < y || src.minY > y) continue
+    const t = src.tris
+    forTrisNear(src, ax, az, bx, bz, seen, (o) => {
+      const y0 = t[o + 1], y1 = t[o + 4], y2 = t[o + 7]
+      if (Math.max(y0, y1, y2) < y || Math.min(y0, y1, y2) > y) return
+      if (Math.abs(normalY(t, o).ny) >= WALKABLE_NY) return
+      const pts: number[] = []
+      for (const [p, q] of [[0, 3], [3, 6], [6, 0]] as const) {
+        const ya = t[o + p + 1], yb = t[o + q + 1]
+        if ((ya - y) * (yb - y) > 0 || ya === yb) continue
+        const s = (y - ya) / (yb - ya)
+        pts.push(t[o + p] + (t[o + q] - t[o + p]) * s, t[o + p + 2] + (t[o + q + 2] - t[o + p + 2]) * s)
+      }
+      if (pts.length >= 4) out.push(pts[0], pts[1], pts[2], pts[3])
+    })
+  }
+  return out
+}
+
 // ── Gathering the scene ─────────────────────────────────────────────────────
 
 /** Whether a mesh is a real, solid part of the model as drawn right now. */
@@ -444,6 +474,11 @@ export class WalkWorld {
 
   push(x: number, z: number, r: number, lo: number, hi: number): [number, number] {
     return pushOut(this.near(x - r - 0.05, z - r - 0.05, x + r + 0.05, z + r + 0.05, lo, hi), x, z, r, lo, hi, this.seen)
+  }
+
+  /** The plan cut at height `y` within `reach` of (x,z); see sliceAt. */
+  slice(x: number, z: number, reach: number, y: number): number[] {
+    return sliceAt(this.near(x - reach, z - reach, x + reach, z + reach, y, y), y, x - reach, z - reach, x + reach, z + reach, this.seen)
   }
 
   clear(): void { this.entries.clear() }

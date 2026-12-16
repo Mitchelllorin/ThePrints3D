@@ -33,4 +33,18 @@ export const walkLive: {
   levelStep: -1 | 0 | 1
   /** True once the controls have placed you. */
   ready: boolean
-} = { stick: null, feetY: 0, canUp: false, canDown: false, levelStep: 0, ready: false }
+  /** Where you stand in plan (world metres), which way you face (radians,
+   *  three's yaw: 0 looks down −Z) and how fast you are going (m/s). */
+  x: number
+  z: number
+  heading: number
+  speed: number
+  /** Both thumbs down: the stick sidesteps instead of turning. */
+  strafing: boolean
+  /** The plan at cut height round where you stand, for the minimap: segments
+   *  [x0,z0,x1,z1,…] in world metres, recut as you move or change floor. */
+  plan: number[]
+} = {
+  stick: null, feetY: 0, canUp: false, canDown: false, levelStep: 0, ready: false,
+  x: 0, z: 0, heading: 0, speed: 0, strafing: false, plan: [],
+}
