@@ -43,6 +43,7 @@ import { useHeavyModel } from './useMergedDisplay'
 import { useSuiteLayers } from './useSuiteLayers'
 import { objectShown, allSuiteLayersOn } from '../../services/suiteLayers'
 import FixtureBlocks from './FixtureBlocks'
+import { useConfigStore } from '../../store/useConfigStore'
 import { useUISettingsStore } from '../../store/useUISettingsStore'
 import { elevatorStops } from '../../services/elevatorShaft'
 
@@ -173,7 +174,12 @@ export default function PlacedObjectsLayer() {
   // bottom one draws the pit and car, the top one the cap and machine.
   const elevatorShow = useUISettingsStore(useShallow((s) => ({
     walls: s.elevatorWallsVisible, steel: s.elevatorSteelVisible, car: s.elevatorCarVisible,
+    furring: s.elevatorFurringVisible,
   })))
+  // A wood wall is framed round the shaft on a storey of suites; in the parkade
+  // (below grade, and the podium storey at grade) the block is left bare.
+  const podiumParkade = useConfigStore((s) => s.buildType === 'residential-multi' && s.mfPodium)
+  const furredAt = (level: number) => level >= 0 && !(podiumParkade && level === 0)
   const stops = useMemo(() => elevatorStops(placedObjects), [placedObjects])
   // A building too big to draw stick by stick draws its fixtures as blocks
   // (FixtureBlocks), except on the floor you isolate and the one you pick.
@@ -399,7 +405,7 @@ export default function PlacedObjectsLayer() {
           <ObjectModel
             type={obj.type} w={w} h={h} d={d} color={color} subtype={obj.subtype}
             stair={{ material: stairMaterialOf(obj), treadM: obj.treadM, widthM: obj.stairWidthM, targetRiserM: obj.targetRiserM, landingM: obj.landingM }}
-            elevator={obj.type === 'elevator' ? { storeyM: storeyHeight, ...(stops.get(obj.id) ?? { bottom: true, top: true }), show: elevatorShow } : undefined}
+            elevator={obj.type === 'elevator' ? { storeyM: storeyHeight, ...(stops.get(obj.id) ?? { bottom: true, top: true }), furred: furredAt(obj.level ?? 0), show: elevatorShow } : undefined}
             storeyM={obj.type === 'standpipe' ? storeyHeight : undefined}
           />
         )

@@ -59,7 +59,12 @@ export interface DescribedOpening {
   heightMm?: number
 }
 
-export type RoofType = 'gable' | 'hip' | 'shed' | 'flat' | 'gambrel' | 'saltbox' | 'truss'
+export type RoofType = 'gable' | 'hip' | 'shed' | 'flat' | 'gambrel' | 'saltbox' | 'truss' | 'qdeck'
+
+/** A roof with no pitch to ask: flat, or a steel deck (Q-deck). */
+export function isFlatRoofType(t: RoofType | undefined): boolean {
+  return t === 'flat' || t === 'qdeck'
+}
 export type FloorType = 'slab' | 'joists' | 'i-joist' | 'skids' | 'none'
 export type SteelWidth = '1-5/8' | '2-1/2' | '3-5/8' | '6' | '8'
 
@@ -148,6 +153,8 @@ export interface DescribeSpec {
   parkadeLevels?: number
   /** Multi-family: floors from grade up with a window in the exit stairs. 0 is none; left out, every floor. */
   stairWindowFloors?: number
+  /** Multi-family, a straight building: the elevator in the centre, on the corridor; left out, at the front behind a lobby. */
+  elevatorAt?: 'front' | 'centre'
   /** Multi-family: rooms and services left out of the building (all go in unless named here). */
   leaveOut?: AptExtra[]
   /** Multi-family: suites on each storey ("8 suites a floor"). */
@@ -233,6 +240,9 @@ export function normalizeDescription(raw: string): string {
     .replace(/[×*]/g, ' x ')
     .replace(/\bo\.\s?c\.?/g, ' oc ')
     .replace(/\bon[ -]cent(?:er|re)s?\b/g, ' oc ')
+    // An elevator in the centre is a place, not a spacing: kept as "middle".
+    .replace(/\b(elevators?|lifts?)((?:\s+(?:shafts?|cores?))?\s+(?:is\s+|goes\s+|sits\s+)?(?:in|at)\s+(?:the\s+)?)cent(?:er|re)\b/g, '$1$2middle')
+    .replace(/\bcent(?:er|re)\s+(elevators?|lifts?)\b/g, 'middle $1')
     .replace(/\bcent(?:er|re)s?\b/g, ' oc ')
     // Hyphens between words are spaces ("twenty-four", "l-shaped", "lean-to");
     // hyphens in numbers ("3-5/8") are kept for the fraction step.
@@ -442,6 +452,10 @@ export function parseDescription(raw: string): DescribeSpec {
       spec.stairWindowFloors = m[1] ? +m[1] : many ? 2 : 1
     })
     r.take(new RegExp(String.raw`\b${SW}\s+on\s+(?:every|each|all)\s+(?:the\s+)?(?:floors?|stor(?:e)?(?:y|ies|ys)|levels?)\b`), () => { delete spec.stairWindowFloors })
+    // "elevator in the centre", "centre elevator core", "lift shaft in the middle of the building".
+    const LIFT = String.raw`(?:elevators?|lifts?)(?:\s+(?:shafts?|cores?))?`
+    const MID = String.raw`(?:centre|center|middle|central)`
+    r.take(new RegExp(String.raw`\b(?:${LIFT}\s+(?:is\s+|goes\s+|sits\s+)?(?:in|at)\s+(?:the\s+)?${MID}(?:\s+of\s+the\s+building)?|(?:a\s+)?${MID}\s+${LIFT})\b`), () => { spec.elevatorAt = 'centre' })
     // "no bike room", "no garbage room or standpipes": left out. Named without
     // the "no", they go in, as they do anyway.
     const EXTRA: Array<[AptExtra, string]> = [
@@ -634,7 +648,7 @@ export function parseDescription(raw: string): DescribeSpec {
   // "metal siding", "steel roof", "a steel building" are not steel studs: "metal"
   // only counts next to a stud word or a stud size, and "steel" never in front
   // of a word that makes it about something else.
-  const NOT_STUDS = String.raw`(?!\s+(?:siding|roof|roofing|cladding|doors?|beams?|posts?|building|panels?|trim|sheeting|columns?))`
+  const NOT_STUDS = String.raw`(?!\s+(?:siding|roof|roofing|cladding|doors?|beams?|posts?|building|panels?|trim|sheeting|columns?|(?:roof\s+)?deck(?:s|ing)?))`
   r.take(new RegExp(String.raw`(?:\b(${N})(in)?\s+)?\b(?:steel${NOT_STUDS}|(?:metal|light\s+gauge|light\s+gage)(?=\s+(?:studs?|framing|framed|frame))|cfs)(?:\s+(?:studs?|framing|framed|frame|walls?))?\b(?:\s+(${N})(in)?\b)?`), (m) => {
     spec.material = 'steel'
     const size = m[1] ?? m[3]
@@ -707,6 +721,9 @@ export function parseDescription(raw: string): DescribeSpec {
     [/\bgable(?:\s+(?:style\s+)?roof)?\b/, 'gable'],
     [/\bhip(?:ped)?(?:\s+(?:style\s+)?roof)?\b/, 'hip'],
     [/\b(?:shed\s+(?:style\s+)?roof|lean\s+to(?:\s+roof)?|mono\s?(?:slope|pitch)(?:\s+roof)?|single\s+slope(?:\s+roof)?)\b/, 'shed'],
+    // Before flat: "a flat q-deck roof" is the deck. Said as "q deck",
+    // "qdec", "steel deck" or "metal deck roof".
+    [/\b(?:q\s*-?\s*de(?:ck|c|k)s?|(?:steel|metal)\s+(?:roof\s+)?deck(?:ing)?)(?:\s+roof(?:ing)?)?\b/, 'qdeck'],
     [/\bflat(?:\s+roof)?\b/, 'flat'],
     [/\bgambrel(?:\s+roof)?\b|\bbarn\s+roof\b/, 'gambrel'],
     [/\bsalt\s?box(?:\s+roof)?\b/, 'saltbox'],

@@ -81,6 +81,10 @@ export function generateRoofPlanes(
   const { lenX, lenZ } = footprint
   switch (t) {
     case 'flat': return flatRoof(lenX, lenZ, overhangM)
+    case 'q-deck':
+    case 'qdeck':
+    case 'steel deck':
+    case 'steel-deck': return flatRoof(lenX, lenZ, 0)
     case 'shed':
     case 'lean-to':
     case 'mono':

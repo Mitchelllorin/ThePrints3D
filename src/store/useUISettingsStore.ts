@@ -55,6 +55,8 @@ export interface UISettings {
   elevatorWallsVisible: boolean
   elevatorSteelVisible: boolean
   elevatorCarVisible: boolean
+  /** The 2x6 wall framed round the shaft's block and its drywall, above the parkade. */
+  elevatorFurringVisible: boolean
   drywallOrientation: 'vertical' | 'horizontal'
   /** Which interior board product goes on the studs. */
   boardKind: BoardKind
@@ -233,6 +235,7 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   elevatorWallsVisible: true,
   elevatorSteelVisible: true,
   elevatorCarVisible: true,
+  elevatorFurringVisible: true,
   drywallOrientation: 'vertical',
   boardKind: 'gypsum-half',
   wetWallMethod: 'backer-board',

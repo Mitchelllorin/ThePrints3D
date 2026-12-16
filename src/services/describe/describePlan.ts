@@ -17,7 +17,7 @@
  */
 import { DRAWN_MARGIN_MM, type DrawnProjectSpec, type FloorChoice } from '../drawnProject'
 import { planHouse, type HouseLayout } from './housePlan'
-import { planApartment, aptShapeOf, stairWindowText, extrasFor, type AptExtra, APT_CEILING_M, type ApartmentLayout, type AptGround } from './apartmentPlan'
+import { planApartment, aptShapeOf, stairWindowText, elevatorAtText, extrasFor, type AptExtra, APT_CEILING_M, type ApartmentLayout, type AptGround } from './apartmentPlan'
 import { HOUSE_STYLES, applyHouseStyle, houseStyle, removeHouseStyle, type HouseStyleId } from './houseStyles'
 import {
   parseDescription,
@@ -26,6 +26,7 @@ import {
   type FloorType,
   type OpeningKind,
   type RoofType,
+  isFlatRoofType,
   type SteelWidth,
   type WallRef,
 } from './parseDescription'
@@ -95,7 +96,7 @@ function looksMetric(spec: DescribeSpec): boolean {
 }
 
 const ROOF_LABEL: Record<RoofType, string> = {
-  gable: 'Gable', hip: 'Hip', shed: 'Shed roof', flat: 'Flat roof', gambrel: 'Gambrel', saltbox: 'Saltbox', truss: 'Truss',
+  gable: 'Gable', hip: 'Hip', shed: 'Shed roof', flat: 'Flat roof', gambrel: 'Gambrel', saltbox: 'Saltbox', truss: 'Truss', qdeck: 'Q-deck (steel deck) roof',
 }
 const FLOOR_LABEL: Record<FloorType, string> = {
   slab: 'Slab', joists: 'Floor joists', 'i-joist': 'I-joist floor', skids: 'On skids', none: 'No floor',
@@ -191,7 +192,7 @@ function wallItems(spec: DescribeSpec, apartment: boolean): SummaryItem[] {
 
 function roofComplete(spec: DescribeSpec): boolean {
   if (!spec.roofType) return false
-  return spec.roofType === 'flat' || spec.pitch !== undefined
+  return isFlatRoofType(spec.roofType) || spec.pitch !== undefined
 }
 
 // ─── Summary ─────────────────────────────────────────────────────────────────
@@ -258,7 +259,7 @@ export function summarize(spec: DescribeSpec): SummaryItem[] {
     filled: !!spec.floor,
   })
   const roof = spec.roofType
-    ? `${ROOF_LABEL[spec.roofType]}${spec.roofType !== 'flat' && spec.pitch !== undefined ? ` ${spec.pitch}/12` : ''}`
+    ? `${ROOF_LABEL[spec.roofType]}${!isFlatRoofType(spec.roofType) && spec.pitch !== undefined ? ` ${spec.pitch}/12` : ''}`
     : spec.pitch !== undefined ? `Roof ${spec.pitch}/12` : 'Roof'
   items.push({ key: 'roof', step: 'roof', text: roof, filled: roofComplete(spec) })
   if (house) {
@@ -325,6 +326,8 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
   // Never asked, so it holds nothing up: tap it to change which floors.
   // An outline drawn by hand has no stairs laid out to put windows in.
   if (!spec.aptDrawn) items.push({ key: 'stair-windows', step: 'building', text: stairWindowText(spec.stairWindowFloors), filled: true })
+  // Never asked either: tap it to put the elevator in the centre. Wings round a core keep theirs in the core.
+  if (!spec.aptDrawn && !shape) items.push({ key: 'elevator-at', step: 'building', text: elevatorAtText(spec.elevatorAt), filled: true })
   // The rooms and services that go in with it, each one in or out.
   if (!spec.aptDrawn) for (const x of extrasOf(spec)) {
     const out = spec.leaveOut?.includes(x)
@@ -338,7 +341,7 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
   items.push({ key: 'framing', step: 'framing', text: outsideText(spec, true), filled: framingComplete(spec) })
   items.push(...wallItems(spec, true))
   const roof = spec.roofType
-    ? `${ROOF_LABEL[spec.roofType]}${spec.roofType !== 'flat' && spec.pitch !== undefined ? ` ${spec.pitch}/12` : ''}`
+    ? `${ROOF_LABEL[spec.roofType]}${!isFlatRoofType(spec.roofType) && spec.pitch !== undefined ? ` ${spec.pitch}/12` : ''}`
     : 'Roof'
   items.push({ key: 'roof', step: 'roof', text: roof, filled: roofComplete(spec) })
   if (!spec.aptDrawn) items.push({
@@ -441,6 +444,7 @@ export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
     ...(spec.layout === 'hand' ? { suitesByHand: true } : {}),
     ...(spec.leaveOut?.length ? { leaveOut: spec.leaveOut } : {}),
     ...(spec.stairWindowFloors !== undefined ? { stairWindowFloors: spec.stairWindowFloors } : {}),
+    ...(spec.elevatorAt === 'centre' ? { elevatorAt: 'centre' as const } : {}),
     shellThicknessMm: wallDepthMm(spec),
     insideThicknessMm: (wallTypeDepthM(insideWallKey(spec)) ?? 0.0889) * 1000,
     shape: aptShapeOf(spec.shape),
@@ -586,6 +590,19 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       options: [{ value: 'yes', label: 'Put in' }, { value: 'no', label: 'Leave out' }],
       suggested: 'yes',
       current: spec.leaveOut?.includes(x) ? 'no' : 'yes',
+    }
+  }
+  if (key === 'elevator-at') {
+    return {
+      id: 'elevator-at', step: 'building', kind: 'choice',
+      prompt: 'Where does the elevator go?',
+      because: 'At the front, the shaft is at the outside wall behind a lobby. In the centre, its door opens on the corridor, the parkade drives round it and the core is 4 ft wider. Either way it is block from the bottom of the parkade up, with a 2x6 bearing wall framed round it on the suite floors, 14-3/4" from the boarded face to the inside of the shaft.',
+      options: [
+        { value: 'front', label: 'At the front' },
+        { value: 'centre', label: 'In the centre' },
+      ],
+      suggested: 'front',
+      current: spec.elevatorAt ?? 'front',
     }
   }
   if (key === 'stair-windows') {
@@ -804,7 +821,7 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
     }
   }
   if (key === 'roof') {
-    if (spec.roofType && spec.roofType !== 'flat' && spec.pitch === undefined) {
+    if (spec.roofType && !isFlatRoofType(spec.roofType) && spec.pitch === undefined) {
       return {
         id: 'roof-pitch', step: 'roof', kind: 'choice',
         prompt: 'What pitch?',
@@ -820,6 +837,8 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       options: [
         { value: 'gable', label: 'Gable' }, { value: 'hip', label: 'Hip' },
         { value: 'shed', label: 'Shed' }, { value: 'flat', label: 'Flat' },
+        // The commercial one: a steel deck on steel joists (services/steelDeckRoof).
+        { value: 'qdeck', label: 'Q-deck' },
       ],
       // A wood mid-rise is almost always a low-slope roof on trusses or joists.
       suggested: isApartment(spec) || (!isHouse(spec) && storeysOf(spec) >= 3) ? 'flat' : 'gable',
@@ -961,6 +980,11 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
       const n = +v
       if (n === 0) next.parkadeLevels = 0
       else if (n >= 1 && n <= 3) { next.parkadeLevels = n; next.podium = true }
+      return next
+    }
+    case 'elevator-at': {
+      if (v === 'centre') next.elevatorAt = 'centre'
+      else delete next.elevatorAt
       return next
     }
     case 'stair-windows': {
@@ -1121,7 +1145,7 @@ function wallTypeKey(spec: DescribeSpec): string {
 }
 
 const ROOF_ELEMENT: Record<RoofType, string> = {
-  gable: 'Gable', hip: 'Hip', shed: 'Shed', flat: 'Flat', gambrel: 'Gambrel', saltbox: 'Saltbox', truss: 'Truss',
+  gable: 'Gable', hip: 'Hip', shed: 'Shed', flat: 'Flat', gambrel: 'Gambrel', saltbox: 'Saltbox', truss: 'Truss', qdeck: 'Q-deck',
 }
 
 function titleCase(s: string): string {
@@ -1170,7 +1194,7 @@ export function toBuild(spec: DescribeSpec): DescribeBuild {
       : undefined
 
   const roof = spec.roofType
-    ? { element: ROOF_ELEMENT[spec.roofType], pitch: `${spec.roofType === 'flat' ? 0 : spec.pitch ?? 4}:12` }
+    ? { element: ROOF_ELEMENT[spec.roofType], pitch: `${isFlatRoofType(spec.roofType) ? 0 : spec.pitch ?? 4}:12` }
     : undefined
 
   // Worked out for a drawn outline too: they are hung once it is framed.
@@ -1248,7 +1272,7 @@ function toHouseBuild(spec: DescribeSpec): DescribeBuild {
     : spec.floor === 'joists' && spec.joistSize && spec.joistSize !== '2x10' ? spec.joistSize
       : undefined
   const roofType = spec.roofType ?? 'gable'
-  const roof = { element: ROOF_ELEMENT[roofType], pitch: `${roofType === 'flat' ? 0 : spec.pitch ?? 6}:12` }
+  const roof = { element: ROOF_ELEMENT[roofType], pitch: `${isFlatRoofType(roofType) ? 0 : spec.pitch ?? 6}:12` }
   return {
     drawn, config: buildConfig(spec), joistElement, roof, openings: [], drawOutline: false,
     house: { plan, originMm: { x: DRAWN_MARGIN_MM + leftGarage, y: DRAWN_MARGIN_MM }, storeys },
@@ -1278,7 +1302,7 @@ function toApartmentBuild(spec: DescribeSpec): DescribeBuild {
     name,
   }
   const roofType = spec.roofType ?? 'flat'
-  const roof = { element: ROOF_ELEMENT[roofType], pitch: `${roofType === 'flat' ? 0 : spec.pitch ?? 4}:12` }
+  const roof = { element: ROOF_ELEMENT[roofType], pitch: `${isFlatRoofType(roofType) ? 0 : spec.pitch ?? 4}:12` }
   return {
     drawn, config: aptConfig(spec), roof, openings: [], drawOutline: false,
     apartment: { plan, originMm: { x: DRAWN_MARGIN_MM, y: DRAWN_MARGIN_MM }, woodWallTypeKey: wood },
@@ -1304,7 +1328,7 @@ function toDrawnApartmentBuild(spec: DescribeSpec): DescribeBuild {
       page: { originMm: { x: 0, y: 0 }, wMm: w, dMm: d }, blank: true,
     },
     config: aptConfig(spec),
-    roof: { element: ROOF_ELEMENT[roofType], pitch: `${roofType === 'flat' ? 0 : spec.pitch ?? 4}:12` },
+    roof: { element: ROOF_ELEMENT[roofType], pitch: `${isFlatRoofType(roofType) ? 0 : spec.pitch ?? 4}:12` },
     openings: [],
     drawOutline: true,
     storeys: (podium ? 1 : 0) + woodStoreys,

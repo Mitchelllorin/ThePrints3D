@@ -11,6 +11,8 @@
  * connected), and a mid-height row of blocking between studs.
  */
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { STEEL_DECK, DECK_LAYERS, DECK_LAYER_STEP, deckProfile, isSteelDeckRoof, owsjDepth, owsjPositions } from './steelDeckRoof'
 import { joistProfile } from '../data/traceLayers'
 import { supportsAt, LVL_PLY_M, type FloorSupportPlan } from './floorSupports'
 import { getManufacturerPart } from '../data/manufacturerParts'
@@ -2300,6 +2302,91 @@ export function buildFlatRoof(opts: {
   return g
 }
 
+/**
+ * Q-deck (steel deck) roof — open-web steel joists across the short span, the
+ * 1-1/2" fluted deck across them, then vapour retarder, polyiso, cover board
+ * and a 2-ply SBS membrane (services/steelDeckRoof). Built with the span along
+ * X, then turned if the short side is along Z. The joists sit on the wall top
+ * (y = 0). Each joist's chords and webs are merged into one mesh, so a long
+ * building is a few dozen meshes, not thousands.
+ */
+export function buildSteelDeckRoof(opts: {
+  lenX: number; lenZ: number; opacity?: number
+}): THREE.Group {
+  const { lenX, lenZ, opacity = 1 } = opts
+  const g = new THREE.Group()
+  if (lenX < 0.2 || lenZ < 0.2) return g
+  const spanAlongX = lenX <= lenZ
+  const span = spanAlongX ? lenX : lenZ
+  const run = spanAlongX ? lenZ : lenX
+  const see = (m: THREE.MeshStandardMaterial) => { m.transparent = opacity < 1; m.opacity = opacity; return m }
+  const tag = (m: THREE.Mesh, info: string) => {
+    m.castShadow = true; m.receiveShadow = true
+    m.userData.layer = 'roof'; m.userData.info = info
+    g.add(m)
+    return m
+  }
+
+  // ── The joists: double-angle chords top and bottom, round-bar webs zigzagging between. ──
+  const jd = owsjDepth(span)
+  const IN = 0.0254
+  const chordH = 2 * IN, chordW = 4.5 * IN, webD = 1 * IN
+  const panel = Math.max(jd, 24 * IN)
+  const steel = see(new THREE.MeshStandardMaterial({ color: '#5b6470', roughness: 0.45, metalness: 0.6 }))
+  const jointLabel = `Open-web steel joist, ${Math.round(jd / IN)}" deep, ${Math.round(STEEL_DECK.joistOc / (12 * IN))}'-0" o.c.`
+  for (const z of owsjPositions(run)) {
+    const parts: THREE.BufferGeometry[] = []
+    const box = (w: number, h: number, d: number, x: number, y: number, rz = 0) => {
+      const b = new THREE.BoxGeometry(w, h, d)
+      if (rz) b.rotateZ(rz)
+      b.translate(x, y, z)
+      parts.push(b)
+    }
+    box(span, chordH, chordW, 0, jd - chordH / 2)
+    box(Math.max(0.1, span - 2 * panel), chordH, chordW, 0, chordH / 2)
+    const n = Math.max(2, Math.round(span / panel))
+    const step = span / n
+    const rise = jd - chordH
+    for (let i = 0; i < n; i++) {
+      const xa = -span / 2 + i * step
+      const len = Math.hypot(step, rise)
+      const ang = Math.atan2(rise, step) * (i % 2 === 0 ? 1 : -1)
+      box(len, webD, webD, xa + step / 2, chordH / 2 + rise / 2, ang)
+    }
+    const merged = mergeGeometries(parts)
+    for (const b of parts) b.dispose()
+    if (merged) tag(new THREE.Mesh(merged, steel), jointLabel)
+  }
+
+  // ── The deck: one fluted sheet over the whole roof, the flutes running across the joists. ──
+  const top = deckProfile(span)
+  const t = Math.max(STEEL_DECK.thick, 0.003)
+  const shape = new THREE.Shape()
+  shape.moveTo(top[0][0], top[0][1])
+  for (const [x, y] of top.slice(1)) shape.lineTo(x, y)
+  for (const [x, y] of [...top].reverse()) shape.lineTo(x, y - t)
+  shape.closePath()
+  const deckGeo = new THREE.ExtrudeGeometry(shape, { depth: run, bevelEnabled: false, steps: 1 })
+  deckGeo.translate(0, jd, -run / 2)
+  const deckMat = see(new THREE.MeshStandardMaterial({ color: '#b8bec6', roughness: 0.35, metalness: 0.7, side: THREE.DoubleSide }))
+  tag(new THREE.Mesh(deckGeo, deckMat), 'Steel roof deck (Q-deck), 1-1/2" deep, flutes at 6", 22 ga galvanized, 36" sheets')
+
+  // ── On the deck: each layer a little short of the one under it, so the edge shows them all. ──
+  let y = jd + STEEL_DECK.depth
+  DECK_LAYERS.forEach((l, i) => {
+    const inset = (i + 1) * DECK_LAYER_STEP
+    const w = Math.max(0.1, span - 2 * inset), d = Math.max(0.1, run - 2 * inset)
+    const m = see(new THREE.MeshStandardMaterial({ color: l.color, roughness: 0.9, metalness: 0 }))
+    const mesh = tag(new THREE.Mesh(new THREE.BoxGeometry(w, l.t, d), m), l.label)
+    mesh.position.set(0, y + l.t / 2, 0)
+    y += l.t
+  })
+
+  if (!spanAlongX) g.rotation.y = Math.PI / 2
+  g.userData.steelDeck = true
+  return g
+}
+
 /** Hip — ridge along the longer side, all four sides slope (both ends hipped). */
 export function buildHipRoof(opts: {
   lenX: number; lenZ: number; pitch: number; ocM: number; opacity?: number
@@ -2941,9 +3028,13 @@ export function buildRoofByType(
       case 'mono':
       case 'mono-pitch': return buildShedRoof(opts)
       case 'flat': return buildFlatRoof(opts)
-      default: coversOwnEaves = true; return buildGableRoof(opts)
+      default:
+        if (isSteelDeckRoof(t)) return buildSteelDeckRoof(opts)
+        coversOwnEaves = true; return buildGableRoof(opts)
     }
   })()
+  // A steel deck roof stops at the wall: no boxed eave round it.
+  if (isSteelDeckRoof(t)) return roof
   const spec: OverhangSpec = opts.overhangM ?? 0.4 // ~16" boxed eave
   const overhangM = Math.max(
     resolveOverhang(spec, 'eaveA'), resolveOverhang(spec, 'eaveB'),
@@ -2956,7 +3047,7 @@ export function buildRoofByType(
     // Gable & truss roofs have two true eaves + two gable ends (sloped rakes).
     // Every other type stays a four-side boxed eave (no ridgeAxis).
     const ridged = t === 'truss' || t === 'trusses' || t === 'gable' || t === ''
-      || !['gambrel', 'saltbox', 'hip', 'shed', 'lean-to', 'mono', 'mono-pitch', 'flat'].includes(t)
+      || (!['gambrel', 'saltbox', 'hip', 'shed', 'lean-to', 'mono', 'mono-pitch', 'flat'].includes(t) && !isSteelDeckRoof(t))
     const ridgeAxis = ridged ? (opts.lenX <= opts.lenZ ? 'z' : 'x') : undefined
     buildEaveOverhang(eave, {
       lenX: opts.lenX, lenZ: opts.lenZ, overhang: overhangM, opacity: opts.opacity ?? 1,

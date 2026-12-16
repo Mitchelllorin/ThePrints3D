@@ -29,7 +29,7 @@ interface ModelProps {
   /** Stair configurator settings; unset falls back to the code minimums. */
   stair?: { material?: StairMaterial; treadM?: number; widthM?: number; targetRiserM?: number; landingM?: number | null }
   /** An elevator: its storey, its place in the stack and which of its layers show. */
-  elevator?: { storeyM: number; bottom: boolean; top: boolean; show: ElevatorShow }
+  elevator?: { storeyM: number; bottom: boolean; top: boolean; furred?: boolean; show: ElevatorShow }
   /** Floor to floor: what a riser that runs through every level is drawn at. */
   storeyM?: number
 }
@@ -397,7 +397,7 @@ export default function ObjectModel({ type, w, h, d, color, subtype, stair, elev
       // cap and machine at the top (services/elevatorShaft).
       return (
         <ElevatorShaftModel w={w} d={d} floorY={floor} storeyM={elevator?.storeyM ?? h}
-          bottom={elevator?.bottom ?? true} top={elevator?.top ?? true}
+          bottom={elevator?.bottom ?? true} top={elevator?.top ?? true} furred={elevator?.furred ?? false}
           show={elevator?.show ?? { walls: true, steel: true, car: true }} />
       )
     }
