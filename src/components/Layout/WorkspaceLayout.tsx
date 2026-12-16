@@ -11,6 +11,8 @@ import SaveStatus from './SaveStatus'
 import IncomingJobNote from './IncomingJobNote'
 import { startCeilingsWorkflow } from './ceilingsWorkflow'
 import BuildingSetup from './BuildingSetup'
+import WallSizePicker from '../Framing/WallSizePicker'
+import { wallKindsFor } from '../../data/wallKinds'
 import { listPresetDefinitions, presetStair, type PresetDifficulty } from '../../services/presetDrawings'
 import { overlayPixelToWorld } from '../../services/wallFramingPlan'
 import { skipReading } from '../../services/drawingProcessor'
@@ -47,7 +49,6 @@ import { useUISettingsStore } from '../../store/useUISettingsStore'
 import { HEATING_SYSTEMS, type HeatingType } from '../../services/tradeRules'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { useConfigStore, type ActiveUnit, type StudSpacingIn } from '../../store/useConfigStore'
-import { wallTypesOf } from '../../data/members'
 import styles from './WorkspaceLayout.module.css'
 
 /** Edit rail steps. One tap = one of these, and one undo entry. */
@@ -69,8 +70,6 @@ function Slider({ label, val, min, max, step, unit = '', onChange }: {
   )
 }
 
-/** Every stud wall a new wall can start as, for the Framing settings. */
-const WALL_PICKS = [...wallTypesOf('wood'), ...wallTypesOf('steel')].map((t) => ({ value: t.key, label: t.short }))
 
 function Toggle({ label, val, onChange }: { label: string; val: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -276,11 +275,17 @@ function SettingsContent() {
       <CollapsibleSection id="framing" title="Framing" openId={openId} setOpenId={setOpenId}>
         <Select label="Material" val={cfg.framingMaterial} options={[{ value: 'wood', label: 'Wood' }, { value: 'steel', label: 'Steel (CFS)' }]} onChange={(v) => setCfg({ framingMaterial: v as 'wood' | 'steel' })} />
         <Select label="Stud spacing" val={String(cfg.studSpacingIn)} options={[{ value: '16', label: '16" OC' }, { value: '24', label: '24" OC' }, { value: '8', label: '8" OC' }]} onChange={(v) => setCfg({ studSpacingIn: Number(v) as StudSpacingIn })} />
-        <Select label="Wall depth" val={cfg.defaultStudSize} options={[{ value: '2x4', label: '2×4 (3-1/2")' }, { value: '2x6', label: '2×6 (5-1/2")' }]} onChange={(v) => setCfg({ defaultStudSize: v as '2x4' | '2x6' })} />
-        {/* What a new wall is framed with until one is picked on the wall
-            itself: each kind of wall on its own. Describe It sets these too. */}
-        <Select label="Outside walls" val={cfg.outsideWallType} options={WALL_PICKS} onChange={(v) => setCfg({ outsideWallType: v })} />
-        <Select label="Inside walls" val={cfg.insideWallType} options={WALL_PICKS} onChange={(v) => setCfg({ insideWallType: v })} />
+        {/* WALL SIZES, a row per kind of wall, each with as many sizes as
+            the job uses (Mitchell, 16 Dec 2026). The first is what a new wall
+            of that kind gets; the rest swap in with one tap on the wall.
+            Replaces Wall depth, Outside walls and Inside walls. Describe It
+            sets these too. Only the kinds the job has show. */}
+        <WallSizePicker
+          kinds={wallKindsFor(cfg.buildType === 'residential-multi' ? 'multi' : cfg.buildType === 'residential-single' ? 'house' : 'other', { garage: true })}
+          sizes={cfg.wallSizes}
+          material={cfg.framingMaterial}
+          onChange={(wallSizes) => setCfg({ wallSizes })}
+        />
         <Select label="Corner" val={cfg.cornerType} options={[{ value: 'three-stud', label: 'Three-stud' }, { value: 'california', label: 'California (2-stud)' }]} onChange={(v) => setCfg({ cornerType: v as 'three-stud' | 'california' })} />
         {/* STEEL. Its own section used to show on every wood job too: five
             settings that did nothing unless the material was steel. They show

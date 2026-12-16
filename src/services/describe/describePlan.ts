@@ -31,6 +31,8 @@ import {
   type WallRef,
 } from './parseDescription'
 import { getMember, getWallType, wallTypeDepthM } from '../../data/members'
+import { DEFAULT_WALL_SIZES, cleanSizes, isWallKind, plumbingFloor, wallKindDef, wallKindsFor, type WallKind, type WallSizes } from '../../data/wallKinds'
+import { swapFraming } from '../framingSwap'
 
 const MM_PER_FT = 304.8
 const MM_PER_IN = 25.4
@@ -61,8 +63,11 @@ export interface DescribeQuestion {
    * choice — one of `options`.
    * draw   — not a value at all: the shape goes to the drawing tools.
    */
-  kind: 'text' | 'choice' | 'draw'
+  kind: 'text' | 'choice' | 'draw' | 'walls'
   options?: DescribeOption[]
+  /** walls: the kinds of wall to show a row for, and the framing material for
+   *  the sizes on offer. The value is the sizes as JSON (WallSizes). */
+  walls?: { kinds: WallKind[]; material: 'wood' | 'steel' }
   /** Pre-filled; "Next" accepts it. Empty only where no honest default exists. */
   suggested: string
   /** What is in the spec now, when editing a filled item. */
@@ -140,6 +145,13 @@ function framingText(spec: DescribeSpec): string | null {
   return null
 }
 
+/** Where the garage front sits, for the list. */
+function setbackText(mm: number | undefined): string {
+  if (mm === 0) return 'Garage flush with the front'
+  const ft = Math.round((mm ?? 610) / MM_PER_FT)
+  return `Garage set back ${ft} ft`
+}
+
 /** The outside walls on the list. Said as "Outside walls" once the inside ones are listed too. */
 function outsideText(spec: DescribeSpec, split: boolean): string {
   const t = framingText(spec)
@@ -157,12 +169,54 @@ function framingComplete(spec: DescribeSpec): boolean {
 
 /** What the inside walls come out as: what was picked, or 2x4. */
 export function insideWallKey(spec: DescribeSpec): string {
-  return spec.insideWalls === 'same' ? wallTypeKey(spec) : spec.insideWalls ?? 'wood-2x4'
+  const own = cleanSizes(spec.wallSizes?.partition)[0]
+  if (own) return own
+  return spec.insideWalls === 'same' ? wallTypeKey(spec) : spec.insideWalls ?? (spec.material === 'steel' ? 'steel-3-5-8' : 'wood-2x4')
 }
 
 /** The walls between suites and along the corridor: what was picked, or two rows of 2x4. */
 export function partyWallKey(spec: DescribeSpec): string {
-  return spec.partyWalls === 'same' ? wallTypeKey(spec) : spec.partyWalls ?? 'wood-2x4-double'
+  const own = cleanSizes(spec.wallSizes?.suite)[0]
+  if (own) return own
+  return spec.partyWalls === 'same' ? wallTypeKey(spec) : spec.partyWalls ?? (spec.material === 'steel' ? 'steel-3-5-8-double' : 'wood-2x4-double')
+}
+
+/** Which kinds of wall this job has, for the wall sizes step. */
+export function describeWallKinds(spec: DescribeSpec): WallKind[] {
+  if (isApartment(spec)) return wallKindsFor('multi')
+  return wallKindsFor(isHouse(spec) ? 'house' : 'other', { garage: !!spec.garage?.cars })
+}
+
+/**
+ * Every kind of wall's sizes for this job: what was answered on the wall
+ * sizes step, else worked out from the words ("2x6 inside walls", "double
+ * 2x4 party walls", "all 2x6") and the defaults, in the job's material.
+ */
+export function describeWallSizes(spec: DescribeSpec): WallSizes {
+  const outside = wallTypeKey(spec)
+  const inside = insideWallKey(spec)
+  const party = partyWallKey(spec)
+  const steel = spec.material === 'steel'
+  const inMaterial = (k: string) => (steel ? swapFraming(k, 'steel') ?? k : k)
+  const worked: Record<WallKind, string[]> = {
+    outside: [outside],
+    bearing: [inside],
+    partition: [inside],
+    // "All 2x4" is all 2x4; otherwise a plumbing wall starts at 2x6.
+    plumbing: [spec.insideWalls === 'same' ? inside : plumbingFloor(inside)],
+    // The house's own wall, where the garage is: the outside wall's size.
+    garage: [outside],
+    suite: [party],
+    corridor: [party],
+    shaft: [party],
+    parapet: [inMaterial(DEFAULT_WALL_SIZES.parapet[0])],
+  }
+  const out: WallSizes = {}
+  for (const k of Object.keys(worked) as WallKind[]) {
+    const own = cleanSizes(spec.wallSizes?.[k])
+    out[k] = own.length ? own : worked[k]
+  }
+  return out
 }
 
 function wallTypeText(key: string): string {
@@ -173,21 +227,23 @@ function wallTypeText(key: string): string {
 }
 
 /**
- * Inside walls, and on a multi-family building the party and corridor walls,
- * each asked on its own after the outside walls.
+ * THE WALL SIZES, ONE STEP (Mitchell, 16 Dec 2026): a row per kind of wall
+ * the job has, each with as many sizes as it uses, asked after the outside
+ * walls. It replaces the inside and the party wall questions. Settled once
+ * answered; a size said in the words fills its row in to start with.
  */
-function wallItems(spec: DescribeSpec, apartment: boolean): SummaryItem[] {
-  const items: SummaryItem[] = [{
-    key: 'framing-inside', step: 'framing',
-    text: spec.insideWalls ? `Inside walls ${wallTypeText(insideWallKey(spec))}` : 'Inside walls',
-    filled: !!spec.insideWalls,
+function wallItems(spec: DescribeSpec): SummaryItem[] {
+  const sizes = describeWallSizes(spec)
+  const text = describeWallKinds(spec)
+    .filter((k) => k !== 'outside')
+    .map((k) => `${wallKindDef(k).short} ${(sizes[k] ?? []).map(wallTypeText).join('/')}`)
+    .join(', ')
+  return [{
+    key: 'wall-sizes', step: 'framing',
+    text: spec.wallSizes || spec.insideWalls ? `Wall sizes: ${text}` : 'Wall sizes',
+    // Sizes said in the description ("2x4 inside walls") answer it too.
+    filled: !!spec.wallSizes || (!!spec.insideWalls && (!isApartment(spec) || !!spec.partyWalls)),
   }]
-  if (apartment) items.push({
-    key: 'framing-party', step: 'framing',
-    text: spec.partyWalls ? `Suite and corridor walls ${wallTypeText(partyWallKey(spec))}` : 'Suite and corridor walls',
-    filled: !!spec.partyWalls,
-  })
-  return items
 }
 
 function roofComplete(spec: DescribeSpec): boolean {
@@ -219,6 +275,8 @@ export function summarize(spec: DescribeSpec): SummaryItem[] {
     })
     if (g?.cars) {
       items.push({ key: 'garage-side', step: 'house', text: g.side ? `Garage on the ${g.side}` : 'Garage side', filled: !!g.side })
+      // Never asked, so it holds nothing up: tap it to bring the garage flush.
+      items.push({ key: 'garage-setback', step: 'house', text: setbackText(g.setbackMm), filled: true })
     }
   }
   if (!house) {
@@ -252,7 +310,7 @@ export function summarize(spec: DescribeSpec): SummaryItem[] {
   items.push({ key: 'framing', step: 'framing', text: outsideText(spec, house || !!spec.insideWalls), filled: framingComplete(spec) })
   // A garage, a shop or a house stood as outside walls only has no inside walls
   // to ask about unless some were named.
-  if ((house && spec.layout !== 'shell') || spec.insideWalls) items.push(...wallItems(spec, false))
+  if ((house && spec.layout !== 'shell') || spec.insideWalls) items.push(...wallItems(spec))
   items.push({
     key: 'floor', step: 'floor',
     text: spec.floor ? (spec.joistSize ? `${spec.joistSize} joists` : FLOOR_LABEL[spec.floor]) : 'Floor',
@@ -312,6 +370,12 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
     const n = spec.parkadeLevels ?? 0
     items.push({ key: 'parkade', step: 'building', text: spec.parkadeLevels === undefined ? 'Parkade levels' : n ? `${n} parkade level${n > 1 ? 's' : ''} below grade` : 'No parkade below grade', filled: spec.parkadeLevels !== undefined || spec.podium === undefined })
   }
+  // How many ways in, once there is a parkade to get into: a podium at grade,
+  // or levels below a steel ground floor.
+  if (hasParkade(spec)) {
+    const e = spec.parkadeEntrances
+    items.push({ key: 'parkade-entrances', step: 'building', text: e === undefined ? 'Ways into the parkade' : `${e} way${e > 1 ? 's' : ''} into the parkade`, filled: e !== undefined })
+  }
   // Drawn by hand, the suites are laid out space by space on the drawing, so
   // how many a floor is not asked.
   if (!spec.aptDrawn) items.push(
@@ -339,7 +403,7 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
     filled: !!spec.wallHeightMm,
   })
   items.push({ key: 'framing', step: 'framing', text: outsideText(spec, true), filled: framingComplete(spec) })
-  items.push(...wallItems(spec, true))
+  items.push(...wallItems(spec))
   const roof = spec.roofType
     ? `${ROOF_LABEL[spec.roofType]}${!isFlatRoofType(spec.roofType) && spec.pitch !== undefined ? ` ${spec.pitch}/12` : ''}`
     : 'Roof'
@@ -398,6 +462,12 @@ export function groundFloorOf(spec: DescribeSpec): AptGround {
   return spec.podium === false ? 'wood' : spec.groundFloor ?? 'steel'
 }
 
+/** Is there a parkade to drive into: a concrete podium, or levels below grade. */
+function hasParkade(spec: DescribeSpec): boolean {
+  if (spec.podium === false) return false
+  return groundFloorOf(spec) === 'concrete' || (spec.parkadeLevels ?? 0) > 0
+}
+
 /** The rooms and services this building goes up with, unless left out. */
 function extrasOf(spec: DescribeSpec): AptExtra[] {
   return extrasFor({
@@ -439,6 +509,7 @@ export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
     podium: spec.podium ?? true,
     ground: groundFloorOf(spec),
     parkadeLevels: spec.podium === false ? 0 : spec.parkadeLevels ?? 0,
+    parkadeEntrances: spec.parkadeEntrances ?? 1,
     suitesPerFloor: suitesPerFloorOf(spec) ?? 8,
     suiteRooms: spec.layout !== 'shell' && spec.layout !== 'hand',
     ...(spec.layout === 'hand' ? { suitesByHand: true } : {}),
@@ -471,6 +542,7 @@ export function housePlanFor(spec: DescribeSpec): HouseLayout {
     bedrooms: spec.bedrooms ?? 3,
     garageCars: spec.garage?.cars ?? 0,
     garageSide: spec.garage?.side ?? 'left',
+    garageSetbackMm: spec.garage?.setbackMm,
     footprint: spec.footprint,
     shellThicknessMm: wallDepthMm(spec),
   })
@@ -549,6 +621,16 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       options: [{ value: '0', label: 'None' }, { value: '1', label: '1 (P1)' }, { value: '2', label: '2 (P1, P2)' }, { value: '3', label: '3 (P1 to P3)' }],
       suggested: '1',
       current: spec.parkadeLevels === undefined ? undefined : String(spec.parkadeLevels),
+    }
+  }
+  if (key === 'parkade-entrances') {
+    return {
+      id: 'parkade-entrances', step: 'building', kind: 'choice',
+      prompt: 'How many ways into the parkade?',
+      because: 'Each is a 20\' roll-up gate, with its ramp down from grade when the parkade is below it. They are spread round the outside walls. You can drag each one to any foundation or podium wall afterwards, and add or remove them from Place.',
+      options: [{ value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }],
+      suggested: '1',
+      current: spec.parkadeEntrances === undefined ? undefined : String(spec.parkadeEntrances),
     }
   }
   if (key === 'suites') {
@@ -661,7 +743,7 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
     return {
       id: 'garage', step: 'house', kind: 'choice',
       prompt: 'How big a garage?',
-      because: 'An attached garage goes on one side, flush with the front, with a door into the mudroom.',
+      because: 'An attached garage goes on one side, set back 2 ft from the front, with a door into the mudroom. Its roof runs the same pitch, out from the house.',
       options: [
         { value: '1', label: '1-car' }, { value: '2', label: '2-car' },
         { value: '3', label: '3-car' }, { value: '0', label: 'No garage' },
@@ -678,6 +760,16 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       options: [{ value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }],
       suggested: 'left',
       current: spec.garage?.side,
+    }
+  }
+  if (key === 'garage-setback') {
+    return {
+      id: 'garage-setback', step: 'house', kind: 'choice',
+      prompt: 'Where does the garage front sit?',
+      because: 'Set back from the house front, the garage reads as part of the house and its roof tucks under the house roof. Flush is a straight front.',
+      options: [{ value: '610', label: '2 ft back' }, { value: '1219', label: '4 ft back' }, { value: '0', label: 'Flush' }],
+      suggested: '610',
+      current: spec.garage?.setbackMm !== undefined ? String(spec.garage.setbackMm) : undefined,
     }
   }
   if (key === 'layout') {
@@ -726,6 +818,17 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       because: 'Sets the stud length and the sheet counts.',
       suggested: metric ? (tall ? '3 m' : '2.4 m') : (tall ? '10 ft' : '8 ft'),
       current: spec.wallHeightMm ? lengthText(spec.wallHeightMm, metric) : undefined,
+    }
+  }
+  if (key === 'wall-sizes') {
+    const sizes = describeWallSizes(spec)
+    return {
+      id: key, step: 'framing', kind: 'walls',
+      prompt: 'What is each kind of wall framed with?',
+      because: 'Pick as many sizes as the job uses. The filled one is what new walls of that kind get; the others swap in with one tap on the wall, and every size goes on the cut list.',
+      walls: { kinds: describeWallKinds(spec), material: spec.material === 'steel' ? 'steel' : 'wood' },
+      suggested: JSON.stringify(sizes),
+      current: spec.wallSizes ? JSON.stringify(sizes) : undefined,
     }
   }
   if (key === 'framing-inside') {
@@ -955,6 +1058,23 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
       else if (v === 'same' || getWallType(v)) next.insideWalls = v
       return next
     case 'framing-party': if (v === 'same' || getWallType(v)) next.partyWalls = v; return next
+    case 'wall-sizes': {
+      let raw: unknown
+      try { raw = JSON.parse(v) } catch { return next }
+      if (!raw || typeof raw !== 'object') return next
+      const sizes: WallSizes = {}
+      for (const [k, list] of Object.entries(raw as Record<string, unknown>)) {
+        if (isWallKind(k) && Array.isArray(list)) { const c = cleanSizes(list); if (c.length) sizes[k] = c }
+      }
+      next.wallSizes = sizes
+      // The outside walls' first size is the framing answer too.
+      const out = getWallType(sizes.outside?.[0])
+      if (out && !out.isMasonry && !out.doubleGapIn) {
+        if (out.material === 'steel' && out.steelWidth) { next.material = 'steel'; next.steelWidth = out.steelWidth as SteelWidth; delete next.studSize }
+        else if (out.material === 'wood') { next.material = 'wood'; next.studSize = out.studSize as DescribeSpec['studSize']; delete next.steelWidth }
+      }
+      return next
+    }
     case 'framing-steel': next.steelWidth = v as SteelWidth; return next
     case 'framing-spacing': next.studSpacingIn = (+v === 24 ? 24 : +v === 8 ? 8 : 16); return next
     case 'framing-size': next.studSize = v as DescribeSpec['studSize']; next.material = 'wood'; return next
@@ -969,6 +1089,7 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
       return next
     }
     case 'garage-side': next.garage = { ...next.garage, side: v === 'right' ? 'right' : 'left' }; return next
+    case 'garage-setback': { const mm = +v; if (mm >= 0 && mm <= 3000) next.garage = { ...next.garage, setbackMm: mm }; return next }
     case 'layout': next.layout = v === 'shell' ? 'shell' : v === 'hand' ? 'hand' : 'rooms'; return next
     case 'apt-storeys': { const n = +v; if (n >= 1 && n <= 6) { next.aptStoreys = n; next.buildingType = next.buildingType ?? 'apartment' } return next }
     case 'podium':
@@ -980,6 +1101,11 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
       const n = +v
       if (n === 0) next.parkadeLevels = 0
       else if (n >= 1 && n <= 3) { next.parkadeLevels = n; next.podium = true }
+      return next
+    }
+    case 'parkade-entrances': {
+      const n = +v
+      if (n >= 1 && n <= 3) next.parkadeEntrances = n
       return next
     }
     case 'elevator-at': {
@@ -1088,6 +1214,8 @@ export interface DescribeBuild {
     outsideWallType?: string
     insideWallType?: string
     partyWallType?: string
+    /** Every kind of wall's sizes (data/wallKinds), first is the default. */
+    wallSizes?: WallSizes
   }
   /** Joist member for the floor areas, when not the drawn project's 2x10. */
   joistElement?: string
@@ -1225,12 +1353,15 @@ function buildConfig(spec: DescribeSpec): DescribeBuild['config'] {
   return { ...config, ...wallConfig(spec) }
 }
 
-/** The three walls, as the settings keep them. */
+/** The walls, as the settings keep them: the three old picks and every kind's sizes. */
 function wallConfig(spec: DescribeSpec): DescribeBuild['config'] {
+  const wallSizes = describeWallSizes(spec)
+  if (!(spec.studSize || spec.material === 'steel')) delete wallSizes.outside
   return {
     ...(spec.studSize || spec.material === 'steel' ? { outsideWallType: wallTypeKey(spec) } : {}),
     insideWallType: insideWallKey(spec),
     partyWallType: partyWallKey(spec),
+    wallSizes,
   }
 }
 

@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import type { BuildingType } from '../onboarding/types'
 import type { LengthFormat } from '../services/unitConverter'
+import { getWallType } from '../data/members'
+import { DEFAULT_WALL_SIZES, cleanSizes, isWallKind, plumbingFloor, sizesOf, type WallKind, type WallSizes } from '../data/wallKinds'
 
 /** Waste allowance per kind of member, percent. Matches cutList's WasteCategory. */
 export interface CutWastePct {
@@ -140,6 +142,14 @@ export interface AppConfig {
    */
   outsideWallType: string
   insideWallType: string
+  /**
+   * What each KIND of wall is framed with, as a list (data/wallKinds): the
+   * first is what a new wall of that kind gets, the rest are one tap away on
+   * the wall. Mitchell, 16 Dec 2026: a size per wall type, and more than one.
+   * `outsideWallType` and `insideWallType` stay the first of outside and of
+   * partitions, kept in step by `set`, for everything that reads them.
+   */
+  wallSizes: WallSizes
   /** Corner framing style: three-stud (standard) or California/two-stud. */
   cornerType: 'three-stud' | 'california'
   /**
@@ -212,6 +222,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   defaultStudSize: '2x4',
   outsideWallType: 'wood-2x8',
   insideWallType: 'wood-2x4',
+  wallSizes: Object.fromEntries(Object.entries(DEFAULT_WALL_SIZES).map(([k, v]) => [k, [...v]])) as WallSizes,
   cornerType: 'three-stud',
   cutWastePct: null,
   ceilingMember: 'auto',
@@ -239,10 +250,60 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
 
 const STORAGE_KEY = 'bp3d-app-config'
 
+/**
+ * Wall sizes and the two older single picks, made to agree.
+ *
+ * A config saved before the size lists has only outside and inside walls: the
+ * lists start from those (bearing walls and partitions both from inside, a
+ * plumbing wall from inside stepped up to 2x6). After that, whichever was set
+ * last wins: a patch that sets `outsideWallType` puts it first on the outside
+ * list, and a patch that sets the lists rewrites the two picks.
+ */
+export function reconcileWallSizes(prev: AppConfig, patch: Partial<AppConfig>): Pick<AppConfig, 'wallSizes' | 'outsideWallType' | 'insideWallType'> & Partial<Pick<AppConfig, 'defaultStudSize'>> {
+  const lists: WallSizes = {}
+  for (const [k, v] of Object.entries({ ...prev.wallSizes, ...patch.wallSizes })) {
+    if (isWallKind(k)) { const c = cleanSizes(v); if (c.length) lists[k as WallKind] = c }
+  }
+  const front = (kind: WallKind, key: string | undefined) => {
+    if (!key) return
+    lists[kind] = [key, ...sizesOf(lists, kind).filter((k) => k !== key)]
+  }
+  if (!patch.wallSizes?.outside) front('outside', patch.outsideWallType)
+  if (!patch.wallSizes?.partition) front('partition', patch.insideWallType)
+  if (!patch.wallSizes?.bearing && patch.insideWallType) front('bearing', patch.insideWallType)
+  if (!patch.wallSizes?.plumbing && patch.insideWallType) front('plumbing', plumbingFloor(patch.insideWallType))
+  const outside = sizesOf(lists, 'outside')[0]
+  return {
+    wallSizes: lists,
+    outsideWallType: outside,
+    insideWallType: sizesOf(lists, 'partition')[0],
+    // Wall depth follows the outside walls now; it has no setting of its own.
+    // Only when they change, so an old project's depth is not moved under it.
+    ...(!patch.defaultStudSize && (patch.wallSizes?.outside || patch.outsideWallType)
+      ? { defaultStudSize: getWallType(outside)?.studSize === '2x4' ? '2x4' as const : '2x6' as const } : {}),
+  }
+}
+
+/** A stored config, with the size lists started from the two old picks when it has none. */
+export function migrateConfig(stored: Partial<AppConfig>): AppConfig {
+  const base: AppConfig = { ...DEFAULT_APP_CONFIG, ...stored }
+  if (stored.wallSizes) return { ...base, ...reconcileWallSizes(base, {}) }
+  const inside = stored.insideWallType ?? DEFAULT_APP_CONFIG.insideWallType
+  const plumb = plumbingFloor(inside)
+  const seeded: WallSizes = {
+    ...DEFAULT_APP_CONFIG.wallSizes,
+    outside: [stored.outsideWallType ?? DEFAULT_APP_CONFIG.outsideWallType],
+    bearing: [inside],
+    partition: [inside],
+    plumbing: [plumb],
+  }
+  return { ...base, ...reconcileWallSizes({ ...base, wallSizes: seeded }, {}) }
+}
+
 function load(): AppConfig {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) return { ...DEFAULT_APP_CONFIG, ...JSON.parse(raw) }
+    if (raw) return migrateConfig(JSON.parse(raw))
   } catch { /* ignore */ }
   return { ...DEFAULT_APP_CONFIG }
 }
@@ -259,7 +320,9 @@ interface ConfigStore extends AppConfig {
 export const useConfigStore = create<ConfigStore>((setState) => ({
   ...load(),
   set: (patch) => setState((s) => {
-    const next = { ...s, ...patch }
+    const walls = patch.wallSizes || patch.outsideWallType || patch.insideWallType
+      ? reconcileWallSizes(s, patch) : {}
+    const next = { ...s, ...patch, ...walls }
     save(next)
     return next
   }),

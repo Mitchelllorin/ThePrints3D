@@ -114,6 +114,12 @@ export interface DescribeSpec {
   insideWalls?: string
   /** Multi-family: the walls between suites and along the corridor, the same way. */
   partyWalls?: string
+  /**
+   * Every kind of wall's sizes, answered on the wall sizes step (data/wallKinds).
+   * The first of each is what that kind is framed with. Left out, they are
+   * worked out from the words (outside, inside and party walls) and the defaults.
+   */
+  wallSizes?: import('../../data/wallKinds').WallSizes
   roofType?: RoofType
   /** Rise per 12 of run. */
   pitch?: number
@@ -133,7 +139,7 @@ export interface DescribeSpec {
    * A house's attached garage. `cars` is undefined when a garage was named
    * without a size ("with a garage") — the General asks. 0 is no garage.
    */
-  garage?: { cars?: 0 | 1 | 2 | 3; side?: 'left' | 'right' }
+  garage?: { cars?: 0 | 1 | 2 | 3; side?: 'left' | 'right'; /** Garage front back from the house front, mm. Left out, 2'. */ setbackMm?: number }
   /**
    * A house: lay out rooms, doors and windows from framing practice, or just
    * stand the outside walls. Only ever set by the user answering.
@@ -151,6 +157,9 @@ export interface DescribeSpec {
   groundFloor?: 'steel' | 'concrete'
   /** Multi-family: parkade levels below grade under the podium (1 to 3: P1 to P3). */
   parkadeLevels?: number
+  /** Multi-family: ways into the parkade, 1 to 3, each a gate (and a ramp
+   *  from grade when the parkade is below it). */
+  parkadeEntrances?: number
   /** Multi-family: floors from grade up with a window in the exit stairs. 0 is none; left out, every floor. */
   stairWindowFloors?: number
   /** Multi-family, a straight building: the elevator in the centre, on the corridor; left out, at the front behind a lobby. */

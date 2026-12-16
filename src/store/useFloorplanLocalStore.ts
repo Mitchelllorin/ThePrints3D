@@ -9,6 +9,7 @@
 
 import { create } from 'zustand'
 import type { WallType } from '../services/wallTypeClassifier'
+import { firstSizeOf, kindForRole, wallKindOf, type WallKind } from '../data/wallKinds'
 import { useConfigStore } from './useConfigStore'
 import type { ParsedWall } from '../types'
 import { PLUMBING_DEFAULTS, ELECTRICAL_DEFAULTS, HVAC_DEFAULTS, FLOORS_DEFAULTS, ROOF_DEFAULTS } from '../data/traceLayers'
@@ -69,15 +70,21 @@ export type SelectionGranularity =
  * `wallTypeChosen`).
  */
 export function defaultWallTypeForRole(role: string): string {
-  const cfg = useConfigStore.getState()
-  if (role === 'exterior-bearing') return cfg.outsideWallType
-  // Drains and vents need a 2x6 at least: a 2x4 inside wall steps up, a deeper one stays.
-  if (role === 'interior-plumbing') {
-    const inside = cfg.insideWallType
-    if (inside.startsWith('steel-')) return inside === 'steel-8' ? inside : 'steel-6'
-    return inside === 'wood-2x4' ? 'wood-2x6' : inside
-  }
-  return cfg.insideWallType
+  return defaultWallTypeForKind(kindForRole(role))
+}
+
+/**
+ * What a new wall of this KIND is framed with: the first size on the kind's
+ * list in Settings > Framing (data/wallKinds). The plumbing list starts at 2x6;
+ * a 2x4 put first there by hand is taken as meant.
+ */
+export function defaultWallTypeForKind(kind: WallKind): string {
+  return firstSizeOf(useConfigStore.getState().wallSizes, kind)
+}
+
+/** The default for a wall as it stands: its own kind if it has one, else its role's. */
+export function defaultWallTypeForWall(wall: { wallKind?: string; wallRole?: string }): string {
+  return defaultWallTypeForKind(wallKindOf(wall))
 }
 
 /** Picker framing key → engine WallType. Masonry (CMU) maps to a non-framed

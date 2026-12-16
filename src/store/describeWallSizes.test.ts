@@ -1,4 +1,4 @@
-/** Outside, inside and party walls each get the stud that was picked for them. */
+/** Each kind of wall gets the stud that was picked for it (Settings → Framing → wall sizes). */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../services/pdfRasterizer', () => ({
@@ -45,30 +45,42 @@ beforeEach(() => {
 })
 
 describe('the questions', () => {
-  it('ask an apartment for inside and party walls after the outside walls', () => {
-    const { asked } = answered(APT)
-    expect(asked).toContain('framing-inside')
-    expect(asked.indexOf('framing-party')).toBe(asked.indexOf('framing-inside') + 1)
-  })
-  it('ask a house for its inside walls, and not for party walls', () => {
-    const { asked } = answered('3 bedroom house, 2x6 at 16')
-    expect(asked).toContain('framing-inside')
+  it('ask an apartment for its wall sizes, one row per kind of wall', () => {
+    const { spec, asked } = answered(APT)
+    expect(asked).toContain('wall-sizes')
+    expect(asked).not.toContain('framing-inside')
     expect(asked).not.toContain('framing-party')
+    const q = questionFor(spec, 'wall-sizes')!
+    expect(q.kind).toBe('walls')
+    expect(q.walls?.kinds).toEqual(expect.arrayContaining(['outside', 'partition', 'plumbing', 'suite', 'corridor', 'shaft', 'parapet']))
+  })
+  it('ask a house for its wall sizes, with no suite, corridor or parapet rows', () => {
+    const { spec, asked } = answered('3 bedroom house, 2x6 at 16')
+    expect(asked).toContain('wall-sizes')
+    const kinds = questionFor(spec, 'wall-sizes')?.walls?.kinds ?? []
+    expect(kinds).toContain('plumbing')
+    expect(kinds).toContain('garage')
+    expect(kinds).not.toContain('suite')
+    expect(kinds).not.toContain('parapet')
   })
   it('do not ask a garage', () => {
-    expect(answered('24 x 30 garage').asked).not.toContain('framing-inside')
+    expect(answered('24 x 30 garage').asked).not.toContain('wall-sizes')
   })
-  it('settle every wall in one answer', () => {
-    const { spec, asked } = answered(APT, { 'framing-inside': 'all-same' })
-    expect(asked).not.toContain('framing-party')
-    expect([insideWallKey(spec), partyWallKey(spec)]).toEqual(['wood-2x8', 'wood-2x8'])
-    // Same as outside follows the outside when that is changed later.
-    expect(insideWallKey(answerQuestion(spec, 'framing', '2x6@16'))).toBe('wood-2x6')
+  it('take more than one size for a kind, the first for new walls', () => {
+    const sizes = { outside: ['wood-2x8'], partition: ['wood-2x6', 'wood-2x4'], suite: ['wood-2x8'] }
+    const { spec } = answered(APT, { 'wall-sizes': JSON.stringify(sizes) })
+    expect(spec.wallSizes?.partition).toEqual(['wood-2x6', 'wood-2x4'])
+    expect([insideWallKey(spec), partyWallKey(spec)]).toEqual(['wood-2x6', 'wood-2x8'])
   })
   it('can be changed from the list', () => {
     const { spec } = answered(APT)
-    expect(summarize(spec).map((i) => i.text)).toContain('Inside walls 2x4')
-    expect(questionFor(spec, 'framing-party')?.current).toBe('wood-2x4-double')
+    expect(summarize(spec).find((i) => i.key === 'wall-sizes')?.text).toMatch(/^Wall sizes: .*Partitions? 2x4/i)
+    const now = JSON.parse(questionFor(spec, 'wall-sizes')?.current ?? '{}')
+    expect(now.suite).toEqual(['wood-2x4-double'])
+  })
+  it('count sizes said in the words as answered', () => {
+    const { asked } = answered('3 bedroom house, 2x6 exterior, 2x4 interior')
+    expect(asked).not.toContain('wall-sizes')
   })
 })
 
@@ -98,7 +110,8 @@ describe('the building', () => {
     expect(typesBuilt(answered(APT).spec)).toEqual({ outside: ['wood-2x8'], inside: ['wood-2x4'], party: ['wood-2x4-double'] })
   }, 60000)
   it('stands what was picked', () => {
-    const { spec } = answered(APT, { 'framing-inside': 'wood-2x6', 'framing-party': 'wood-2x8' })
+    const sizes = { outside: ['wood-2x8'], partition: ['wood-2x6'], bearing: ['wood-2x6'], suite: ['wood-2x8'], corridor: ['wood-2x8'] }
+    const { spec } = answered(APT, { 'wall-sizes': JSON.stringify(sizes) })
     expect(typesBuilt(spec)).toEqual({ outside: ['wood-2x8'], inside: ['wood-2x6'], party: ['wood-2x8'] })
     // Walls drawn by hand after follow the same picks.
     expect(defaultWallTypeForRole('partition')).toBe('wood-2x6')
