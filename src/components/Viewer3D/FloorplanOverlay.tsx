@@ -9,6 +9,7 @@
  * useFloorplanLocalStore so both reconcilers can read/write it.
  */
 
+import { outsideSign, rampPose, wallsCentrePx } from '../../services/parkadeEntrance'
 import { tapCycle } from './tapCycle'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
@@ -2801,7 +2802,22 @@ export default function FloorplanOverlay() {
       // has to fit, so it lands already configured rather than needing a second
       // pass. Spread last so it only ever adds stair fields.
       ...(placeObjectType === 'stairs' ? { ...placeStairCfg, stairMaterial: placeStairCfg.stairMaterial ?? stairMaterialForFloor(drawing?.parsedWalls ?? [], activeLevel) } : {}),
+      ...(placingType === 'parkade-entrance' ? { entranceId: `parkade-${id}` } : {}),
     })
+    // A way into a parkade below grade comes with its ramp down from outside,
+    // straight out from the wall, its low end at the gate. One piece: they
+    // move, turn and go together.
+    if (placingType === 'parkade-entrance' && activeLevel < 0) {
+      const ramp = getCatalogItem('parkade-ramp')
+      const sign = outsideSign(pose.rotationY, { x: opx, y: opy }, wallsCentrePx(drawing.parsedWalls, activeLevel))
+      const r = rampPose(pose, sign, ramp?.defaultD ?? 20.1)
+      const [rpx, rpy] = worldToPixel(new THREE.Vector3(r.x, 0, r.z))
+      addPlacedObject({
+        id: genObjectId(), type: 'parkade-ramp', label: 'Parkade entry ramp',
+        x: r.x, z: r.z, rotationY: r.rotationY, scaleX: 1, scaleY: 1, scaleZ: 1,
+        pxX: rpx, pxY: rpy, level: activeLevel, entranceId: `parkade-${id}`,
+      })
+    }
     // A LIGHT NEEDS A CEILING. Placed anyway — where it goes is still right —
     // but with nothing over it to hang from, the workspace says so and offers
     // to put the ceiling on.

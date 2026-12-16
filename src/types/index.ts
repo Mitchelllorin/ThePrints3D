@@ -83,6 +83,13 @@ export interface ParsedWall {
   framingType?: string
   /** Structural role chosen in the wall-type picker, e.g. 'exterior-bearing' */
   wallRole?: string
+  /** Which kind of wall it is (data/wallKinds): which list of sizes it draws
+   *  from. Left out, read off the role. A suite, corridor, shaft, garage or
+   *  parapet wall says so here; its role still says what it carries. */
+  wallKind?: string
+  /** Height of the wall itself, metres, when it is not a storey's: a parapet
+   *  standing above the roof deck. Left out, the storey's height. */
+  heightM?: number
   /** The role was picked by hand in the wall-type picker, not read off the
    *  plan: Frame it leaves it alone when it re-reads inside from outside. */
   roleByHand?: boolean
@@ -177,6 +184,9 @@ export interface PlacedObject {
    *  to the framing engine as wall openings. */
   pxX?: number
   pxY?: number
+  /** A parkade entrance's gate and its ramp share this, so they move, turn
+   *  and go as one piece. */
+  entranceId?: string
   /** Window sill height (metres above finished floor). Windows default to ~0.9m;
    *  doors ignore this (they start at the floor). Adjustable per window. */
   sillM?: number
@@ -282,6 +292,9 @@ export interface TracedLine {
    *  roof's pitch comes from `size` (auto). Stage 1 carries `pitch` (rise/run);
    *  later stages add cross-offset (saltbox) and end insets (hip). */
   ridge?: RoofRidge
+  /** A flat roof's parapet: the short wall round its outside edge
+   *  (services/parapet). Roofs only. */
+  parapet?: import('../services/parapet').Parapet
   /** X-ray this area — see-through, so you can look at what it covers without
    *  deleting it. Same flag and same meaning as a wall's, so ONE control on the
    *  edit rail serves floors, roofs and walls alike. */
@@ -302,6 +315,13 @@ export interface RoofRidge {
   /** Per-roof eave overhang (metres). Overrides the global Settings default so
    *  each roof can pull its own overhang. Undefined → use the global setting. */
   overhangM?: number
+  /** Which way the ridge runs: 'x' or 'z' in the roof's own frame (print +x,
+   *  print +y). Left out, along the longer side. A garage's ridge runs out from
+   *  the house whatever its own shape (Mitchell, 16 Dec 2026). */
+  axis?: 'x' | 'z'
+  /** Per-edge overhang (metres) where one edge differs from the rest. A = the
+   *  positive side. Zero on the edge that meets another roof or wall. */
+  edgeOverhangM?: { eaveA?: number; eaveB?: number; rakeA?: number; rakeB?: number }
 }
 
 /** A bulkhead along one wall of a room: the wall's line in print px, the box

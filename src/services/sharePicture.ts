@@ -32,7 +32,9 @@ import { Capacitor } from '@capacitor/core'
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
 import { watermarkedPng } from './watermark'
-import { exportCurrentJob } from './currentJob'
+import { currentJobId, exportCurrentJob, flushJob } from './currentJob'
+import { clearShareNote, leaveShareNote } from './resumeAfterShare'
+import { useFloorplanLocalStore } from '../store/useFloorplanLocalStore'
 import { PLAY_STORE_URL } from './jobFile'
 import { currentSharePayload, shareLinkFor } from './shareLink'
 
@@ -134,7 +136,16 @@ export async function sharePicture(isPro: boolean): Promise<ShareOutcome> {
           console.error('Share: could not write the job file, sharing the picture only', e)
         }
       }
-      await Share.share({ title: TITLE, text: shareMessage(jobName, files.length > 1, link), files })
+      // Android may close the app while the other app is in front. Save the
+      // job and leave a note, so a cold start comes back to this drawing
+      // (services/resumeAfterShare). The note goes once the sheet returns.
+      await flushJob()
+      leaveShareNote(currentJobId(), useFloorplanLocalStore.getState().planView)
+      try {
+        await Share.share({ title: TITLE, text: shareMessage(jobName, files.length > 1, link), files })
+      } finally {
+        clearShareNote()
+      }
       return 'shared'
     } catch (e) {
       if (isCancel(e)) return 'cancelled'

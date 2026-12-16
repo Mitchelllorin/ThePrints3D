@@ -98,6 +98,8 @@ export const OBJECT_CATALOG: ObjectCatalogItem[] = [
   { type: 'stairs',         label: 'Stairs',          short: 'Stairs',   icon: '🪜', defaultW: 1.0,  defaultD: 3.6,  defaultH: 2.9,  color: '#a16207' },
   // A parkade's drive ramp: W is the drive width, D its run, H the storey it
   // climbs. Its front (+Z) is the low end, at the parkade gate or the level below.
+  // A way into the parkade: the gate, and below grade its ramp with it (FloorplanOverlay).
+  { type: 'parkade-entrance', label: 'Parkade Entrance', short: 'Entrance', icon: '⛛', defaultW: 6.096, defaultD: 0.12, defaultH: 2.4384, color: '#9ca3af', placesAs: { type: 'door', subtype: 'Roll-up Gate' } },
   { type: 'parkade-ramp',   label: 'Parkade Ramp',    short: 'Ramp',     icon: '⛛', defaultW: 6.1,  defaultD: 20.1, defaultH: 2.9,  color: '#a8a29e' },
   { type: 'elevator',       label: 'Elevator',        short: 'Lift',     icon: '🛗', defaultW: 1.7,  defaultD: 1.7,  defaultH: 2.9,  color: '#94a3b8' },
   // Ceiling details a suite's prints show: a framed drop round a duct run or
@@ -238,7 +240,7 @@ export const TRAY_ORDER: string[] = [
   'kitchen-counter', 'base-cabinet', 'upper-cabinet', 'tall-cabinet', 'refrigerator', 'stove', 'range-hood', 'dishwasher', 'kitchen-sink',
   'toilet', 'bathtub', 'shower', 'bathroom-sink',
   'washer', 'dryer', 'stacked-washer-dryer', 'water-heater',
-  'stairs', 'elevator', 'parkade-ramp',
+  'stairs', 'elevator', 'parkade-entrance', 'parkade-ramp',
 ]
 
 /** Vertical-circulation types (span a storey; sit on the floor and rise up). */

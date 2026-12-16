@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { INCOMING_JOB_OPENED } from './services/incomingJob'
+import { isResumingAfterShare } from './services/resumeAfterShare'
 import CSSVarInjector from './components/Settings/CSSVarInjector'
 import LaunchScreen from './components/Launch/LaunchScreen'
 import WorkspaceLayout from './components/Layout/WorkspaceLayout'
@@ -9,7 +10,9 @@ function App() {
   // dismissed. Deliberately NOT persisted: this is the brand moment and the
   // only in-app route to the legal links and the sibling apps, so it should not
   // quietly disappear forever after one tap.
-  const [launched, setLaunched] = useState(false)
+  // Coming back after Android closed the app during a share: straight back to
+  // the drawing (services/resumeAfterShare), past the front door.
+  const [launched, setLaunched] = useState(isResumingAfterShare)
   // A job file someone sent was tapped: go straight to it, past the front door.
   useEffect(() => {
     const open = () => setLaunched(true)

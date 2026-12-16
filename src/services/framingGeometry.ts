@@ -1777,6 +1777,8 @@ export function buildGableRoof(opts: {
   cladding?: CladdingSpec | null
   /** Envelope sheathing visibility, so the gable sheathing hides with the rest. */
   sheathingVisible?: boolean
+  /** Which way the ridge runs. Left out, along the longer side. */
+  ridgeAxis?: 'x' | 'z'
 }): THREE.Group {
   const { lenX, lenZ, pitch, ocM, opacity = 1 } = opts
   const g = new THREE.Group()
@@ -1787,7 +1789,9 @@ export function buildGableRoof(opts: {
   })
   const RT = 0.184   // rafter depth (≈ 2×8)
   const RW = 0.038   // rafter width
-  const spanAlongX = lenX <= lenZ      // ridge runs along the LONGER side
+  // The ridge runs along the LONGER side, unless the caller names the axis:
+  // a garage's ridge runs out from the house whatever its own shape.
+  const spanAlongX = opts.ridgeAxis ? opts.ridgeAxis === 'z' : lenX <= lenZ
   const span = spanAlongX ? lenX : lenZ
   const runLen = spanAlongX ? lenZ : lenX
   const half = span / 2
@@ -2448,6 +2452,8 @@ export function buildHipRoof(opts: {
  */
 export function buildFinkTrussRoof(opts: {
   lenX: number; lenZ: number; pitch: number; ocM?: number; opacity?: number
+  /** Which way the ridge runs. Left out, along the longer side. */
+  ridgeAxis?: 'x' | 'z'
 }): THREE.Group {
   const { lenX, lenZ, pitch, opacity = 1 } = opts
   const g = new THREE.Group()
@@ -2456,8 +2462,9 @@ export function buildFinkTrussRoof(opts: {
   const TC = 0.089   // chord depth (2×4 = 3.5")
   const TW = 0.038   // member width (1.5") — truss thickness along the run
   const OC = 0.6096  // 24" on-centre (truss spec)
-  const span = Math.min(lenX, lenZ)
-  const runLen = Math.max(lenX, lenZ)
+  const ridgeAlongX = opts.ridgeAxis ? opts.ridgeAxis === 'x' : lenX >= lenZ
+  const span = ridgeAlongX ? lenZ : lenX
+  const runLen = ridgeAlongX ? lenX : lenZ
   const half = span / 2
   const rise = Math.max(0.1, half * pitch)
   const info = `Fink truss · ${Math.round(pitch * 12)}:12`
@@ -2482,7 +2489,7 @@ export function buildFinkTrussRoof(opts: {
     member(half / 2, 0, half / 2, rise / 2, p, TW, 'Web')
   }
   // Canonical ridge runs along Z; rotate when the footprint's long side is X.
-  if (lenX >= lenZ) g.rotation.y = Math.PI / 2
+  if (ridgeAlongX) g.rotation.y = Math.PI / 2
   return g
 }
 
@@ -2571,15 +2578,17 @@ export function buildRidgeRoof(opts: {
   /** ridge end insets as a fraction of the run, 0..0.45 each (>0 = hipped end). */
   insetA?: number
   insetB?: number
+  /** Which way the ridge runs. Left out, along the longer side. */
+  ridgeAxis?: 'x' | 'z'
 }): THREE.Group {
   const { lenX, lenZ, pitch, ocM, opacity = 1 } = opts
   const g = new THREE.Group()
   if (lenX < 0.2 || lenZ < 0.2) return g
   const mat = roofMat(opacity)
 
-  const ridgeAlongX = lenX >= lenZ
-  const L = Math.max(lenX, lenZ)          // run (ridge direction)
-  const W = Math.min(lenX, lenZ)          // span (slope direction)
+  const ridgeAlongX = opts.ridgeAxis ? opts.ridgeAxis === 'x' : lenX >= lenZ
+  const L = ridgeAlongX ? lenX : lenZ     // run (ridge direction)
+  const W = ridgeAlongX ? lenZ : lenX     // span (slope direction)
   const half = W / 2
   const rise = Math.max(0.1, half * pitch)
   const c = Math.max(-0.9, Math.min(0.9, opts.crossFrac ?? 0)) * half  // ridge z
@@ -3007,6 +3016,8 @@ export function buildRoofByType(
     cladding?: CladdingSpec | null
     /** Envelope sheathing visibility (gable builder only). */
     sheathingVisible?: boolean
+    /** Which way the ridge runs (gable and truss). Left out, along the longer side. */
+    ridgeAxis?: 'x' | 'z'
   },
 ): THREE.Group {
   const t = (type || '').trim().toLowerCase()
@@ -3048,7 +3059,7 @@ export function buildRoofByType(
     // Every other type stays a four-side boxed eave (no ridgeAxis).
     const ridged = t === 'truss' || t === 'trusses' || t === 'gable' || t === ''
       || (!['gambrel', 'saltbox', 'hip', 'shed', 'lean-to', 'mono', 'mono-pitch', 'flat'].includes(t) && !isSteelDeckRoof(t))
-    const ridgeAxis = ridged ? (opts.lenX <= opts.lenZ ? 'z' : 'x') : undefined
+    const ridgeAxis = ridged ? (opts.ridgeAxis ?? (opts.lenX <= opts.lenZ ? 'z' : 'x')) : undefined
     buildEaveOverhang(eave, {
       lenX: opts.lenX, lenZ: opts.lenZ, overhang: overhangM, opacity: opts.opacity ?? 1,
       ridgeAxis, pitch: opts.pitch, spec, coversOwnEaves,
