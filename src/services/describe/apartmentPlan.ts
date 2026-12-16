@@ -78,6 +78,13 @@ export interface ApartmentProgram {
    * a podium; each is a level of its own, -1 for P1, -2 for P2, -3 for P3.
    */
   parkadeLevels?: number
+  /**
+   * Ways into the parkade, 1 to 3 (Mitchell, 16 Dec 2026: "depending on the
+   * size and shape of the building there may be more than one entrance"). Each
+   * is a gate, with its ramp where the parkade is below grade. The first is in
+   * the east end wall, the second the back, the third the west. Left out, one.
+   */
+  parkadeEntrances?: number
   /** Suites on each wood storey. */
   suitesPerFloor: number
   /** Lay out rooms inside each suite, or leave the suites open. */
@@ -577,6 +584,35 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
   }
   /** The parkade gate in the east wall, behind the east stair. */
   const gateY = (yB + D - s) / 2
+  /**
+   * Where each way into the parkade goes: the east end wall behind the east
+   * stair first, then the middle of the back wall, then the west end wall
+   * (or the back at a quarter where the service rooms fill the west bay).
+   * `ramp` is where an entry ramp from grade sits, running out from the wall.
+   */
+  const gateSpots = (lv: number) => {
+    const n = Math.max(1, Math.min(3, Math.round(p.parkadeEntrances ?? 1)))
+    const svcHere = has('service-rooms') && ((concrete && lv === 0) || (!concrete && lv === -1))
+    const westClear = !svcHere || gateY + DOOR.parkade.w / 2 + FT < D - s - 2 * SVC_D
+    const spots = [
+      { x: W - s, y: gateY, along: 'y' as const, ramp: { x: W + RAMP.run / 2, y: gateY, along: 'x' as const }, face: { x: W, y: gateY } },
+      { x: W / 2, y: D - s, along: 'x' as const, ramp: { x: W / 2, y: D + RAMP.run / 2, along: 'y' as const }, face: { x: W / 2, y: D } },
+      westClear
+        ? { x: s, y: gateY, along: 'y' as const, ramp: { x: -RAMP.run / 2, y: gateY, along: 'x' as const }, face: { x: 0, y: gateY } }
+        : { x: W / 4, y: D - s, along: 'x' as const, ramp: { x: W / 4, y: D + RAMP.run / 2, along: 'y' as const }, face: { x: W / 4, y: D } },
+    ]
+    return spots.slice(0, n)
+  }
+  /** The gates (and, below grade, their ramps) on one level. */
+  const parkadeGates = (lv: number, withRamp: boolean) => {
+    gateSpots(lv).forEach((g, i) => {
+      const tag = i ? ` ${i + 1}` : ''
+      door(g.x, g.y, g.along, lv, DOOR.parkade, `Parkade gate${tag}`, 'Roll-up Gate', true)
+      if (withRamp) {
+        openings.push({ type: 'ramp', subtype: '', label: `Parkade entry ramp${tag}`, x: g.ramp.x, y: g.ramp.y, along: g.ramp.along, widthMm: RAMP.w, heightMm: 0, level: lv, runMm: RAMP.run, faceTo: g.face })
+      }
+    })
+  }
 
   // SERVICES (Mitchell, 14 Dec 2026: "are the electrical closets in on each
   // floor there's also a fire extinguisher per floor or 2 and a mechanical and
@@ -697,7 +733,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     stairShaft(0)
     // The gate is in the east wall, behind the east stair: the middle of the
     // front is the elevator core.
-    door(W - s, gateY, 'y', 0, DOOR.parkade, 'Parkade gate', 'Roll-up Gate', true)
+    parkadeGates(0, false)
     // The exit stairs and the elevator start at the parkade floor; each stair
     // lets out to the outside at grade, and the lobby door is the front door.
     for (const st of stairs) {
@@ -743,8 +779,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       // foundation wall, clear of the stair shaft, off a ramp down from grade.
       // The ramp is outside the building, because the ground floor over the
       // parkade is suites; it is an object, so it moves and turns like one.
-      door(W - s, gateY, 'y', lv, DOOR.parkade, 'Parkade gate', 'Roll-up Gate', true)
-      openings.push({ type: 'ramp', subtype: '', label: 'Parkade entry ramp', x: W + RAMP.run / 2, y: gateY, along: 'x', widthMm: RAMP.w, heightMm: 0, level: lv, runMm: RAMP.run, faceTo: { x: W, y: gateY } })
+      parkadeGates(lv, true)
     } else {
       // Down a level: the ramp runs past the elevator shaft in the middle,
       // behind it when the shaft is in the centre.
@@ -1146,6 +1181,13 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     // The parkade door: in the middle of the first wing's front.
     const w0 = wings[0]
     wDoor(w0, w0.len / 2, 0, 'x', 0, DOOR.parkade, 'Parkade gate', 'Roll-up Gate', true)
+    // More ways in: the middle of the next wing's front, or along the first.
+    const more = Math.max(1, Math.min(3, Math.round(p.parkadeEntrances ?? 1))) - 1
+    for (let i = 1; i <= more; i++) {
+      const w = wings[i]
+      if (w) wDoor(w, w.len / 2, 0, 'x', 0, DOOR.parkade, `Parkade gate ${i + 1}`, 'Roll-up Gate', true)
+      else wDoor(w0, w0.len * (i === 1 ? 0.2 : 0.8), 0, 'x', 0, DOOR.parkade, `Parkade gate ${i + 1}`, 'Roll-up Gate', true)
+    }
     rects.forEach((r, i) => rooms.push({ name: rects.length > 1 ? `Parkade ${i + 1}` : 'Parkade', level: 0, ...r }))
   }
 

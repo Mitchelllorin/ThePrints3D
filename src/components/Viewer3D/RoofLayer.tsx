@@ -28,6 +28,7 @@ import { useUISettingsStore } from '../../store/useUISettingsStore'
 import { claddingSpec } from '../../services/constructionCode'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { useSceneConfig } from '../../store/useSceneConfig'
+import { addParapet } from '../../services/parapet'
 import { buildRoofByType, buildRidgeRoof, ridgeIsShaped, FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
 import { pitchToRatio } from '../../data/traceLayers'
 import { rayToGround, worldDeltaToPixel } from './editMath'
@@ -73,6 +74,8 @@ function effectiveRidge(area: TracedLine, draft: RoofRidge | undefined): RoofRid
     insetA: base?.insetA ?? 0,
     insetB: base?.insetB ?? 0,
     overhangM: base?.overhangM, // undefined → RoofAreaMesh falls back to the global setting
+    axis: base?.axis ?? area.ridge?.axis,
+    edgeOverhangM: base?.edgeOverhangM ?? area.ridge?.edgeOverhangM,
   }
 }
 
@@ -103,6 +106,14 @@ function RoofAreaMesh({
   // Per-roof overhang override (set on this roof) wins over the global default.
   const globalOverhangM = useConfigStore((s) => s.roofOverhangIn) * 0.0254
   const overhangM = ridge.overhangM ?? globalOverhangM
+  // One edge can differ: zero where a garage roof meets the house.
+  const edges = ridge.edgeOverhangM
+  const edgeKey = edges ? `${edges.eaveA ?? ''}|${edges.eaveB ?? ''}|${edges.rakeA ?? ''}|${edges.rakeB ?? ''}` : ''
+  const overhangSpec = useMemo(
+    () => (edges ? { default: overhangM, ...edges } : overhangM),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [overhangM, edgeKey],
+  )
   const isGable = GABLE_FAMILY.has((area.elementType || '').trim().toLowerCase())
   const shaped = isGable && ridgeIsShaped(ridge)
 
@@ -119,9 +130,14 @@ function RoofAreaMesh({
     const r = shaped
       ? buildRidgeRoof({
           lenX, lenZ, pitch: ridge.pitch, ocM: RAFTER_OC_M, overhangM,
-          crossFrac: ridge.crossFrac, insetA: ridge.insetA, insetB: ridge.insetB,
+          crossFrac: ridge.crossFrac, insetA: ridge.insetA, insetB: ridge.insetB, ridgeAxis: ridge.axis,
         })
-      : buildRoofByType(area.elementType, { lenX, lenZ, pitch: ridge.pitch, ocM: RAFTER_OC_M, overhangM, cladding: gableCladding, sheathingVisible })
+      : buildRoofByType(area.elementType, { lenX, lenZ, pitch: ridge.pitch, ocM: RAFTER_OC_M, overhangM: overhangSpec, cladding: gableCladding, sheathingVisible, ridgeAxis: ridge.axis })
+    // A flat roof's parapet stands on its deck, round the outside edge.
+    if (area.parapet) {
+      const top = new THREE.Box3().setFromObject(r).max.y
+      addParapet(r, { lenX, lenZ, baseY: Number.isFinite(top) ? top : 0, parapet: area.parapet })
+    }
     r.userData.level = area.level ?? 0  // so the shared explode lifts it floor-by-floor
     // The roof, and every rafter in it, take part in tap-again (tapCycle).
     const areaId = area.id
@@ -144,7 +160,7 @@ function RoofAreaMesh({
       mesh.userData.label = mesh.userData.info ?? 'Roof member'
     })
     return r
-  }, [lenX, lenZ, shaped, ridge.pitch, ridge.crossFrac, ridge.insetA, ridge.insetB, area.elementType, area.level, overhangM, area.id, gableCladding, sheathingVisible])
+  }, [lenX, lenZ, shaped, ridge.pitch, ridge.crossFrac, ridge.insetA, ridge.insetB, ridge.axis, area.elementType, area.level, overhangM, overhangSpec, area.id, gableCladding, sheathingVisible, area.parapet])
 
   // X-ray. A roof is the single most in-the-way thing in the model — it covers
   // everything you built underneath — so seeing through it has to be one tap.
@@ -215,9 +231,10 @@ interface RidgeHandleProps {
  * pointer onto the ridge-height plane, so they're camera-independent.
  */
 function RidgeHandle({ centre, eaveY, rotRad, lenX, lenZ, ridge, mode, onDraft, onCommit }: RidgeHandleProps) {
-  const handleRotY = rotRad + (lenX >= lenZ ? 0 : Math.PI / 2)
-  const L = Math.max(lenX, lenZ)
-  const W = Math.min(lenX, lenZ)
+  const alongX = ridge.axis ? ridge.axis === 'x' : lenX >= lenZ
+  const handleRotY = rotRad + (alongX ? 0 : Math.PI / 2)
+  const L = alongX ? lenX : lenZ
+  const W = alongX ? lenZ : lenX
   const half = W / 2
   const rise = Math.max(0.1, half * ridge.pitch)
   const c = (ridge.crossFrac ?? 0) * half
@@ -258,6 +275,8 @@ function RidgeHandle({ centre, eaveY, rotRad, lenX, lenZ, ridge, mode, onDraft, 
         insetA: ridge.insetA ?? 0,
         insetB: ridge.insetB ?? 0,
         overhangM: ridge.overhangM ?? 0,
+        axis: ridge.axis ?? (lenX >= lenZ ? 'x' : 'z'),
+        edgeOverhangM: ridge.edgeOverhangM ?? {},
       },
     }
     setDragging(true)

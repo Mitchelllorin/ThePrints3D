@@ -43,7 +43,7 @@ const CONFIG_KEYS = [
   'mfSuitesPerFloor', 'studSpacingIn', 'defaultStudSize', 'cornerType',
   'ceilingMember', 'ceilingSpacingIn', 'ceilingBoard', 'framingMaterial',
   'steelWidth', 'steelGauge', 'steelTrackTop', 'steelTrackBottom', 'steelDeflectionGapMm',
-  'outsideWallType', 'insideWallType',
+  'outsideWallType', 'insideWallType', 'wallSizes',
 ] as const satisfies readonly (keyof AppConfig)[]
 
 /** Finishes that change how it LOOKS: board, sheathing, wrap, siding. */

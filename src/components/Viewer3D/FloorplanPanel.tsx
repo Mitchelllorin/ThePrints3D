@@ -10,7 +10,9 @@ import { useAppStore } from '../../store/useAppStore'
 import { useUISettingsStore } from '../../store/useUISettingsStore'
 import PanelBoard from './PanelBoard'
 import { useConfigStore, STUD_SPACINGS_IN } from '../../store/useConfigStore'
-import { useFloorplanLocalStore, defaultWallTypeForRole, FRAMING_TO_WALLTYPE } from '../../store/useFloorplanLocalStore'
+import { useFloorplanLocalStore, defaultWallTypeForRole, defaultWallTypeForKind, FRAMING_TO_WALLTYPE } from '../../store/useFloorplanLocalStore'
+import { WALL_KINDS, sizesOf, wallKindDef, wallKindOf, type WallKind } from '../../data/wallKinds'
+import { sizeChipText } from '../../data/wallKinds'
 import { floorFramingFamily } from '../../services/framingSwap'
 import { convertLength, formatLengthFromMm, formatMeasureMm } from '../../services/unitConverter'
 import { parseSizeMm } from '../../services/drawnProject'
@@ -297,6 +299,7 @@ export default function FloorplanPanel() {
   const jobSpacingIn   = useConfigStore((s) => s.studSpacingIn)
   const lengthFormat   = useConfigStore((s) => s.lengthFormat)
   const roofOverhangIn = useConfigStore((s) => s.roofOverhangIn)
+  const wallSizes      = useConfigStore((s) => s.wallSizes)
   // Nudge step for moving a selected wall, expressed in the active unit.
   const [nudgeStep, setNudgeStep] = useState(1)
   // Dismissal of the wet-wall suggestion. MUST live up here with the other
@@ -2242,6 +2245,56 @@ export default function FloorplanPanel() {
                 ))}
               </select>
             </label>
+            {/* WHICH KIND OF WALL, AND ITS OTHER SIZES (Mitchell, 16 Dec 2026).
+                The kind picks the list of sizes the wall draws from (Settings >
+                Framing); every other size on that list is one tap here. */}
+            {(() => {
+              const w = userWalls[selectedWallIndex]
+              const kind = wallKindOf(w)
+              const list = sizesOf(wallSizes, kind)
+              const swap = (framingType: string) => {
+                updateUserWall(drawing.id, selectedWallIndex, {
+                  framingType, sizeByHand: true,
+                  ...(FRAMING_TO_WALLTYPE[framingType] ? { wallType: FRAMING_TO_WALLTYPE[framingType] } : {}),
+                })
+                if (modelReady) buildModel()
+              }
+              return (
+                <>
+                  <label className={styles.row}>
+                    <span className={styles.propLabel}>Kind</span>
+                    <select
+                      className={styles.select}
+                      value={kind}
+                      onChange={(e) => {
+                        const next = e.target.value as WallKind
+                        const def = wallKindDef(next)
+                        // Until a size is picked by hand, the size follows the kind.
+                        const follow = !w.sizeByHand && !isMasonryFraming(w.framingType)
+                        const framingType = follow ? defaultWallTypeForKind(next) : undefined
+                        updateUserWall(drawing.id, selectedWallIndex, {
+                          wallKind: next, wallRole: def.role, roleByHand: true,
+                          ...(framingType ? { framingType, wallType: FRAMING_TO_WALLTYPE[framingType] } : {}),
+                        })
+                        if (modelReady) buildModel()
+                      }}
+                    >
+                      {WALL_KINDS.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
+                    </select>
+                  </label>
+                  {list.length > 1 && (
+                    <div className={styles.row}>
+                      <span className={styles.propLabel}>Sizes</span>
+                      <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
+                        {list.map((k) => (
+                          <button key={k} className={w.framingType === k ? styles.action : styles.secondary} onClick={() => swap(k)}>{sizeChipText(k)}</button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )
+            })()}
             {/* THE WHOLE FLOOR AT ONCE: a low-rise's ground floor in steel stud
                 and the wood storeys over it is a floor-by-floor choice, not a
                 wall-by-wall one. Each wall keeps its depth; concrete stays. */}
@@ -2274,7 +2327,8 @@ export default function FloorplanPanel() {
                   const follow = !w.sizeByHand && !isMasonryFraming(w.framingType)
                   const framingType = follow ? defaultWallTypeForRole(wallRole) : undefined
                   updateUserWall(drawing.id, selectedWallIndex, {
-                    wallRole, roleByHand: true,
+                    // A new role is a new kind too, read off the role.
+                    wallRole, roleByHand: true, wallKind: undefined,
                     ...(framingType ? { framingType, wallType: FRAMING_TO_WALLTYPE[framingType] } : {}),
                   })
                   if (modelReady) buildModel()

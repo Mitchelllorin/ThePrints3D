@@ -104,7 +104,7 @@ function WallMesh({ plan, opacity, storeyHeight, detailExplode, selected, merge 
   const display = useMergedDisplay(
     framing,
     merge && !selected && !detailExplode && !isMasonry,
-    { info: `${wallTitle(plan.wall.wallRole)} wall framing`, layer: 'framing' },
+    { info: `${wallTitle(plan.wall.wallRole, plan.wall.wallKind)} wall framing`, layer: 'framing' },
     `${memberColours}|${topPlatesHidden}`,
     (f) => { applyMemberColours(f, memberColours); applyTopPlatesHidden(f, topPlatesHidden) },
   )
@@ -137,7 +137,7 @@ function WallMesh({ plan, opacity, storeyHeight, detailExplode, selected, merge 
   }), [plan.wall.framingType, plan.wall.wallRole, plan.wall.studSpacingIn, length, studSpacingIn, activeUnit, lengthFormat])
   useNameplateSource(`wall:${plan.index}`, length < 0.05 || opacity === 0 ? null : {
     object: display,
-    title: wallTitle(plan.wall.wallRole),
+    title: wallTitle(plan.wall.wallRole, plan.wall.wallKind),
     figure: wallFigure(fields),
     fields,
     selected,

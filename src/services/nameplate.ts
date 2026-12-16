@@ -161,7 +161,15 @@ export function nameplateHasContent(fields: readonly NameplateField[]): boolean 
 /** What a wall is called on its plate — the role a framer would say out loud.
  *  No "wall" on the end: the plate is already pointing at one, and the word
  *  cost every plate on screen five characters of model. */
-export function wallTitle(wallRole?: string): string {
+export function wallTitle(wallRole?: string, wallKind?: string): string {
+  // A suite, corridor, shaft, garage or parapet wall is called that.
+  switch (wallKind) {
+    case 'garage': return 'Garage'
+    case 'suite': return 'Suite'
+    case 'corridor': return 'Corridor'
+    case 'shaft': return 'Shaft'
+    case 'parapet': return 'Parapet'
+  }
   switch (wallRole) {
     case 'exterior-bearing': return 'Exterior'
     case 'interior-bearing': return 'Bearing'

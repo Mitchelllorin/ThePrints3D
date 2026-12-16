@@ -32,7 +32,7 @@
  *     living side  front: living (front door)   back: laundry | kitchen/dining
  *     bedroom side front: bedrooms              back: bath | bedrooms | primary
  *
- *   The garage is a wing on one side, flush with the front, one storey, with a
+ *   The garage is a wing on one side, set back 2' from the front, one storey, with a
  *   firewall where it meets the house.
  *
  * Coordinates are millimetres with the MAIN box's outside top-left corner at
@@ -58,13 +58,25 @@ export interface HouseProgram {
   footprint?: { widthMm: number; depthMm: number }
   /** Outside wall thickness, so inside walls end on the shell's centreline. */
   shellThicknessMm: number
+  /**
+   * How far the garage front sits back from the house front, mm. Left out, 2'
+   * (GARAGE_SETBACK_MM): a garage stepped back reads as part of the house
+   * rather than a box stuck on the side, and its roof clears the house's rake.
+   * 0 is flush.
+   */
+  garageSetbackMm?: number
 }
+
+/** The garage front's default step back from the house front: 2'. */
+export const GARAGE_SETBACK_MM = 2 * 304.8
 
 export interface PlanWall {
   x1: number; y1: number; x2: number; y2: number
   level: number
   /** interior: a partition. firewall: house to garage. upper-shell: the outside walls of a storey above the first. */
   kind: 'interior' | 'firewall' | 'upper-shell'
+  /** An inside wall with the drains and vents in it: the bath's, the laundry's. */
+  plumbing?: boolean
 }
 
 export interface PlanOpening {
@@ -397,23 +409,57 @@ export function planHouse(program: HouseProgram): HouseLayout {
   let garage: HouseLayout['garage']
   let garageRect: HouseLayout['garageRect']
   if (gd) {
-    const gw = gd.w, gDepth = Math.min(gd.d, D)
-    garage = { widthMm: gw, depthMm: gDepth, attach: { side: 'left', offsetMm: 0 } }
-    garageRect = { x1: -gw, y1: 0, x2: 0, y2: gDepth }
-    room('Garage', 0, -gw, 0, 0, gDepth)
+    const gw = gd.w
+    // SET BACK FROM THE FRONT (Mitchell, 16 Dec 2026: the garages did not
+    // look like they went with the house). 2' back by default, flush on ask,
+    // never so far that it leaves the house's side. Where the door into the
+    // house is further back than that, the garage runs deeper to take it in
+    // (a deeper bay at the back), so its front stays where it was asked.
+    const intoHouse = openings.find((o) => o.label === 'Door to garage')
+    const sb = Math.max(0, Math.min(D - Math.min(gd.d, D), program.garageSetbackMm ?? GARAGE_SETBACK_MM))
+    const reach = intoHouse ? intoHouse.y + DOOR.garage.w / 2 + 12 * IN : 0
+    const gy2 = Math.min(D, Math.max(sb + gd.d, reach))
+    const gDepth = gy2 - sb
+    garage = { widthMm: gw, depthMm: gDepth, attach: { side: 'left', offsetMm: sb } }
+    garageRect = { x1: -gw, y1: sb, x2: 0, y2: gy2 }
+    room('Garage', 0, -gw, sb, 0, gy2)
     // The union of the boxes has no wall where they meet; the house needs one.
-    walls.push({ x1: t / 2, y1: t / 2, x2: t / 2, y2: gDepth >= D - 1 ? D - t / 2 : gDepth - t / 2, level: 0, kind: 'firewall' })
+    walls.push({ x1: t / 2, y1: sb + t / 2, x2: t / 2, y2: gy2 >= D - 1 ? D - t / 2 : gy2 - t / 2, level: 0, kind: 'firewall' })
     // Overhead doors on the front, spread across it.
     const total = gd.doors.reduce((s, w) => s + w, 0)
     const gap = (gw - total) / (gd.doors.length + 1)
     let x = -gw
     for (const w of gd.doors) {
       x += gap
-      openings.push({ type: 'door', subtype: 'Garage', label: 'Overhead door', x: x + w / 2, y: t / 2, along: 'x', widthMm: w, heightMm: 7 * FT, level: 0, exterior: true })
+      openings.push({ type: 'door', subtype: 'Garage', label: 'Overhead door', x: x + w / 2, y: sb + t / 2, along: 'x', widthMm: w, heightMm: 7 * FT, level: 0, exterior: true })
       x += w
     }
     // A man door out the far side.
-    openings.push({ type: 'door', subtype: 'Hinged Single', label: 'Garage side door', x: -gw + t / 2, y: gDepth - 5 * FT, along: 'y', widthMm: DOOR.entry.w, heightMm: DOOR.entry.h, level: 0, exterior: true })
+    openings.push({ type: 'door', subtype: 'Hinged Single', label: 'Garage side door', x: -gw + t / 2, y: gy2 - 5 * FT, along: 'y', widthMm: DOOR.entry.w, heightMm: DOOR.entry.h, level: 0, exterior: true })
+  }
+
+  // ── The plumbing walls: one inside wall of each bath and laundry, the one it
+  // shares with another wet room if it has one (back to back), else the side
+  // wall wholly its own. Framed from the plumbing wall sizes (data/wallKinds).
+  const WET = /\b(bath|ensuite|powder|laundry)\b/i
+  const wet = rooms.filter((r) => WET.test(r.name))
+  const bounds = (w: PlanWall, r: PlanRoom) => {
+    if (w.kind !== 'interior' || w.level !== r.level) return 0
+    const tol = t
+    const rx1 = Math.min(r.x1, r.x2), rx2 = Math.max(r.x1, r.x2), ry1 = Math.min(r.y1, r.y2), ry2 = Math.max(r.y1, r.y2)
+    if (Math.abs(w.x1 - w.x2) < 1) {
+      if (Math.abs(w.x1 - rx1) > tol && Math.abs(w.x1 - rx2) > tol) return 0
+      return Math.max(0, Math.min(Math.max(w.y1, w.y2), ry2) - Math.max(Math.min(w.y1, w.y2), ry1))
+    }
+    if (Math.abs(w.y1 - ry1) > tol && Math.abs(w.y1 - ry2) > tol) return 0
+    return Math.max(0, Math.min(Math.max(w.x1, w.x2), rx2) - Math.max(Math.min(w.x1, w.x2), rx1))
+  }
+  const lenOf = (w: PlanWall) => Math.hypot(w.x2 - w.x1, w.y2 - w.y1)
+  for (const r of wet) {
+    const own = walls.filter((w) => { const o = bounds(w, r); return o > 0 && o >= lenOf(w) * 0.6 })
+    const shared = own.find((w) => wet.some((q) => q !== r && bounds(w, q) > 0))
+    const pick = shared ?? own.sort((a, b) => lenOf(b) - lenOf(a))[0]
+    if (pick) pick.plumbing = true
   }
 
   // ── Garage on the other side: mirror the whole plan across the house. ──
