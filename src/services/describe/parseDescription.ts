@@ -141,6 +141,17 @@ export interface DescribeSpec {
    */
   garage?: { cars?: 0 | 1 | 2 | 3; side?: 'left' | 'right'; /** Garage front back from the house front, mm. Left out, 2'. */ setbackMm?: number }
   /**
+   * A house: which wall is the front, the long side or the narrow end. Asked
+   * on its own picker; a footprint given says it already (front wall first),
+   * so answering this turns the footprint round to match.
+   */
+  frontWall?: 'long' | 'narrow'
+  /**
+   * A house: what marks the front door from outside (services/describe/
+   * housePlan): a covered porch, a stoop with steps, or the door alone.
+   */
+  entry?: 'porch' | 'stoop' | 'door'
+  /**
    * A house: lay out rooms, doors and windows from framing practice, or just
    * stand the outside walls. Only ever set by the user answering.
    */
@@ -176,7 +187,7 @@ export interface DescribeSpec {
    */
   style?: HouseStyleId
   /** The fields the style's template filled, so changing the style takes back only those. */
-  styleFilled?: Array<'buildingType' | 'storeys' | 'buildingStoreys' | 'aptStoreys' | 'bldgUse' | 'roofType' | 'pitch' | 'wallHeightMm' | 'floor' | 'footprint' | 'garage'>
+  styleFilled?: Array<'buildingType' | 'storeys' | 'buildingStoreys' | 'aptStoreys' | 'bldgUse' | 'roofType' | 'pitch' | 'wallHeightMm' | 'floor' | 'footprint' | 'garage' | 'entry'>
   /** Words that carry meaning we could not place. Shown, never guessed at. */
   unclear: string[]
 }
@@ -793,6 +804,13 @@ export function parseDescription(raw: string): DescribeSpec {
       spec.garage = { cars: cars as 1 | 2 | 3 | undefined, side: m[4] as 'left' | 'right' | undefined }
       if (m[1] === 'detached') note('detached (laid out attached; move it after)')
     })
+    // What marks the front door (housePlan's entry). "No porch" first, so the
+    // porch pattern does not read it as one.
+    r.take(/\bno\s+(?:front\s+)?(?:porch|stoop)\b/, () => { spec.entry = 'door' })
+    r.take(/\b(?:(?:with|and|plus)\s+)?(?:an?\s+|the\s+)?(?:covered\s+)?(?:front\s+)?(?:entry\s+)?porch\b/, () => { spec.entry = 'porch' })
+    r.take(/\b(?:(?:with|and|plus)\s+)?(?:an?\s+|the\s+)?(?:front\s+)?stoop\b/, () => { spec.entry = 'stoop' })
+    // Which wall is the front: a narrow lot fronts on the narrow end.
+    r.take(/\b(?:(?:on\s+)?an?\s+)?narrow\s+lot\b|\bfront\s+on\s+the\s+(?:narrow|short)\s+(?:end|side)\b/, () => { spec.frontWall = 'narrow' })
   }
 
   // ── 11. What it is. A name, and a hint for the suggested answers. ──

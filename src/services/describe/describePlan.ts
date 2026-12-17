@@ -278,6 +278,11 @@ export function summarize(spec: DescribeSpec): SummaryItem[] {
       // Never asked, so it holds nothing up: tap it to bring the garage flush.
       items.push({ key: 'garage-setback', step: 'house', text: setbackText(g.setbackMm), filled: true })
     }
+    // Which wall is the front: never asked (the long side is the plan-book
+    // default, and a footprint given says it), tap it to turn the house round.
+    items.push({ key: 'front-wall', step: 'house', text: frontWallOf(spec) === 'narrow' ? 'Front on the narrow end' : 'Front on the long side', filled: true })
+    // What marks the front door: asked, because it is what makes the front read as the front.
+    items.push({ key: 'entry', step: 'house', text: spec.entry ? ENTRY_TEXT[spec.entry] : 'Front entrance', filled: !!spec.entry })
   }
   if (!house) {
     const n = storeysOf(spec)
@@ -535,6 +540,21 @@ export function isHouse(spec: DescribeSpec): boolean {
   return HOUSE.test(spec.buildingType ?? '') || spec.bedrooms !== undefined || spec.storeys === 2
 }
 
+const ENTRY_TEXT: Record<NonNullable<DescribeSpec['entry']>, string> = {
+  porch: 'Covered front porch',
+  stoop: 'Front stoop and steps',
+  door: 'Front door only',
+}
+
+/**
+ * Which wall is the front. A footprint is given front wall first, so it says
+ * so itself; without one, what the front wall picker was set to.
+ */
+export function frontWallOf(spec: DescribeSpec): 'long' | 'narrow' {
+  if (spec.footprint) return spec.footprint.widthMm < spec.footprint.depthMm - 1 ? 'narrow' : 'long'
+  return spec.frontWall ?? 'long'
+}
+
 /** The plan the layout step would lay out, from what is known so far. */
 export function housePlanFor(spec: DescribeSpec): HouseLayout {
   return planHouse({
@@ -543,6 +563,8 @@ export function housePlanFor(spec: DescribeSpec): HouseLayout {
     garageCars: spec.garage?.cars ?? 0,
     garageSide: spec.garage?.side ?? 'left',
     garageSetbackMm: spec.garage?.setbackMm,
+    frontWall: spec.frontWall,
+    entry: spec.entry,
     footprint: spec.footprint,
     shellThicknessMm: wallDepthMm(spec),
   })
@@ -770,6 +792,30 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       options: [{ value: '610', label: '2 ft back' }, { value: '1219', label: '4 ft back' }, { value: '0', label: 'Flush' }],
       suggested: '610',
       current: spec.garage?.setbackMm !== undefined ? String(spec.garage.setbackMm) : undefined,
+    }
+  }
+  if (key === 'front-wall') {
+    return {
+      id: 'front-wall', step: 'house', kind: 'choice',
+      prompt: 'Which wall is the front?',
+      because: 'The front door and the living room face the street; the kitchen and the patio door face the yard. On a narrow lot the front is the narrow end, with a hall down the middle.',
+      options: [{ value: 'long', label: 'Long side' }, { value: 'narrow', label: 'Narrow end' }],
+      suggested: frontWallOf(spec),
+      current: spec.frontWall || spec.footprint ? frontWallOf(spec) : undefined,
+    }
+  }
+  if (key === 'entry') {
+    return {
+      id: 'entry', step: 'house', kind: 'choice',
+      prompt: 'What marks the front door?',
+      because: 'A landing level with the floor outside the door, then steps down to grade (BC Building Code 9.8.6). A porch puts a roof on posts over it; a stoop leaves it open.',
+      options: [
+        { value: 'porch', label: 'Covered porch' },
+        { value: 'stoop', label: 'Stoop and steps' },
+        { value: 'door', label: 'Door only' },
+      ],
+      suggested: 'porch',
+      current: spec.entry,
     }
   }
   if (key === 'layout') {
@@ -1090,6 +1136,15 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
     }
     case 'garage-side': next.garage = { ...next.garage, side: v === 'right' ? 'right' : 'left' }; return next
     case 'garage-setback': { const mm = +v; if (mm >= 0 && mm <= 3000) next.garage = { ...next.garage, setbackMm: mm }; return next }
+    case 'front-wall': {
+      if (v !== 'long' && v !== 'narrow') return next
+      next.frontWall = v
+      // A footprint is front wall first: turn it round so the front is the wall picked.
+      const f = next.footprint
+      if (f && frontWallOf(next) !== v && Math.abs(f.widthMm - f.depthMm) > 1) next.footprint = { widthMm: f.depthMm, depthMm: f.widthMm }
+      return next
+    }
+    case 'entry': if (v === 'porch' || v === 'stoop' || v === 'door') next.entry = v; return next
     case 'layout': next.layout = v === 'shell' ? 'shell' : v === 'hand' ? 'hand' : 'rooms'; return next
     case 'apt-storeys': { const n = +v; if (n >= 1 && n <= 6) { next.aptStoreys = n; next.buildingType = next.buildingType ?? 'apartment' } return next }
     case 'podium':

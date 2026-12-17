@@ -3471,8 +3471,27 @@ export const useAppStore = create<AppState>()(
           })
           hung++
         }
-        // The plan's doors and windows, as the schedule a print would give them.
-        set((s) => { markTypicals(s.placedObjects, new Set(s.placedObjects.filter((o) => o.id.startsWith('described-')).map((o) => o.id))) })
+        // What marks the front door from the street: the landing, steps and
+        // porch roof (services/frontEntry), turned so its steps face out.
+        if (plan.entry) {
+          const en = plan.entry
+          const item = getCatalogItem('front-entry')
+          const pxX = px(en.x, 'x'), pxY = px(en.y, 'y')
+          const c = toWorld(pxX, pxY)
+          const o = toWorld(px(en.x + en.out.x * 1000, 'x'), px(en.y + en.out.y * 1000, 'y'))
+          get().addPlacedObject({
+            id: `described-front-entry-${genId()}`, type: 'front-entry',
+            subtype: en.kind === 'porch' ? 'Covered porch' : 'Stoop',
+            label: en.kind === 'porch' ? 'Front porch' : 'Front stoop',
+            x: c.x, z: c.z, rotationY: Math.atan2(o.x - c.x, o.z - c.z),
+            scaleX: en.widthMm / 1000 / (item?.defaultW ?? 2.4384), scaleY: 1, scaleZ: en.depthMm / 1000 / (item?.defaultD ?? 2.1088),
+            pxX, pxY, level: 0,
+          })
+          hung++
+        }
+        // The plan's doors and windows, as the schedule a print would give them
+        // (the porch is not on a door and window schedule).
+        set((s) => { markTypicals(s.placedObjects, new Set(s.placedObjects.filter((o) => o.id.startsWith('described-') && o.type !== 'front-entry').map((o) => o.id))) })
 
         get().standWalls()
 
