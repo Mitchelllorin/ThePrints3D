@@ -93,6 +93,10 @@
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
 }
 .buy:disabled { opacity: 0.5; cursor: default; }
 .restore {

@@ -42,6 +42,9 @@ jobs:
         run: npm ci
 
       - name: Build the web app
+        env:
+          # Locks Pro on the public web copy. Without this anyone with the link gets Pro free.
+          VITE_WEB_PRO_LOCK: '1'
         run: npm run build
 
       - name: Check for Cloudflare secrets

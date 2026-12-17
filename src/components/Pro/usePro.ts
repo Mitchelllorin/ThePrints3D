@@ -49,6 +49,22 @@ import { readTesterUnlock } from '../../services/testerCodes'
 export const PRO_FREE_FOR_EVERYONE: boolean = false
 
 /**
+ * THE PUBLISHED WEB COPY IS LOCKED.
+ *
+ * "No store, no paywall" is right on a phone whose Play answer has not come
+ * back yet. On the web copy there is never a Play answer, so the same rule
+ * would hand Pro to anyone with the link. The web deploy workflow builds with
+ * VITE_WEB_PRO_LOCK=1 and only that build is locked: Android, the dev server,
+ * the bench and the promo bot never set it and behave as before.
+ */
+export const WEB_PRO_LOCK: boolean = import.meta.env?.VITE_WEB_PRO_LOCK === '1'
+
+/** Open because there is nothing to buy yet. Never true on the web copy. */
+function openWithoutStore(billingLive: boolean): boolean {
+  return !billingLive && !WEB_PRO_LOCK
+}
+
+/**
  * A FOURTH WAY IN, FOR THE BENCH.
  *
  * `services/testUnlock` lets a build deliberately flagged with
@@ -65,7 +81,7 @@ export const PRO_FREE_FOR_EVERYONE: boolean = false
 export function useIsPro(): boolean {
   const owned = useAppStore((s) => s.isPro)
   const live = useAppStore((s) => s.billingLive)
-  return PRO_FREE_FOR_EVERYONE || owned || readTestUnlock() || readTesterUnlock() || !live
+  return PRO_FREE_FOR_EVERYONE || owned || readTestUnlock() || readTesterUnlock() || openWithoutStore(live)
 }
 
 /** Whether to show a way to buy: not owned yet, and there is something to buy. */
@@ -96,6 +112,6 @@ export function requirePro(reason: string, action: () => void): void {
   // editing, the tape, product placement and the trade layers would have locked
   // for closed testers the moment the Play product went live.
   const { isPro, billingLive } = useAppStore.getState()
-  if (PRO_FREE_FOR_EVERYONE || isPro || readTestUnlock() || readTesterUnlock() || !billingLive) action()
+  if (PRO_FREE_FOR_EVERYONE || isPro || readTestUnlock() || readTesterUnlock() || openWithoutStore(billingLive)) action()
   else useFloorplanLocalStore.getState().openUpgrade(reason)
 }
