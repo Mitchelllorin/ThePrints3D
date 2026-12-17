@@ -1,7 +1,8 @@
 {
+  "id": "/",
   "name": "ThePrints3D",
   "short_name": "ThePrints3D",
-  "description": "Convert architectural drawing sets (PDF/image sheets) into an interactive 3D building model with layer toggles and distance measurement.",
+  "description": "Frame a house or a lo-rise in 3D. Lay it out, frame it, take it apart.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -60,20 +61,12 @@
       "purpose": "maskable"
     }
   ],
-  "screenshots": [
+  "related_applications": [
     {
-      "src": "/screenshots/screen-upload.png",
-      "sizes": "1080x1920",
-      "type": "image/png",
-      "form_factor": "narrow",
-      "label": "Upload drawing sets"
-    },
-    {
-      "src": "/screenshots/screen-model.png",
-      "sizes": "1080x1920",
-      "type": "image/png",
-      "form_factor": "narrow",
-      "label": "Interactive 3D model"
+      "platform": "play",
+      "url": "https://play.google.com/store/apps/details?id=com.theprints3d.app",
+      "id": "com.theprints3d.app"
     }
-  ]
+  ],
+  "prefer_related_applications": false
 }
