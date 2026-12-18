@@ -36,7 +36,9 @@ describe('the rooms at grade', () => {
   }
   it('walls the podium rooms in block, clear of the stalls', () => {
     const p = planApartment({ ...base, podium: true, parkadeLevels: 1 })
-    expect(p.walls.filter((w) => w.level === 0 && w.kind === 'service-room').length).toBe(3 + 2 + 3)
+    // Service rooms 3, the garbage room 2, the bike room 2 (behind the lobby,
+    // its other two sides the end wall and the lobby's separation).
+    expect(p.walls.filter((w) => w.level === 0 && w.kind === 'service-room').length).toBe(3 + 2 + 2)
   })
 })
 

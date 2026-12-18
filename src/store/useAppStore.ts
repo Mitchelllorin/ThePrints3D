@@ -3543,6 +3543,9 @@ export const useAppStore = create<AppState>()(
           // rated stud, both separated as service rooms (BCBC 3.6.2).
           'service-room': { framing: 'concrete', role: 'interior-non-bearing', rated: 'Service room fire separation (BCBC 3.6.2)' },
           'service-closet': { framing: sizeOf('partition', insideType), role: 'interior-non-bearing', rated: 'Service room fire separation (BCBC 3.6.2)' },
+          // The lobby at grade over a podium, walled off from the parkade
+          // round it: a storage garage's 1.5 h separation (BCBC 3.3.5.6(1)).
+          'garage-separation': { framing: 'concrete', role: 'interior-non-bearing', rated: '1.5 h separation from the parkade (BCBC 3.3.5.6)' },
           // A parkade level below grade: cast foundation walls all round.
           foundation: { framing: 'concrete', role: 'exterior-bearing' },
           shell: { framing: apt.woodWallTypeKey, role: 'exterior-bearing' },

@@ -164,6 +164,10 @@ export interface DescribeSpec {
   stairWindowFloors?: number
   /** Multi-family, a straight building: the elevator in the centre, on the corridor; left out, at the front behind a lobby. */
   elevatorAt?: 'front' | 'centre'
+  /** Multi-family: what is at the main entrance (services/describe/mainEntry). */
+  aptEntry?: 'vestibule' | 'lobby' | 'door'
+  /** Multi-family, a straight building: the main entrance in the west end wall; left out, the front. */
+  aptEntryWall?: 'front' | 'end'
   /** Multi-family: rooms and services left out of the building (all go in unless named here). */
   leaveOut?: AptExtra[]
   /** Multi-family: suites on each storey ("8 suites a floor"). */
@@ -465,6 +469,12 @@ export function parseDescription(raw: string): DescribeSpec {
     const LIFT = String.raw`(?:elevators?|lifts?)(?:\s+(?:shafts?|cores?))?`
     const MID = String.raw`(?:centre|center|middle|central)`
     r.take(new RegExp(String.raw`\b(?:${LIFT}\s+(?:is\s+|goes\s+|sits\s+)?(?:in|at)\s+(?:the\s+)?${MID}(?:\s+of\s+the\s+building)?|(?:a\s+)?${MID}\s+${LIFT})\b`), () => { spec.elevatorAt = 'centre' })
+    // The main entrance: "with a vestibule", "no vestibule", "no lobby",
+    // "entrance on the end".
+    r.take(/\bno\s+(?:entry\s+)?vestibule\b/, () => { spec.aptEntry = 'lobby' })
+    r.take(/\bno\s+lobby\b/, () => { spec.aptEntry = 'door' })
+    r.take(/\b(?:an?\s+)?(?:entry\s+|entrance\s+)?vestibule\b/, () => { spec.aptEntry = spec.aptEntry ?? 'vestibule' })
+    r.take(/\b(?:main\s+|front\s+)?(?:entrance|entry)\s+(?:is\s+)?(?:on|in|at)\s+(?:the\s+)?(?:west\s+|side\s+)?end(?:\s+wall)?\b/, () => { spec.aptEntryWall = 'end' })
     // "no bike room", "no garbage room or standpipes": left out. Named without
     // the "no", they go in, as they do anyway.
     const EXTRA: Array<[AptExtra, string]> = [

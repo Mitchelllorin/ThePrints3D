@@ -224,6 +224,7 @@ export default function PlacedObjectsLayer() {
     && o.type !== 'door' && o.type !== 'window' && o.type !== 'stairs' && o.type !== 'elevator' && o.type !== 'parkade-ramp'
     && o.id !== selectedObjectId && o.id !== detailExplodeId && !o.transparent
     && (isolatedFloor === null || (o.level ?? 0) !== isolatedFloor)
+    && o.type !== 'entry-canopy'
   const blocks = heavy ? shown.filter(asBlock) : []
   const detailed = blocks.length ? shown.filter((o) => !asBlock(o)) : shown
 

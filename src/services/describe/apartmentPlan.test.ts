@@ -20,8 +20,10 @@ describe('planApartment', () => {
       expect(p.walls.filter((w) => w.level === lv && w.kind === 'corridor' && Math.abs(w.x2 - w.x1) <= 4 * FT + 1)).toHaveLength(4)
       expect(p.walls.filter((w) => w.level === lv && w.kind === 'shell')).toHaveLength(4)
     }
-    // The podium is concrete only: no suites, no wood; the stair shafts are cast too.
-    expect(p.walls.filter((w) => w.level === 0).every((w) => w.kind === 'podium' || w.kind === 'stair-core' || w.kind === 'service-room')).toBe(true)
+    // The podium is concrete only: no suites, no wood; the stair shafts are cast
+    // too, and so is the lobby's separation from the parkade. The vestibule in
+    // the lobby is steel stud.
+    expect(p.walls.filter((w) => w.level === 0).every((w) => w.kind === 'podium' || w.kind === 'stair-core' || w.kind === 'service-room' || w.kind === 'garage-separation' || (w.kind === 'partition' && w.steel))).toBe(true)
     expect(p.floors.find((f) => f.level === 1)?.kind).toBe('suspended-slab')
     expect(p.floors.find((f) => f.level === 2)?.kind).toBe('joists')
   })
@@ -122,7 +124,8 @@ describe('a steel stud ground floor under the wood (the default)', () => {
   it('a concrete podium still holds no suites', () => {
     const p = planApartment({ ...base, ground: 'concrete' })
     expect(p.rooms.some((r) => r.level === 0 && r.name.startsWith('Suite '))).toBe(false)
-    expect(p.walls.some((w) => w.steel)).toBe(false)
+    // Steel stud only round the vestibule in the lobby at grade.
+    expect(p.walls.some((w) => w.steel && w.kind !== 'partition')).toBe(false)
   })
 })
 

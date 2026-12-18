@@ -55,6 +55,7 @@ import { footprintOutline, insetOutline, type FootprintBox, type Rect } from '..
 import { suiteFitOut, offPartitionMm, patioOf, FIT, type Facing } from './suiteFitOut'
 import { HOISTWAY_OUTSIDE_M, FRAMED_T } from '../elevatorShaft'
 import { solveStair } from '../stairs'
+import { dressMainEntry, type AptEntry, type AptEntryWall } from './mainEntry'
 
 const FT = 304.8
 const IN = 25.4
@@ -127,6 +128,19 @@ export interface ApartmentProgram {
    * straight bar. Left out, the plain rectangle.
    */
   shape?: AptShape
+  /**
+   * What is at the main entrance (Mitchell, 18 Dec 2026: "these multi
+   * family's have no entrances or lobbys"): a vestibule and the lobby, the
+   * door straight into the lobby, or the door only (services/describe/mainEntry).
+   * Left out, the vestibule.
+   */
+  entry?: AptEntry
+  /**
+   * Which wall the main entrance is in on a straight building: the long
+   * front, or the west end. Left out, the front. Wings round a core keep it
+   * in the front of the first core.
+   */
+  entryWall?: AptEntryWall
 }
 
 /** Where a straight building's elevator goes: see ApartmentProgram.elevatorAt. */
@@ -200,6 +214,12 @@ export type AptWallKind =
   | 'corridor'
   /** Inside a suite, or round the lobby and elevator. */
   | 'partition'
+  /**
+   * Between the lobby at grade and the parkade beside it: a storage garage is
+   * separated from the rest of the building by a 1.5 h fire separation
+   * (BCBC 3.3.5.6(1)). Cast or block, like the podium.
+   */
+  | 'garage-separation'
 
 export interface AptWall {
   x1: number; y1: number; x2: number; y2: number
@@ -332,8 +352,6 @@ const STANDPIPE_OD = 168
 const LOBBY_D = 20 * FT
 /** The parkade's electrical and mechanical rooms: each this deep across the west end bay. */
 const SVC_D = 10 * FT
-/** The bike room in a podium's parkade, beside the lobby, clear of the way through to the elevator. */
-const BIKE_W = 14 * FT, BIKE_D = 16 * FT
 /** A suite floor's electrical closet, in the core off the corridor. */
 const CLOSET_W = 54 * IN, CLOSET_D = 5 * FT
 /** From a wall's centreline to the back of what hangs on it: half a party wall. */
@@ -449,7 +467,12 @@ function fitSuite(o: {
 }
 
 export function planApartment(p: ApartmentProgram): ApartmentLayout {
-  if (p.shape) return planShapedApartment(p, p.shape)
+  // The main entrance is dressed once the building is laid out (mainEntry).
+  return dressMainEntry(p.shape ? planShapedApartment(p, p.shape) : planBar(p), p.entry ?? 'vestibule', p.shellThicknessMm / 2)
+}
+
+/** A straight building: one corridor down the middle. */
+function planBar(p: ApartmentProgram): ApartmentLayout {
   const wood = Math.max(1, Math.min(APT_MAX_WOOD, Math.round(p.woodStoreys)))
   const per = Math.max(2, Math.min(40, Math.round(p.suitesPerFloor)))
   const nFront = Math.ceil(per / 2)
@@ -517,6 +540,13 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
   // back, the east one at the front.
   const cyc = (cy1 + cy2) / 2
   const yA = cyc - SHAFT_W / 2, yB = cyc + SHAFT_W / 2
+  // THE MAIN ENTRANCE: in the front wall, or the west end wall (mainEntry
+  // dresses it). Over a concrete podium the lobby is at grade, a band across
+  // the front from the west end to the elevator core, deep enough to stand
+  // 1 500 mm clear in front of the elevator door; it used to be named on the
+  // first wood storey, with no way in, and the front door opened into the parkade.
+  const endEntry = p.entryWall === 'end'
+  const LB = Math.max(16 * FT, Math.ceil((centre ? 0 : lift.y + hoistD / 2 + 1500) / FT) * FT)
   const stairs = [
     { side: 'west', inner: SHAFT_L, end: s, dir: -1, face: 2 * s, exitY: yB, passY: yB + PASS_W },
     { side: 'east', inner: W - SHAFT_L, end: W - s, dir: 1, face: W - 2 * s, exitY: yA, passY: yA - PASS_W },
@@ -671,17 +701,49 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     }
     if (!has('bikes')) return
     if (podium) {
-      const bx2 = xL + BIKE_W, by2 = s + BIKE_D
+      // Behind the lobby in the west end bay, up to the stair shaft; its door
+      // out to the parkade.
+      const by1 = LB, by2 = yA, my = (by1 + by2) / 2
       walls.push(
-        { x1: xL, y1: s, x2: xL, y2: by2, level: lv, kind: 'service-room' },
-        { x1: bx2, y1: s, x2: bx2, y2: by2, level: lv, kind: 'service-room' },
-        { x1: xL, y1: by2, x2: bx2, y2: by2, level: lv, kind: 'service-room' },
+        { x1: xL, y1: by1, x2: xL, y2: by2, level: lv, kind: 'service-room' },
+        { x1: stairs[0].inner, y1: by2, x2: xL, y2: by2, level: lv, kind: 'service-room' },
       )
-      rooms.push({ name: 'Bike room', level: lv, x1: xL, y1: 0, x2: bx2, y2: by2 })
-      door(xL, by2 / 2, 'y', lv, DOOR.exit, 'Bike room door', 'Hinged Single', false, { x: xL + 3 * FT, y: by2 / 2 }, { x: xL, y: s })
+      rooms.push({ name: 'Bike room', level: lv, x1: 0, y1: by1, x2: xL, y2: by2 })
+      door(xL, my, 'y', lv, DOOR.exit, 'Bike room door', 'Hinged Single', false, { x: xL + 3 * FT, y: my }, { x: xL, y: by1 })
     } else {
       rooms.push({ name: 'Bike room', level: lv, x1: 0, y1: yB, x2: xL, y2: D })
     }
+  }
+  /**
+   * THE LOBBY AT GRADE OVER A CONCRETE PODIUM: across the front from the west
+   * end to the far side of the elevator core, the elevator's door in it (with
+   * the elevator in the centre, a hall back to it past the shaft). Walled off
+   * from the parkade round it by a 1.5 h separation (BCBC 3.3.5.6(1)). The
+   * front door is in the front between the west end and the core, or in the
+   * west end wall.
+   */
+  const podiumLobby = () => {
+    const lv = 0
+    const sep = (x1: number, y1: number, x2: number, y2: number) => walls.push({ x1, y1, x2, y2, level: lv, kind: 'garage-separation' })
+    rooms.push({ name: 'Lobby', level: lv, x1: 0, y1: 0, x2: coreX2, y2: LB })
+    if (centre) {
+      sep(s, LB, coreX1, LB)
+      sep(coreX1, LB, coreX1, cy2)
+      sep(coreX1, cy2, coreX2, cy2)
+      sep(coreX2, s, coreX2, cy2)
+      rooms.push({ name: 'Elevator lobby', level: lv, x1: coreX1, y1: LB, x2: coreX2, y2: cy2 })
+    } else {
+      sep(s, LB, coreX2, LB)
+      sep(coreX2, s, coreX2, LB)
+    }
+    const fx = nL > 0 ? (xL + coreX1) / 2 : xL / 2
+    if (endEntry) door(0, LB / 2, 'y', lv, DOOR.entry, 'Front entrance (lobby)', 'Hinged Double', true, { x: -OUT, y: LB / 2 })
+    else door(fx, 0, 'x', lv, DOOR.entry, 'Front entrance (lobby)', 'Hinged Double', true, { x: fx, y: -OUT })
+    // The parkade is what is left round it.
+    const parks: Array<[number, number, number, number]> = centre
+      ? [[xL, LB, coreX1, D], [coreX1, cy2, coreX2, D], [coreX2, 0, xR, D]]
+      : [[xL, LB, coreX2, D], [coreX2, 0, xR, D]]
+    for (const [x1, y1, x2, y2] of parks) rooms.push({ name: 'Parkade', level: lv, x1, y1, x2, y2 })
   }
   /** The electrical closet on a suite floor: in the core beside the elevator lobby, off the corridor, stacked floor over floor so the feeders run straight up. */
   const electricalCloset = (lv: number) => {
@@ -743,8 +805,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       stairExit(st, 0, true)
     }
     openings.push(elevator(0, 'Elevator'))
-    door(xL / 2, 0, 'x', 0, DOOR.entry, 'Front entrance (lobby)', 'Hinged Double', true, { x: xL / 2, y: -OUT })
-    rooms.push({ name: 'Parkade', level: 0, x1: xL, y1: 0, x2: xR, y2: D })
+    podiumLobby()
     serviceRooms(0)
     parkadeExtinguishers(0, ', parkade')
     gradeRooms(0, true)
@@ -844,16 +905,22 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       // At grade (no podium) the east front is the garbage room and the west
       // back the bike room: gradeRooms names them. Left out, they are storage.
       const atGrade = firstSuite && !concrete
-      const front = st.dir < 0 ? (firstSuite ? 'Lobby' : 'Storage') : 'Storage (east, front)'
+      // Over a podium the lobby is at grade: the west front up here is storage.
+      const lobbyHere = firstSuite && !concrete
+      const front = st.dir < 0 ? (lobbyHere ? 'Lobby' : 'Storage') : 'Storage (east, front)'
       const back = st.dir < 0 ? 'Storage (west)' : 'Storage (east)'
       if (!(atGrade && st.dir > 0 && has('garbage'))) rooms.push({ name: front, level: lv, x1: bx1, y1: 0, x2: bx2, y2: yA })
       if (!(atGrade && st.dir < 0 && has('bikes'))) rooms.push({ name: back, level: lv, x1: bx1, y1: yB, x2: bx2, y2: D })
-      const frontDoor = st.dir < 0 ? (firstSuite ? 'Lobby door' : 'Storage door') : atGrade && has('garbage') ? 'Garbage room door' : 'Storage door (east, front)'
+      const frontDoor = st.dir < 0 ? (lobbyHere ? 'Lobby door' : 'Storage door') : atGrade && has('garbage') ? 'Garbage room door' : 'Storage door (east, front)'
       const backDoor = st.dir < 0 && atGrade && has('bikes') ? 'Bike room door' : `Storage door (${st.side})`
-      door(vx, yA, 'x', lv, DOOR.interior, frontDoor, 'Hinged Single', false, { x: vx, y: yA / 2 })
+      // The lobby's way through to the corridor is a 36" door: 850 mm clear (BCBC 3.8.3.6(2)).
+      door(vx, yA, 'x', lv, frontDoor === 'Lobby door' ? DOOR.exit : DOOR.interior, frontDoor, 'Hinged Single', false, { x: vx, y: yA / 2 })
       door(vx, yB, 'x', lv, DOOR.interior, backDoor, 'Hinged Single', false, { x: vx, y: (yB + D) / 2 })
     }
-    if (firstSuite && !concrete) door(xL / 2, 0, 'x', lv, DOOR.entry, 'Front entrance', 'Hinged Double', true, { x: xL / 2, y: -OUT })
+    if (firstSuite && !concrete) {
+      if (endEntry) door(0, yA / 2, 'y', lv, DOOR.entry, 'Front entrance', 'Hinged Double', true, { x: -OUT, y: yA / 2 })
+      else door(xL / 2, 0, 'x', lv, DOOR.entry, 'Front entrance', 'Hinged Double', true, { x: xL / 2, y: -OUT })
+    }
     // The core in the middle: the shaft at its outside end, a lobby in front of
     // the landing door, and the door through to the corridor.
     openings.push(elevator(lv, 'Elevator'))
@@ -933,6 +1000,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2): set the rated assembly on them',
     [
       ...(has('garbage') ? ['a garbage / recycling room at grade with a double door out the front for pickup'] : []),
+      ...(concrete ? ['the lobby at grade, walled off from the parkade (1.5 h, BCBC 3.3.5.6)'] : []),
       ...(has('bikes') ? ['a bike room at grade by the lobby'] : []),
       `9'-8" floor to floor`,
     ].join(', ').replace(/^a/, 'A'),
