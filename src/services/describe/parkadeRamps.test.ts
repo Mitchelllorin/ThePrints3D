@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { planApartment, type AptRampLayout, type ApartmentProgram } from './apartmentPlan'
+import { APT_STOREY_M, planApartment, type AptRampLayout, type ApartmentProgram } from './apartmentPlan'
 import { HOISTWAY_OUTSIDE_M } from '../elevatorShaft'
+import { codeRampRunM, rampProfile, RAMP_CODE, steepest } from '../rampCode'
 import { parseDescription, type DescribeSpec } from './parseDescription'
 import { answerQuestion, apartmentPlanFor, questionFor, summarize } from './describePlan'
 
@@ -75,9 +76,9 @@ describe('parkade ramps between levels', () => {
     expect(rampsOf(p, -2).map((r) => r.label)).toEqual(['Parkade ramp (P1 to P2)'])
   })
 
-  for (const ground of ['steel', 'concrete'] as const) for (const elevatorAt of ['front', 'centre'] as const) for (const layout of layouts) {
-    it(`keeps every ramp inside the walls and off the elevator and the stairs (${ground}, elevator ${elevatorAt}, ${layout})`, () => {
-      const p = planApartment({ ...base, ground, parkadeLevels: 3, parkadeRamps: layout, ...(elevatorAt === 'centre' ? { elevatorAt } : {}) })
+  for (const suitesPerFloor of [4, 8, 12]) for (const ground of ['steel', 'concrete'] as const) for (const elevatorAt of ['front', 'centre'] as const) for (const layout of layouts) {
+    it(`keeps every ramp inside the walls and off the elevator and the stairs (${suitesPerFloor} suites, ${ground}, elevator ${elevatorAt}, ${layout})`, () => {
+      const p = planApartment({ ...base, suitesPerFloor, ground, parkadeLevels: 3, parkadeRamps: layout, ...(elevatorAt === 'centre' ? { elevatorAt } : {}) })
       const hw = HOISTWAY_OUTSIDE_M.w * 1000, hd = HOISTWAY_OUTSIDE_M.d * 1000
       for (const lv of [-1, -2, -3]) {
         const lift = p.openings.find((o) => o.type === 'elevator' && o.level === lv)!
@@ -88,8 +89,15 @@ describe('parkade ramps between levels', () => {
           const b = rectOf(r)
           expect(b.y1).toBeGreaterThan(0)
           expect(b.y2).toBeLessThan(p.depthMm)
+          expect(b.x1).toBeGreaterThan(0)
+          expect(b.x2).toBeLessThan(p.widthMm)
           expect(overlap(b, shaft)).toBe(false)
           for (const st of stairs) expect(overlap(b, st)).toBe(false)
+          // Nor through a stair shaft's walls.
+          for (const w of p.walls.filter((w) => w.level === lv && w.kind === 'stair-core')) {
+            const seg = { x1: Math.min(w.x1, w.x2), x2: Math.max(w.x1, w.x2) + 1, y1: Math.min(w.y1, w.y2), y2: Math.max(w.y1, w.y2) + 1 }
+            expect(overlap(b, seg)).toBe(false)
+          }
         }
       }
     })
@@ -107,6 +115,7 @@ describe('parkade ramps between levels', () => {
   it('says how the ramps run in the summary', () => {
     expect(planApartment({ ...base, ground: 'steel', parkadeLevels: 2, parkadeRamps: 'split' }).summary.join('\n')).toMatch(/separate in and out ramps/)
     expect(planApartment({ ...base, ground: 'concrete', parkadeLevels: 1, parkadeRamps: 'switchback' }).summary.join('\n')).toMatch(/turned back the other way/)
+    expect(planApartment({ ...base, ground: 'steel', parkadeLevels: 2 }).summary.join('\n')).toMatch(/82' long to code: 10% for its first 20', then 12\.5%/)
   })
 })
 
@@ -180,5 +189,37 @@ describe('ways into the parkade, as many as picked', () => {
     const spec: DescribeSpec = { ...parseDescription('4 storey apartment, 8 suites a floor'), podium: true, groundFloor: 'steel', parkadeLevels: 2, aptDrawn: true }
     const keys = summarize(spec).map((i) => i.key)
     expect(keys).not.toContain('parkade-entrances')
+  })
+})
+
+describe('parkade ramps to code', () => {
+  // Vancouver's parking design supplement, s.1.2: 10% at most for the first
+  // 6.1 m, 12.5% at most after (Mitchell, 18 Dec 2026, "Bring them to code").
+  const sizes = [4, 6, 8, 12]
+  const shapes = [undefined, 'L', 'T', 'U'] as const
+  for (const suitesPerFloor of sizes) for (const ground of ['steel', 'concrete'] as const) for (const shape of shapes) for (const layout of layouts) {
+    it(`climbs a storey on every ramp at no more than code (${suitesPerFloor} suites, ${shape ?? 'bar'}, ${ground}, ${layout})`, () => {
+      const p = planApartment({ ...base, suitesPerFloor, ground, parkadeLevels: 3, parkadeRamps: layout, parkadeEntrances: 3, ...(shape ? { shape } : {}) } as ApartmentProgram)
+      for (const r of p.openings.filter((o) => o.type === 'ramp')) {
+        const runM = (r.runMm ?? 0) / 1000
+        expect(runM).toBeGreaterThanOrEqual(codeRampRunM(APT_STOREY_M))
+        const prof = rampProfile(runM, APT_STOREY_M)
+        expect(steepest(prof)).toBeLessThanOrEqual(RAMP_CODE.slope + 1e-9)
+        // The first 6.1 m from the top drops no more than 10% of it.
+        const first = prof.find((q) => q.alongM >= RAMP_CODE.firstM) ?? prof[prof.length - 1]
+        const dropAt = first.alongM === RAMP_CODE.firstM ? first.dropM : first.dropM * RAMP_CODE.firstM / first.alongM
+        expect(dropAt).toBeLessThanOrEqual(RAMP_CODE.firstM * RAMP_CODE.firstSlope + 1e-9)
+      }
+    })
+  }
+
+  it('lays out a profile of 10% then 12.5% at most', () => {
+    expect(codeRampRunM(2.946)).toBeCloseTo(24.788, 3)
+    expect(rampProfile(24.788, 2.946)).toEqual([{ alongM: 0, dropM: 0 }, { alongM: 6.1, dropM: 0.61 }, { alongM: 24.788, dropM: 2.946 }])
+    expect(steepest(rampProfile(24.788, 2.946))).toBeCloseTo(0.125, 6)
+    // Gentle enough all the way: one even slope.
+    expect(rampProfile(40, 2.946)).toHaveLength(2)
+    // A shorter ramp than code keeps its 10% top and comes out steeper below.
+    expect(steepest(rampProfile(20.1, 2.9))).toBeGreaterThan(0.125)
   })
 })

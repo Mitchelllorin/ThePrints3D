@@ -377,8 +377,13 @@ const DOOR = {
   // house's garage door (Mitchell, 14 Dec 2026).
   parkade: { w: 20 * FT, h: 8 * FT },
 }
-/** A two-way parkade ramp: 20' wide, and 66' long to climb a storey at about 15%. */
-const RAMP = { w: 20 * FT, run: 66 * FT }
+/**
+ * A two-way parkade ramp: 20' wide, and 82' long, so that it climbs a storey
+ * to code: 10% over its first 6.1 m, then 12.5% at most (services/rampCode;
+ * it was 66', about 14.4%, until Mitchell said "Bring them to code", 18 Dec
+ * 2026). 24.79 m takes a 2.946 m storey to code; 82' rounds it up.
+ */
+const RAMP = { w: 20 * FT, run: 82 * FT }
 /**
  * Separate in and out ramps: each one lane, one way, 12' wide, side by side
  * with a curb between. Kitchener's parking structure guideline asks 3.04 m at
@@ -849,11 +854,18 @@ function planBar(p: ApartmentProgram): ApartmentLayout {
    */
   const rampsDown = (k: number, lv: number, i: number) => {
     const layout = p.parkadeRamps ?? 'stacked'
-    const run = Math.min(RAMP.run, W - 2 * BAY - 2 * FT)
+    // Full length to code. On a short building it runs into the end bays rather
+    // than come out steeper than code (it was held a bay clear of each end).
+    const run = Math.min(RAMP.run, W - 2 * FT)
     const split = layout === 'split'
     const band = split ? 2 * RAMP_ONE_WAY.w + RAMP_ONE_WAY.curb : RAMP.w
     const near = centre ? SUITE_D + 2 * FT : lift.y + hoistD / 2 + 2 * FT
-    const y0 = concrete ? D - s - FT - band : near
+    // A foot off the back wall, or less where that keeps it behind the stair shafts.
+    const back = Math.max(D - s - FT - band, Math.min(yB + 100, D - s - band))
+    // Along the back wall when the ramp to code is too long to pass between
+    // the two stair shafts at the ends, as on a short building.
+    const between = run <= W - 2 * SHAFT_L - 2 * FT
+    const y0 = concrete || (!between && near < yB && near + band > yA) ? back : near
     const from = k === 1 ? 'grade' : `P${k - 1}`
     // Low end west (top east, toward the gate), or turned round.
     const ramp = (y: number, w: number, lowWest: boolean, label: string) => openings.push({
@@ -1349,8 +1361,11 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
       }
     } else {
       // Down a level: the ramp runs past the elevator's core.
+      // Held inside the wing it runs in: on an L or a U it ran out past the end
+      // wall, which the longer ramp to code made worse.
       const ry = SUITE_D / 2
-      const cx = c0.x + D / 2
+      const room = rects.find((r) => ry > r.y1 && ry < r.y2 && c0.x + D / 2 > r.x1 && c0.x + D / 2 < r.x2) ?? rects[0]
+      const cx = Math.max(room.x1 + RAMP.run / 2 + FT, Math.min(room.x2 - RAMP.run / 2 - FT, c0.x + D / 2))
       openings.push({ type: 'ramp', subtype: '', label: `Parkade ramp (P${k - 1} to P${k})`, x: cx, y: ry, along: 'x', widthMm: RAMP.w, heightMm: 0, level: lv, runMm: RAMP.run, faceTo: { x: cx - RAMP.run / 2 - 1000, y: ry } })
     }
   }
@@ -1467,22 +1482,25 @@ function groundText(g: AptGround): string {
 
 function parkadeText(below: number, end: 'east' | 'west', ramps?: AptRampLayout, ways = 1): string {
   const way = ways > 1
-    ? `Into the parkade: ${ways} 20' roll-up gates at P1, the first in the ${end} foundation wall, each off its own 20' ramp down from grade`
-    : `Into the parkade: a 20' roll-up gate at P1 in the ${end} foundation wall, off a 20' ramp down from grade`
+    ? `Into the parkade: ${ways} 20' roll-up gates at P1, the first in the ${end} foundation wall, each off its own 20' ramp down from grade, ${RAMP_CODE_TEXT}`
+    : `Into the parkade: a 20' roll-up gate at P1 in the ${end} foundation wall, off a 20' ramp down from grade, ${RAMP_CODE_TEXT}`
   if (below < 2) return way
   // Wings round a core keep one ramp a level, past the core.
   if (!ramps) return `${way}, and a ramp down to each level below past the elevator shaft`
   return `${way}. ${rampText(ramps, 'from P1', 'past the elevator shaft')}`
 }
 
+/** How long and steep every parkade ramp is, for the summary. */
+const RAMP_CODE_TEXT = `82' long to code: 10% for its first 20', then 12.5%`
+
 /** The ramps down between parkade levels, as a summary line. */
 function rampText(ramps: AptRampLayout | undefined, from: string, where: string): string {
   const r = ramps ?? 'stacked'
   return r === 'split'
-    ? `Down ${from}, separate in and out ramps a level, ${where}: a 12' one-way ramp down and one up, side by side on a curb, sloping opposite ways`
+    ? `Down ${from}, separate in and out ramps a level, ${where}: a 12' one-way ramp down and one up, side by side on a curb, sloping opposite ways, each ${RAMP_CODE_TEXT}`
     : r === 'switchback'
-      ? `Down ${from}, a 20' two-way ramp a level, ${where}, each turned back the other way from the one above`
-      : `Down ${from}, a 20' two-way ramp a level, ${where}, each one under the one above`
+      ? `Down ${from}, a 20' two-way ramp a level, ${where}, each turned back the other way from the one above, ${RAMP_CODE_TEXT}`
+      : `Down ${from}, a 20' two-way ramp a level, ${where}, each one under the one above, ${RAMP_CODE_TEXT}`
 }
 
 function fitOutSummary(rooms: boolean): string {

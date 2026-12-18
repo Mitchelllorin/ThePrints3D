@@ -18,6 +18,7 @@ import { RoundedBox } from '@react-three/drei'
 import { concreteFlightProfile, solveStair, stairShapeFromSubtype, STAIR_LANDING_M, type StairMaterial, type StairShape } from '../../services/stairs'
 import ElevatorShaftModel, { type ElevatorShow } from './ElevatorShaftModel'
 import { canopyParts, type CanopyPart } from '../../services/describe/mainEntry'
+import { rampProfile } from '../../services/rampCode'
 
 /** A main entrance's canopy and walk: cast concrete, painted steel, a dark roof. */
 const CANOPY_COLOUR: Record<CanopyPart['kind'], string> = {
@@ -564,16 +565,28 @@ export default function ObjectModel({ type, w, h, d, color, subtype, stair, elev
     }
     case 'parkade-ramp': {
       // A cast slab sloping up from its low end (+Z) to its high end (-Z), a
-      // curb along each side. Rise h over run d.
-      const slope = Math.atan2(h, d)
-      const len = Math.hypot(h, d)
+      // curb along each side. Rise h over run d, in the pieces of its profile:
+      // 10% over the first 6.1 m down from the top, then the rest (rampCode).
       const t = 0.2, curbW = 0.2, curbH = 0.3
+      const prof = rampProfile(d, h)
       return (
-        <group position={[0, floor + h / 2, 0]} rotation={[slope, 0, 0]}>
-          <Box args={[w, t, len]} pos={[0, -t / 2, 0]} color={body} rough={0.9} />
-          <Box args={[curbW, curbH, len]} pos={[-w / 2 + curbW / 2, curbH / 2, 0]} color={dark} rough={0.9} />
-          <Box args={[curbW, curbH, len]} pos={[w / 2 - curbW / 2, curbH / 2, 0]} color={dark} rough={0.9} />
-        </group>
+        <>
+          {prof.slice(1).map((q, i) => {
+            const a = prof[i]
+            const run = q.alongM - a.alongM, drop = q.dropM - a.dropM
+            const len = Math.hypot(run, drop)
+            // Measured from the top, at -Z, down toward +Z.
+            const z = -d / 2 + (a.alongM + q.alongM) / 2
+            const y = floor + h - (a.dropM + q.dropM) / 2
+            return (
+              <group key={i} position={[0, y, z]} rotation={[Math.atan2(drop, run), 0, 0]}>
+                <Box args={[w, t, len]} pos={[0, -t / 2, 0]} color={body} rough={0.9} />
+                <Box args={[curbW, curbH, len]} pos={[-w / 2 + curbW / 2, curbH / 2, 0]} color={dark} rough={0.9} />
+                <Box args={[curbW, curbH, len]} pos={[w / 2 - curbW / 2, curbH / 2, 0]} color={dark} rough={0.9} />
+              </group>
+            )
+          })}
+        </>
       )
     }
     case 'stacked-washer-dryer': {

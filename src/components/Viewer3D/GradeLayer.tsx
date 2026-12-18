@@ -18,6 +18,7 @@ import { CEILING_TYPES } from '../../data/traceLayers'
 import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
 import { gradeSurface, rampCorners, GRADE_Y } from '../../services/gradeSurface'
 import { getCatalogItem } from '../../data/objectCatalog'
+import { rampProfile } from '../../services/rampCode'
 import { lowestLevelOf } from '../../services/levels'
 import { overlayPixelToWorld } from '../../services/wallFramingPlan'
 import styles from './GradeLayer.module.css'
@@ -58,6 +59,7 @@ export default function GradeLayer() {
         widthPx: (item?.defaultW ?? 6.1) * o.scaleX / mPerPx,
         runPx: (item?.defaultD ?? 20.1) * o.scaleZ / mPerPx,
         lowY: (o.level ?? 0) * storeyM, riseM: (item?.defaultH ?? 2.9) * o.scaleY,
+        runM: (item?.defaultD ?? 20.1) * o.scaleZ,
       }))
     const g = gradeSurface(floorsAreas, mPerPx, (f) => !CEILING_TYPES.has(f.elementType), ramps)
     if (!g) return null
@@ -81,14 +83,20 @@ export default function GradeLayer() {
     const sides = new THREE.BufferGeometry()
     sides.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
 
-    // Each entry ramp cut into the ground: a wall down each side, from grade at
-    // the top of the ramp to the ramp at its low end by the gate.
+    // Each entry ramp cut into the ground: a wall down each side, from grade
+    // down to the ramp's surface, following its slopes (10%, then 12.5%) from
+    // the top of the ramp to its low end by the gate.
     const wallPos: number[] = []
     for (const cut of g.cuts) {
       const [hl, hr, lr, ll] = rampCorners(cut).map((p) => toWorld(p.x, p.y))
-      const low = cut.lowY - GRADE_Y, high = Math.min(0, cut.lowY + cut.riseM - GRADE_Y)
+      const top = cut.lowY + cut.riseM - GRADE_Y
+      const prof = rampProfile(cut.runM, cut.riseM).map((q) => ({ t: cut.runM > 0 ? q.alongM / cut.runM : 0, y: Math.min(0, top - q.dropM) }))
       for (const [h, l] of [[hl, ll], [hr, lr]]) {
-        wallPos.push(h.x, 0, h.z, l.x, 0, l.z, l.x, low, l.z, h.x, 0, h.z, l.x, low, l.z, h.x, high, h.z)
+        const at = (t: number) => ({ x: h.x + (l.x - h.x) * t, z: h.z + (l.z - h.z) * t })
+        for (let i = 1; i < prof.length; i++) {
+          const a = at(prof[i - 1].t), b = at(prof[i].t)
+          wallPos.push(a.x, 0, a.z, b.x, 0, b.z, b.x, prof[i].y, b.z, a.x, 0, a.z, b.x, prof[i].y, b.z, a.x, prof[i - 1].y, a.z)
+        }
       }
     }
     const rampWalls = new THREE.BufferGeometry()
