@@ -40,7 +40,7 @@ export type SharedJob = Omit<WorkspaceHistorySnapshot, Derived>
 const CONFIG_KEYS = [
   'activeUnit', 'lengthFormat', 'ceilingHeightM', 'buildType', 'roofOverhangIn',
   'bulkheadDropIn', 'bulkheadDepthIn', 'mfStoreys', 'mfPodium', 'mfParkadeLevels', 'mfSprinklered',
-  'mfSuitesPerFloor', 'studSpacingIn', 'defaultStudSize', 'cornerType',
+  'mfSuitesPerFloor', 'houseDig', 'digSides', 'digStage', 'studSpacingIn', 'defaultStudSize', 'cornerType',
   'ceilingMember', 'ceilingSpacingIn', 'ceilingBoard', 'framingMaterial',
   'steelWidth', 'steelGauge', 'steelTrackTop', 'steelTrackBottom', 'steelDeflectionGapMm',
   'outsideWallType', 'insideWallType', 'wallSizes',

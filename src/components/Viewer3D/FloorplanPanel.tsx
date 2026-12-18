@@ -41,6 +41,7 @@ import { WALL_TYPES, wallTypesOf, masonryWallTypes, isMasonryFraming } from '../
 import styles from './AmbientGuide.module.css'
 import CeilingStep from './CeilingStep'
 import BuildingSetup from '../Layout/BuildingSetup'
+import ExcavationSetup from '../Layout/ExcavationSetup'
 import EdgeDrawer from '../Layout/EdgeDrawer'
 import FinishesPanel from '../Layout/FinishesPanel'
 import MepSteps from './MepSteps'
@@ -1838,6 +1839,17 @@ export default function FloorplanPanel() {
               Multi-family building
             </summary>
             <BuildingSetup />
+          </details>
+        )}
+
+        {/* ── Excavation: what a house is dug for, and the dig in the model.
+            A multi-family building's ground is its podium's (above). ── */}
+        {!traceMode && !pickerOpen && !isMultiFamily && (
+          <details className={styles.step}>
+            <summary className={styles.stepLabel} style={{ cursor: 'pointer', minHeight: 48, display: 'flex', alignItems: 'center' }}>
+              Excavation
+            </summary>
+            <ExcavationSetup />
           </details>
         )}
 

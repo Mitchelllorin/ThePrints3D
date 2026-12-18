@@ -3781,6 +3781,10 @@ export const useAppStore = create<AppState>()(
       if (build.config.outsideWallType) patch.outsideWallType = build.config.outsideWallType
       if (build.config.insideWallType) patch.insideWallType = build.config.insideWallType
       if (build.config.wallSizes) patch.wallSizes = build.config.wallSizes
+      // A house's dig, or none: a dig left from the last job must not show
+      // under a shop or a multi-family building.
+      patch.houseDig = build.excavation?.dig ?? 'none'
+      if (build.excavation) { patch.digSides = build.excavation.sides; patch.digStage = build.excavation.stage }
       cfg.set(patch)
 
       const unplaced: string[] = []
