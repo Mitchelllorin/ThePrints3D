@@ -10,7 +10,9 @@ import { useAppStore } from '../../store/useAppStore'
 import { useUISettingsStore } from '../../store/useUISettingsStore'
 import PanelBoard from './PanelBoard'
 import { useConfigStore, STUD_SPACINGS_IN } from '../../store/useConfigStore'
-import { useFloorplanLocalStore, defaultWallTypeForRole, FRAMING_TO_WALLTYPE } from '../../store/useFloorplanLocalStore'
+import { useFloorplanLocalStore, defaultWallTypeForRole, defaultWallTypeForKind, FRAMING_TO_WALLTYPE } from '../../store/useFloorplanLocalStore'
+import { WALL_KINDS, sizesOf, wallKindDef, wallKindOf, type WallKind } from '../../data/wallKinds'
+import { sizeChipText } from '../../data/wallKinds'
 import { floorFramingFamily } from '../../services/framingSwap'
 import { convertLength, formatLengthFromMm, formatMeasureMm } from '../../services/unitConverter'
 import { parseSizeMm } from '../../services/drawnProject'
@@ -24,7 +26,7 @@ import { isDrawnSheet } from '../../services/drawnProject'
 import { planViewCamera } from '../../services/builtScene'
 import {
   TRACE_LAYER_ORDER, LAYER_COLORS, LAYER_LABELS, LAYER_TRACE_HINT, PRO_TRACE_LAYERS,
-  PLUMBING_PICKER, ELECTRICAL_PICKER, HVAC_PICKER, FLOORS_PICKER, ROOF_PICKER, LEVEL_OPTIONS, levelOptionsFor,
+  PLUMBING_PICKER, ELECTRICAL_PICKER, HVAC_PICKER, FLOORS_PICKER, ROOF_PICKER, LEVEL_OPTIONS, levelOptionsFor, pitchToRatio,
 } from '../../data/traceLayers'
 import { requirePro, useIsPro } from '../Pro/usePro'
 import { INTERIOR_FINISHES, CLADDING_OPTIONS, CLADDING_FACE, type CladdingKind } from '../../services/constructionCode'
@@ -39,6 +41,7 @@ import { WALL_TYPES, wallTypesOf, masonryWallTypes, isMasonryFraming } from '../
 import styles from './AmbientGuide.module.css'
 import CeilingStep from './CeilingStep'
 import BuildingSetup from '../Layout/BuildingSetup'
+import ExcavationSetup from '../Layout/ExcavationSetup'
 import EdgeDrawer from '../Layout/EdgeDrawer'
 import FinishesPanel from '../Layout/FinishesPanel'
 import MepSteps from './MepSteps'
@@ -131,6 +134,8 @@ export default function FloorplanPanel() {
   const wetWallMethod = useUISettingsStore((s) => s.wetWallMethod)
   const clearFloorLevel = useAppStore((s) => s.clearFloorLevel)
   const setRoofOverhang = useAppStore((s) => s.setRoofOverhang)
+  const setRoofPitch = useAppStore((s) => s.setRoofPitch)
+  const updateRoofArea = useAppStore((s) => s.updateRoofArea)
   const assignDrawingToLevel = useAppStore((s) => s.assignDrawingToLevel)
   const undoAction      = useAppStore((s) => s.undo)
   const canUndo         = useAppStore((s) => s.historyPast.length > 0)
@@ -297,6 +302,7 @@ export default function FloorplanPanel() {
   const jobSpacingIn   = useConfigStore((s) => s.studSpacingIn)
   const lengthFormat   = useConfigStore((s) => s.lengthFormat)
   const roofOverhangIn = useConfigStore((s) => s.roofOverhangIn)
+  const wallSizes      = useConfigStore((s) => s.wallSizes)
   // Nudge step for moving a selected wall, expressed in the active unit.
   const [nudgeStep, setNudgeStep] = useState(1)
   // Dismissal of the wet-wall suggestion. MUST live up here with the other
@@ -1838,6 +1844,17 @@ export default function FloorplanPanel() {
           </details>
         )}
 
+        {/* ── Excavation: what a house is dug for, and the dig in the model.
+            A multi-family building's ground is its podium's (above). ── */}
+        {!traceMode && !pickerOpen && !isMultiFamily && (
+          <details className={styles.step}>
+            <summary className={styles.stepLabel} style={{ cursor: 'pointer', minHeight: 48, display: 'flex', alignItems: 'center' }}>
+              Excavation
+            </summary>
+            <ExcavationSetup />
+          </details>
+        )}
+
         {/* ── Ceiling: what it is framed with, checked against the span ── */}
         {!traceMode && !pickerOpen && <CeilingStep />}
 
@@ -2169,8 +2186,48 @@ export default function FloorplanPanel() {
             {selectedArea.kind === 'roof' && (() => {
               const roof = roofAreas.find((a) => a.id === selectedArea.id)
               const curIn = Math.round(((roof?.ridge?.overhangM ?? roofOverhangIn * 0.0254) / 0.0254))
+              // WHAT THIS ROOF IS, after the fact, the way the floor's type and
+              // spacing are. A described or auto-built roof never went through
+              // the tracing picker, and over an L or T the ridge grip is gone
+              // (there is no one ridge), so the pitch is set here.
+              const flatRoof = !!roof && /^(flat|q-deck)/i.test(roof.elementType.trim())
+              // Over wings only the types that join into one roof are offered;
+              // a flat roof with its parapet came from Describe and stays as is.
+              const overWings = !!roof?.shape && roof.shape.length >= 6
+              const types = overWings ? ROOF_PICKER.element.filter((e) => e === 'Gable' || e === 'Hip') : ROOF_PICKER.element
+              const curPitch = roof?.ridge?.pitch != null
+                ? ROOF_PICKER.size.find((p) => Math.abs(pitchToRatio(p) - roof.ridge!.pitch) < 0.01)
+                : roof?.size
               return (
                 <>
+                  {roof && !roof.parapet && (
+                    <>
+                      <span className={styles.stepHint}>Roof type</span>
+                      <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
+                        {types.map((e) => (
+                          <button
+                            key={e}
+                            className={roof.elementType === e ? styles.action : styles.secondary}
+                            onClick={() => updateRoofArea(roof.id, { elementType: e })}
+                          >{e}</button>
+                        ))}
+                      </div>
+                      {!flatRoof && (
+                        <>
+                          <span className={styles.stepHint}>Pitch</span>
+                          <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
+                            {ROOF_PICKER.size.map((p) => (
+                              <button
+                                key={p}
+                                className={curPitch === p ? styles.action : styles.secondary}
+                                onClick={() => setRoofPitch(roof.id, p)}
+                              >{p}</button>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </>
+                  )}
                   <span className={styles.stepHint}>Eave overhang</span>
                   <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
                     {[0, 8, 12, 16, 24, 36].map((inch) => (
@@ -2242,6 +2299,56 @@ export default function FloorplanPanel() {
                 ))}
               </select>
             </label>
+            {/* WHICH KIND OF WALL, AND ITS OTHER SIZES (Mitchell, 16 Dec 2026).
+                The kind picks the list of sizes the wall draws from (Settings >
+                Framing); every other size on that list is one tap here. */}
+            {(() => {
+              const w = userWalls[selectedWallIndex]
+              const kind = wallKindOf(w)
+              const list = sizesOf(wallSizes, kind)
+              const swap = (framingType: string) => {
+                updateUserWall(drawing.id, selectedWallIndex, {
+                  framingType, sizeByHand: true,
+                  ...(FRAMING_TO_WALLTYPE[framingType] ? { wallType: FRAMING_TO_WALLTYPE[framingType] } : {}),
+                })
+                if (modelReady) buildModel()
+              }
+              return (
+                <>
+                  <label className={styles.row}>
+                    <span className={styles.propLabel}>Kind</span>
+                    <select
+                      className={styles.select}
+                      value={kind}
+                      onChange={(e) => {
+                        const next = e.target.value as WallKind
+                        const def = wallKindDef(next)
+                        // Until a size is picked by hand, the size follows the kind.
+                        const follow = !w.sizeByHand && !isMasonryFraming(w.framingType)
+                        const framingType = follow ? defaultWallTypeForKind(next) : undefined
+                        updateUserWall(drawing.id, selectedWallIndex, {
+                          wallKind: next, wallRole: def.role, roleByHand: true,
+                          ...(framingType ? { framingType, wallType: FRAMING_TO_WALLTYPE[framingType] } : {}),
+                        })
+                        if (modelReady) buildModel()
+                      }}
+                    >
+                      {WALL_KINDS.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
+                    </select>
+                  </label>
+                  {list.length > 1 && (
+                    <div className={styles.row}>
+                      <span className={styles.propLabel}>Sizes</span>
+                      <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
+                        {list.map((k) => (
+                          <button key={k} className={w.framingType === k ? styles.action : styles.secondary} onClick={() => swap(k)}>{sizeChipText(k)}</button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )
+            })()}
             {/* THE WHOLE FLOOR AT ONCE: a low-rise's ground floor in steel stud
                 and the wood storeys over it is a floor-by-floor choice, not a
                 wall-by-wall one. Each wall keeps its depth; concrete stays. */}
@@ -2274,7 +2381,8 @@ export default function FloorplanPanel() {
                   const follow = !w.sizeByHand && !isMasonryFraming(w.framingType)
                   const framingType = follow ? defaultWallTypeForRole(wallRole) : undefined
                   updateUserWall(drawing.id, selectedWallIndex, {
-                    wallRole, roleByHand: true,
+                    // A new role is a new kind too, read off the role.
+                    wallRole, roleByHand: true, wallKind: undefined,
                     ...(framingType ? { framingType, wallType: FRAMING_TO_WALLTYPE[framingType] } : {}),
                   })
                   if (modelReady) buildModel()

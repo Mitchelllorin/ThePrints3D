@@ -30,6 +30,23 @@
  *   - CAR: 6'-8" by 5'-5" inside, parked at the bottom landing; the
  *     counterweight hangs near the top, as it does when the car is down.
  *
+ *   - FOOTING: the pit slab is the shaft's mat footing, 18" of concrete a foot
+ *     past the walls all round, #5 bars both ways top and bottom. The block
+ *     goes up off it from the lowest parkade level to the roof.
+ *   - THE FRAMED WALL ROUND IT (Mitchell, 16 Dec 2026: "they frame around it
+ *     all the way up the wall is like 2 ft wide from the outside finished
+ *     board to inside"). Wood shrinks and block does not, so the wood floors
+ *     are kept off the block: a 2x6 bearing wall at 16" o.c. is framed round
+ *     every face of the shaft, a storey at a time, 1" off the block, and the
+ *     floors bear on it (WoodWorks, "Shaft Wall Solutions for Wood-Frame
+ *     Buildings": masonry shaft wall isolated from the wood floor framing by
+ *     a wood bearing wall). Mineral wool fills the stud bays and one layer of
+ *     5/8" Type X boards the outside. The block itself is the rated hoistway
+ *     (BCBC 3.5.3.1: the same rating as the floors, 1 h in a wood mid-rise).
+ *     From the boarded face to the inside of the shaft: 7-5/8" block, 1" gap,
+ *     5-1/2" stud, 5/8" board, 14-3/4" in all. In the parkade the block is
+ *     bare.
+ *
  * Each storey's elevator object draws its own piece of shaft; the bottom one
  * adds the pit and the car, the top one the overhead, the cap, the machine and
  * the counterweight. Pure: no React, no three.
@@ -59,6 +76,22 @@ export const HOISTWAY = {
   carInH: 8 * FT,
 } as const
 
+/**
+ * The wood bearing wall framed round the block above the parkade: 2x6 at
+ * 16" o.c., 1" off the block, mineral wool in the bays, one layer of 5/8"
+ * Type X on the outside.
+ */
+export const SHAFT_FRAMING = {
+  gap: 1 * IN,
+  studD: 5.5 * IN,
+  studW: 1.5 * IN,
+  ocM: 16 * IN,
+  boardT: 0.625 * IN,
+} as const
+
+/** How far the finished (boarded) face stands off the outside of the block. */
+export const FRAMED_T = SHAFT_FRAMING.gap + SHAFT_FRAMING.studD + SHAFT_FRAMING.boardT
+
 /** The shaft's outside size: what the planner sets the elevator's footprint to. */
 export const HOISTWAY_OUTSIDE_M = {
   w: HOISTWAY.clearW + 2 * HOISTWAY.wallT,
@@ -66,7 +99,7 @@ export const HOISTWAY_OUTSIDE_M = {
 }
 
 /** Which On/Off an elevator part is on. */
-export type ShaftLayer = 'walls' | 'steel' | 'car'
+export type ShaftLayer = 'walls' | 'steel' | 'car' | 'furring'
 
 export interface ShaftPart {
   layer: ShaftLayer
@@ -81,6 +114,8 @@ export interface ShaftPart {
   metal?: boolean
   /** Many thin bars: drawn instanced. */
   rebar?: boolean
+  /** A stud, plate or header of the framed wall: drawn instanced, like the bars. */
+  stud?: boolean
 }
 
 const C = {
@@ -96,6 +131,9 @@ const C = {
   door: '#94a3b8',
   cwt: '#374151',
   machine: '#1f2937',
+  stud: '#c9a56c',
+  board: '#eceae6',
+  wool: '#c9b98f',
 }
 
 export interface ShaftOpts {
@@ -108,6 +146,8 @@ export interface ShaftOpts {
   bottom: boolean
   /** The highest landing: gets the overhead, the cap and the machine. */
   top: boolean
+  /** Framed round and boarded (a storey of suites, not the parkade). */
+  furred?: boolean
 }
 
 /** Every piece of one landing's shaft. */
@@ -143,9 +183,9 @@ export function shaftParts(o: ShaftOpts): ShaftPart[] {
   // ── The bars in the cells: up each wall at 16", and at each side of the door. ──
   const bar = (x: number, z: number, y0: number, y1: number) =>
     box('steel', '#5 rebar in a grouted cell', [H.rebarD, y1 - y0, H.rebarD], [x, (y0 + y1) / 2, z], C.rebar, { rebar: true })
-  const along = (from: number, to: number, place: (s: number) => void) => {
+  const along = (from: number, to: number, place: (s: number) => void, oc: number = H.rebarOcM) => {
     const L = to - from
-    const n = Math.max(1, Math.round(L / H.rebarOcM))
+    const n = Math.max(1, Math.round(L / oc))
     for (let i = 0; i <= n; i++) place(from + (L * i) / n)
   }
   const cx = w / 2 - t / 2, cz = d / 2 - t / 2
@@ -213,6 +253,77 @@ export function shaftParts(o: ShaftOpts): ShaftPart[] {
     box('car', 'Hoistway door panel, 90 min rated', [doorW / 2 - 0.01, doorH, 0.03], [s * doorW / 4, doorH / 2, d / 2 - t + 0.02], C.door, { metal: true })
   }
 
+  // ── The framed wall round it: 2x6 at 16", 1" off the block, batts, 5/8" Type X. ──
+  if (o.furred) {
+    const F = SHAFT_FRAMING
+    const fh = o.storeyM
+    const stud = (label: string, size: [number, number, number], pos: [number, number, number]) =>
+      box('furring', label, size, pos, C.stud, { stud: true })
+    const sLabel = '2x6 bearing wall stud @ 16" o.c., 1" off the block'
+    const pLabel = '2x6 plate'
+    const tLabel = '2x6 double top plate: the floor bears here, not on the block'
+    const hdrH = 9.25 * IN
+    // One face: along x (front and back) or along z (the sides). `half` is
+    // the block's half size that way, `out` the way off it, `len` the stud
+    // wall's length and `boardLen` the board's; `skip` is the door opening.
+    const face = (alongX: boolean, out: number, len: number, boardLen: number, skip?: [number, number]) => {
+      const half = alongX ? d / 2 : w / 2
+      const sc = half + F.gap + F.studD / 2
+      const bc = half + F.gap + F.studD + F.boardT / 2
+      const put = (label: string, along: number, up: number, a: number, y: number, color: string, isStud: boolean, depth = F.studD, off = sc) => {
+        if (along <= 0.005 || up <= 0.005) return
+        const size: [number, number, number] = alongX ? [along, up, depth] : [depth, up, along]
+        const pos: [number, number, number] = alongX ? [a, y, out * off] : [out * off, y, a]
+        if (isStud) stud(label, size, pos)
+        else box('furring', label, size, pos, color)
+      }
+      const studAt = (a: number, y0: number, y1: number) => put(sLabel, F.studW, y1 - y0, a, (y0 + y1) / 2, C.stud, true)
+      const plateAt = (a0: number, a1: number, y: number, label = pLabel) => put(label, a1 - a0, F.studW, (a0 + a1) / 2, y, C.stud, true)
+      const batt = (a0: number, a1: number, y0: number, y1: number) =>
+        put('Mineral wool batts, 5-1/2", in the stud bays', a1 - a0, y1 - y0, (a0 + a1) / 2, (y0 + y1) / 2, C.wool, false, F.studD * 0.96)
+      const boardAt = (a0: number, a1: number, y0: number, y1: number) =>
+        put('Drywall, 5/8" Type X, on the framed wall', a1 - a0, y1 - y0, (a0 + a1) / 2, (y0 + y1) / 2, C.board, false, F.boardT, bc)
+      const a0 = -len / 2, a1 = len / 2
+      const b0 = -boardLen / 2, b1 = boardLen / 2
+      const top = fh - 2 * F.studW
+      const n = Math.max(1, Math.round(len / F.ocM))
+      for (let i = 0; i <= n; i++) {
+        const a = Math.min(a1 - F.studW / 2, Math.max(a0 + F.studW / 2, a0 + (len * i) / n))
+        if (skip && a > skip[0] - F.studW && a < skip[1] + F.studW) {
+          // Over the door: a cripple from the header to the top plate.
+          studAt(a, doorH + F.studW + hdrH, top)
+          continue
+        }
+        studAt(a, F.studW, top)
+      }
+      plateAt(a0, a1, fh - 1.5 * F.studW, tLabel)
+      plateAt(a0, a1, fh - 0.5 * F.studW, tLabel)
+      if (skip) {
+        plateAt(a0, skip[0], F.studW / 2)
+        plateAt(skip[1], a1, F.studW / 2)
+        // King and jack each side of the opening, a built-up header over it.
+        for (const k of [skip[0] - F.studW / 2, skip[0] - 1.5 * F.studW, skip[1] + F.studW / 2, skip[1] + 1.5 * F.studW]) studAt(k, F.studW, top)
+        put('2-ply 2x10 header over the landing door', skip[1] - skip[0] + 2 * F.studW, hdrH, (skip[0] + skip[1]) / 2, doorH + F.studW + hdrH / 2, C.stud, true)
+        batt(a0, skip[0] - 2 * F.studW, F.studW, top)
+        batt(skip[1] + 2 * F.studW, a1, F.studW, top)
+        batt(skip[0], skip[1], doorH + F.studW + hdrH, top)
+        boardAt(b0, skip[0], 0, fh)
+        boardAt(skip[1], b1, 0, fh)
+        boardAt(skip[0], skip[1], doorH, fh)
+      } else {
+        plateAt(a0, a1, F.studW / 2)
+        batt(a0, a1, F.studW, top)
+        boardAt(b0, b1, 0, fh)
+      }
+    }
+    // Front and back run past the sides to close the corners.
+    const studOut = F.gap + F.studD
+    face(true, 1, w + 2 * studOut, w + 2 * FRAMED_T, [-doorW / 2 - 1.5 * IN, doorW / 2 + 1.5 * IN])
+    face(true, -1, w + 2 * studOut, w + 2 * FRAMED_T)
+    face(false, -1, d + 2 * F.gap, d + 2 * studOut)
+    face(false, 1, d + 2 * F.gap, d + 2 * studOut)
+  }
+
   // ── The bottom landing: the pit and the car. ──
   if (o.bottom) {
     const pit = H.pitM
@@ -221,7 +332,16 @@ export function shaftParts(o: ShaftOpts): ShaftPart[] {
     box('walls', 'Pit wall, cast concrete', [w, pit, pw], [0, -pit / 2, d / 2 - pw / 2], C.concrete)
     box('walls', 'Pit wall, cast concrete', [pw, pit, d - 2 * pw], [-w / 2 + pw / 2, -pit / 2, 0], C.concrete)
     box('walls', 'Pit wall, cast concrete', [pw, pit, d - 2 * pw], [w / 2 - pw / 2, -pit / 2, 0], C.concrete)
-    box('walls', 'Pit slab, 12" concrete', [w, 0.3, d], [0, -pit - 0.15, 0], C.concrete)
+    // The pit slab is the shaft's footing: 18" thick, a foot past the walls.
+    const ft = 18 * IN, past = 12 * IN
+    const fw = w + 2 * past, fd = d + 2 * past
+    box('walls', 'Pit slab and mat footing, 18" concrete, 1\'-0" past the walls', [fw, ft, fd], [0, -pit - ft / 2, 0], C.concrete)
+    // #5 at 12" each way, a mat near the bottom and one near the top, 3" cover.
+    const cover = 3 * IN, oc = 12 * IN
+    for (const y of [-pit - ft + cover, -pit - cover]) {
+      along(-fd / 2 + cover, fd / 2 - cover, (z) => box('steel', '#5 footing bar @ 12" each way', [fw - 2 * cover, H.rebarD, H.rebarD], [0, y, z], C.rebar, { rebar: true }), oc)
+      along(-fw / 2 + cover, fw / 2 - cover, (x) => box('steel', '#5 footing bar @ 12" each way', [H.rebarD, H.rebarD, fd - 2 * cover], [x, y + H.rebarD, 0], C.rebar, { rebar: true }), oc)
+    }
     for (const s of [-1, 1]) box('steel', 'Car buffer', [0.2, 0.6, 0.2], [s * 0.5, -pit + 0.3, carZ], C.steel, { metal: true })
     box('steel', 'Counterweight buffer', [0.2, 0.6, 0.2], [0, -pit + 0.3, cwtZ], C.steel, { metal: true })
 

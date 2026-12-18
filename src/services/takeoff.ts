@@ -17,9 +17,12 @@
 // estimates in the panel and in the CSV; the counted-from-the-model members are
 // kept separate for exactly this reason.
 
+import { parapetLabel, parapetLengthM, parapetQuantities } from './parapet'
 import type { ParsedWall, TracedLine } from '../types'
 import { feetInches, schedule } from './typical'
 import { generateRoofPlanes, summarizeRoof } from './roofPlanes'
+import { joinedRoofFor, summarizeJoinedRoof } from './joinedRoof'
+import { isSteelDeckRoof, steelDeckQuantities } from './steelDeckRoof'
 import { pitchToRatio, joistProfile, ocToM } from '../data/traceLayers'
 import { roughOpening } from './roughOpening'
 import { solveStair, stairConcreteM3, stairShapeFromSubtype } from './stairs'
@@ -206,13 +209,40 @@ function roofTakeoff(
   const byType = bucket()
   let surfaceSqFt = 0
   let eaveFt = 0, ridgeFt = 0, hipFt = 0, valleyFt = 0
+  // A steel deck (Q-deck) roof has no plywood: its deck and joists are counted on their own.
+  let deckSqFt = 0, owsj = 0
+  const owsjDepthsIn = new Set<number>()
+  const parapets = new Map<string, { studs: number; plateFt: number; capFt: number; heightIn: number }>()
   for (const r of roofs) {
     const lenX = (Math.abs(r.x2 - r.x1) * mmPerPx) / MM_PER_M
     const lenZ = (Math.abs(r.y2 - r.y1) * mmPerPx) / MM_PER_M
     if (lenX <= 0 || lenZ <= 0) continue
+    if (r.parapet) {
+      const runs = r.parapet.runs
+      const len = parapetLengthM(lenX, lenZ, runs)
+      const q = parapetQuantities(len, runs?.length ?? 4)
+      const key = parapetLabel(r.parapet.wallType)
+      const e = parapets.get(key) ?? { studs: 0, plateFt: 0, capFt: 0, heightIn: Math.round(r.parapet.heightM / 0.0254) }
+      e.studs += q.studs; e.plateFt += q.plateM / M_PER_FT; e.capFt += len / M_PER_FT
+      parapets.set(key, e)
+    }
+    if (isSteelDeckRoof(r.elementType)) {
+      const q = steelDeckQuantities(lenX, lenZ)
+      const sqft = q.deckM2 / SQM_PER_SQFT
+      deckSqFt += sqft
+      surfaceSqFt += sqft
+      byType.add(r.elementType || 'Q-deck', sqft)
+      owsj += q.joists
+      owsjDepthsIn.add(Math.round(q.joistDepthM / 0.0254))
+      continue
+    }
     const pitch = r.ridge?.pitch ?? pitchToRatio(r.size)
-    const structure = generateRoofPlanes({ lenX, lenZ }, r.elementType || 'gable', pitch, overhangM)
-    const q = summarizeRoof(structure)
+    // An L, T or U is one joined roof: measured off its own faces, hips and
+    // valleys, not off the box round it.
+    const joined = r.parapet ? null : joinedRoofFor(r, ((r.x2 - r.x1) * mmPerPx) / MM_PER_M, ((r.y2 - r.y1) * mmPerPx) / MM_PER_M, pitch, overhangM)
+    const q = joined
+      ? summarizeJoinedRoof(joined)
+      : summarizeRoof(generateRoofPlanes({ lenX, lenZ }, r.elementType || 'gable', pitch, r.parapet ? 0 : overhangM))
     const sqft = q.surfaceAreaM2 / SQM_PER_SQFT
     surfaceSqFt += sqft
     byType.add(r.elementType || 'Roof', sqft)
@@ -226,11 +256,23 @@ function roofTakeoff(
   metrics.eaveFt = eaveFt
   metrics.ridgeFt = ridgeFt + hipFt
   const items = byType.items('sq ft') // sloped covering area by roof type
-  items.push({ key: '__sheets', label: 'Roof sheathing (4×8)', quantity: Math.ceil(surfaceSqFt / SHEET_SQFT), unit: 'sheets' })
+  const plySqFt = surfaceSqFt - deckSqFt
+  if (plySqFt > 0) items.push({ key: '__sheets', label: 'Roof sheathing (4×8)', quantity: Math.ceil(plySqFt / SHEET_SQFT), unit: 'sheets' })
+  if (deckSqFt > 0) {
+    items.push({ key: '__qdeck', label: 'Steel roof deck (Q-deck), 1-1/2" 22 ga', quantity: Math.ceil(deckSqFt), unit: 'sq ft' })
+    items.push({ key: '__owsj', label: `Open-web steel joists, ${[...owsjDepthsIn].sort((a, b) => a - b).map((d) => `${d}"`).join(', ')} deep`, quantity: owsj, unit: 'ea' })
+    items.push({ key: '__polyiso', label: 'Polyiso insulation, 2 layers of 2"', quantity: Math.ceil(deckSqFt * 2), unit: 'sq ft' })
+    items.push({ key: '__sbs', label: '2-ply SBS membrane (base and cap)', quantity: Math.ceil(deckSqFt / 100), unit: 'squares' })
+  }
   if (eaveFt > 0) items.push({ key: '__fascia', label: 'Fascia / eave', quantity: round1(eaveFt), unit: 'ft' })
   const capFt = ridgeFt + hipFt
   if (capFt > 0) items.push({ key: '__ridgecap', label: 'Ridge & hip cap', quantity: round1(capFt), unit: 'ft' })
   if (valleyFt > 0) items.push({ key: '__valley', label: 'Valley flashing', quantity: round1(valleyFt), unit: 'ft' })
+  for (const [label, p] of parapets) {
+    items.push({ key: `__parapet-studs-${label}`, label: `${label} studs, ${p.heightIn}" wall`, quantity: p.studs, unit: 'ea' })
+    items.push({ key: `__parapet-plates-${label}`, label: `${label} plates (1 bottom, 2 top)`, quantity: round1(p.plateFt), unit: 'ft' })
+    items.push({ key: `__parapet-cap-${label}`, label: `${label} metal cap`, quantity: round1(p.capFt), unit: 'ft' })
+  }
   return { section: { title: 'Roof', items }, metrics }
 }
 

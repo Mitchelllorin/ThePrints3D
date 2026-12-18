@@ -20,6 +20,11 @@
  * IncomingJobPlugin.java / incomingJob.ts); a phone without the app gets the
  * Play Store link, which is how a shared job turns into a download.
  *
+ * AND A LINK ANYONE CAN OPEN (Mitchell, 12 Dec 2026: the crew at work, most of
+ * them without the app). The message carries a theprints3d.com/view link with
+ * the building inside it, which opens in 3D in any phone's browser with no
+ * install (services/shareLink). The job file still goes for anyone with the app.
+ *
  * Free pictures carry the corner mark, Pro pictures do not. See watermark.ts
  * for why the mark is small: a shared picture is how other trades find the app.
  */
@@ -27,8 +32,11 @@ import { Capacitor } from '@capacitor/core'
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
 import { watermarkedPng } from './watermark'
-import { exportCurrentJob } from './currentJob'
+import { currentJobId, exportCurrentJob, flushJob } from './currentJob'
+import { clearShareNote, leaveShareNote } from './resumeAfterShare'
+import { useFloorplanLocalStore } from '../store/useFloorplanLocalStore'
 import { PLAY_STORE_URL } from './jobFile'
+import { currentSharePayload, shareLinkFor } from './shareLink'
 
 export type ShareOutcome = 'shared' | 'downloaded' | 'cancelled' | 'failed'
 
@@ -36,13 +44,28 @@ const TITLE = 'ThePrints3D'
 
 export { PLAY_STORE_URL }
 
-/** The message that travels with a shared job. */
-export function shareMessage(jobName: string | null, withFile: boolean): string {
+/** The message that travels with a shared job. `link` opens it in a browser. */
+export function shareMessage(jobName: string | null, withFile: boolean, link?: string | null): string {
   const what = jobName ? `"${jobName}", built` : 'Built'
+  const see = link ? ` See it in 3D in your browser, no app needed: ${link}` : ''
   return withFile
-    ? `${what} in ThePrints3D. To open it and walk through it in 3D, tap the attached ` +
-        `.prints3d.json file with ThePrints3D installed. Get the app free: ${PLAY_STORE_URL}`
-    : `${what} in ThePrints3D. Get the app free: ${PLAY_STORE_URL}`
+    ? `${what} in ThePrints3D.${see} With ThePrints3D installed, tap the attached ` +
+        `.prints3d.json file to open it in the app. Get the app free: ${PLAY_STORE_URL}`
+    : `${what} in ThePrints3D.${see} Get the app free: ${PLAY_STORE_URL}`
+}
+
+/** Longer than this a link is cut off by some apps; the file still goes. */
+const MAX_LINK_CHARS = 30_000
+
+/** The link to the browser viewer, or null if it could not be made or is too long. */
+async function linkForShare(): Promise<string | null> {
+  try {
+    const link = await shareLinkFor(await currentSharePayload())
+    return link.length <= MAX_LINK_CHARS ? link : null
+  } catch (e) {
+    console.error('Share: could not make the link, sharing without it', e)
+    return null
+  }
 }
 
 /** A job file this big would not send by text or email; the picture still goes. */
@@ -90,6 +113,7 @@ export async function sharePicture(isPro: boolean): Promise<ShareOutcome> {
   const fileName = `theprints3d-${Date.now()}.png`
   const job = await jobForShare()
   const jobName = jobNameFromFileName(job?.fileName)
+  const link = await linkForShare()
 
   if (Capacitor.isNativePlatform()) {
     try {
@@ -112,7 +136,16 @@ export async function sharePicture(isPro: boolean): Promise<ShareOutcome> {
           console.error('Share: could not write the job file, sharing the picture only', e)
         }
       }
-      await Share.share({ title: TITLE, text: shareMessage(jobName, files.length > 1), files })
+      // Android may close the app while the other app is in front. Save the
+      // job and leave a note, so a cold start comes back to this drawing
+      // (services/resumeAfterShare). The note goes once the sheet returns.
+      await flushJob()
+      leaveShareNote(currentJobId(), useFloorplanLocalStore.getState().planView)
+      try {
+        await Share.share({ title: TITLE, text: shareMessage(jobName, files.length > 1, link), files })
+      } finally {
+        clearShareNote()
+      }
       return 'shared'
     } catch (e) {
       if (isCancel(e)) return 'cancelled'
@@ -127,11 +160,11 @@ export async function sharePicture(isPro: boolean): Promise<ShareOutcome> {
     // Browsers only share some file types; the job file goes along where allowed.
     const jobFile = job ? new File([job.text], job.fileName, { type: 'application/json' }) : null
     if (jobFile && navigator.canShare?.({ files: [file, jobFile] })) {
-      await navigator.share({ files: [file, jobFile], title: TITLE, text: shareMessage(jobName, true) })
+      await navigator.share({ files: [file, jobFile], title: TITLE, text: shareMessage(jobName, true, link) })
       return 'shared'
     }
     if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: TITLE, text: shareMessage(jobName, false) })
+      await navigator.share({ files: [file], title: TITLE, text: shareMessage(jobName, false, link) })
       return 'shared'
     }
   } catch (e) {

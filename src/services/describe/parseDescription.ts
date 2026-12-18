@@ -33,6 +33,7 @@
  */
 
 import type { AptExtra } from './apartmentPlan'
+import type { DigKind, DigSides, DigStage } from '../excavation'
 import { STYLE_RE, applyHouseStyle, isTallStyle, styleOfMatch, type HouseStyle, type HouseStyleId } from './houseStyles'
 
 const MM_PER_FT = 304.8
@@ -59,7 +60,12 @@ export interface DescribedOpening {
   heightMm?: number
 }
 
-export type RoofType = 'gable' | 'hip' | 'shed' | 'flat' | 'gambrel' | 'saltbox' | 'truss'
+export type RoofType = 'gable' | 'hip' | 'shed' | 'flat' | 'gambrel' | 'saltbox' | 'truss' | 'qdeck'
+
+/** A roof with no pitch to ask: flat, or a steel deck (Q-deck). */
+export function isFlatRoofType(t: RoofType | undefined): boolean {
+  return t === 'flat' || t === 'qdeck'
+}
 export type FloorType = 'slab' | 'joists' | 'i-joist' | 'skids' | 'none'
 export type SteelWidth = '1-5/8' | '2-1/2' | '3-5/8' | '6' | '8'
 
@@ -109,10 +115,23 @@ export interface DescribeSpec {
   insideWalls?: string
   /** Multi-family: the walls between suites and along the corridor, the same way. */
   partyWalls?: string
+  /**
+   * Every kind of wall's sizes, answered on the wall sizes step (data/wallKinds).
+   * The first of each is what that kind is framed with. Left out, they are
+   * worked out from the words (outside, inside and party walls) and the defaults.
+   */
+  wallSizes?: import('../../data/wallKinds').WallSizes
   roofType?: RoofType
   /** Rise per 12 of run. */
   pitch?: number
   floor?: FloorType
+  /**
+   * A house's excavation (services/excavation): what it is dug for, how the
+   * sides of a deep dig are held, and whether it shows open or backfilled.
+   */
+  dig?: DigKind
+  digSides?: DigSides
+  digStage?: DigStage
   /** Joist member when the user named one ("2x10 joists"). */
   joistSize?: '2x6' | '2x8' | '2x10' | '2x12'
   openings: DescribedOpening[]
@@ -128,7 +147,7 @@ export interface DescribeSpec {
    * A house's attached garage. `cars` is undefined when a garage was named
    * without a size ("with a garage") — the General asks. 0 is no garage.
    */
-  garage?: { cars?: 0 | 1 | 2 | 3; side?: 'left' | 'right' }
+  garage?: { cars?: 0 | 1 | 2 | 3; side?: 'left' | 'right'; /** Garage front back from the house front, mm. Left out, 2'. */ setbackMm?: number }
   /**
    * A house: lay out rooms, doors and windows from framing practice, or just
    * stand the outside walls. Only ever set by the user answering.
@@ -146,8 +165,17 @@ export interface DescribeSpec {
   groundFloor?: 'steel' | 'concrete'
   /** Multi-family: parkade levels below grade under the podium (1 to 3: P1 to P3). */
   parkadeLevels?: number
+  /** Multi-family: ways into the parkade, 1 to 3, each a gate (and a ramp
+   *  from grade when the parkade is below it). */
+  parkadeEntrances?: number
   /** Multi-family: floors from grade up with a window in the exit stairs. 0 is none; left out, every floor. */
   stairWindowFloors?: number
+  /** Multi-family, a straight building: the elevator in the centre, on the corridor; left out, at the front behind a lobby. */
+  elevatorAt?: 'front' | 'centre'
+  /** Multi-family: what is at the main entrance (services/describe/mainEntry). */
+  aptEntry?: 'vestibule' | 'lobby' | 'door'
+  /** Multi-family, a straight building: the main entrance in the west end wall; left out, the front. */
+  aptEntryWall?: 'front' | 'end'
   /** Multi-family: rooms and services left out of the building (all go in unless named here). */
   leaveOut?: AptExtra[]
   /** Multi-family: suites on each storey ("8 suites a floor"). */
@@ -233,6 +261,9 @@ export function normalizeDescription(raw: string): string {
     .replace(/[×*]/g, ' x ')
     .replace(/\bo\.\s?c\.?/g, ' oc ')
     .replace(/\bon[ -]cent(?:er|re)s?\b/g, ' oc ')
+    // An elevator in the centre is a place, not a spacing: kept as "middle".
+    .replace(/\b(elevators?|lifts?)((?:\s+(?:shafts?|cores?))?\s+(?:is\s+|goes\s+|sits\s+)?(?:in|at)\s+(?:the\s+)?)cent(?:er|re)\b/g, '$1$2middle')
+    .replace(/\bcent(?:er|re)\s+(elevators?|lifts?)\b/g, 'middle $1')
     .replace(/\bcent(?:er|re)s?\b/g, ' oc ')
     // Hyphens between words are spaces ("twenty-four", "l-shaped", "lean-to");
     // hyphens in numbers ("3-5/8") are kept for the fraction step.
@@ -442,6 +473,16 @@ export function parseDescription(raw: string): DescribeSpec {
       spec.stairWindowFloors = m[1] ? +m[1] : many ? 2 : 1
     })
     r.take(new RegExp(String.raw`\b${SW}\s+on\s+(?:every|each|all)\s+(?:the\s+)?(?:floors?|stor(?:e)?(?:y|ies|ys)|levels?)\b`), () => { delete spec.stairWindowFloors })
+    // "elevator in the centre", "centre elevator core", "lift shaft in the middle of the building".
+    const LIFT = String.raw`(?:elevators?|lifts?)(?:\s+(?:shafts?|cores?))?`
+    const MID = String.raw`(?:centre|center|middle|central)`
+    r.take(new RegExp(String.raw`\b(?:${LIFT}\s+(?:is\s+|goes\s+|sits\s+)?(?:in|at)\s+(?:the\s+)?${MID}(?:\s+of\s+the\s+building)?|(?:a\s+)?${MID}\s+${LIFT})\b`), () => { spec.elevatorAt = 'centre' })
+    // The main entrance: "with a vestibule", "no vestibule", "no lobby",
+    // "entrance on the end".
+    r.take(/\bno\s+(?:entry\s+)?vestibule\b/, () => { spec.aptEntry = 'lobby' })
+    r.take(/\bno\s+lobby\b/, () => { spec.aptEntry = 'door' })
+    r.take(/\b(?:an?\s+)?(?:entry\s+|entrance\s+)?vestibule\b/, () => { spec.aptEntry = spec.aptEntry ?? 'vestibule' })
+    r.take(/\b(?:main\s+|front\s+)?(?:entrance|entry)\s+(?:is\s+)?(?:on|in|at)\s+(?:the\s+)?(?:west\s+|side\s+)?end(?:\s+wall)?\b/, () => { spec.aptEntryWall = 'end' })
     // "no bike room", "no garbage room or standpipes": left out. Named without
     // the "no", they go in, as they do anyway.
     const EXTRA: Array<[AptExtra, string]> = [
@@ -634,7 +675,7 @@ export function parseDescription(raw: string): DescribeSpec {
   // "metal siding", "steel roof", "a steel building" are not steel studs: "metal"
   // only counts next to a stud word or a stud size, and "steel" never in front
   // of a word that makes it about something else.
-  const NOT_STUDS = String.raw`(?!\s+(?:siding|roof|roofing|cladding|doors?|beams?|posts?|building|panels?|trim|sheeting|columns?))`
+  const NOT_STUDS = String.raw`(?!\s+(?:siding|roof|roofing|cladding|doors?|beams?|posts?|building|panels?|trim|sheeting|columns?|(?:roof\s+)?deck(?:s|ing)?))`
   r.take(new RegExp(String.raw`(?:\b(${N})(in)?\s+)?\b(?:steel${NOT_STUDS}|(?:metal|light\s+gauge|light\s+gage)(?=\s+(?:studs?|framing|framed|frame))|cfs)(?:\s+(?:studs?|framing|framed|frame|walls?))?\b(?:\s+(${N})(in)?\b)?`), (m) => {
     spec.material = 'steel'
     const size = m[1] ?? m[3]
@@ -707,6 +748,9 @@ export function parseDescription(raw: string): DescribeSpec {
     [/\bgable(?:\s+(?:style\s+)?roof)?\b/, 'gable'],
     [/\bhip(?:ped)?(?:\s+(?:style\s+)?roof)?\b/, 'hip'],
     [/\b(?:shed\s+(?:style\s+)?roof|lean\s+to(?:\s+roof)?|mono\s?(?:slope|pitch)(?:\s+roof)?|single\s+slope(?:\s+roof)?)\b/, 'shed'],
+    // Before flat: "a flat q-deck roof" is the deck. Said as "q deck",
+    // "qdec", "steel deck" or "metal deck roof".
+    [/\b(?:q\s*-?\s*de(?:ck|c|k)s?|(?:steel|metal)\s+(?:roof\s+)?deck(?:ing)?)(?:\s+roof(?:ing)?)?\b/, 'qdeck'],
     [/\bflat(?:\s+roof)?\b/, 'flat'],
     [/\bgambrel(?:\s+roof)?\b|\bbarn\s+roof\b/, 'gambrel'],
     [/\bsalt\s?box(?:\s+roof)?\b/, 'saltbox'],
@@ -719,11 +763,17 @@ export function parseDescription(raw: string): DescribeSpec {
     })
   }
 
-  // ── 8. Floor. ──
-  r.take(/\b(?:slab(?:\s+on\s+grade)?|concrete\s+(?:slab|floor|pad)|on\s+grade|mono(?:lithic)?\s+slab|(?:on\s+(?:the\s+)?)?ground)\b/, () => {
-    if (!spec.floor) spec.floor = 'slab'
+  // ── 8. Floor, and what the house is dug for. A basement carries its main
+  // floor on joists, so it is read first. ──
+  r.take(/\b(?:(?:full|walk-?out|daylight)\s+)?basement\b/, () => {
+    spec.dig = spec.dig ?? 'basement'
+    if (!spec.floor) spec.floor = 'joists'
   })
-  r.take(/\b(?:floor\s+joists?|joists?|crawl\s?space|framed\s+floor|wood\s+floor)\b/, () => {
+  r.take(/\b(?:slab(?:\s+on\s+grade)?|concrete\s+(?:slab|floor|pad)|on\s+grade|mono(?:lithic)?\s+slab|(?:on\s+(?:the\s+)?)?ground)\b/, () => {
+    if (!spec.floor) { spec.floor = 'slab'; spec.dig = spec.dig ?? 'slab' }
+  })
+  r.take(/\b(?:floor\s+joists?|joists?|crawl\s?space|framed\s+floor|wood\s+floor)\b/, (m) => {
+    if (/crawl/.test(m[0])) spec.dig = spec.dig ?? 'crawlspace'
     if (!spec.floor) spec.floor = 'joists'
   })
   r.take(/\b(?:on\s+)?skids?\b/, () => { spec.floor = spec.floor ?? 'skids' })

@@ -98,6 +98,8 @@ export const OBJECT_CATALOG: ObjectCatalogItem[] = [
   { type: 'stairs',         label: 'Stairs',          short: 'Stairs',   icon: '🪜', defaultW: 1.0,  defaultD: 3.6,  defaultH: 2.9,  color: '#a16207' },
   // A parkade's drive ramp: W is the drive width, D its run, H the storey it
   // climbs. Its front (+Z) is the low end, at the parkade gate or the level below.
+  // A way into the parkade: the gate, and below grade its ramp with it (FloorplanOverlay).
+  { type: 'parkade-entrance', label: 'Parkade Entrance', short: 'Entrance', icon: '⛛', defaultW: 6.096, defaultD: 0.12, defaultH: 2.4384, color: '#9ca3af', placesAs: { type: 'door', subtype: 'Roll-up Gate' } },
   { type: 'parkade-ramp',   label: 'Parkade Ramp',    short: 'Ramp',     icon: '⛛', defaultW: 6.1,  defaultD: 20.1, defaultH: 2.9,  color: '#a8a29e' },
   { type: 'elevator',       label: 'Elevator',        short: 'Lift',     icon: '🛗', defaultW: 1.7,  defaultD: 1.7,  defaultH: 2.9,  color: '#94a3b8' },
   // Ceiling details a suite's prints show: a framed drop round a duct run or
@@ -111,6 +113,17 @@ export const OBJECT_CATALOG: ObjectCatalogItem[] = [
   // storey, floor to floor, with its 2-1/2" fire department hose valve at the
   // mid landing. Stacked, the lengths make one riser top to bottom.
   { type: 'standpipe', label: 'Standpipe (6")', short: 'Standpipe', icon: '🚒', defaultW: 0.168, defaultD: 0.168, defaultH: 2.76, color: '#dc2626' },
+  // ── A multi-family building's main entrance (services/describe/mainEntry) ──
+  // A front-loading lock-box bank, its doors 450 to 1 700 mm off the floor
+  // (Canada Post); W grows a column a 6 suites.
+  { type: 'mailbox-bank', label: 'Mailboxes (lock-box)', short: 'Mail', icon: '📬', defaultW: 1.8, defaultD: 0.4, defaultH: 1.25, color: '#9ca3af' },
+  // The enter-phone at the principal entrance (BCBC 3.8.2.2(6)), its keys
+  // inside 455 to 1 200 mm off the floor (BCBC 3.8.3.8).
+  { type: 'enter-phone', label: 'Enter-phone', short: 'Intercom', icon: '☎️', defaultW: 0.25, defaultD: 0.06, defaultH: 0.3, color: '#4b5563' },
+  // The canopy over the main door and the walk under it, falling 1 in 20 to
+  // grade from a level landing. W the canopy's width, D the walk's run out
+  // from the wall (+Z the street side), H to the top of the canopy.
+  { type: 'entry-canopy', label: 'Entry Canopy and Walk', short: 'Canopy', icon: '⛱', defaultW: 4.2672, defaultD: 8.3, defaultH: 3.3, color: '#6b7280' },
   // ── Electrical rough-in boxes (installed first, then wired) ──
   { type: 'device-box',     label: 'Device Box (1-gang)', short: 'Dev Box',  icon: '⬛', defaultW: 0.07, defaultD: 0.06, defaultH: 0.11, color: '#64748b' },
   { type: 'junction-box',   label: 'Junction Box',        short: 'J-Box',    icon: '⬛', defaultW: 0.10, defaultD: 0.06, defaultH: 0.10, color: '#64748b' },
@@ -205,6 +218,10 @@ export function deviceMountHeightM(type: string, ceilingM = 2.4, h?: number): nu
     case 'panel-box':    return 1.40
     // Hung so its top is under 1.5 m (NFPA 10, an extinguisher under 18 kg).
     case 'fire-extinguisher': return 1.2
+    // Its doors from 450 mm up (Canada Post): the bank's bottom there.
+    case 'mailbox-bank':   return 0.45 + (h ?? 1.25) / 2
+    // Its top at 1 200 mm, the highest a control goes (BCBC 3.8.3.8).
+    case 'enter-phone':    return 1.2 - (h ?? 0.3) / 2
     // Wall cabinet: centre at 69", so a 30"-high one hangs 18" over a 36"
     // countertop. Same treatment devices get — a fixed centre, not floor + h/2.
     case 'upper-cabinet': return 1.7526
@@ -238,7 +255,7 @@ export const TRAY_ORDER: string[] = [
   'kitchen-counter', 'base-cabinet', 'upper-cabinet', 'tall-cabinet', 'refrigerator', 'stove', 'range-hood', 'dishwasher', 'kitchen-sink',
   'toilet', 'bathtub', 'shower', 'bathroom-sink',
   'washer', 'dryer', 'stacked-washer-dryer', 'water-heater',
-  'stairs', 'elevator', 'parkade-ramp',
+  'stairs', 'elevator', 'parkade-entrance', 'parkade-ramp',
 ]
 
 /** Vertical-circulation types (span a storey; sit on the floor and rise up). */

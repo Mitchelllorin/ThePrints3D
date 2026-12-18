@@ -113,6 +113,11 @@ export default function FinishesPanel() {
           onChange={(v) => setUI({ wrbKind: v })}
         />
       </Row>
+      <label className={styles.row}>
+        <span className={styles.label} title="Membrane, drainage board and perimeter drain on the parkade walls below grade">Waterproof</span>
+        <input type="checkbox" className={styles.check} checked={ui.foundationWaterproofingVisible}
+          onChange={(e) => setUI({ foundationWaterproofingVisible: e.target.checked })} />
+      </label>
       {/* Wet-applied finishes bond to housewrap and wreck its drainage — a real
           failure, so say so rather than silently building a wall that leaks. */}
       {wantedWrb !== ui.wrbKind && (

@@ -43,6 +43,7 @@ import { useHeavyModel } from './useMergedDisplay'
 import { useSuiteLayers } from './useSuiteLayers'
 import { objectShown, allSuiteLayersOn } from '../../services/suiteLayers'
 import FixtureBlocks from './FixtureBlocks'
+import { useConfigStore } from '../../store/useConfigStore'
 import { useUISettingsStore } from '../../store/useUISettingsStore'
 import { elevatorStops } from '../../services/elevatorShaft'
 
@@ -173,7 +174,12 @@ export default function PlacedObjectsLayer() {
   // bottom one draws the pit and car, the top one the cap and machine.
   const elevatorShow = useUISettingsStore(useShallow((s) => ({
     walls: s.elevatorWallsVisible, steel: s.elevatorSteelVisible, car: s.elevatorCarVisible,
+    furring: s.elevatorFurringVisible,
   })))
+  // A wood wall is framed round the shaft on a storey of suites; in the parkade
+  // (below grade, and the podium storey at grade) the block is left bare.
+  const podiumParkade = useConfigStore((s) => s.buildType === 'residential-multi' && s.mfPodium)
+  const furredAt = (level: number) => level >= 0 && !(podiumParkade && level === 0)
   const stops = useMemo(() => elevatorStops(placedObjects), [placedObjects])
   // A building too big to draw stick by stick draws its fixtures as blocks
   // (FixtureBlocks), except on the floor you isolate and the one you pick.
@@ -218,6 +224,7 @@ export default function PlacedObjectsLayer() {
     && o.type !== 'door' && o.type !== 'window' && o.type !== 'stairs' && o.type !== 'elevator' && o.type !== 'parkade-ramp'
     && o.id !== selectedObjectId && o.id !== detailExplodeId && !o.transparent
     && (isolatedFloor === null || (o.level ?? 0) !== isolatedFloor)
+    && o.type !== 'entry-canopy'
   const blocks = heavy ? shown.filter(asBlock) : []
   const detailed = blocks.length ? shown.filter((o) => !asBlock(o)) : shown
 
@@ -399,7 +406,7 @@ export default function PlacedObjectsLayer() {
           <ObjectModel
             type={obj.type} w={w} h={h} d={d} color={color} subtype={obj.subtype}
             stair={{ material: stairMaterialOf(obj), treadM: obj.treadM, widthM: obj.stairWidthM, targetRiserM: obj.targetRiserM, landingM: obj.landingM }}
-            elevator={obj.type === 'elevator' ? { storeyM: storeyHeight, ...(stops.get(obj.id) ?? { bottom: true, top: true }), show: elevatorShow } : undefined}
+            elevator={obj.type === 'elevator' ? { storeyM: storeyHeight, ...(stops.get(obj.id) ?? { bottom: true, top: true }), furred: furredAt(obj.level ?? 0), show: elevatorShow } : undefined}
             storeyM={obj.type === 'standpipe' ? storeyHeight : undefined}
           />
         )
@@ -410,7 +417,9 @@ export default function PlacedObjectsLayer() {
             position={[live.x, (obj.level ?? 0) * storeyHeight, live.z]} rotation={[0, live.rotationY, 0]}>
             <group
               position={[0, mountY, 0]}
-              userData={{ info: obj.label ?? obj.type, pick: { key: `object:${obj.id}`, select: () => select(obj.id) } }}
+              // A door is an opening to walk mode: its leaf is drawn shut, but you
+              // walk through it as if it stood open (walk/walkCollision).
+              userData={{ info: obj.label ?? obj.type, pick: { key: `object:${obj.id}`, select: () => select(obj.id) }, walkThrough: obj.type === 'door' }}
               onPointerDown={(e) => {
                 // In place mode the floorplan handles the next click — don't steal it.
                 if (placeObjectType) return

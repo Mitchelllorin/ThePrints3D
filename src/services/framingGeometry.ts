@@ -11,8 +11,10 @@
  * connected), and a mid-height row of blocking between studs.
  */
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { STEEL_DECK, DECK_LAYERS, DECK_LAYER_STEP, deckProfile, isSteelDeckRoof, owsjDepth, owsjPositions } from './steelDeckRoof'
 import { joistProfile } from '../data/traceLayers'
-import { supportsAt, LVL_PLY_M, type FloorSupportPlan } from './floorSupports'
+import { supportsAt, LVL_PLY_M, type FloorSupportPlan, type FloorBeam } from './floorSupports'
 import { getManufacturerPart } from '../data/manufacturerParts'
 import { getMember } from '../data/members'
 import { buildPartModel } from './manufacturer/model'
@@ -1157,6 +1159,46 @@ function polyPlate(poly: FloorPoly, thick: number): THREE.BufferGeometry {
   return geo
 }
 
+/** An opening in a floor's own axes: span range s0..s1, run range p0..p1, and
+ *  how far its header/trimmer framing reaches outside it (`out`). */
+export interface FloorOpeningSpan { s0: number; s1: number; p0: number; p1: number; out: number }
+
+/**
+ * The beams of a support plan with every stretch that crosses an opening taken
+ * out. A beam whose line passes through an opening (or its framing) is broken
+ * at the trimmer packs' outer faces; each new end gets a post, and posts that
+ * would stand inside the opening are dropped. Pieces shorter than 0.3 m go.
+ */
+export function cutBeamsAtOpenings(plan: FloorSupportPlan, openings: FloorOpeningSpan[]): FloorSupportPlan {
+  if (!openings.length || !plan.beams.length) return plan
+  const POST_HALF = 0.07
+  const beams: FloorBeam[] = []
+  for (const bm of plan.beams) {
+    const cuts = openings
+      .filter((o) => bm.s + bm.widthM / 2 > o.s0 - o.out && bm.s - bm.widthM / 2 < o.s1 + o.out)
+      .map((o) => [o.p0 - o.out, o.p1 + o.out] as [number, number])
+      .filter(([a, b]) => b > bm.p0 && a < bm.p1)
+      .sort((a, b) => a[0] - b[0])
+    if (!cuts.length) { beams.push(bm); continue }
+    const pieces: Array<[number, number, boolean, boolean]> = []   // lo, hi, lo is a cut, hi is a cut
+    let cursor = bm.p0, cursorCut = false
+    for (const [a, b] of cuts) {
+      if (a > cursor) pieces.push([cursor, a, cursorCut, true])
+      if (b > cursor) { cursor = b; cursorCut = true }
+    }
+    if (cursor < bm.p1) pieces.push([cursor, bm.p1, cursorCut, false])
+    for (const [lo, hi, loCut, hiCut] of pieces) {
+      if (hi - lo < 0.3) continue
+      const posts = bm.posts.filter((q) => q >= lo && q <= hi)
+      if (loCut) posts.push(lo + POST_HALF)
+      if (hiCut) posts.push(hi - POST_HALF)
+      posts.sort((a, b) => a - b)
+      beams.push({ ...bm, p0: lo, p1: hi, posts })
+    }
+  }
+  return { ...plan, beams }
+}
+
 export function buildFloorJoists(opts: {
   lenX: number; lenZ: number; element: string; ocM: number; opacity?: number; holes?: FloorHole[]
   /** Prefix for per-member ids, so a single joist can be picked and isolated
@@ -1252,7 +1294,14 @@ export function buildFloorJoists(opts: {
   // THE WALLS AND BEAMS UNDER IT. A joist breaks over an inside wall below
   // (both pieces bear on its plate) and stops at each face of a flush beam,
   // hung off it. Only when the plan was made for this same orientation.
-  const plan = supports && supports.spanAlongX === spanAlongX ? supports : undefined
+  // A flush beam never runs through a stair or elevator opening: it would sit at
+  // head height in the stairwell. It stops at the outer face of the opening's
+  // trimmer packs, hung off them, with a post under each new end, and any post
+  // that fell inside the opening goes. The beam pieces are what the joists
+  // break at, so a trimmer stays one continuous piece of wood.
+  const plan = supports && supports.spanAlongX === spanAlongX
+    ? cutBeamsAtOpenings(supports, openings)
+    : undefined
   const beamEnds: Array<{ p: number; e: number; s: number }> = []
   const plainJoistSeg = addJoistSeg
   const splitJoistSeg = (p: number, a: number, b: number, info?: string) => {
@@ -1467,6 +1516,44 @@ export function buildFloorJoists(opts: {
 export const SKID_FLOOR = 'Skids + 2x6'
 export const isSkidFloor = (element: string) => element === SKID_FLOOR
 
+/** An axis-aligned rectangle, by its corners. */
+export type RectPiece = { x0: number; z0: number; x1: number; z1: number }
+/** Slice a hole out of each piece, keeping the (up to four) strips left over;
+ *  slivers under 5 cm go. */
+export function subtractRect(pieces: RectPiece[], h: FloorHole): RectPiece[] {
+  const hx0 = h.x - h.w / 2, hx1 = h.x + h.w / 2
+  const hz0 = h.z - h.d / 2, hz1 = h.z + h.d / 2
+  const out: RectPiece[] = []
+  for (const p of pieces) {
+    // No overlap → survives whole.
+    if (p.x1 <= hx0 || p.x0 >= hx1 || p.z1 <= hz0 || p.z0 >= hz1) { out.push(p); continue }
+    if (p.z0 < hz0) out.push({ ...p, z1: hz0 })                       // strip below
+    if (p.z1 > hz1) out.push({ ...p, z0: hz1 })                       // strip above
+    const zA = Math.max(p.z0, hz0), zB = Math.min(p.z1, hz1)
+    if (p.x0 < hx0) out.push({ x0: p.x0, x1: hx0, z0: zA, z1: zB })   // strip left
+    if (p.x1 > hx1) out.push({ x0: hx1, x1: p.x1, z0: zA, z1: zB })   // strip right
+  }
+  return out.filter((p) => p.x1 - p.x0 > 0.05 && p.z1 - p.z0 > 0.05)
+}
+
+/** The stretches of a straight member from a to b (along X when `alongX`, at
+ *  cross position `c`, `half` its half-width) left once every hole is cut out. */
+function cutSpan(a: number, b: number, c: number, half: number, alongX: boolean, holes: FloorHole[]): Array<[number, number]> {
+  const cuts = holes
+    .filter((h) => alongX ? Math.abs(c - h.z) < h.d / 2 + half : Math.abs(c - h.x) < h.w / 2 + half)
+    .map((h) => alongX ? [h.x - h.w / 2, h.x + h.w / 2] as [number, number] : [h.z - h.d / 2, h.z + h.d / 2] as [number, number])
+    .sort((u, v) => u[0] - v[0])
+  const out: Array<[number, number]> = []
+  let cursor = a
+  for (const [u, v] of cuts) {
+    if (u > cursor) out.push([cursor, Math.min(u, b)])
+    cursor = Math.max(cursor, v)
+    if (cursor >= b) break
+  }
+  if (cursor < b) out.push([cursor, b])
+  return out.filter(([u, v]) => v - u > 0.05)
+}
+
 /**
  * The plywood subfloor DECK for a traced floor rectangle, as individual 4'×8'
  * sheets with visible joints — staggered (running-bond) courses with the long
@@ -1490,23 +1577,8 @@ export function buildFloorDeck(opts: { lenX: number; lenZ: number; opacity?: num
   // subtraction: take the piece and slice off whatever the hole covers, keeping
   // the (up to four) strips left over. Applied hole by hole so overlapping
   // openings behave.
-  type Piece = { x0: number; z0: number; x1: number; z1: number }
-  const subtract = (pieces: Piece[], h: FloorHole): Piece[] => {
-    const hx0 = h.x - h.w / 2, hx1 = h.x + h.w / 2
-    const hz0 = h.z - h.d / 2, hz1 = h.z + h.d / 2
-    const out: Piece[] = []
-    for (const p of pieces) {
-      // No overlap → survives whole.
-      if (p.x1 <= hx0 || p.x0 >= hx1 || p.z1 <= hz0 || p.z0 >= hz1) { out.push(p); continue }
-      if (p.z0 < hz0) out.push({ ...p, z1: hz0 })                       // strip below
-      if (p.z1 > hz1) out.push({ ...p, z0: hz1 })                       // strip above
-      const zA = Math.max(p.z0, hz0), zB = Math.min(p.z1, hz1)
-      if (p.x0 < hx0) out.push({ x0: p.x0, x1: hx0, z0: zA, z1: zB })   // strip left
-      if (p.x1 > hx1) out.push({ x0: hx1, x1: p.x1, z0: zA, z1: zB })   // strip right
-    }
-    // Drop slivers too small to be a real piece of plywood.
-    return out.filter((p) => p.x1 - p.x0 > 0.05 && p.z1 - p.z0 > 0.05)
-  }
+  type Piece = RectPiece
+  const subtract = subtractRect
   const mat = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#caa66e'), roughness: 0.85, metalness: 0,
     transparent: opacity < 1, opacity,
@@ -1596,8 +1668,12 @@ export function buildCeiling(opts: {
    * of its own to see (it lowers the board by the channel's depth).
    */
   channels?: { ocM: number }
+  /** Stair and elevator openings, in the ceiling's own centred metres. The
+   *  board, its channels and its joists stop at each one, so the stairwell is
+   *  open floor to floor the same as the deck above it. */
+  holes?: FloorHole[]
 }): THREE.Group {
-  const { lenX, lenZ, ocM, opacity = 1 } = opts
+  const { lenX, lenZ, ocM, opacity = 1, holes = [] } = opts
   const g = new THREE.Group()
   if (lenX < 0.1 || lenZ < 0.1) return g
   const { width, depth, color } = opts.joist ?? CEILING_JOIST
@@ -1606,13 +1682,36 @@ export function buildCeiling(opts: {
   const joistMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(color), roughness: 0.75, metalness: 0, transparent: opacity < 1, opacity,
   })
-  const addJoist = (w: number, d: number, x: number, z: number) => {
+  const addJoist0 = (w: number, d: number, x: number, z: number) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, depth, d), joistMat)
     m.position.set(x, 0, z)
     m.castShadow = true; m.receiveShadow = true
     m.userData.layer = 'ceiling'
     m.userData.info = opts.joist?.info ?? 'Ceiling joist'
     g.add(m)
+  }
+  // A joist through an opening stops at its edges.
+  const addJoist = (w: number, d: number, x: number, z: number) => {
+    const alongX = w >= d
+    const len = alongX ? w : d, c = alongX ? z : x, at = alongX ? x : z
+    for (const [u, v] of cutSpan(at - len / 2, at + len / 2, c, (alongX ? d : w) / 2, alongX, holes)) {
+      if (alongX) addJoist0(v - u, d, (u + v) / 2, z)
+      else        addJoist0(w, v - u, x, (u + v) / 2)
+    }
+  }
+  // The board, cut round every opening.
+  const addBoard = (y: number, cast: boolean) => {
+    const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#ece9e4'), roughness: 0.95, metalness: 0, transparent: opacity < 1, opacity })
+    let pieces: RectPiece[] = [{ x0: -lenX / 2, z0: -lenZ / 2, x1: lenX / 2, z1: lenZ / 2 }]
+    for (const h of holes) pieces = subtractRect(pieces, h)
+    for (const p of pieces) {
+      const board = new THREE.Mesh(new THREE.BoxGeometry(p.x1 - p.x0, boardT, p.z1 - p.z0), mat)
+      board.position.set((p.x0 + p.x1) / 2, y, (p.z0 + p.z1) / 2)
+      board.castShadow = cast; board.receiveShadow = true
+      board.userData.layer = 'ceiling'
+      board.userData.info = `Ceiling drywall · ${boardT > 0.014 ? '5/8' : '1/2'}"`
+      g.add(board)
+    }
   }
   if (depth <= 0) {
     // Board only: hung on the floor joists above, or on the truss bottom chords.
@@ -1628,26 +1727,20 @@ export function buildCeiling(opts: {
       const spread = acrossX ? lenX : lenZ
       const rcOc = Math.max(0.2, opts.channels.ocM)
       for (let p = -spread / 2 + RC_WIDTH / 2; p <= spread / 2 - RC_WIDTH / 2 + 1e-6; p += rcOc) {
-        const m = new THREE.Mesh(
-          acrossX ? new THREE.BoxGeometry(RC_WIDTH, RC_DEPTH, runLen) : new THREE.BoxGeometry(runLen, RC_DEPTH, RC_WIDTH),
-          rcMat,
-        )
-        m.position.set(acrossX ? p : 0, -RC_DEPTH / 2, acrossX ? 0 : p)
-        m.castShadow = true; m.receiveShadow = true
-        m.userData.layer = 'ceiling'
-        m.userData.info = 'Resilient channel · 1/2" @ ' + Math.round(rcOc / 0.0254) + '" o.c.'
-        g.add(m)
+        for (const [u, v] of cutSpan(-runLen / 2, runLen / 2, p, RC_WIDTH / 2, !acrossX, holes)) {
+          const m = new THREE.Mesh(
+            acrossX ? new THREE.BoxGeometry(RC_WIDTH, RC_DEPTH, v - u) : new THREE.BoxGeometry(v - u, RC_DEPTH, RC_WIDTH),
+            rcMat,
+          )
+          m.position.set(acrossX ? p : (u + v) / 2, -RC_DEPTH / 2, acrossX ? (u + v) / 2 : p)
+          m.castShadow = true; m.receiveShadow = true
+          m.userData.layer = 'ceiling'
+          m.userData.info = 'Resilient channel · 1/2" @ ' + Math.round(rcOc / 0.0254) + '" o.c.'
+          g.add(m)
+        }
       }
     }
-    const board = new THREE.Mesh(
-      new THREE.BoxGeometry(lenX, boardT, lenZ),
-      new THREE.MeshStandardMaterial({ color: new THREE.Color('#ece9e4'), roughness: 0.95, metalness: 0, transparent: opacity < 1, opacity }),
-    )
-    board.position.set(0, -drop - boardT / 2, 0)
-    board.receiveShadow = true
-    board.userData.layer = 'ceiling'
-    board.userData.info = `Ceiling drywall · ${boardT > 0.014 ? '5/8' : '1/2'}"`
-    g.add(board)
+    addBoard(-drop - boardT / 2, false)
     return g
   }
   const spanAlongX = lenX <= lenZ
@@ -1665,15 +1758,7 @@ export function buildCeiling(opts: {
     if (spanAlongX) addJoist(width, runLen, e, 0)
     else            addJoist(runLen, width, 0, e)
   }
-  const board = new THREE.Mesh(
-    new THREE.BoxGeometry(lenX, boardT, lenZ),
-    new THREE.MeshStandardMaterial({ color: new THREE.Color('#ece9e4'), roughness: 0.95, metalness: 0, transparent: opacity < 1, opacity }),
-  )
-  board.position.set(0, -depth / 2 - boardT / 2, 0)
-  board.castShadow = true; board.receiveShadow = true
-  board.userData.layer = 'ceiling'
-  board.userData.info = `Ceiling drywall · ${boardT > 0.014 ? '5/8' : '1/2'}"`
-  g.add(board)
+  addBoard(-depth / 2 - boardT / 2, true)
   return g
 }
 
@@ -1775,6 +1860,8 @@ export function buildGableRoof(opts: {
   cladding?: CladdingSpec | null
   /** Envelope sheathing visibility, so the gable sheathing hides with the rest. */
   sheathingVisible?: boolean
+  /** Which way the ridge runs. Left out, along the longer side. */
+  ridgeAxis?: 'x' | 'z'
 }): THREE.Group {
   const { lenX, lenZ, pitch, ocM, opacity = 1 } = opts
   const g = new THREE.Group()
@@ -1785,7 +1872,9 @@ export function buildGableRoof(opts: {
   })
   const RT = 0.184   // rafter depth (≈ 2×8)
   const RW = 0.038   // rafter width
-  const spanAlongX = lenX <= lenZ      // ridge runs along the LONGER side
+  // The ridge runs along the LONGER side, unless the caller names the axis:
+  // a garage's ridge runs out from the house whatever its own shape.
+  const spanAlongX = opts.ridgeAxis ? opts.ridgeAxis === 'z' : lenX <= lenZ
   const span = spanAlongX ? lenX : lenZ
   const runLen = spanAlongX ? lenZ : lenX
   const half = span / 2
@@ -2300,6 +2389,91 @@ export function buildFlatRoof(opts: {
   return g
 }
 
+/**
+ * Q-deck (steel deck) roof — open-web steel joists across the short span, the
+ * 1-1/2" fluted deck across them, then vapour retarder, polyiso, cover board
+ * and a 2-ply SBS membrane (services/steelDeckRoof). Built with the span along
+ * X, then turned if the short side is along Z. The joists sit on the wall top
+ * (y = 0). Each joist's chords and webs are merged into one mesh, so a long
+ * building is a few dozen meshes, not thousands.
+ */
+export function buildSteelDeckRoof(opts: {
+  lenX: number; lenZ: number; opacity?: number
+}): THREE.Group {
+  const { lenX, lenZ, opacity = 1 } = opts
+  const g = new THREE.Group()
+  if (lenX < 0.2 || lenZ < 0.2) return g
+  const spanAlongX = lenX <= lenZ
+  const span = spanAlongX ? lenX : lenZ
+  const run = spanAlongX ? lenZ : lenX
+  const see = (m: THREE.MeshStandardMaterial) => { m.transparent = opacity < 1; m.opacity = opacity; return m }
+  const tag = (m: THREE.Mesh, info: string) => {
+    m.castShadow = true; m.receiveShadow = true
+    m.userData.layer = 'roof'; m.userData.info = info
+    g.add(m)
+    return m
+  }
+
+  // ── The joists: double-angle chords top and bottom, round-bar webs zigzagging between. ──
+  const jd = owsjDepth(span)
+  const IN = 0.0254
+  const chordH = 2 * IN, chordW = 4.5 * IN, webD = 1 * IN
+  const panel = Math.max(jd, 24 * IN)
+  const steel = see(new THREE.MeshStandardMaterial({ color: '#5b6470', roughness: 0.45, metalness: 0.6 }))
+  const jointLabel = `Open-web steel joist, ${Math.round(jd / IN)}" deep, ${Math.round(STEEL_DECK.joistOc / (12 * IN))}'-0" o.c.`
+  for (const z of owsjPositions(run)) {
+    const parts: THREE.BufferGeometry[] = []
+    const box = (w: number, h: number, d: number, x: number, y: number, rz = 0) => {
+      const b = new THREE.BoxGeometry(w, h, d)
+      if (rz) b.rotateZ(rz)
+      b.translate(x, y, z)
+      parts.push(b)
+    }
+    box(span, chordH, chordW, 0, jd - chordH / 2)
+    box(Math.max(0.1, span - 2 * panel), chordH, chordW, 0, chordH / 2)
+    const n = Math.max(2, Math.round(span / panel))
+    const step = span / n
+    const rise = jd - chordH
+    for (let i = 0; i < n; i++) {
+      const xa = -span / 2 + i * step
+      const len = Math.hypot(step, rise)
+      const ang = Math.atan2(rise, step) * (i % 2 === 0 ? 1 : -1)
+      box(len, webD, webD, xa + step / 2, chordH / 2 + rise / 2, ang)
+    }
+    const merged = mergeGeometries(parts)
+    for (const b of parts) b.dispose()
+    if (merged) tag(new THREE.Mesh(merged, steel), jointLabel)
+  }
+
+  // ── The deck: one fluted sheet over the whole roof, the flutes running across the joists. ──
+  const top = deckProfile(span)
+  const t = Math.max(STEEL_DECK.thick, 0.003)
+  const shape = new THREE.Shape()
+  shape.moveTo(top[0][0], top[0][1])
+  for (const [x, y] of top.slice(1)) shape.lineTo(x, y)
+  for (const [x, y] of [...top].reverse()) shape.lineTo(x, y - t)
+  shape.closePath()
+  const deckGeo = new THREE.ExtrudeGeometry(shape, { depth: run, bevelEnabled: false, steps: 1 })
+  deckGeo.translate(0, jd, -run / 2)
+  const deckMat = see(new THREE.MeshStandardMaterial({ color: '#b8bec6', roughness: 0.35, metalness: 0.7, side: THREE.DoubleSide }))
+  tag(new THREE.Mesh(deckGeo, deckMat), 'Steel roof deck (Q-deck), 1-1/2" deep, flutes at 6", 22 ga galvanized, 36" sheets')
+
+  // ── On the deck: each layer a little short of the one under it, so the edge shows them all. ──
+  let y = jd + STEEL_DECK.depth
+  DECK_LAYERS.forEach((l, i) => {
+    const inset = (i + 1) * DECK_LAYER_STEP
+    const w = Math.max(0.1, span - 2 * inset), d = Math.max(0.1, run - 2 * inset)
+    const m = see(new THREE.MeshStandardMaterial({ color: l.color, roughness: 0.9, metalness: 0 }))
+    const mesh = tag(new THREE.Mesh(new THREE.BoxGeometry(w, l.t, d), m), l.label)
+    mesh.position.set(0, y + l.t / 2, 0)
+    y += l.t
+  })
+
+  if (!spanAlongX) g.rotation.y = Math.PI / 2
+  g.userData.steelDeck = true
+  return g
+}
+
 /** Hip — ridge along the longer side, all four sides slope (both ends hipped). */
 export function buildHipRoof(opts: {
   lenX: number; lenZ: number; pitch: number; ocM: number; opacity?: number
@@ -2361,6 +2535,8 @@ export function buildHipRoof(opts: {
  */
 export function buildFinkTrussRoof(opts: {
   lenX: number; lenZ: number; pitch: number; ocM?: number; opacity?: number
+  /** Which way the ridge runs. Left out, along the longer side. */
+  ridgeAxis?: 'x' | 'z'
 }): THREE.Group {
   const { lenX, lenZ, pitch, opacity = 1 } = opts
   const g = new THREE.Group()
@@ -2369,8 +2545,9 @@ export function buildFinkTrussRoof(opts: {
   const TC = 0.089   // chord depth (2×4 = 3.5")
   const TW = 0.038   // member width (1.5") — truss thickness along the run
   const OC = 0.6096  // 24" on-centre (truss spec)
-  const span = Math.min(lenX, lenZ)
-  const runLen = Math.max(lenX, lenZ)
+  const ridgeAlongX = opts.ridgeAxis ? opts.ridgeAxis === 'x' : lenX >= lenZ
+  const span = ridgeAlongX ? lenZ : lenX
+  const runLen = ridgeAlongX ? lenX : lenZ
   const half = span / 2
   const rise = Math.max(0.1, half * pitch)
   const info = `Fink truss · ${Math.round(pitch * 12)}:12`
@@ -2395,7 +2572,7 @@ export function buildFinkTrussRoof(opts: {
     member(half / 2, 0, half / 2, rise / 2, p, TW, 'Web')
   }
   // Canonical ridge runs along Z; rotate when the footprint's long side is X.
-  if (lenX >= lenZ) g.rotation.y = Math.PI / 2
+  if (ridgeAlongX) g.rotation.y = Math.PI / 2
   return g
 }
 
@@ -2484,15 +2661,17 @@ export function buildRidgeRoof(opts: {
   /** ridge end insets as a fraction of the run, 0..0.45 each (>0 = hipped end). */
   insetA?: number
   insetB?: number
+  /** Which way the ridge runs. Left out, along the longer side. */
+  ridgeAxis?: 'x' | 'z'
 }): THREE.Group {
   const { lenX, lenZ, pitch, ocM, opacity = 1 } = opts
   const g = new THREE.Group()
   if (lenX < 0.2 || lenZ < 0.2) return g
   const mat = roofMat(opacity)
 
-  const ridgeAlongX = lenX >= lenZ
-  const L = Math.max(lenX, lenZ)          // run (ridge direction)
-  const W = Math.min(lenX, lenZ)          // span (slope direction)
+  const ridgeAlongX = opts.ridgeAxis ? opts.ridgeAxis === 'x' : lenX >= lenZ
+  const L = ridgeAlongX ? lenX : lenZ     // run (ridge direction)
+  const W = ridgeAlongX ? lenZ : lenX     // span (slope direction)
   const half = W / 2
   const rise = Math.max(0.1, half * pitch)
   const c = Math.max(-0.9, Math.min(0.9, opts.crossFrac ?? 0)) * half  // ridge z
@@ -2920,6 +3099,8 @@ export function buildRoofByType(
     cladding?: CladdingSpec | null
     /** Envelope sheathing visibility (gable builder only). */
     sheathingVisible?: boolean
+    /** Which way the ridge runs (gable and truss). Left out, along the longer side. */
+    ridgeAxis?: 'x' | 'z'
   },
 ): THREE.Group {
   const t = (type || '').trim().toLowerCase()
@@ -2941,9 +3122,13 @@ export function buildRoofByType(
       case 'mono':
       case 'mono-pitch': return buildShedRoof(opts)
       case 'flat': return buildFlatRoof(opts)
-      default: coversOwnEaves = true; return buildGableRoof(opts)
+      default:
+        if (isSteelDeckRoof(t)) return buildSteelDeckRoof(opts)
+        coversOwnEaves = true; return buildGableRoof(opts)
     }
   })()
+  // A steel deck roof stops at the wall: no boxed eave round it.
+  if (isSteelDeckRoof(t)) return roof
   const spec: OverhangSpec = opts.overhangM ?? 0.4 // ~16" boxed eave
   const overhangM = Math.max(
     resolveOverhang(spec, 'eaveA'), resolveOverhang(spec, 'eaveB'),
@@ -2956,8 +3141,8 @@ export function buildRoofByType(
     // Gable & truss roofs have two true eaves + two gable ends (sloped rakes).
     // Every other type stays a four-side boxed eave (no ridgeAxis).
     const ridged = t === 'truss' || t === 'trusses' || t === 'gable' || t === ''
-      || !['gambrel', 'saltbox', 'hip', 'shed', 'lean-to', 'mono', 'mono-pitch', 'flat'].includes(t)
-    const ridgeAxis = ridged ? (opts.lenX <= opts.lenZ ? 'z' : 'x') : undefined
+      || (!['gambrel', 'saltbox', 'hip', 'shed', 'lean-to', 'mono', 'mono-pitch', 'flat'].includes(t) && !isSteelDeckRoof(t))
+    const ridgeAxis = ridged ? (opts.ridgeAxis ?? (opts.lenX <= opts.lenZ ? 'z' : 'x')) : undefined
     buildEaveOverhang(eave, {
       lenX: opts.lenX, lenZ: opts.lenZ, overhang: overhangM, opacity: opts.opacity ?? 1,
       ridgeAxis, pitch: opts.pitch, spec, coversOwnEaves,
@@ -3497,7 +3682,9 @@ export interface WallEnvelopeOpts {
   thickness: number
   /** Which face is OUTSIDE: +1 for the +Z face, -1 for the -Z face. */
   outward: 1 | -1
-  sheathing: EnvelopeLayer
+  /** Null on a cast or block wall: nothing is sheathed onto concrete, and the
+   *  barrier goes straight on its face. */
+  sheathing: EnvelopeLayer | null
   wrb: EnvelopeLayer | null
   openings?: WallOpening[]
   opacity?: number
@@ -3530,11 +3717,12 @@ export function buildWallEnvelope(opts: WallEnvelopeOpts): THREE.Group {
   const depth = Math.max(STUD_WIDTH_M, thickness)
   const half = length / 2
   // Stack outward from the stud face: sheathing first, then the wrap on top of it.
-  const sheathZ = outward * (depth / 2 + sheathing.thicknessM / 2)
-  const wrbZ = outward * (depth / 2 + sheathing.thicknessM + (wrb?.thicknessM ?? 0) / 2)
+  const sheathT = sheathing?.thicknessM ?? 0
+  const sheathZ = outward * (depth / 2 + sheathT / 2)
+  const wrbZ = outward * (depth / 2 + sheathT + (wrb?.thicknessM ?? 0) / 2)
 
   const sheathMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(sheathing.color), roughness: 0.9, metalness: 0,
+    color: new THREE.Color(sheathing?.color ?? '#000000'), roughness: 0.9, metalness: 0,
     transparent: opacity < 1, opacity,
   })
 
@@ -3551,7 +3739,7 @@ export function buildWallEnvelope(opts: WallEnvelopeOpts): THREE.Group {
 
   // Vertical panels: 4' wide, 8' tall.
   let count = 0
-  for (let x = -half; x < half - 0.02; x += SHEET_SHORT + SHEET_GAP) {
+  if (sheathing) for (let x = -half; x < half - 0.02; x += SHEET_SHORT + SHEET_GAP) {
     const w = Math.min(SHEET_SHORT, half - x)
     if (w < 0.05) continue
     for (let y = 0; y < height - 0.02; y += SHEET_LONG + SHEET_GAP) {
@@ -3621,7 +3809,7 @@ export function buildWallEnvelope(opts: WallEnvelopeOpts): THREE.Group {
     if (/housewrap|tyvek/i.test(wrb.label)) {
       const TAPE_W = 0.075                       // 3" sheathing tape
       const tapeT = wrb.thicknessM * 1.4
-      const tapeZ = outward * (depth / 2 + sheathing.thicknessM + wrb.thicknessM + tapeT / 2)
+      const tapeZ = outward * (depth / 2 + sheathT + wrb.thicknessM + tapeT / 2)
       const tapeMat = new THREE.MeshStandardMaterial({
         color: new THREE.Color('#c0392b'),        // red sheathing tape
         roughness: 0.55,

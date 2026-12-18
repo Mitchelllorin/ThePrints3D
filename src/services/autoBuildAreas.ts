@@ -156,8 +156,10 @@ export function deriveBuildAreas(walls: ParsedWall[], opts: DeriveOptions): Deri
   // The ceiling caps the top storey; the roof then sits above it.
   floors.push(rect('ceiling', topLevel, 'Ceiling joists', spacing))
 
+  // The roof follows the walls too: over an L it is one roof with a hip and
+  // a valley at the corner, not a box roof over the notch (RoofLayer).
   const roofs: TracedLine[] = [
-    rect('roof', topLevel, opts.roofElement ?? ROOF_DEFAULTS.element, opts.roofPitch ?? ROOF_DEFAULTS.size),
+    shaped(rect('roof', topLevel, opts.roofElement ?? ROOF_DEFAULTS.element, opts.roofPitch ?? ROOF_DEFAULTS.size)),
   ]
 
   return { floors, roofs }

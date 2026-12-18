@@ -16,6 +16,13 @@ import {
   answerQuestion, nextQuestion, questionFor, remainingCount, summarize, toBuild, type DescribeQuestion,
 } from '../../services/describe/describePlan'
 import { rememberAnswer, withLearnedSuggestion } from '../../services/describe/describeMemory'
+import WallSizePicker from '../Framing/WallSizePicker'
+import type { WallSizes } from '../../data/wallKinds'
+
+/** The wall sizes step keeps its answer as JSON in the draft. */
+function readSizes(draft: string): WallSizes | undefined {
+  try { const v = JSON.parse(draft); return v && typeof v === 'object' ? v as WallSizes : undefined } catch { return undefined }
+}
 import { listen, voiceAvailable, type Listening } from '../../services/describe/voice'
 import { useAppStore } from '../../store/useAppStore'
 import { newJob } from '../../services/currentJob'
@@ -174,7 +181,14 @@ export default function DescribeIt({ onClose, onDrawOutline }: Props) {
       <section className={styles.dock} aria-label="Describe it">
         <p className={styles.prompt}>{question.prompt}</p>
         <p className={styles.because}>{question.because}</p>
-        {question.kind === 'text' ? (
+        {question.kind === 'walls' && question.walls ? (
+          <WallSizePicker
+            kinds={question.walls.kinds}
+            sizes={readSizes(draft)}
+            material={question.walls.material}
+            onChange={(next) => setDraft(JSON.stringify(next))}
+          />
+        ) : question.kind === 'text' ? (
           <div className={styles.inputRow}>
             <input
               className={styles.field}
@@ -203,7 +217,7 @@ export default function DescribeIt({ onClose, onDrawOutline }: Props) {
             {phase === 'edit' ? 'Cancel' : 'Back to summary'}
           </button>
           {phase === 'ask' && <span className={styles.count}>{left} to go</span>}
-          {question.kind === 'text' && (
+          {(question.kind === 'text' || question.kind === 'walls') && (
             <button className={styles.textBtnStrong} disabled={!draft.trim()} onClick={() => answer(draft)}>
               {phase === 'edit' ? 'Done' : 'Next'}
             </button>

@@ -56,6 +56,12 @@ import { autoPlaceOutlets } from '../services/autoPlaceTrades'
 import { useUISettingsStore } from './useUISettingsStore'
 import { detectedOpeningsToFrame } from '../services/detectedOpenings'
 import { pitchToRatio, CEILING_TYPES } from '../data/traceLayers'
+import { firstSizeOf, PARAPET_HEIGHT_M, type WallKind } from '../data/wallKinds'
+import { parapetRuns } from '../services/parapet'
+import { footprintOutline } from '../services/footprint'
+import { joinsOverWings } from '../services/joinedRoof'
+import { keepRampOutside, wallsCentrePx } from '../services/parkadeEntrance'
+import { garageRoofTie } from '../services/describe/garageRoof'
 
 /** A rectangle/segment in image pixels (opposite corners or endpoints). */
 interface InferRect { x1: number; y1: number; x2: number; y2: number }
@@ -876,7 +882,9 @@ interface AppState {
   /** Drag-move a roof area by a pixel-space delta (both corners). */
   translateRoofArea: (id: string, dxPx: number, dyPx: number) => void
   /** Patch a roof area's pixel rect (Stretch) or its X-ray flag. */
-  updateRoofArea: (id: string, patch: Partial<Pick<TracedLine, 'x1' | 'y1' | 'x2' | 'y2' | 'transparent'>>) => void
+  updateRoofArea: (id: string, patch: Partial<Pick<TracedLine, 'x1' | 'y1' | 'x2' | 'y2' | 'transparent' | 'elementType'>>) => void
+  /** Set a roof's pitch ('6:12'); a reshaped ridge takes the same pitch. */
+  setRoofPitch: (id: string, size: string) => void
   /** Commit a ridge edit (pitch/shape) for a roof area. Pass null to clear the
    *  override and fall back to the auto `size`-derived pitch. */
   setRoofRidge: (id: string, ridge: import('../types').RoofRidge | null) => void
@@ -959,6 +967,31 @@ function stampWallsToFloor(d: Drawing, floor: number): void {
  * has one sheet and walls on four levels; counting sheets alone put its roof
  * and its only ceiling on the ground storey, inside the walls.
  */
+/**
+ * Where a linked object goes when its partner moves from `was` to `now`:
+ * turned about the partner by the same angle, then carried with it. The same
+ * turn applies in print pixels, whose x and y run with world x and z.
+ */
+export function carryPartner(
+  was: { x: number; z: number; rotationY: number; pxX?: number; pxY?: number; level?: number },
+  now: { x: number; z: number; rotationY: number; pxX?: number; pxY?: number; level?: number },
+  o: { x: number; z: number; rotationY: number; pxX?: number; pxY?: number; level?: number },
+): Pick<PlacedObject, 'x' | 'z' | 'rotationY' | 'pxX' | 'pxY' | 'level'> {
+  const d = now.rotationY - was.rotationY
+  const c = Math.cos(d), sn = Math.sin(d)
+  const turn = (dx: number, dz: number): [number, number] => [dx * c + dz * sn, -dx * sn + dz * c]
+  const [wx, wz] = turn(o.x - was.x, o.z - was.z)
+  const out: Pick<PlacedObject, 'x' | 'z' | 'rotationY' | 'pxX' | 'pxY' | 'level'> = {
+    x: now.x + wx, z: now.z + wz, rotationY: o.rotationY + d, pxX: o.pxX, pxY: o.pxY, level: o.level,
+  }
+  if (o.pxX !== undefined && o.pxY !== undefined && was.pxX !== undefined && was.pxY !== undefined && now.pxX !== undefined && now.pxY !== undefined) {
+    const [px, py] = turn(o.pxX - was.pxX, o.pxY - was.pxY)
+    out.pxX = now.pxX + px; out.pxY = now.pxY + py
+  }
+  if (now.level !== was.level) out.level = now.level
+  return out
+}
+
 function storeyCount(sheetLevels: number | undefined, walls: ParsedWall[]): number {
   const top = walls.reduce((m, w) => Math.max(m, w.level ?? 0), 0)
   return Math.max(1, sheetLevels ?? 1, top + 1)
@@ -3359,9 +3392,8 @@ export const useAppStore = create<AppState>()(
         if (!drawing) return 0
         const mmPerPx = drawing.scaleMmPerPx ?? 10
         const px = (mm: number, axis: 'x' | 'y') => (mm + house.originMm[axis]) / mmPerPx
-        const shellT = shellThicknessMm(b.drawn.wallTypeKey) / mmPerPx
         const insideType = b.config.insideWallType ?? 'wood-2x4'
-        const partitionT = shellThicknessMm(insideType) / mmPerPx
+        const sizes = b.config.wallSizes
         const topLevel = house.storeys - 1
         const stamp = Date.now()
 
@@ -3369,13 +3401,20 @@ export const useAppStore = create<AppState>()(
           const d = s.drawings.find((x) => x.id === drawing.id)
           if (!d) return
           for (const w of plan.walls) {
-            const inside = w.kind === 'interior'
+            // Each kind of wall from its own sizes (data/wallKinds): inside
+            // walls bearing, the bath's and laundry's plumbing, the house to
+            // garage wall its own, the storey above outside.
+            const kind: WallKind = w.kind === 'upper-shell' ? 'outside' : w.kind === 'firewall' ? 'garage' : w.plumbing ? 'plumbing' : 'bearing'
+            const framing = kind === 'outside' ? b.drawn.wallTypeKey
+              : sizes ? firstSizeOf(sizes, kind)
+                : kind === 'garage' ? b.drawn.wallTypeKey : insideType
             d.parsedWalls.push({
               x1: px(w.x1, 'x'), y1: px(w.y1, 'y'), x2: px(w.x2, 'x'), y2: px(w.y2, 'y'),
-              thickness: inside ? partitionT : shellT,
+              thickness: shellThicknessMm(framing) / mmPerPx,
               source: 'user',
-              framingType: inside ? insideType : b.drawn.wallTypeKey,
-              wallRole: w.kind === 'upper-shell' ? 'exterior-bearing' : 'interior-bearing',
+              framingType: framing,
+              wallRole: kind === 'outside' ? 'exterior-bearing' : kind === 'plumbing' ? 'interior-plumbing' : 'interior-bearing',
+              ...(kind === 'garage' ? { wallKind: 'garage', boardKind: 'gypsum-type-x' } : {}),
               level: w.level,
             } as ParsedWall)
           }
@@ -3413,10 +3452,21 @@ export const useAppStore = create<AppState>()(
           const item = getCatalogItem(o.type)
           const baseW = item?.defaultW ?? 0.9144, baseH = item?.defaultH ?? 2.032, baseD = item?.defaultD ?? 0.12
           if (o.type === 'stairs') {
+            // Floor to floor: the flight rises one storey, so every riser comes
+            // out the same and the top tread lands on the deck above. Left at
+            // the catalog's 2.9 m it rose past an 8 ft storey and stopped a
+            // step proud of the upper floor.
+            const cfg = useConfigStore.getState()
+            const storeyM = deriveWorkspaceSceneConfig(get().wizardInputs ?? null, {
+              ceilingM: cfg.ceilingHeightM, buildType: cfg.buildType,
+            }).wallHeightM + FLOOR_ASSEMBLY_H
             get().addPlacedObject({
               id: `described-stairs-${genId()}`, type: 'stairs', label: o.label,
+              ...(o.subtype ? { subtype: o.subtype } : {}),
               x, z, rotationY: 0,
-              scaleX: o.widthMm / 1000 / baseW, scaleY: 1, scaleZ: (o.runMm ?? 3600) / 1000 / baseD,
+              scaleX: o.widthMm / 1000 / baseW, scaleY: storeyM / baseH, scaleZ: (o.runMm ?? 3600) / 1000 / baseD,
+              ...(o.flightWidthMm ? { stairWidthM: o.flightWidthMm / 1000 } : {}),
+              ...(o.treadMm ? { treadM: o.treadMm / 1000 } : {}),
               pxX, pxY, level: o.level,
             })
             hung++
@@ -3441,15 +3491,18 @@ export const useAppStore = create<AppState>()(
 
         get().standWalls()
 
-        // Roofs: the house's on its top storey, the garage's on the ground floor.
+        // Roofs: the house's on its top storey, the garage's on the ground floor,
+        // tied together (services/describe/garageRoof).
         if (b.roof) {
           const roof = b.roof
+          const tie = plan.garageRect ? garageRoofTie(plan, house.storeys, pitchToRatio(roof.pitch)) : null
           set((s) => {
             s.roofAreas = s.roofAreas.filter((r) => !r.id.startsWith('auto-'))
             s.roofAreas.push({
               id: `roof-described-${stamp}-house`,
               x1: px(0, 'x'), y1: px(0, 'y'), x2: px(plan.widthMm, 'x'), y2: px(plan.depthMm, 'y'),
               elementType: roof.element, size: roof.pitch, material: '', level: topLevel,
+              ...(tie?.house ? { ridge: tie.house } : {}),
             } as TracedLine)
             if (plan.garageRect) {
               const g = plan.garageRect
@@ -3457,6 +3510,7 @@ export const useAppStore = create<AppState>()(
                 id: `roof-described-${stamp}-garage`,
                 x1: px(g.x1, 'x'), y1: px(g.y1, 'y'), x2: px(g.x2, 'x'), y2: px(g.y2, 'y'),
                 elementType: roof.element, size: roof.pitch, material: '', level: 0,
+                ...(tie ? { ridge: tie.garage } : {}),
               } as TracedLine)
             }
           })
@@ -3486,7 +3540,14 @@ export const useAppStore = create<AppState>()(
         const T = (key: string) => shellThicknessMm(key) / mmPerPx
         const insideType = b.config.insideWallType ?? 'wood-2x4'
         const partyType = b.config.partyWallType ?? 'wood-2x4-double'
-        const FRAMING: Record<string, { framing: string; role: string; rated?: string }> = {
+        // Each kind of wall from its own sizes (Mitchell, 16 Dec 2026), the
+        // party wall pick where no list was given.
+        const sz = b.config.wallSizes
+        const sizeOf = (kind: WallKind, fallback: string) => (sz?.[kind]?.length ? firstSizeOf(sz, kind) : fallback)
+        const suiteType = sizeOf('suite', partyType)
+        const corridorType = sizeOf('corridor', partyType)
+        const shaftType = sizeOf('shaft', partyType)
+        const FRAMING: Record<string, { framing: string; role: string; rated?: string; kind?: WallKind }> = {
           podium: { framing: 'concrete', role: 'interior-bearing', rated: '2 h podium (BCBC 3.2.1.2)' },
           // An exit stair's shaft: cast concrete to the end of the parkade
           // (a podium too) and, above that, framed like the suite and corridor walls (Mitchell,
@@ -3496,16 +3557,19 @@ export const useAppStore = create<AppState>()(
           // mechanical rooms in block, and each floor's electrical closet in
           // rated stud, both separated as service rooms (BCBC 3.6.2).
           'service-room': { framing: 'concrete', role: 'interior-non-bearing', rated: 'Service room fire separation (BCBC 3.6.2)' },
-          'service-closet': { framing: insideType, role: 'interior-non-bearing', rated: 'Service room fire separation (BCBC 3.6.2)' },
+          'service-closet': { framing: sizeOf('partition', insideType), role: 'interior-non-bearing', rated: 'Service room fire separation (BCBC 3.6.2)' },
+          // The lobby at grade over a podium, walled off from the parkade
+          // round it: a storage garage's 1.5 h separation (BCBC 3.3.5.6(1)).
+          'garage-separation': { framing: 'concrete', role: 'interior-non-bearing', rated: '1.5 h separation from the parkade (BCBC 3.3.5.6)' },
           // A parkade level below grade: cast foundation walls all round.
           foundation: { framing: 'concrete', role: 'exterior-bearing' },
           shell: { framing: apt.woodWallTypeKey, role: 'exterior-bearing' },
           // Party walls, suite to suite and suite to corridor: two 2x4 walls
           // side by side with an air gap, one wall (Mitchell, 14 Dec 2026),
           // unless another wall was picked.
-          'suite-separation': { framing: partyType, role: 'interior-bearing', rated: '1 h fire separation (BCBC 3.3.4.2)' },
-          corridor: { framing: partyType, role: 'interior-bearing', rated: '1 h corridor separation (BCBC 3.3.4.2)' },
-          partition: { framing: insideType, role: 'interior-non-bearing' },
+          'suite-separation': { framing: suiteType, role: 'interior-bearing', rated: '1 h fire separation (BCBC 3.3.4.2)', kind: 'suite' },
+          corridor: { framing: corridorType, role: 'interior-bearing', rated: '1 h corridor separation (BCBC 3.3.4.2)', kind: 'corridor' },
+          partition: { framing: sizeOf('partition', insideType), role: 'interior-non-bearing' },
         }
         set((s) => {
           const d = s.drawings.find((x) => x.id === drawing.id)
@@ -3530,7 +3594,7 @@ export const useAppStore = create<AppState>()(
           for (const w of plan.walls) {
             const suite = suiteOf(w)
             const castShaft = w.level < 0 || (w.level === 0 && plan.ground === 'concrete')
-            const f0 = w.kind === 'stair-core' && !castShaft ? { ...FRAMING[w.kind], framing: partyType } : FRAMING[w.kind]
+            const f0 = w.kind === 'stair-core' && !castShaft ? { ...FRAMING[w.kind], framing: shaftType, kind: 'shaft' as const } : FRAMING[w.kind]
             // A steel ground floor's walls: the same depth, in steel stud.
             const f = w.steel ? { ...f0, framing: swapFraming(f0.framing, 'steel') ?? f0.framing } : f0
             d.parsedWalls.push({
@@ -3540,6 +3604,7 @@ export const useAppStore = create<AppState>()(
               framingType: f.framing,
               wallRole: f.role,
               roleByHand: true,
+              ...(f.kind ? { wallKind: f.kind } : {}),
               level: w.level,
               ...(f.framing === 'concrete' ? { exteriorMaterial: 'castConcrete', interiorMaterial: 'castConcrete' } : {}),
               ...(f.rated ? { fireSeparation: f.rated } : {}),
@@ -3671,6 +3736,14 @@ export const useAppStore = create<AppState>()(
           })
         }
 
+        // Each way into the parkade is one piece: its gate and its ramp move
+        // and go together (Mitchell, 16 Dec 2026: "place them wherever").
+        set((s) => {
+          for (const o of s.placedObjects) {
+            const m = /^Parkade (?:gate|entry ramp)(?: (\d))?$/.exec(o.label)
+            if (m && !o.entranceId) o.entranceId = `parkade-${stamp}-${o.level ?? 0}-${m[1] ?? '1'}`
+          }
+        })
         get().standWalls()
 
         if (b.roof) {
@@ -3679,10 +3752,34 @@ export const useAppStore = create<AppState>()(
             s.roofAreas = s.roofAreas.filter((r) => !r.id.startsWith('auto-'))
             // One roof area a box: an L is two, not one over the whole yard.
             const boxes = plan.rects ?? [{ x1: 0, y1: 0, x2: plan.widthMm, y2: plan.depthMm }]
+            // A flat roof gets a parapet round its outside edge and no eave
+            // (Mitchell, 16 Dec 2026: parapets for the multi-family).
+            const flat = /^(flat|q-deck)/i.test(roof.element.trim())
+            const parapetType = sizeOf('parapet', b.drawn?.wallTypeKey ?? 'wood-2x6')
+            // A PITCHED roof over an L, T or U is ONE roof, joined at a hip and
+            // a valley where the wings meet (Mitchell, 18 Dec 2026: "they are
+            // usually just one, think miter"). The area is the box round the
+            // wings, carrying their outline; RoofLayer frames it.
+            if (!flat && boxes.length > 1 && joinsOverWings(roof.element)) {
+              const loop = footprintOutline(boxes)
+              const bx1 = Math.min(...boxes.map((r) => r.x1)), bx2 = Math.max(...boxes.map((r) => r.x2))
+              const by1 = Math.min(...boxes.map((r) => r.y1)), by2 = Math.max(...boxes.map((r) => r.y2))
+              s.roofAreas.push({
+                id: `roof-described-${stamp}-apt`,
+                x1: px(bx1, 'x'), y1: px(by1, 'y'), x2: px(bx2, 'x'), y2: px(by2, 'y'),
+                elementType: roof.element, size: roof.pitch, material: '', level: plan.levels - 1,
+                shape: loop.map((p) => [(p.x - bx1) / (bx2 - bx1), (p.y - by1) / (by2 - by1)] as [number, number]),
+              } as TracedLine)
+              return
+            }
             boxes.forEach((r, i) => s.roofAreas.push({
               id: `roof-described-${stamp}-apt${boxes.length > 1 ? `-${i}` : ''}`,
               x1: px(r.x1, 'x'), y1: px(r.y1, 'y'), x2: px(r.x2, 'x'), y2: px(r.y2, 'y'),
               elementType: roof.element, size: roof.pitch, material: '', level: plan.levels - 1,
+              ...(flat ? {
+                ridge: { pitch: 0, overhangM: 0 },
+                parapet: { heightM: PARAPET_HEIGHT_M, wallType: parapetType, runs: parapetRuns(boxes, i) },
+              } : {}),
             } as TracedLine))
           })
         }
@@ -3706,6 +3803,11 @@ export const useAppStore = create<AppState>()(
       if (build.config.steelWidth) patch.steelWidth = build.config.steelWidth
       if (build.config.outsideWallType) patch.outsideWallType = build.config.outsideWallType
       if (build.config.insideWallType) patch.insideWallType = build.config.insideWallType
+      if (build.config.wallSizes) patch.wallSizes = build.config.wallSizes
+      // A house's dig, or none: a dig left from the last job must not show
+      // under a shop or a multi-family building.
+      patch.houseDig = build.excavation?.dig ?? 'none'
+      if (build.excavation) { patch.digSides = build.excavation.sides; patch.digStage = build.excavation.stage }
       cfg.set(patch)
 
       const unplaced: string[] = []
@@ -4374,7 +4476,9 @@ export const useAppStore = create<AppState>()(
     removePlacedObject: (id) => {
       pushHistory()
       set((s) => {
-        s.placedObjects = s.placedObjects.filter((o) => o.id !== id)
+        // A parkade entrance goes as one: the gate and its ramp.
+        const link = s.placedObjects.find((o) => o.id === id)?.entranceId
+        s.placedObjects = s.placedObjects.filter((o) => o.id !== id && !(link && o.entranceId === link))
       })
     },
 
@@ -4385,7 +4489,22 @@ export const useAppStore = create<AppState>()(
         if (!obj) return
         const before = objectShared(obj)
         const changed = TYPICAL_OBJECT_FIELDS.some((k) => k in patch && patch[k] !== obj[k])
+        const was = { x: obj.x, z: obj.z, rotationY: obj.rotationY, pxX: obj.pxX, pxY: obj.pxY, level: obj.level }
         Object.assign(obj, patch)
+        // A parkade entrance moves as one: the ramp follows its gate (and the
+        // gate its ramp), turned and carried by the same amount.
+        if (obj.entranceId) {
+          for (const o of s.placedObjects) {
+            if (o === obj || o.entranceId !== obj.entranceId) continue
+            Object.assign(o, carryPartner(was, obj, o))
+            // A gate turned onto another wall can leave its ramp inside: put it back out.
+            if (o.type === 'parkade-ramp' && obj.type !== 'parkade-ramp') {
+              const lv = obj.level ?? 0
+              const flip = keepRampOutside(obj, o, wallsCentrePx(s.drawings.flatMap((d) => d.parsedWalls), lv))
+              if (flip) Object.assign(o, flip)
+            }
+          }
+        }
         // TYP.: change one, change them all — the size and type, never the place.
         const shared = obj.typId ? sharedPatch(patch, TYPICAL_OBJECT_FIELDS) : null
         const others: string[] = []
@@ -4728,6 +4847,17 @@ export const useAppStore = create<AppState>()(
         if (!a) return
         if (ridge) a.ridge = ridge
         else delete a.ridge
+      })
+    },
+
+    setRoofPitch: (id, size) => {
+      pushHistory()
+      set((s) => {
+        const a = s.roofAreas.find((ar) => ar.id === id)
+        if (!a) return
+        a.size = size
+        // The ridge override carries its own pitch, which would win over size.
+        if (a.ridge) a.ridge = { ...a.ridge, pitch: pitchToRatio(size) }
       })
     },
 

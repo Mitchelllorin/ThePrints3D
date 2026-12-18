@@ -133,3 +133,33 @@ describe('planApartment fit-out', () => {
     }
   })
 })
+
+describe('the kitchen stub wall', () => {
+  const f = suiteFitOut(frame)
+
+  it('ends the kitchen on one line at a stub wall off the party wall', () => {
+    const run = f.fixtures.filter((x) => x.u < 3 * FT && ['refrigerator', 'kitchen-counter', 'dishwasher', 'stove', 'upper-cabinet'].includes(x.type))
+    const lowEnd = Math.min(...run.filter((x) => x.type !== 'upper-cabinet').map((x) => x.v - x.wMm / 2))
+    const upEnd = Math.min(...run.filter((x) => x.type === 'upper-cabinet').map((x) => x.v - x.wMm / 2))
+    expect(upEnd).toBeCloseTo(lowEnd)
+    const stub = f.walls.find((w) => w.u1 === 0 && w.v1 === w.v2 && w.v1 < lowEnd && lowEnd - w.v1 < 4 * IN)!
+    expect(stub).toBeDefined()
+    // About 2' off the party wall's face, and past the countertop's front.
+    const counter = run.find((x) => x.type === 'kitchen-counter')!
+    expect(stub.u2).toBeGreaterThan(counter.u + counter.dMm / 2)
+    expect(stub.u2 - 4 * IN).toBeGreaterThan(23 * IN)
+    expect(stub.u2 - 4 * IN).toBeLessThan(28 * IN)
+    // A finishable niche left before the bedroom wall.
+    expect(stub.v1 - (frame.shellHalfMm + frame.bedDMm)).toBeGreaterThan(18 * IN)
+  })
+
+  it('runs the studio\'s living room past the stub wall', () => {
+    const studio = suiteFitOut({ ...frame, widthMm: 16 * FT, depthMm: 20 * FT, bedWMm: 0, entryU: 16 * FT - 8 * FT - 24 * IN })
+    expect(studio.walls.some((w) => w.u1 === 0 && w.v1 === w.v2 && w.u2 < 3 * FT)).toBe(true)
+  })
+
+  it('leaves the stub wall out where it would crowd the bedroom', () => {
+    const tight = suiteFitOut({ ...frame, depthMm: 26 * FT })
+    expect(tight.walls.some((w) => w.u1 === 0 && w.v1 === w.v2 && w.u2 < 3 * FT && w.v1 > frame.shellHalfMm + frame.bedDMm)).toBe(false)
+  })
+})

@@ -55,6 +55,8 @@ export interface UISettings {
   elevatorWallsVisible: boolean
   elevatorSteelVisible: boolean
   elevatorCarVisible: boolean
+  /** The 2x6 wall framed round the shaft's block and its drywall, above the parkade. */
+  elevatorFurringVisible: boolean
   drywallOrientation: 'vertical' | 'horizontal'
   /** Which interior board product goes on the studs. */
   boardKind: BoardKind
@@ -69,6 +71,8 @@ export interface UISettings {
   // checking the panel layout, and the wrap covers it up.
   sheathingVisible: boolean
   wrapVisible: boolean
+  /** Membrane, drainage board and perimeter drain on a parkade's walls below grade. */
+  foundationWaterproofingVisible: boolean
   /** Which water-resistive barrier: housewrap (default), felt, fluid-applied, or
    *  integrated (sheathing already carries it — ZIP System and similar). */
   wrbKind: WrbKind
@@ -194,7 +198,7 @@ export interface UISettings {
  */
 export type NameplateTier = 0 | 1 | 2 | 3
 
-const SETTINGS_REV = 7
+const SETTINGS_REV = 8
 
 export const DEFAULT_UI_SETTINGS: UISettings = {
   // Menus/panels/toolbars default to ALMOST transparent so the workspace stays
@@ -231,18 +235,21 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   elevatorWallsVisible: true,
   elevatorSteelVisible: true,
   elevatorCarVisible: true,
+  elevatorFurringVisible: true,
   drywallOrientation: 'vertical',
   boardKind: 'gypsum-half',
   wetWallMethod: 'backer-board',
   sheathingVisible: false,
   wrapVisible: false,
+  foundationWaterproofingVisible: true,
   wrbKind: 'housewrap',
   woodSheathing: 'osb',
   cladding: 'none',
   claddingVisible: false,
   trimVisible: true,
   flashingVisible: true,
-  memberColours: false,   // opt-in: not everybody wants a painted frame
+  // On by default (Mitchell, 15 Dec 2026: "Can we default the 🖼 to color coded").
+  memberColours: true,
   topPlatesHidden: false,
   nameplateTier: 0,
   presetMode: 'practice',
@@ -341,6 +348,13 @@ function load(): UISettings {
          of Settings, and that choice sticks from here. */
       if ((saved.settingsRev ?? 0) < 7) {
         stored.nameplateTier = 0
+      }
+      /* rev 8: colour by member ON for every install (Mitchell, 15 Dec 2026:
+         "Can we default the 🖼 to color coded"). It was opt-in, so every
+         stored copy carries `false`; this turns it on once, and turning it
+         off from Studs or Layers sticks from here. */
+      if ((saved.settingsRev ?? 0) < 8) {
+        stored.memberColours = true
       }
       if ((saved.settingsRev ?? 0) < SETTINGS_REV) {
         stored.settingsRev = SETTINGS_REV
