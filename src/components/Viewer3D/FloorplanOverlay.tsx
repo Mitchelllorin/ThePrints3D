@@ -3194,7 +3194,10 @@ export default function FloorplanOverlay() {
       {showAreaOutlines && visibleLayers.has('roof') && roofAreas.map((a) => (
         <Line
           key={`roof-${a.id}`}
-          points={raiseRectPts(floorsRectWorld(a.x1, a.y1, a.x2, a.y2), areaElevation(a.level ?? 0, true))}
+          points={raiseRectPts(a.shape && a.shape.length >= 3
+            // A roof over an L or T follows the walls, as the floor does.
+            ? [...a.shape, a.shape[0]].map(([fx, fy]) => planeLocalToWorld([a.x1 + fx * (a.x2 - a.x1), a.y1 + fy * (a.y2 - a.y1)]) as [number, number, number])
+            : floorsRectWorld(a.x1, a.y1, a.x2, a.y2), areaElevation(a.level ?? 0, true))}
           color={LAYER_COLORS.roof}
           lineWidth={planView ? 1.2 : 2.5}
           transparent={planView}
