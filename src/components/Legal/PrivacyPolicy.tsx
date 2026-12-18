@@ -1,7 +1,29 @@
+import { useState } from 'react'
+import { shareEnabled, setShareEnabled } from '../../lib/fuseShare'
 import styles from './PrivacyPolicy.module.css'
 
 interface Props {
   onClose: () => void
+}
+
+/** Share my runs: the one switch for F.U.S.E. sharing. On by default, off stays off. */
+function FuseShareSwitch() {
+  const [on, setOn] = useState(() => shareEnabled())
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      className={`${styles.switchRow} ${on ? styles.switchOn : ''}`}
+      onClick={() => {
+        setOn(!on)
+        setShareEnabled(!on)
+      }}
+    >
+      <span className={styles.switchLabel}>Share my runs (anonymous)</span>
+      <span className={styles.switchState}>{on ? '✓ On' : 'Off'}</span>
+    </button>
+  )
 }
 
 export default function PrivacyPolicy({ onClose }: Props) {
@@ -13,7 +35,7 @@ export default function PrivacyPolicy({ onClose }: Props) {
           <button className={styles.closeBtn} onClick={onClose} aria-label="Close privacy policy">✕</button>
         </div>
         <div className={styles.content}>
-          <p className={styles.lastUpdated}>Last updated: July 2026</p>
+          <p className={styles.lastUpdated}>Last updated: December 2026</p>
 
           <h3>Overview</h3>
           <p>
@@ -32,8 +54,19 @@ export default function PrivacyPolicy({ onClose }: Props) {
             IndexedDB. No account or sign-in is required, and no project data leaves your device.
           </p>
           <p>
-            <strong>Usage analytics:</strong> The App does not collect analytics, crash reports, or
-            any personally identifiable information.
+            <strong>F.U.S.E. run records:</strong> Every load test is recorded: which member or part
+            was tested, how it failed or held, and the reading against its rating. With sharing on,
+            the App sends these records to the F.U.S.E. collector run by the 3D Learning Family, where
+            they are pooled with records from our other apps to show how real parts behave under
+            load. A record holds no name, email, account, device identifier or location, and the
+            collector keeps no IP addresses or request logs. Records already sent carry nothing that
+            ties them to you, so they cannot be singled out for deletion. Sharing is on by default;
+            turn it off here:
+          </p>
+          <FuseShareSwitch />
+          <p>
+            <strong>Usage analytics:</strong> The App contains no analytics, crash reporting,
+            advertising or tracking SDKs, and collects no personally identifiable information.
           </p>
 
           <h3>Product Placement and Affiliate Links</h3>
@@ -54,15 +87,16 @@ export default function PrivacyPolicy({ onClose }: Props) {
           <h3>Third-Party Services</h3>
           <p>
             The App does not integrate with third-party analytics, advertising, or tracking SDKs.
-            No data is shared with third parties. The only third parties involved are Google Play,
+            No data is shared with third parties. F.U.S.E. records go to our own collector, hosted on
+            Cloudflare, and are not sold or passed to anyone else. The only third parties involved are Google Play,
             which distributes the App, and any product website you choose to open from the catalog.
           </p>
 
           <h3>Permissions</h3>
           <p>
             <strong>Internet:</strong> Required for the App to load correctly inside its WebView
-            container, and to open product links when you tap them. It is not used to transmit your
-            drawings or projects &mdash; there is no upload endpoint in the App.
+            container, to open product links when you tap them, and to send F.U.S.E. run records when
+            sharing is on. It is never used to transmit your drawings or projects.
           </p>
           <p>
             <strong>Storage (Android 13+):</strong> Read access to image files is requested only when

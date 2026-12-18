@@ -84,3 +84,39 @@
   color: #a78bfa;
   text-decoration: underline;
 }
+
+.switchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  margin: 0 0 16px;
+  padding: 0 14px;
+  background: transparent;
+  border: 1px solid #475569;
+  border-radius: 10px;
+  color: #f1f5f9;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.switchOn {
+  border: 2px solid #a78bfa;
+}
+
+.switchLabel {
+  font-weight: 600;
+}
+
+.switchState {
+  font-variant-numeric: tabular-nums;
+  color: #cbd5e1;
+}
+
+.switchOn .switchState {
+  color: #f1f5f9;
+  font-weight: 700;
+}
