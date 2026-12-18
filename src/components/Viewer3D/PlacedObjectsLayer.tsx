@@ -221,7 +221,7 @@ export default function PlacedObjectsLayer() {
     ? layered.filter((o) => o.type !== 'bulkhead' || o.id === selectedObjectId || o.id === isolatedRoom?.objectId)
     : layered
   const asBlock = (o: PlacedObject) => heavy
-    && o.type !== 'door' && o.type !== 'window' && o.type !== 'stairs' && o.type !== 'elevator' && o.type !== 'parkade-ramp'
+    && o.type !== 'door' && o.type !== 'window' && o.type !== 'stairs' && o.type !== 'elevator' && o.type !== 'parkade-ramp' && o.type !== 'front-entry'
     && o.id !== selectedObjectId && o.id !== detailExplodeId && !o.transparent
     && (isolatedFloor === null || (o.level ?? 0) !== isolatedFloor)
   const blocks = heavy ? shown.filter(asBlock) : []

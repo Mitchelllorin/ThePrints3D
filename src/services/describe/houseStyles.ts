@@ -49,6 +49,8 @@ export interface HouseStyle {
   footprintFt?: { w: number; d: number }
   /** A shell of three storeys or more that is one home, not suites. */
   openFloors?: boolean
+  /** What the style puts outside the front door (housePlan's EntryKind). */
+  entry?: 'porch' | 'stoop' | 'door'
 }
 
 /**
@@ -82,8 +84,9 @@ export const HOUSE_STYLES: HouseStyle[] = [
     id: 'craftsman', label: 'Craftsman',
     words: String.raw`craftsman(?:\s+bungalow)?s?`,
     frame: 'One storey, 6/12 gable, 9 ft walls',
-    notDrawn: 'the covered front porch and the deep eaves',
-    storeys: 1, buildingType: 'house', roofType: 'gable', pitch: 6, wallHeightFt: 9, floor: 'joists',
+    // The porch is drawn now (housePlan's entry); its tapered columns on piers are not.
+    notDrawn: 'the tapered porch columns and the deep eaves',
+    storeys: 1, buildingType: 'house', roofType: 'gable', pitch: 6, wallHeightFt: 9, floor: 'joists', entry: 'porch',
   },
   {
     id: 'bungalow', label: 'Bungalow',
@@ -100,15 +103,19 @@ export const HOUSE_STYLES: HouseStyle[] = [
   {
     id: 'colonial', label: 'Colonial',
     words: String.raw`colonials?|georgian`,
-    frame: 'Two storeys, 8/12 gable, 8 ft walls, front door in the middle',
+    // The plan puts the front door by the stairs, off to one side, so the
+    // centred door is a thing the style is known for, not one it draws.
+    frame: 'Two storeys, 8/12 gable, 8 ft walls',
+    notDrawn: 'the front door centred on the front',
     storeys: 2, buildingType: 'house', roofType: 'gable', pitch: 8, wallHeightFt: 8, floor: 'joists',
   },
   {
     id: 'farmhouse', label: 'Farmhouse',
     words: String.raw`farm\s*houses?`,
     frame: 'Two storeys, steep 10/12 gable, 9 ft walls',
-    notDrawn: 'the wraparound porch',
-    storeys: 2, buildingType: 'house', roofType: 'gable', pitch: 10, wallHeightFt: 9, floor: 'joists',
+    // The covered porch across the front door is drawn; it does not wrap the corners.
+    notDrawn: 'the porch carried round the sides',
+    storeys: 2, buildingType: 'house', roofType: 'gable', pitch: 10, wallHeightFt: 9, floor: 'joists', entry: 'porch',
   },
   {
     id: 'tudor', label: 'Tudor',
@@ -208,6 +215,7 @@ export function applyHouseStyle(spec: DescribeSpec, id: HouseStyleId): DescribeS
     next.garage = { cars: s.garageCars }
     filled.push('garage')
   }
+  if (s.storeys) fill('entry', s.entry)
   next.styleFilled = filled
   return next
 }

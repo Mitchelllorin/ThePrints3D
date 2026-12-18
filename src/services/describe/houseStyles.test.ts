@@ -68,7 +68,7 @@ describe('Describe it, house styles by name', () => {
     const t = parseDescription('tudor with a hip roof')
     expect(t.roofType).toBe('hip')
     expect(t.pitch).toBeUndefined()
-    expect(nextQuestion({ ...t, insideWalls: 'wood-2x4', bedrooms: 3, garage: { cars: 0 }, footprint: { widthMm: 36 * FT, depthMm: 28 * FT }, studSize: '2x6', studSpacingIn: 16 })?.id).toBe('roof-pitch')
+    expect(nextQuestion({ ...t, insideWalls: 'wood-2x4', bedrooms: 3, garage: { cars: 0 }, entry: 'porch', footprint: { widthMm: 36 * FT, depthMm: 28 * FT }, studSize: '2x6', studSpacingIn: 16 })?.id).toBe('roof-pitch')
   })
 
   it('a style with a garage named reads the garage as the house\'s', () => {
@@ -133,5 +133,49 @@ describe('Describe it, house styles by name', () => {
     expect(summarize(s)[0]).toMatchObject({ key: 'style', text: 'No house style', filled: true })
     expect(parseDescription('24 x 30 garage').style).toBeUndefined()
     expect(summarize(parseDescription('24 x 30 garage')).some((i) => i.key === 'style')).toBe(false)
+  })
+})
+
+describe('Describe it, the front of the house', () => {
+  it('asks what marks the front door, with porch, stoop and door only', () => {
+    const s = parseDescription('3 bedroom rancher, single garage')
+    const q = questionFor(s, 'entry')!
+    expect(q.options.map((o) => o.value)).toEqual(['porch', 'stoop', 'door'])
+    expect(q.suggested).toBe('porch')
+    expect(summarize(s).find((i) => i.key === 'entry')).toMatchObject({ filled: false })
+    const answered = answerQuestion(s, 'entry', 'stoop')
+    expect(answered.entry).toBe('stoop')
+    expect(summarize(answered).find((i) => i.key === 'entry')).toMatchObject({ filled: true, text: 'Front stoop and steps' })
+  })
+
+  it('reads the entry when it is said', () => {
+    expect(parseDescription('3 bedroom rancher with a covered front porch').entry).toBe('porch')
+    expect(parseDescription('3 bedroom rancher, front stoop').entry).toBe('stoop')
+    expect(parseDescription('3 bedroom rancher, no porch').entry).toBe('door')
+    expect(parseDescription('craftsman').entry).toBe('porch')
+    expect(parseDescription('farmhouse').entry).toBe('porch')
+  })
+
+  it('the front wall is a row that can be changed, long side by default', () => {
+    const s = parseDescription('3 bedroom rancher')
+    expect(summarize(s).find((i) => i.key === 'front-wall')).toMatchObject({ filled: true, text: 'Front on the long side' })
+    expect(questionFor(s, 'front-wall')!.options.map((o) => o.value)).toEqual(['long', 'narrow'])
+    expect(parseDescription('3 bedroom rancher on a narrow lot').frontWall).toBe('narrow')
+  })
+
+  it('turning the front to the narrow end turns the footprint with it', () => {
+    let s = parseDescription('3 bedroom rancher, 40 by 28')
+    expect(summarize(s).find((i) => i.key === 'front-wall')!.text).toBe('Front on the long side')
+    s = answerQuestion(s, 'front-wall', 'narrow')
+    expect(s.footprint).toEqual({ widthMm: 28 * FT, depthMm: 40 * FT })
+    expect(summarize(s).find((i) => i.key === 'front-wall')!.text).toBe('Front on the narrow end')
+  })
+
+  it('a described house builds its porch on the front door, and none for door only', () => {
+    const porch = runThrough('3 bedroom rancher, single garage, covered front porch').build.house!.plan
+    const door = porch.openings.find((o) => o.label === 'Front door')!
+    expect(porch.entry).toMatchObject({ kind: 'porch', out: { x: 0, y: -1 } })
+    expect(Math.abs(porch.entry!.x - door.x)).toBeLessThanOrEqual(porch.entry!.widthMm / 2)
+    expect(runThrough('3 bedroom rancher, single garage, no porch').build.house!.plan.entry).toBeUndefined()
   })
 })

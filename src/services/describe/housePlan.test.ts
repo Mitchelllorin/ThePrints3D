@@ -69,7 +69,7 @@ describe('Describe it, a house', () => {
     let s = parseDescription('two-story three bedroom house with the garage')
     const keys = summarize(s).map((i) => i.key)
     // The house style row is first, never asked: a style can be picked from it.
-    expect(keys.slice(0, 6)).toEqual(['style', 'storeys', 'bedrooms', 'garage', 'footprint', 'walls'])
+    expect(keys.slice(0, 8)).toEqual(['style', 'storeys', 'bedrooms', 'garage', 'front-wall', 'entry', 'footprint', 'walls'])
     expect(keys).toContain('layout')
     for (let i = 0; i < 20; i++) {
       const q = nextQuestion(s)
@@ -86,12 +86,134 @@ describe('Describe it, a house', () => {
   })
 
   it('"Outside walls only" keeps the storeys, the garage and the front door', () => {
-    let s = parseDescription('2 storey 3 bedroom house with a 2 car garage on the left, 36 x 28, 8 ft walls, 2x6 at 16, joists, 6/12 gable')
+    let s = parseDescription('2 storey 3 bedroom house with a 2 car garage on the left, 36 x 28, 8 ft walls, 2x6 at 16, joists, 6/12 gable, covered front porch')
     s = answerQuestion(s, 'layout', 'shell')
     expect(nextQuestion(s)).toBeNull()
     const p = toBuild(s).house!.plan
     expect(p.walls.some((w) => w.kind === 'interior')).toBe(false)
     expect(p.walls.filter((w) => w.kind === 'upper-shell')).toHaveLength(4)
     expect(p.openings.map((o) => o.label).sort()).toEqual(['Front door', 'Garage side door', 'Overhead door'])
+    // The porch stays: it is what says which wall is the front.
+    expect(p.entry?.kind).toBe('porch')
+  })
+})
+
+// ─── A front and a back (Mitchell, 16 Dec 2026: the only door that read was the
+// patio slider, so the house had no front). ─────────────────────────────────
+
+const house = (over: Partial<Parameters<typeof planHouse>[0]> = {}) =>
+  planHouse({ storeys: 1, bedrooms: 3, garageCars: 2, garageSide: 'right', shellThicknessMm: T, ...over })
+const door = (p: ReturnType<typeof planHouse>, label: string) => p.openings.find((o) => o.label === label)!
+
+describe('the front entry', () => {
+  it('puts a covered porch outside the front door by default, on the street side', () => {
+    for (const storeys of [1, 2] as const) {
+      const p = house({ storeys })
+      const front = door(p, 'Front door')
+      expect(p.entry?.kind).toBe('porch')
+      // Outside the front wall (y = 0 is the front's outside face), steps out to the street.
+      expect(p.entry!.y + p.entry!.depthMm / 2).toBeCloseTo(0)
+      expect(p.entry!.out).toEqual({ x: 0, y: -1 })
+      // Centred on the door, and within the house's front: never across the garage.
+      expect(Math.abs(p.entry!.x - front.x)).toBeLessThan(1)
+      expect(p.entry!.x - p.entry!.widthMm / 2).toBeGreaterThanOrEqual(0)
+      expect(p.entry!.x + p.entry!.widthMm / 2).toBeLessThanOrEqual(p.widthMm)
+      expect(p.entry!.widthMm).toBeCloseTo(8 * FT)
+      expect(p.summary.join(' ')).toMatch(/Covered front porch/)
+    }
+  })
+
+  it('a stoop is a 4 x 4 landing and its steps; door only is nothing', () => {
+    const stoop = house({ entry: 'stoop' }).entry!
+    expect(stoop.kind).toBe('stoop')
+    expect(stoop.widthMm).toBeCloseTo(4 * FT)
+    // The landing is at least 1100 long (BCBC 9.8.6.3), the tread past it.
+    expect(stoop.depthMm - 280).toBeGreaterThanOrEqual(1100)
+    expect(house({ entry: 'door' }).entry).toBeUndefined()
+  })
+
+  it('goes with the door when the garage side turns the plan round', () => {
+    const p = house({ garageSide: 'left' })
+    expect(Math.abs(p.entry!.x - door(p, 'Front door').x)).toBeLessThan(1)
+    expect(p.entry!.x + p.entry!.widthMm / 2).toBeLessThanOrEqual(p.widthMm)
+  })
+
+  it('the patio door is on the back wall and the front door on the front', () => {
+    for (const frontWall of ['long', 'narrow'] as const) {
+      for (const storeys of [1, 2] as const) {
+        const p = house({ storeys, frontWall })
+        expect(door(p, 'Front door').y).toBeLessThan(T)
+        expect(door(p, 'Patio door').y).toBeGreaterThan(p.depthMm - T)
+      }
+    }
+  })
+})
+
+describe('the front on the narrow end', () => {
+  it('a one storey: living across the front, kitchen and patio across the back, rooms off a hall', () => {
+    const p = house({ frontWall: 'narrow' })
+    expect(p.frontWall).toBe('narrow')
+    expect(p.narrowPlan).toBe(true)
+    expect(p.shellOnly).toBe(false)
+    expect(p.widthMm).toBeLessThan(p.depthMm)
+    const living = p.rooms.find((r) => r.name === 'Living')!
+    const kitchen = p.rooms.find((r) => r.name === 'Kitchen / dining')!
+    expect(living.y1).toBe(0)
+    expect(living.x2 - living.x1).toBeCloseTo(p.widthMm)
+    expect(kitchen.y2).toBeCloseTo(p.depthMm)
+    expect(kitchen.x2 - kitchen.x1).toBeCloseTo(p.widthMm)
+    expect(p.rooms.filter((r) => /Bedroom|bedroom/.test(r.name))).toHaveLength(3)
+    expect(p.summary.join(' ')).toMatch(/narrow end/)
+  })
+
+  it('every bedroom gets a door and an egress window, and no window looks into the garage', () => {
+    for (const storeys of [1, 2] as const) {
+      for (const beds of [1, 2, 3, 4]) {
+        for (const garageSide of ['left', 'right'] as const) {
+          const p = house({ storeys, bedrooms: beds, frontWall: 'narrow', garageSide })
+          for (const r of p.rooms.filter((r) => /Bedroom|bedroom/.test(r.name))) {
+            expect(p.openings.some((o) => o.type === 'door' && o.label === r.name && o.level === r.level), `${r.name} door`).toBe(true)
+            expect(p.openings.some((o) => o.type === 'window' && o.label === r.name && o.level === r.level), `${r.name} window`).toBe(true)
+          }
+          const g = p.garageRect!
+          const wallX = g.x1 < 0 ? 0 : p.widthMm
+          for (const w of p.openings.filter((o) => o.type === 'window' && o.level === 0 && o.along === 'y' && Math.abs(o.x - wallX) < T)) {
+            expect(w.y + w.widthMm / 2 <= g.y1 || w.y - w.widthMm / 2 >= g.y2, `${w.label} window clear of the garage`).toBe(true)
+          }
+          // The door into the house is inside the garage's run.
+          const into = door(p, 'Door to garage')
+          expect(into.y).toBeGreaterThan(g.y1)
+          expect(into.y).toBeLessThan(g.y2)
+        }
+      }
+    }
+  })
+
+  it('a two storey: stairs by the hall, bedrooms up, the primary at the back', () => {
+    const p = house({ storeys: 2, frontWall: 'narrow' })
+    expect(p.openings.some((o) => o.type === 'stairs')).toBe(true)
+    const names = p.rooms.map((r) => `${r.level}:${r.name}`)
+    expect(names).toEqual(expect.arrayContaining(['0:Living', '0:Kitchen / dining', '0:Powder room', '0:Mudroom / laundry', '1:Bedroom 2', '1:Bedroom 3', '1:Bath', '1:Primary bedroom', '1:Ensuite']))
+    const primary = p.rooms.find((r) => r.name === 'Primary bedroom')!
+    expect(primary.y2).toBeCloseTo(p.depthMm)
+    // The bath upstairs stacks over the wet rooms below.
+    const bath = p.rooms.find((r) => r.name === 'Bath')!
+    const laundry = p.rooms.find((r) => r.name === 'Mudroom / laundry')!
+    expect(bath.y1).toBeCloseTo(laundry.y1)
+  })
+
+  it('a footprint given narrow side first is a narrow-front house', () => {
+    const p = house({ storeys: 2, garageCars: 0, footprint: { widthMm: 28 * FT, depthMm: 56 * FT } })
+    expect(p.narrowPlan).toBe(true)
+    expect(p.shellOnly).toBe(false)
+    expect(door(p, 'Patio door').y).toBeGreaterThan(55 * FT)
+  })
+
+  it('a narrow footprint too small for the hall keeps the rows plan, front still on the narrow end', () => {
+    const p = house({ footprint: { widthMm: 20 * FT, depthMm: 30 * FT } })
+    expect(p.narrowPlan).toBe(false)
+    expect(p.frontWall).toBe('narrow')
+    expect(p.summary.join(' ')).toMatch(/Front door on the narrow end/)
+    expect(p.summary.join(' ')).not.toMatch(/living across the front/)
   })
 })
