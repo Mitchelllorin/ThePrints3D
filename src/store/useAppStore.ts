@@ -3448,10 +3448,21 @@ export const useAppStore = create<AppState>()(
           const item = getCatalogItem(o.type)
           const baseW = item?.defaultW ?? 0.9144, baseH = item?.defaultH ?? 2.032, baseD = item?.defaultD ?? 0.12
           if (o.type === 'stairs') {
+            // Floor to floor: the flight rises one storey, so every riser comes
+            // out the same and the top tread lands on the deck above. Left at
+            // the catalog's 2.9 m it rose past an 8 ft storey and stopped a
+            // step proud of the upper floor.
+            const cfg = useConfigStore.getState()
+            const storeyM = deriveWorkspaceSceneConfig(get().wizardInputs ?? null, {
+              ceilingM: cfg.ceilingHeightM, buildType: cfg.buildType,
+            }).wallHeightM + FLOOR_ASSEMBLY_H
             get().addPlacedObject({
               id: `described-stairs-${genId()}`, type: 'stairs', label: o.label,
+              ...(o.subtype ? { subtype: o.subtype } : {}),
               x, z, rotationY: 0,
-              scaleX: o.widthMm / 1000 / baseW, scaleY: 1, scaleZ: (o.runMm ?? 3600) / 1000 / baseD,
+              scaleX: o.widthMm / 1000 / baseW, scaleY: storeyM / baseH, scaleZ: (o.runMm ?? 3600) / 1000 / baseD,
+              ...(o.flightWidthMm ? { stairWidthM: o.flightWidthMm / 1000 } : {}),
+              ...(o.treadMm ? { treadM: o.treadMm / 1000 } : {}),
               pxX, pxY, level: o.level,
             })
             hung++
