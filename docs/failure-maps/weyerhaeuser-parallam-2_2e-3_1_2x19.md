@@ -1,7 +1,7 @@
 # Parallam PSL 2.2E
 
 Bench runs in the app's model, on the maker's own figures (Canadian edition — NBC / CSA O86 specified strengths.). Not users, not user runs.
-Generated 2026-12-17 from commit `593a641`. Source: [Trus Joist Beam, Header, and Column Specifier's Guide (W. Canada), TJ-9505 (April 2023)](https://www.weyerhaeuser.com/application/files/8416/8488/0366/TJ-9505.pdf).
+Generated 2026-12-18 from commit `4e64d53`. Source: [Trus Joist Beam, Header, and Column Specifier's Guide (W. Canada), TJ-9505 (April 2023)](https://www.weyerhaeuser.com/application/files/8416/8488/0366/TJ-9505.pdf).
 
 ## Sim vs the maker
 
