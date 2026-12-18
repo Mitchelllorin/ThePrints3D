@@ -16,6 +16,7 @@
  * drawings, whose files and rasters go in as Blobs.
  */
 import { useAppStore, captureJob, restoreJob, resetJob } from '../store/useAppStore'
+import { useConfigStore } from '../store/useConfigStore'
 import {
   deleteProject,
   deserializeDrawing,
@@ -276,6 +277,8 @@ export async function newJob(): Promise<void> {
   await flushJob()
   restoring = true
   try { resetJob() } finally { restoring = false }
+  // A new job starts with no dig drawn until a house picks one.
+  useConfigStore.getState().set({ houseDig: 'none' })
   currentId = null
   currentName = null
   createdAt = 0

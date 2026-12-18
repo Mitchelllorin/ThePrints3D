@@ -33,6 +33,7 @@ import {
 import { getMember, getWallType, wallTypeDepthM } from '../../data/members'
 import { DEFAULT_WALL_SIZES, cleanSizes, isWallKind, plumbingFloor, wallKindDef, wallKindsFor, type WallKind, type WallSizes } from '../../data/wallKinds'
 import { swapFraming } from '../framingSwap'
+import { EXCAVATION, type DigKind, type DigSides, type DigStage } from '../excavation'
 
 const MM_PER_FT = 304.8
 const MM_PER_IN = 25.4
@@ -311,6 +312,7 @@ export function summarize(spec: DescribeSpec): SummaryItem[] {
   // A garage, a shop or a house stood as outside walls only has no inside walls
   // to ask about unless some were named.
   if ((house && spec.layout !== 'shell') || spec.insideWalls) items.push(...wallItems(spec))
+  if (house) items.push(...digItems(spec))
   items.push({
     key: 'floor', step: 'floor',
     text: spec.floor ? (spec.joistSize ? `${spec.joistSize} joists` : FLOOR_LABEL[spec.floor]) : 'Floor',
@@ -332,6 +334,26 @@ export function summarize(spec: DescribeSpec): SummaryItem[] {
   spec.openings.forEach((o, i) => {
     items.push({ key: `opening-${i}`, step: 'openings', text: openingText(o), filled: !!o.wall && o.wall !== 'side' && o.count > 0 })
   })
+  return items
+}
+
+const DIG_TEXT: Record<DigKind, string> = {
+  basement: 'Dug for a full basement', crawlspace: 'Dug for a crawlspace', slab: 'Footing trench for a slab', none: 'No dig',
+}
+
+/**
+ * A house's excavation, just before its floor: what it is dug for (asked),
+ * then, never asked so they hold nothing up, how a basement dig's sides are
+ * held and whether it shows open or backfilled. Each is its own picker.
+ */
+function digItems(spec: DescribeSpec): SummaryItem[] {
+  const items: SummaryItem[] = [{ key: 'dig', step: 'floor', text: spec.dig ? DIG_TEXT[spec.dig] : 'Excavation', filled: !!spec.dig }]
+  if (!spec.dig || spec.dig === 'none') return items
+  // Only a basement goes past the 1.2 m that WorkSafeBC 20.81 asks about.
+  if (spec.dig === 'basement') {
+    items.push({ key: 'dig-sides', step: 'floor', text: spec.digSides === 'shored' ? 'Dig sides shored' : 'Dig sides sloped back', filled: true })
+  }
+  items.push({ key: 'dig-stage', step: 'floor', text: spec.digStage === 'backfilled' ? 'Dig backfilled' : 'Dig shown open', filled: true })
   return items
 }
 
@@ -910,6 +932,40 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       current: framingComplete(spec) ? framingValue(spec) : undefined,
     }
   }
+  if (key === 'dig') {
+    return {
+      id: 'dig', step: 'floor', kind: 'choice',
+      prompt: "What's the house dug for?",
+      because: `Sets the excavation, the footings and the foundation walls. A basement is dug out to the footings under an 8' wall; a crawlspace or a slab goes to frost depth (${EXCAVATION.minDepthRef}, less where the building department allows).`,
+      options: [
+        { value: 'basement', label: 'Full basement' }, { value: 'crawlspace', label: 'Crawlspace' },
+        { value: 'slab', label: 'Slab on grade' }, { value: 'none', label: 'No dig' },
+      ],
+      // What the floor already says, or would be suggested as: joists sit over a crawlspace.
+      suggested: (spec.floor ?? suggestedFloor(spec)) === 'slab' ? 'slab' : 'crawlspace',
+      current: spec.dig,
+    }
+  }
+  if (key === 'dig-sides') {
+    return {
+      id: 'dig-sides', step: 'floor', kind: 'choice',
+      prompt: 'How are the sides of the dig held?',
+      because: `${EXCAVATION.sidesRef}. ${EXCAVATION.slopeRef}.`,
+      options: [{ value: 'sloped', label: 'Sloped back' }, { value: 'shored', label: 'Shored' }],
+      suggested: 'sloped',
+      current: spec.digSides ?? 'sloped',
+    }
+  }
+  if (key === 'dig-stage') {
+    return {
+      id: 'dig-stage', step: 'floor', kind: 'choice',
+      prompt: 'Show the dig open or backfilled?',
+      because: 'Open shows the footings, the walls and the drain tile in the hole. Backfilled puts the ground back against the walls, graded away from them.',
+      options: [{ value: 'open', label: 'Dig open' }, { value: 'backfilled', label: 'Backfilled' }],
+      suggested: 'open',
+      current: spec.digStage ?? 'open',
+    }
+  }
   if (key === 'floor') {
     return {
       id: 'floor', step: 'floor', kind: 'choice',
@@ -1078,7 +1134,24 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
     case 'framing-steel': next.steelWidth = v as SteelWidth; return next
     case 'framing-spacing': next.studSpacingIn = (+v === 24 ? 24 : +v === 8 ? 8 : 16); return next
     case 'framing-size': next.studSize = v as DescribeSpec['studSize']; next.material = 'wood'; return next
-    case 'floor': next.floor = v as FloorType; if (v !== 'joists') delete next.joistSize; return next
+    case 'floor':
+      next.floor = v as FloorType
+      if (v !== 'joists') delete next.joistSize
+      // The floor and the dig have to agree: a slab can't sit over a basement
+      // or a crawlspace, and joists over a slab's trench leave the dig to ask.
+      if (v === 'slab' && (next.dig === 'basement' || next.dig === 'crawlspace')) next.dig = 'slab'
+      if ((v === 'joists' || v === 'i-joist') && next.dig === 'slab') delete next.dig
+      return next
+    case 'dig': {
+      if (!(v in DIG_TEXT)) return next
+      next.dig = v as DigKind
+      // A basement or a crawlspace carries the main floor on joists; a slab is the floor.
+      if ((v === 'basement' || v === 'crawlspace') && (!next.floor || next.floor === 'slab')) next.floor = 'joists'
+      if (v === 'slab') { next.floor = 'slab'; delete next.joistSize }
+      return next
+    }
+    case 'dig-sides': if (v === 'sloped' || v === 'shored') next.digSides = v as DigSides; return next
+    case 'dig-stage': if (v === 'open' || v === 'backfilled') next.digStage = v as DigStage; return next
     case 'roof': next.roofType = v as RoofType; return next
     case 'roof-pitch': { const p = +v; if (p > 0 && p <= 24) next.pitch = p; return next }
     case 'storeys': next.storeys = v === '2' ? 2 : 1; return next
@@ -1237,6 +1310,8 @@ export interface DescribeBuild {
    * The store hangs these in place of `openings`.
    */
   house?: { plan: HouseLayout; originMm: { x: number; y: number }; storeys: 1 | 2 }
+  /** A house's excavation (services/excavation), set on the job's settings. */
+  excavation?: { dig: DigKind; sides: DigSides; stage: DigStage }
   /** A multi-family building, hung the same way: plan plus where its origin lands. */
   apartment?: { plan: ApartmentLayout; originMm: { x: number; y: number }; woodWallTypeKey: string }
   /**
@@ -1407,6 +1482,7 @@ function toHouseBuild(spec: DescribeSpec): DescribeBuild {
   return {
     drawn, config: buildConfig(spec), joistElement, roof, openings: [], drawOutline: false,
     house: { plan, originMm: { x: DRAWN_MARGIN_MM + leftGarage, y: DRAWN_MARGIN_MM }, storeys },
+    excavation: { dig: spec.dig ?? 'none', sides: spec.digSides ?? 'sloped', stage: spec.digStage ?? 'open' },
   }
 }
 

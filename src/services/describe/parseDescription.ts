@@ -33,6 +33,7 @@
  */
 
 import type { AptExtra } from './apartmentPlan'
+import type { DigKind, DigSides, DigStage } from '../excavation'
 import { STYLE_RE, applyHouseStyle, isTallStyle, styleOfMatch, type HouseStyle, type HouseStyleId } from './houseStyles'
 
 const MM_PER_FT = 304.8
@@ -124,6 +125,13 @@ export interface DescribeSpec {
   /** Rise per 12 of run. */
   pitch?: number
   floor?: FloorType
+  /**
+   * A house's excavation (services/excavation): what it is dug for, how the
+   * sides of a deep dig are held, and whether it shows open or backfilled.
+   */
+  dig?: DigKind
+  digSides?: DigSides
+  digStage?: DigStage
   /** Joist member when the user named one ("2x10 joists"). */
   joistSize?: '2x6' | '2x8' | '2x10' | '2x12'
   openings: DescribedOpening[]
@@ -745,11 +753,17 @@ export function parseDescription(raw: string): DescribeSpec {
     })
   }
 
-  // ── 8. Floor. ──
-  r.take(/\b(?:slab(?:\s+on\s+grade)?|concrete\s+(?:slab|floor|pad)|on\s+grade|mono(?:lithic)?\s+slab|(?:on\s+(?:the\s+)?)?ground)\b/, () => {
-    if (!spec.floor) spec.floor = 'slab'
+  // ── 8. Floor, and what the house is dug for. A basement carries its main
+  // floor on joists, so it is read first. ──
+  r.take(/\b(?:(?:full|walk-?out|daylight)\s+)?basement\b/, () => {
+    spec.dig = spec.dig ?? 'basement'
+    if (!spec.floor) spec.floor = 'joists'
   })
-  r.take(/\b(?:floor\s+joists?|joists?|crawl\s?space|framed\s+floor|wood\s+floor)\b/, () => {
+  r.take(/\b(?:slab(?:\s+on\s+grade)?|concrete\s+(?:slab|floor|pad)|on\s+grade|mono(?:lithic)?\s+slab|(?:on\s+(?:the\s+)?)?ground)\b/, () => {
+    if (!spec.floor) { spec.floor = 'slab'; spec.dig = spec.dig ?? 'slab' }
+  })
+  r.take(/\b(?:floor\s+joists?|joists?|crawl\s?space|framed\s+floor|wood\s+floor)\b/, (m) => {
+    if (/crawl/.test(m[0])) spec.dig = spec.dig ?? 'crawlspace'
     if (!spec.floor) spec.floor = 'joists'
   })
   r.take(/\b(?:on\s+)?skids?\b/, () => { spec.floor = spec.floor ?? 'skids' })
