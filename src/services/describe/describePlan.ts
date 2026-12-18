@@ -394,8 +394,9 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
     items.push({ key: 'parkade', step: 'building', text: spec.parkadeLevels === undefined ? 'Parkade levels' : n ? `${n} parkade level${n > 1 ? 's' : ''} below grade` : 'No parkade below grade', filled: spec.parkadeLevels !== undefined || spec.podium === undefined })
   }
   // How many ways in, once there is a parkade to get into: a podium at grade,
-  // or levels below a steel ground floor.
-  if (hasParkade(spec)) {
+  // or levels below a steel ground floor. Not on an outline drawn by hand:
+  // its gates go on from Place once it is drawn, so a pick here did nothing.
+  if (hasParkade(spec) && !spec.aptDrawn) {
     const e = spec.parkadeEntrances
     items.push({ key: 'parkade-entrances', step: 'building', text: e === undefined ? 'Ways into the parkade' : `${e} way${e > 1 ? 's' : ''} into the parkade`, filled: e !== undefined })
   }

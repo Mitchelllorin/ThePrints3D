@@ -152,3 +152,33 @@ describe('the parkade ramps picker', () => {
     expect(parseDescription('4 storey apartment with stacked ramps').parkadeRamps).toBe('stacked')
   })
 })
+
+describe('ways into the parkade, as many as picked', () => {
+  const gates = (p: ReturnType<typeof planApartment>) => p.openings.filter((o) => /^Parkade gate/.test(o.label))
+  const entries = (p: ReturnType<typeof planApartment>) => p.openings.filter((o) => /^Parkade entry ramp/.test(o.label))
+  for (const shape of ['L', 'U', 'T'] as const) {
+    for (const n of [1, 2, 3]) {
+      it(`an ${shape} over steel gets ${n} gate${n > 1 ? 's' : ''}, each off its own ramp from outside`, () => {
+        const p = planApartment({ woodStoreys: 4, podium: true, ground: 'steel', parkadeLevels: 2, parkadeEntrances: n, suitesPerFloor: 12, suiteRooms: true, shellThicknessMm: 140, shape })
+        expect(gates(p)).toHaveLength(n)
+        expect(entries(p)).toHaveLength(n)
+        const boxes = p.rects ?? [{ x1: 0, y1: 0, x2: p.widthMm, y2: p.depthMm }]
+        const rect = (o: (typeof p.openings)[number]) => o.along === 'x'
+          ? { x1: o.x - o.runMm! / 2, x2: o.x + o.runMm! / 2, y1: o.y - o.widthMm / 2, y2: o.y + o.widthMm / 2 }
+          : { x1: o.x - o.widthMm / 2, x2: o.x + o.widthMm / 2, y1: o.y - o.runMm! / 2, y2: o.y + o.runMm! / 2 }
+        const overlap = (a: ReturnType<typeof rect>, b: { x1: number; y1: number; x2: number; y2: number }) => a.x1 < b.x2 - 1 && a.x2 > b.x1 + 1 && a.y1 < b.y2 - 1 && a.y2 > b.y1 + 1
+        const rs = entries(p).map(rect)
+        // Outside the building, clear of each other, each gate in its foundation wall at P1.
+        for (const r of rs) for (const b of boxes) expect(overlap(r, b)).toBe(false)
+        for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) expect(overlap(rs[i], rs[j])).toBe(false)
+        for (const g of gates(p)) expect(g.level).toBe(-1)
+        if (n > 1) expect(p.summary.join(' ')).toContain(`${n} 20' roll-up gates`)
+      })
+    }
+  }
+  it('is not asked on an outline drawn by hand, where a pick did nothing', () => {
+    const spec: DescribeSpec = { ...parseDescription('4 storey apartment, 8 suites a floor'), podium: true, groundFloor: 'steel', parkadeLevels: 2, aptDrawn: true }
+    const keys = summarize(spec).map((i) => i.key)
+    expect(keys).not.toContain('parkade-entrances')
+  })
+})

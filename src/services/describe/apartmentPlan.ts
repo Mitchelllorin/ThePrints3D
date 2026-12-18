@@ -1063,7 +1063,7 @@ function planBar(p: ApartmentProgram): ApartmentLayout {
       `9'-8" floor to floor`,
     ].join(', ').replace(/^a/, 'A'),
   ]
-  if (steel && below) summary.push(parkadeText(below, 'east', p.parkadeRamps))
+  if (steel && below) summary.push(parkadeText(below, 'east', p.parkadeRamps, Math.max(1, Math.min(3, Math.round(p.parkadeEntrances ?? 1)))))
   if (concrete && below) summary.push(rampText(p.parkadeRamps, 'from the parking at grade', 'along the back wall'))
   if (fixtures.length || balconies.length) summary.splice(2, 0, fitOutSummary(p.suiteRooms))
   return { widthMm: W, depthMm: D, levels, firstWoodLevel: firstWood, ground, belowGrade: below, walls, openings, rooms, floors, totalSuites, ...(p.suitesByHand ? { byHand: true } : {}), summary, fixtures, balconies }
@@ -1334,6 +1334,19 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
       const gy = (s + D - STAIR_D) / 2
       door(s, gy, 'y', lv, DOOR.parkade, 'Parkade gate', 'Roll-up Gate', true)
       openings.push({ type: 'ramp', subtype: '', label: 'Parkade entry ramp', x: -RAMP.run / 2, y: gy, along: 'x', widthMm: RAMP.w, heightMm: 0, level: lv, runMm: RAMP.run, faceTo: { x: 0, y: gy } })
+      // More ways in, as over a podium: the middle of the next wing's outside
+      // face, or along the first wing's front; each off its own ramp from grade.
+      // (It made one way in whatever was picked: Mitchell, 18 Dec 2026, "it
+      // seems to be rendering only one entrance no matter what I pick".)
+      const more = Math.max(1, Math.min(3, Math.round(p.parkadeEntrances ?? 1))) - 1
+      for (let i = 1; i <= more; i++) {
+        const w = wings[i] ?? wings[0]
+        const u = wings[i] ? w.len / 2 : w.len * (i === 1 ? 0.2 : 0.8)
+        const tag = ` ${i + 1}`
+        wDoor(w, u, 0, 'x', lv, DOOR.parkade, `Parkade gate${tag}`, 'Roll-up Gate', true)
+        const c = w.at(u, -RAMP.run / 2)
+        openings.push({ type: 'ramp', subtype: '', label: `Parkade entry ramp${tag}`, x: c.x, y: c.y, along: along(w, 'y'), widthMm: RAMP.w, heightMm: 0, level: lv, runMm: RAMP.run, faceTo: w.at(u, 0) })
+      }
     } else {
       // Down a level: the ramp runs past the elevator's core.
       const ry = SUITE_D / 2
@@ -1442,7 +1455,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     `${ft(CORRIDOR)}' corridor turning through ${cores.length === 1 ? 'a core' : 'two cores'} with the lobby and the elevator, an exit stair at the end of every wing, ${stairWindowText(p.stairWindowFloors).toLowerCase()}`,
     'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2): set the rated assembly on them',
   ]
-  if (steel && below) summary.push(parkadeText(below, 'west'))
+  if (steel && below) summary.push(parkadeText(below, 'west', undefined, Math.max(1, Math.min(3, Math.round(p.parkadeEntrances ?? 1)))))
   if (fixtures.length || balconies.length) summary.splice(2, 0, fitOutSummary(p.suiteRooms))
   return { widthMm: W, depthMm: Dtot, levels, firstWoodLevel: firstWood, ground, belowGrade: below, walls, openings, rooms, floors, totalSuites, ...(p.suitesByHand ? { byHand: true } : {}), summary, boxes, rects, fixtures, balconies }
 }
@@ -1452,8 +1465,10 @@ function groundText(g: AptGround): string {
   return g === 'concrete' ? ' over a concrete podium (parkade)' : g === 'steel' ? ' over a steel stud ground floor of suites' : ''
 }
 
-function parkadeText(below: number, end: 'east' | 'west', ramps?: AptRampLayout): string {
-  const way = `Into the parkade: a 20' roll-up gate at P1 in the ${end} foundation wall, off a 20' ramp down from grade`
+function parkadeText(below: number, end: 'east' | 'west', ramps?: AptRampLayout, ways = 1): string {
+  const way = ways > 1
+    ? `Into the parkade: ${ways} 20' roll-up gates at P1, the first in the ${end} foundation wall, each off its own 20' ramp down from grade`
+    : `Into the parkade: a 20' roll-up gate at P1 in the ${end} foundation wall, off a 20' ramp down from grade`
   if (below < 2) return way
   // Wings round a core keep one ramp a level, past the core.
   if (!ramps) return `${way}, and a ramp down to each level below past the elevator shaft`
