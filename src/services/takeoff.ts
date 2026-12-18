@@ -21,6 +21,7 @@ import { parapetLabel, parapetLengthM, parapetQuantities } from './parapet'
 import type { ParsedWall, TracedLine } from '../types'
 import { feetInches, schedule } from './typical'
 import { generateRoofPlanes, summarizeRoof } from './roofPlanes'
+import { joinedRoofFor, summarizeJoinedRoof } from './joinedRoof'
 import { isSteelDeckRoof, steelDeckQuantities } from './steelDeckRoof'
 import { pitchToRatio, joistProfile, ocToM } from '../data/traceLayers'
 import { roughOpening } from './roughOpening'
@@ -236,8 +237,12 @@ function roofTakeoff(
       continue
     }
     const pitch = r.ridge?.pitch ?? pitchToRatio(r.size)
-    const structure = generateRoofPlanes({ lenX, lenZ }, r.elementType || 'gable', pitch, r.parapet ? 0 : overhangM)
-    const q = summarizeRoof(structure)
+    // An L, T or U is one joined roof: measured off its own faces, hips and
+    // valleys, not off the box round it.
+    const joined = r.parapet ? null : joinedRoofFor(r, ((r.x2 - r.x1) * mmPerPx) / MM_PER_M, ((r.y2 - r.y1) * mmPerPx) / MM_PER_M, pitch, overhangM)
+    const q = joined
+      ? summarizeJoinedRoof(joined)
+      : summarizeRoof(generateRoofPlanes({ lenX, lenZ }, r.elementType || 'gable', pitch, r.parapet ? 0 : overhangM))
     const sqft = q.surfaceAreaM2 / SQM_PER_SQFT
     surfaceSqFt += sqft
     byType.add(r.elementType || 'Roof', sqft)

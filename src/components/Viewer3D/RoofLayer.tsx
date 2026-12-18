@@ -29,7 +29,9 @@ import { claddingSpec } from '../../services/constructionCode'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { useSceneConfig } from '../../store/useSceneConfig'
 import { addParapet } from '../../services/parapet'
-import { buildRoofByType, buildRidgeRoof, ridgeIsShaped, FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
+import { buildRoofByType, buildRidgeRoof, ridgeIsShaped, FLOOR_ASSEMBLY_H, resolveOverhang, limitedRakeOverhang } from '../../services/framingGeometry'
+import { joinedRoofFor, joinsOverWings } from '../../services/joinedRoof'
+import { frameJoinedRoof } from '../../services/joinedRoofFraming'
 import { pitchToRatio } from '../../data/traceLayers'
 import { rayToGround, worldDeltaToPixel } from './editMath'
 import { setGripCursor } from './gripCursor'
@@ -126,8 +128,23 @@ function RoofAreaMesh({
     () => (claddingVisible ? claddingSpec(claddingKind) : null),
     [claddingKind, claddingVisible],
   )
+  // ONE ROOF OVER THE WINGS. An L, T or U roof area carries its outline, and
+  // a gable or hip roof over it is framed as one roof: hips at the outside
+  // corners, valleys at the inside ones (services/joinedRoof). Null for a
+  // plain box, or a roof type that does not join (flat, shed, gambrel...).
+  const spanX = ((area.x2 - area.x1) / imageWidth) * overlayW
+  const spanZ = ((area.y2 - area.y1) / imageHeight) * overlayD
+  const shapeKey = area.shape ? area.shape.map(([u, v]) => `${u.toFixed(4)},${v.toFixed(4)}`).join(';') : ''
+  const joined = useMemo(
+    () => joinedRoofFor(area, spanX, spanZ, ridge.pitch,
+      resolveOverhang(overhangSpec, 'eaveA'), limitedRakeOverhang(overhangSpec, 'rakeA').m, ridge.axis),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [area.elementType, shapeKey, spanX, spanZ, ridge.pitch, overhangSpec, ridge.axis],
+  )
   const roof = useMemo(() => {
-    const r = shaped
+    const r = joined
+      ? frameJoinedRoof(joined, { ocM: RAFTER_OC_M, cladding: gableCladding, sheathingVisible })
+      : shaped
       ? buildRidgeRoof({
           lenX, lenZ, pitch: ridge.pitch, ocM: RAFTER_OC_M, overhangM,
           crossFrac: ridge.crossFrac, insetA: ridge.insetA, insetB: ridge.insetB, ridgeAxis: ridge.axis,
@@ -160,7 +177,7 @@ function RoofAreaMesh({
       mesh.userData.label = mesh.userData.info ?? 'Roof member'
     })
     return r
-  }, [lenX, lenZ, shaped, ridge.pitch, ridge.crossFrac, ridge.insetA, ridge.insetB, ridge.axis, area.elementType, area.level, overhangM, overhangSpec, area.id, gableCladding, sheathingVisible, area.parapet])
+  }, [joined, lenX, lenZ, shaped, ridge.pitch, ridge.crossFrac, ridge.insetA, ridge.insetB, ridge.axis, area.elementType, area.level, overhangM, overhangSpec, area.id, gableCladding, sheathingVisible, area.parapet])
 
   // X-ray. A roof is the single most in-the-way thing in the model — it covers
   // everything you built underneath — so seeing through it has to be one tap.
@@ -463,7 +480,10 @@ export default function RoofLayer() {
         const isSelected = (selectedArea?.kind === 'roof' && selectedArea.id === area.id) || editSel
         const isHovered = editMode && editHover?.kind === 'roof' && editHover.id === area.id
         const ridge = effectiveRidge(area, draft?.id === area.id ? draft.ridge : undefined)
-        const handleMode = roofHandleMode(area.elementType)
+        // A joined roof has no one ridge to grab: its pitch is set in the
+        // roof's panel (Pitch) instead.
+        const handleMode = area.shape && area.shape.length >= 6 && joinsOverWings(area.elementType)
+          ? null : roofHandleMode(area.elementType)
         const lenX = (Math.abs(area.x2 - area.x1) / imageWidth) * overlayW
         const lenZ = (Math.abs(area.y2 - area.y1) / imageHeight) * overlayD
         const eaveY = wallHeight + (area.level ?? 0) * (wallHeight + FLOOR_ASSEMBLY_H)
