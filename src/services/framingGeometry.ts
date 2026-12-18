@@ -14,7 +14,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { STEEL_DECK, DECK_LAYERS, DECK_LAYER_STEP, deckProfile, isSteelDeckRoof, owsjDepth, owsjPositions } from './steelDeckRoof'
 import { joistProfile } from '../data/traceLayers'
-import { supportsAt, LVL_PLY_M, type FloorSupportPlan } from './floorSupports'
+import { supportsAt, LVL_PLY_M, type FloorSupportPlan, type FloorBeam } from './floorSupports'
 import { getManufacturerPart } from '../data/manufacturerParts'
 import { getMember } from '../data/members'
 import { buildPartModel } from './manufacturer/model'
@@ -1159,6 +1159,46 @@ function polyPlate(poly: FloorPoly, thick: number): THREE.BufferGeometry {
   return geo
 }
 
+/** An opening in a floor's own axes: span range s0..s1, run range p0..p1, and
+ *  how far its header/trimmer framing reaches outside it (`out`). */
+export interface FloorOpeningSpan { s0: number; s1: number; p0: number; p1: number; out: number }
+
+/**
+ * The beams of a support plan with every stretch that crosses an opening taken
+ * out. A beam whose line passes through an opening (or its framing) is broken
+ * at the trimmer packs' outer faces; each new end gets a post, and posts that
+ * would stand inside the opening are dropped. Pieces shorter than 0.3 m go.
+ */
+export function cutBeamsAtOpenings(plan: FloorSupportPlan, openings: FloorOpeningSpan[]): FloorSupportPlan {
+  if (!openings.length || !plan.beams.length) return plan
+  const POST_HALF = 0.07
+  const beams: FloorBeam[] = []
+  for (const bm of plan.beams) {
+    const cuts = openings
+      .filter((o) => bm.s + bm.widthM / 2 > o.s0 - o.out && bm.s - bm.widthM / 2 < o.s1 + o.out)
+      .map((o) => [o.p0 - o.out, o.p1 + o.out] as [number, number])
+      .filter(([a, b]) => b > bm.p0 && a < bm.p1)
+      .sort((a, b) => a[0] - b[0])
+    if (!cuts.length) { beams.push(bm); continue }
+    const pieces: Array<[number, number, boolean, boolean]> = []   // lo, hi, lo is a cut, hi is a cut
+    let cursor = bm.p0, cursorCut = false
+    for (const [a, b] of cuts) {
+      if (a > cursor) pieces.push([cursor, a, cursorCut, true])
+      if (b > cursor) { cursor = b; cursorCut = true }
+    }
+    if (cursor < bm.p1) pieces.push([cursor, bm.p1, cursorCut, false])
+    for (const [lo, hi, loCut, hiCut] of pieces) {
+      if (hi - lo < 0.3) continue
+      const posts = bm.posts.filter((q) => q >= lo && q <= hi)
+      if (loCut) posts.push(lo + POST_HALF)
+      if (hiCut) posts.push(hi - POST_HALF)
+      posts.sort((a, b) => a - b)
+      beams.push({ ...bm, p0: lo, p1: hi, posts })
+    }
+  }
+  return { ...plan, beams }
+}
+
 export function buildFloorJoists(opts: {
   lenX: number; lenZ: number; element: string; ocM: number; opacity?: number; holes?: FloorHole[]
   /** Prefix for per-member ids, so a single joist can be picked and isolated
@@ -1254,7 +1294,14 @@ export function buildFloorJoists(opts: {
   // THE WALLS AND BEAMS UNDER IT. A joist breaks over an inside wall below
   // (both pieces bear on its plate) and stops at each face of a flush beam,
   // hung off it. Only when the plan was made for this same orientation.
-  const plan = supports && supports.spanAlongX === spanAlongX ? supports : undefined
+  // A flush beam never runs through a stair or elevator opening: it would sit at
+  // head height in the stairwell. It stops at the outer face of the opening's
+  // trimmer packs, hung off them, with a post under each new end, and any post
+  // that fell inside the opening goes. The beam pieces are what the joists
+  // break at, so a trimmer stays one continuous piece of wood.
+  const plan = supports && supports.spanAlongX === spanAlongX
+    ? cutBeamsAtOpenings(supports, openings)
+    : undefined
   const beamEnds: Array<{ p: number; e: number; s: number }> = []
   const plainJoistSeg = addJoistSeg
   const splitJoistSeg = (p: number, a: number, b: number, info?: string) => {
@@ -1469,6 +1516,44 @@ export function buildFloorJoists(opts: {
 export const SKID_FLOOR = 'Skids + 2x6'
 export const isSkidFloor = (element: string) => element === SKID_FLOOR
 
+/** An axis-aligned rectangle, by its corners. */
+export type RectPiece = { x0: number; z0: number; x1: number; z1: number }
+/** Slice a hole out of each piece, keeping the (up to four) strips left over;
+ *  slivers under 5 cm go. */
+export function subtractRect(pieces: RectPiece[], h: FloorHole): RectPiece[] {
+  const hx0 = h.x - h.w / 2, hx1 = h.x + h.w / 2
+  const hz0 = h.z - h.d / 2, hz1 = h.z + h.d / 2
+  const out: RectPiece[] = []
+  for (const p of pieces) {
+    // No overlap → survives whole.
+    if (p.x1 <= hx0 || p.x0 >= hx1 || p.z1 <= hz0 || p.z0 >= hz1) { out.push(p); continue }
+    if (p.z0 < hz0) out.push({ ...p, z1: hz0 })                       // strip below
+    if (p.z1 > hz1) out.push({ ...p, z0: hz1 })                       // strip above
+    const zA = Math.max(p.z0, hz0), zB = Math.min(p.z1, hz1)
+    if (p.x0 < hx0) out.push({ x0: p.x0, x1: hx0, z0: zA, z1: zB })   // strip left
+    if (p.x1 > hx1) out.push({ x0: hx1, x1: p.x1, z0: zA, z1: zB })   // strip right
+  }
+  return out.filter((p) => p.x1 - p.x0 > 0.05 && p.z1 - p.z0 > 0.05)
+}
+
+/** The stretches of a straight member from a to b (along X when `alongX`, at
+ *  cross position `c`, `half` its half-width) left once every hole is cut out. */
+function cutSpan(a: number, b: number, c: number, half: number, alongX: boolean, holes: FloorHole[]): Array<[number, number]> {
+  const cuts = holes
+    .filter((h) => alongX ? Math.abs(c - h.z) < h.d / 2 + half : Math.abs(c - h.x) < h.w / 2 + half)
+    .map((h) => alongX ? [h.x - h.w / 2, h.x + h.w / 2] as [number, number] : [h.z - h.d / 2, h.z + h.d / 2] as [number, number])
+    .sort((u, v) => u[0] - v[0])
+  const out: Array<[number, number]> = []
+  let cursor = a
+  for (const [u, v] of cuts) {
+    if (u > cursor) out.push([cursor, Math.min(u, b)])
+    cursor = Math.max(cursor, v)
+    if (cursor >= b) break
+  }
+  if (cursor < b) out.push([cursor, b])
+  return out.filter(([u, v]) => v - u > 0.05)
+}
+
 /**
  * The plywood subfloor DECK for a traced floor rectangle, as individual 4'×8'
  * sheets with visible joints — staggered (running-bond) courses with the long
@@ -1492,23 +1577,8 @@ export function buildFloorDeck(opts: { lenX: number; lenZ: number; opacity?: num
   // subtraction: take the piece and slice off whatever the hole covers, keeping
   // the (up to four) strips left over. Applied hole by hole so overlapping
   // openings behave.
-  type Piece = { x0: number; z0: number; x1: number; z1: number }
-  const subtract = (pieces: Piece[], h: FloorHole): Piece[] => {
-    const hx0 = h.x - h.w / 2, hx1 = h.x + h.w / 2
-    const hz0 = h.z - h.d / 2, hz1 = h.z + h.d / 2
-    const out: Piece[] = []
-    for (const p of pieces) {
-      // No overlap → survives whole.
-      if (p.x1 <= hx0 || p.x0 >= hx1 || p.z1 <= hz0 || p.z0 >= hz1) { out.push(p); continue }
-      if (p.z0 < hz0) out.push({ ...p, z1: hz0 })                       // strip below
-      if (p.z1 > hz1) out.push({ ...p, z0: hz1 })                       // strip above
-      const zA = Math.max(p.z0, hz0), zB = Math.min(p.z1, hz1)
-      if (p.x0 < hx0) out.push({ x0: p.x0, x1: hx0, z0: zA, z1: zB })   // strip left
-      if (p.x1 > hx1) out.push({ x0: hx1, x1: p.x1, z0: zA, z1: zB })   // strip right
-    }
-    // Drop slivers too small to be a real piece of plywood.
-    return out.filter((p) => p.x1 - p.x0 > 0.05 && p.z1 - p.z0 > 0.05)
-  }
+  type Piece = RectPiece
+  const subtract = subtractRect
   const mat = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#caa66e'), roughness: 0.85, metalness: 0,
     transparent: opacity < 1, opacity,
@@ -1598,8 +1668,12 @@ export function buildCeiling(opts: {
    * of its own to see (it lowers the board by the channel's depth).
    */
   channels?: { ocM: number }
+  /** Stair and elevator openings, in the ceiling's own centred metres. The
+   *  board, its channels and its joists stop at each one, so the stairwell is
+   *  open floor to floor the same as the deck above it. */
+  holes?: FloorHole[]
 }): THREE.Group {
-  const { lenX, lenZ, ocM, opacity = 1 } = opts
+  const { lenX, lenZ, ocM, opacity = 1, holes = [] } = opts
   const g = new THREE.Group()
   if (lenX < 0.1 || lenZ < 0.1) return g
   const { width, depth, color } = opts.joist ?? CEILING_JOIST
@@ -1608,13 +1682,36 @@ export function buildCeiling(opts: {
   const joistMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(color), roughness: 0.75, metalness: 0, transparent: opacity < 1, opacity,
   })
-  const addJoist = (w: number, d: number, x: number, z: number) => {
+  const addJoist0 = (w: number, d: number, x: number, z: number) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, depth, d), joistMat)
     m.position.set(x, 0, z)
     m.castShadow = true; m.receiveShadow = true
     m.userData.layer = 'ceiling'
     m.userData.info = opts.joist?.info ?? 'Ceiling joist'
     g.add(m)
+  }
+  // A joist through an opening stops at its edges.
+  const addJoist = (w: number, d: number, x: number, z: number) => {
+    const alongX = w >= d
+    const len = alongX ? w : d, c = alongX ? z : x, at = alongX ? x : z
+    for (const [u, v] of cutSpan(at - len / 2, at + len / 2, c, (alongX ? d : w) / 2, alongX, holes)) {
+      if (alongX) addJoist0(v - u, d, (u + v) / 2, z)
+      else        addJoist0(w, v - u, x, (u + v) / 2)
+    }
+  }
+  // The board, cut round every opening.
+  const addBoard = (y: number, cast: boolean) => {
+    const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#ece9e4'), roughness: 0.95, metalness: 0, transparent: opacity < 1, opacity })
+    let pieces: RectPiece[] = [{ x0: -lenX / 2, z0: -lenZ / 2, x1: lenX / 2, z1: lenZ / 2 }]
+    for (const h of holes) pieces = subtractRect(pieces, h)
+    for (const p of pieces) {
+      const board = new THREE.Mesh(new THREE.BoxGeometry(p.x1 - p.x0, boardT, p.z1 - p.z0), mat)
+      board.position.set((p.x0 + p.x1) / 2, y, (p.z0 + p.z1) / 2)
+      board.castShadow = cast; board.receiveShadow = true
+      board.userData.layer = 'ceiling'
+      board.userData.info = `Ceiling drywall · ${boardT > 0.014 ? '5/8' : '1/2'}"`
+      g.add(board)
+    }
   }
   if (depth <= 0) {
     // Board only: hung on the floor joists above, or on the truss bottom chords.
@@ -1630,26 +1727,20 @@ export function buildCeiling(opts: {
       const spread = acrossX ? lenX : lenZ
       const rcOc = Math.max(0.2, opts.channels.ocM)
       for (let p = -spread / 2 + RC_WIDTH / 2; p <= spread / 2 - RC_WIDTH / 2 + 1e-6; p += rcOc) {
-        const m = new THREE.Mesh(
-          acrossX ? new THREE.BoxGeometry(RC_WIDTH, RC_DEPTH, runLen) : new THREE.BoxGeometry(runLen, RC_DEPTH, RC_WIDTH),
-          rcMat,
-        )
-        m.position.set(acrossX ? p : 0, -RC_DEPTH / 2, acrossX ? 0 : p)
-        m.castShadow = true; m.receiveShadow = true
-        m.userData.layer = 'ceiling'
-        m.userData.info = 'Resilient channel · 1/2" @ ' + Math.round(rcOc / 0.0254) + '" o.c.'
-        g.add(m)
+        for (const [u, v] of cutSpan(-runLen / 2, runLen / 2, p, RC_WIDTH / 2, !acrossX, holes)) {
+          const m = new THREE.Mesh(
+            acrossX ? new THREE.BoxGeometry(RC_WIDTH, RC_DEPTH, v - u) : new THREE.BoxGeometry(v - u, RC_DEPTH, RC_WIDTH),
+            rcMat,
+          )
+          m.position.set(acrossX ? p : (u + v) / 2, -RC_DEPTH / 2, acrossX ? (u + v) / 2 : p)
+          m.castShadow = true; m.receiveShadow = true
+          m.userData.layer = 'ceiling'
+          m.userData.info = 'Resilient channel · 1/2" @ ' + Math.round(rcOc / 0.0254) + '" o.c.'
+          g.add(m)
+        }
       }
     }
-    const board = new THREE.Mesh(
-      new THREE.BoxGeometry(lenX, boardT, lenZ),
-      new THREE.MeshStandardMaterial({ color: new THREE.Color('#ece9e4'), roughness: 0.95, metalness: 0, transparent: opacity < 1, opacity }),
-    )
-    board.position.set(0, -drop - boardT / 2, 0)
-    board.receiveShadow = true
-    board.userData.layer = 'ceiling'
-    board.userData.info = `Ceiling drywall · ${boardT > 0.014 ? '5/8' : '1/2'}"`
-    g.add(board)
+    addBoard(-drop - boardT / 2, false)
     return g
   }
   const spanAlongX = lenX <= lenZ
@@ -1667,15 +1758,7 @@ export function buildCeiling(opts: {
     if (spanAlongX) addJoist(width, runLen, e, 0)
     else            addJoist(runLen, width, 0, e)
   }
-  const board = new THREE.Mesh(
-    new THREE.BoxGeometry(lenX, boardT, lenZ),
-    new THREE.MeshStandardMaterial({ color: new THREE.Color('#ece9e4'), roughness: 0.95, metalness: 0, transparent: opacity < 1, opacity }),
-  )
-  board.position.set(0, -depth / 2 - boardT / 2, 0)
-  board.castShadow = true; board.receiveShadow = true
-  board.userData.layer = 'ceiling'
-  board.userData.info = `Ceiling drywall · ${boardT > 0.014 ? '5/8' : '1/2'}"`
-  g.add(board)
+  addBoard(-depth / 2 - boardT / 2, true)
   return g
 }
 

@@ -25,8 +25,8 @@ import {
   type FloorHole, isSkidFloor,
 } from '../../services/framingGeometry'
 import { joistProfile, ocToM, CEILING_TYPES } from '../../data/traceLayers'
-import { VERTICAL_CIRCULATION, getCatalogItem } from '../../data/objectCatalog'
-import { solveStair, stairOpeningM, stairShapeFromSubtype, stairHolePlacement } from '../../services/stairs'
+import { VERTICAL_CIRCULATION } from '../../data/objectCatalog'
+import { circulationHolesIn } from '../../services/circulationHoles'
 import { rayToGround, worldDeltaToPixel } from './editMath'
 import { EditDragCatcher, AreaHighlight, XRAY_OPACITY } from './editHelpers'
 import type { FloorplanOverlayState } from '../../types'
@@ -306,55 +306,16 @@ export default function FloorJoistsLayer() {
     const map: Record<string, FloorHole[]> = {}
     const circ = placedObjects.filter((o) => VERTICAL_CIRCULATION.has(o.type))
     if (circ.length === 0) return map
-    const cos = Math.cos(rotRad), sin = Math.sin(rotRad)
     // The deck on grade has no shaft under it: the ground storey's, or the
     // bottom parkade level's when the building goes below grade. Every deck
     // over it — the podium slab and each parkade slab over another — is cut.
+    // The opening each stair or lift needs is worked out in circulationHoles,
+    // which the ceiling under the deck reads too.
     const bottom = Math.min(0, ...floorsAreas.map((a) => a.level ?? 0))
     for (const area of floorsAreas) {
       if ((area.level ?? 0) <= bottom) continue
       const { lenX, lenZ, centre } = areaDims(area, pixelToWorld, imageWidth, imageHeight, overlayW, overlayD)
-      const hs: FloorHole[] = []
-      for (const o of circ) {
-        const item = getCatalogItem(o.type)
-        let w = (item?.defaultW ?? 1) * o.scaleX
-        let d = (item?.defaultD ?? 1) * o.scaleZ
-        // Where the opening sits relative to the object, and its axis-aligned
-        // size. A lift shaft is centred on itself and square to the plan, so it
-        // starts as no shift at its own footprint.
-        let place = { shiftX: 0, shiftZ: 0, w, d }
-        // A STAIR's opening is not its footprint — it has to run back far enough
-        // that somebody climbing still has headroom where the floor edge cuts
-        // across. The solver works that out from the riser; the catalog box knows
-        // nothing about it. Lifts keep their shaft footprint.
-        if (o.type === 'stairs') {
-          const sol = solveStair({
-            totalRiseM: (item?.defaultH ?? 2.9) * o.scaleY,
-            shape: stairShapeFromSubtype(o.subtype),
-            treadM: o.treadM,
-            widthM: o.stairWidthM ?? w,
-            targetRiserM: o.targetRiserM,
-            landingM: o.landingM,
-          })
-          const open = stairOpeningM(sol, FLOOR_ASSEMBLY_H)
-          w = open.widthM
-          d = open.lengthM
-          // WHERE the hole goes — the half of this that was missing. See
-          // stairHolePlacement: the opening is measured back from the TOP, so
-          // centring it on the stair left the top of the flight under solid deck.
-          place = stairHolePlacement({
-            openingLengthM: d, openingWidthM: w,
-            footprintLengthM: sol.footprint.lengthM,
-            yaw: o.rotationY ?? 0,
-          })
-        }
-        const dx = o.x + place.shiftX - centre.x, dz = o.z + place.shiftZ - centre.z
-        const localX = dx * cos + dz * sin
-        const localZ = -dx * sin + dz * cos
-        if (Math.abs(localX) < lenX / 2 + place.w / 2 && Math.abs(localZ) < lenZ / 2 + place.d / 2) {
-          hs.push({ x: localX, z: localZ, w: place.w, d: place.d })
-        }
-      }
+      const hs = circulationHolesIn(circ, { centre, lenX, lenZ, rotRad })
       if (hs.length) map[area.id] = hs
     }
     return map
