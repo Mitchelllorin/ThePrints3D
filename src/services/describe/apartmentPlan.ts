@@ -119,6 +119,12 @@ export interface ApartmentProgram {
   elevatorAt?: AptElevatorAt
   /** What is left out of the rooms and services laid out with the building (see AptExtra). */
   leaveOut?: AptExtra[]
+  /**
+   * An L, U or T: what goes across the front where the wings meet, on the
+   * floors above the lobby. Left out, suites; common: a common room on every
+   * floor, as before 18 Dec 2026.
+   */
+  joint?: AptJoint
   /** Outside wall thickness, so inside walls end on the shell's centreline. */
   shellThicknessMm: number
   /** Inside wall thickness, so the bath and kitchen clear it. Left out, a 2x4. */
@@ -151,6 +157,11 @@ export function elevatorAtText(at?: AptElevatorAt): string {
   return at === 'centre' ? 'Elevator in the centre, on the corridor' : 'Elevator at the front, behind a lobby'
 }
 
+/** The list line for where the wings meet. */
+export function jointText(j?: AptJoint): string {
+  return j === 'common' ? 'Where the wings meet: a common room every floor' : 'Where the wings meet: suites, lobby on the ground'
+}
+
 /** What a multi-family building's ground floor is: see ApartmentProgram.ground. */
 export type AptGround = 'steel' | 'concrete' | 'wood'
 
@@ -164,6 +175,9 @@ export function groundOf(p: Pick<ApartmentProgram, 'podium' | 'ground'>): AptGro
  * (Mitchell, 15 Dec 2026: "everything's got to be editable, everything's got
  * to be an option"). All of them go in unless left out.
  */
+/** Where the wings of an L, U or T meet: suites across the front, or a common room on every floor. */
+export type AptJoint = 'suites' | 'common'
+
 export type AptExtra = 'garbage' | 'bikes' | 'service-rooms' | 'closets' | 'standpipes' | 'extinguishers'
 
 /** The extras this building is laid out with. Wings round a core have only the garbage room. */
@@ -349,7 +363,6 @@ const STAIR_LEN = Math.round(solveStair({
 }).footprint.lengthM * 1000)
 /** The standpipe: a 6" combined sprinkler and standpipe riser (NFPA 14), 168 mm outside. */
 const STANDPIPE_OD = 168
-const LOBBY_D = 20 * FT
 /** The parkade's electrical and mechanical rooms: each this deep across the west end bay. */
 const SVC_D = 10 * FT
 /** A suite floor's electrical closet, in the core off the corridor. */
@@ -1097,11 +1110,14 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     outer?: 'w' | 'e'
     /** A corner suite and a suite beside it down the outside side, wrapping the corner. */
     wrap?: boolean
-    /** A suite across the front too (a core without the lobby). */
-    front?: boolean
+    /** How many of the front's slots are suites on a floor without the lobby. */
+    fronts?: number
   }
 
-  const wingLen = (suites: number, bays: number) => bays * BAY + Math.ceil(suites / 2) * SUITE_W
+  // The front row runs the wing's full length, over the end bay; the back row
+  // stops at the stair. The front gets the odd suite, so both rows come out
+  // about a suite wide instead of one suite stretched across two.
+  const wingLen = (suites: number, bays: number) => Math.max(Math.ceil(suites / 2) * SUITE_W, Math.floor(suites / 2) * SUITE_W + bays * BAY)
   // Share the suites out: the bar along the front gets the odd one.
   const share = (n: number, k: number): number[] => {
     const base = Math.floor(n / k)
@@ -1126,8 +1142,19 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
   let spare = per - wingMin.reduce((t, n) => t + n, 0)
   let cornerCount = 0
   for (const c of cores) if (c.outer && spare >= 2) { c.wrap = true; spare -= 2; cornerCount += 2 }
-  for (let i = 1; i < cores.length; i++) if (cores[i].wrap && spare >= 1) { cores[i].front = true; spare -= 1; cornerCount += 1 }
-  const wingSuites = share(per - cornerCount - wingMin.reduce((t, n) => t + n, 0), nWings).map((n, i) => n + wingMin[i])
+  // Then across the front of each core, a suite a slot: real mid-rises put
+  // suites on every floor above the lobby and keep the lobby and amenity to
+  // the ground (Mitchell, 18 Dec 2026: "research space utilization"). A core
+  // whose outside corner is a blank wall keeps its front as it was. The cores
+  // without the lobby go first, so the lobby floor keeps its count if it can.
+  const slotCount = (c: Core) => ((c.wrap ? b : D) > 48 * FT ? 2 : 1)
+  let frontCount = 0
+  if (p.joint !== 'common') for (const c of [...cores].reverse()) {
+    if (c.outer && !c.wrap) continue
+    const k = Math.min(slotCount(c), spare)
+    c.fronts = k; spare -= k; frontCount += k
+  }
+  const wingSuites = share(spare, nWings).map((n, i) => n + wingMin[i])
 
   if (shape === 'L') {
     const [nA, nB] = wingSuites
@@ -1183,7 +1210,17 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
   const elevFace = { x: elevSide, y: elev.y }
   /** Across the front of a core: all of it, or the part the corner suite leaves. */
   const frontSpan = (c: Core): [number, number] => !c.wrap ? [c.x, c.x + D] : c.outer === 'w' ? [c.x + a, c.x + D] : [c.x, c.x + b]
-  const lobbyX = (frontSpan(c0)[0] + frontSpan(c0)[1]) / 2
+  /** The front cut into slots a suite wide: two across a core's full width. */
+  const slotsOf = (c: Core): Array<[number, number]> => {
+    const [f1, f2] = frontSpan(c)
+    return slotCount(c) === 1 ? [[f1, f2]] : [[f1, (f1 + f2) / 2], [(f1 + f2) / 2, f2]]
+  }
+  /** On the lobby floor the lobby takes the first slot that is not a suite, or the first slot if all are. */
+  const lobbySlot = (c: Core) => (!c.fronts ? -1 : c.fronts < slotCount(c) ? c.fronts : 0)
+  const lobbySpan = (): [number, number] => lobbySlot(c0) < 0 ? frontSpan(c0) : slotsOf(c0)[lobbySlot(c0)]
+  /** Suites the lobby takes the place of on its floor. */
+  const lobbyTakes = c0.fronts && c0.fronts === slotCount(c0) ? 1 : 0
+  const lobbyX = (lobbySpan()[0] + lobbySpan()[1]) / 2
   const W = Math.max(...rects.map((r) => r.x2))
   const Dtot = Math.max(...rects.map((r) => r.y2))
   // The shell's centreline, all the way round.
@@ -1199,7 +1236,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
   const OUT = 1000
 
   /** A suite the core lays out, put in after the wings so the numbers run round the wings first. */
-  interface Pending { at: (u: number, v: number) => Pt; width: number; lv: number; endWindow?: boolean }
+  interface Pending { at: (u: number, v: number) => Pt; width: number; lv: number; endWindow?: boolean; balcony?: boolean }
   const cornerSuites: Pending[] = []
   const frontSuites: Pending[] = []
   let n = 0
@@ -1212,7 +1249,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
    * the bedroom window at the far side of the bedroom, clear of an inside
    * corner at u = 0.
    */
-  const putSuite = (at: (u: number, v: number) => Pt, width: number, depth: number, lv: number, o: { endWindow?: boolean; bedFar?: boolean } = {}) => {
+  const putSuite = (at: (u: number, v: number) => Pt, width: number, depth: number, lv: number, o: { endWindow?: boolean; bedFar?: boolean; balcony?: boolean } = {}) => {
     n++
     const name = `Suite ${lv + 1}${String(n).padStart(2, '0')}`
     const axis = (du: number, dv: number): 'x' | 'y' => {
@@ -1235,7 +1272,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
         widthMm: WIN.bedroom.w, heightMm: WIN.bedroom.h, level: lv, sillM: WIN.bedroom.sill })
     }
     fitSuite({ insideThicknessMm: p.insideThicknessMm, at, widthMm: width, depthMm: depth, shellHalfMm: s, level: lv, name,
-      rooms: p.suiteRooms, balcony: lv === balconyLevel, balconyMaxMm: BALCONY_MAX, walls, openings, fixtures, balconies })
+      rooms: p.suiteRooms, balcony: o.balcony ?? lv === balconyLevel, balconyMaxMm: BALCONY_MAX, walls, openings, fixtures, balconies })
     if (!p.suiteRooms) return
     const part = (u1: number, v1: number, u2: number, v2: number) => {
       const P = at(u1, v1), Q = at(u2, v2)
@@ -1333,15 +1370,36 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
       walls.push({ x1: cx, y1: s, x2: cx, y2: a, level: lv, kind: 'suite-separation' })
     }
     const lobby = i === 0 && ground
-    const front = lobby ? 'Lobby' : 'Common room'
-    if (c.front && !lobby) {
-      frontSuites.push({ at: (u, v) => ({ x: f1 + u, y: v }), width: f2 - f1, lv })
-    } else {
-      rooms.push({ name: cores.length > 1 ? `${front}${lobby ? '' : ` ${i + 1}`}` : front, level: lv, x1: f1, y1: 0, x2: f2, y2: a })
+    const roomAt = (name: string, g1: number, g2: number, j: string) => {
+      rooms.push({ name, level: lv, x1: g1, y1: 0, x2: g2, y2: a })
+      const dx = (g1 + g2) / 2
+      door(dx, a, 'x', lv, DOOR.exit, `${name} door${j}`, 'Hinged Single', false, { x: dx, y: a / 2 })
+      win(g1 + (g2 - g1) / 4, 0, 'x', lv, WIN.living, `${name} window (west)${j}`)
+      win(g1 + (3 * (g2 - g1)) / 4, 0, 'x', lv, WIN.living, `${name} window (east)${j}`)
+      if (name === 'Lobby' && !concrete) door(dx, 0, 'x', lv, DOOR.entry, 'Front entrance', 'Hinged Double', true, { x: dx, y: -OUT })
+    }
+    if (!c.fronts) {
+      // No suites across the front: the lobby, or a common room, right across it.
+      const front = lobby ? 'Lobby' : 'Common room'
+      const name = cores.length > 1 && !lobby ? `${front} ${i + 1}` : front
+      rooms.push({ name, level: lv, x1: f1, y1: 0, x2: f2, y2: a })
       door(x + (a + b) / 2, a, 'x', lv, DOOR.exit, `${front} door${i ? ` ${i + 1}` : ''}`, 'Hinged Single', false, { x: x + (a + b) / 2, y: a / 2 })
       win(f1 + (f2 - f1) / 4, 0, 'x', lv, WIN.living, `${front} window (west)${i ? ` ${i + 1}` : ''}`)
       win(f1 + (3 * (f2 - f1)) / 4, 0, 'x', lv, WIN.living, `${front} window (east)${i ? ` ${i + 1}` : ''}`)
       if (lobby && !concrete) door((f1 + f2) / 2, 0, 'x', lv, DOOR.entry, 'Front entrance', 'Hinged Double', true, { x: (f1 + f2) / 2, y: -OUT })
+    } else {
+      // A suite a slot; on the lobby floor the lobby takes its slot.
+      const sl = slotsOf(c)
+      for (let j = 1; j < sl.length; j++) walls.push({ x1: sl[j][0], y1: s, x2: sl[j][0], y2: a, level: lv, kind: 'suite-separation' })
+      sl.forEach(([g1, g2], j) => {
+        if (lobby && j === lobbySlot(c)) roomAt('Lobby', g1, g2, '')
+        else if (j < c.fronts!) {
+          // Over the lobby the suites start a floor up, so their balconies do too.
+          const overLobby = i === 0 && j === lobbySlot(c) && balconyLevel === suiteStart
+          frontSuites.push({ at: (u, v) => ({ x: g1 + u, y: v }), width: g2 - g1, lv, balcony: lv === balconyLevel + (overLobby ? 1 : 0) })
+        }
+        else roomAt(cores.length > 1 ? `Common room ${i + 1}` : 'Common room', g1, g2, '')
+      })
     }
     // Round the outside corner: the corner suite, windows on the front and
     // the side, and one beside it down the side.
@@ -1465,14 +1523,23 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
       const xR = w.len - (w.bayEnd ? BAY : 0)
       const nFront = Math.ceil(w.suites / 2)
       const nBack = w.suites - nFront
-      const frontW = (xR - xL) / nFront
+      // The front row runs on over the end bay's front to the end wall: the
+      // end suite takes it, with a window in the end wall, where it was a
+      // storage room on every floor (Mitchell, 18 Dec 2026: "research space
+      // utilization"). The stair keeps the back of the bay.
+      const fL = w.bayStart ? 0 : xL, fR = w.bayEnd ? w.len : xR
+      const frontW = (fR - fL) / nFront
       const backW = (xR - xL) / nBack
 
       // Corridor walls, end to end (a core end is open: the corridor turns there).
-      wWall(w, xL, a, xR, a, lv, 'corridor')
+      wWall(w, fL, a, fR, a, lv, 'corridor')
       wWall(w, xL, b, xR, b, lv, 'corridor')
       // Laid out by hand, only the end walls of each row: the rest is open.
-      for (let i = 0; i <= nFront; i++) if (!p.suitesByHand || i === 0 || i === nFront) wWall(w, xL + i * frontW, s, xL + i * frontW, a, lv, 'suite-separation')
+      // The end wall of the building is the shell, not a suite wall.
+      for (let i = 0; i <= nFront; i++) {
+        if ((i === 0 && w.bayStart) || (i === nFront && w.bayEnd)) continue
+        if (!p.suitesByHand || i === 0 || i === nFront) wWall(w, fL + i * frontW, s, fL + i * frontW, a, lv, 'suite-separation')
+      }
       // Where a back line runs along a stair shaft, the shaft's wall is that stretch.
       for (let i = 0; i <= nBack; i++) {
         if (p.suitesByHand && i !== 0 && i !== nBack) continue
@@ -1480,20 +1547,17 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
         wWall(w, xL + i * backW, b, xL + i * backW, onShaft ? D - STAIR_D : D - s, lv, 'suite-separation')
       }
 
-      // End bays: the exit stair at the back in its shaft, storage at the front.
+      // End bays: the exit stair at the back in its shaft, the end suite at the front.
       for (const [u1, u2, end] of baysOf(w)) {
         const inner = end === s ? u2 : u1
         wWall(w, u1, D - STAIR_D, u2, D - STAIR_D, lv, 'stair-core')
         wWall(w, inner, D - STAIR_D, inner, D - s, lv, 'stair-core')
-        wWall(w, u1, LOBBY_D, u2, LOBBY_D, lv, 'partition')
         const cu = (u1 + u2) / 2
         wDoor(w, cu, D - STAIR_D, 'x', lv, DOOR.exit, `Exit stair door (${w.name})`, '45 min rated', false,
           [cu, D - STAIR_D / 2], [end === s ? u1 : u2, D - STAIR_D])
         if (lv < levels - 1) stairAt(w, u1, u2, lv, `Exit stair (${w.name})`)
         if (hasStairWindow(p, lv)) wWin(w, cu, D, 'x', lv, WIN.stair, `Stair window (${w.name})`)
         rooms.push({ name: `Exit stair (${w.name})`, level: lv, ...wRect(w, u1, D - STAIR_D, u2, D) })
-        rooms.push({ name: `Storage (${w.name})`, level: lv, ...wRect(w, u1, 0, u2, LOBBY_D) })
-        wDoor(w, cu, LOBBY_D, 'x', lv, DOOR.interior, `Storage door (${w.name})`, 'Hinged Single', false, [cu, LOBBY_D / 2])
       }
       if (firstSuite && !concrete) outsideExits(w, lv)
 
@@ -1502,22 +1566,27 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
       // so its bedroom is at the corner and its living room and balcony are
       // away from the other wing; its bedroom window goes to the far side of
       // the bedroom.
-      const suite = (u1: number, u2: number, front: boolean) => {
+      // An end suite has its bedroom at the end wall, with a second window in it.
+      const suite = (u1: number, u2: number, front: boolean, end: 'start' | 'end' | '' = '') => {
         const outV = front ? 0 : D
         const dir = front ? 1 : -1
-        const flip = atInsideCorner(w.at(u2, outV))
-        const corner = flip || atInsideCorner(w.at(u1, outV))
+        const inner = atInsideCorner(w.at(u2, outV))
+        const flip = inner || end === 'end'
+        const corner = inner || atInsideCorner(w.at(u1, outV))
         const at = flip
           ? (u: number, v: number) => w.at(u2 - u, outV + dir * v)
           : (u: number, v: number) => w.at(u1 + u, outV + dir * v)
-        putSuite(at, u2 - u1, SUITE_D, lv, { bedFar: corner })
+        putSuite(at, u2 - u1, SUITE_D, lv, { bedFar: corner, endWindow: (end === 'start' && !inner) || (end === 'end' && !corner) })
       }
       if (p.suitesByHand) continue
-      for (let i = 0; i < nFront; i++) suite(xL + i * frontW, xL + (i + 1) * frontW, true)
+      for (let i = 0; i < nFront; i++) {
+        const end = i === 0 && w.bayStart ? 'start' : i === nFront - 1 && w.bayEnd ? 'end' : ''
+        suite(fL + i * frontW, fL + (i + 1) * frontW, true, end)
+      }
       for (let i = 0; i < nBack; i++) suite(xL + i * backW, xL + (i + 1) * backW, false)
     }
     // Round the outside corners and across the front of a core without the lobby.
-    if (!p.suitesByHand) for (const q of [...cornerSuites, ...frontSuites]) putSuite(q.at, q.width, SUITE_D, q.lv, { endWindow: q.endWindow })
+    if (!p.suitesByHand) for (const q of [...cornerSuites, ...frontSuites]) putSuite(q.at, q.width, SUITE_D, q.lv, { endWindow: q.endWindow, balcony: q.balcony })
     cornerSuites.length = 0
     frontSuites.length = 0
   }
@@ -1526,24 +1595,66 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
 
   if (steel) for (const w of walls) if (w.level === 0) w.steel = true
 
-  const totalSuites = per * (levels - suiteStart)
+  const totalSuites = per * (levels - suiteStart) - (p.suitesByHand ? 0 : lobbyTakes)
   const ft = (mm: number) => Math.round(mm / FT)
   const wingText = wings.map((w) => `${w.suites} on the ${w.name}`).join(', ')
     + (cornerCount ? `, ${cornerCount} round the outside corner${cores.filter((c) => c.wrap).length > 1 ? 's' : ''}` : '')
+    + (frontCount ? `, ${frontCount} across the front where the wings meet` : '')
+  const use = spaceUse(rects, rooms, openings, levels - 1)
+  /** The suites' widths along the corridor on a typical floor, as a range. */
+  const widthText = () => {
+    const ws = rooms.filter((r) => r.level === levels - 1 && /^Suite \d/.test(r.name))
+      .map((r) => ft(Math.abs(r.x2 - r.x1 - SUITE_D) < Math.abs(r.y2 - r.y1 - SUITE_D) ? r.y2 - r.y1 : r.x2 - r.x1))
+    const lo = Math.min(...ws), hi = Math.max(...ws)
+    return lo === hi ? `${lo}' wide` : `${lo}' to ${hi}' wide`
+  }
   const summary = [
     `${wood} wood storey${wood === 1 ? '' : 's'}${groundText(ground)}${below ? `, ${below} parkade level${below === 1 ? '' : 's'} below grade (P1${below > 1 ? ` to P${below}` : ''})` : ''}, ${shape}-shaped, ${ft(W)}' x ${ft(Dtot)}' overall`,
     p.suitesByHand
       ? `Sized for about ${per} suites a floor (${wingText}), left open for you to lay out: draw the walls between suites, then ▦ Suite puts a studio, a one-bed or a two-bed in each space`
-      : `${per} suites a floor (${wingText}), ${totalSuites} in all; most 24' x 28', ${cornerCount ? `a corner suite ${ft(CORNER_L)}' x 28' with windows on two sides, ` : ''}each with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
+      : `${per} suites a floor (${wingText})${lobbyTakes ? `, ${per - lobbyTakes} on the lobby floor` : ''}, ${totalSuites} in all; ${widthText()} by 28' deep, ${cornerCount ? `a corner suite ${ft(CORNER_L)}' x 28' with windows on two sides, ` : ''}each with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
     `${ft(CORRIDOR)}' corridor turning through ${cores.length === 1 ? 'a core' : 'two cores'} with the lobby and the elevator, an exit stair at the end of every wing, ${stairWindowText(p.stairWindowFloors).toLowerCase()}`,
     ...(p.suitesByHand
       ? shape === 'U' ? [`The courtyard is at least ${ft(WING_CLEAR.courtMm)}' wide between the arms`] : []
       : [`Room between the wings: where one wing meets another, the suite at the inside corner has its bedroom at the corner and its living room and balcony away from it, no window within ${ft(WING_CLEAR.windowMm)}' of the other wing and no balcony within ${ft(WING_CLEAR.balconyMm)}' of it${shape === 'U' ? `, and the courtyard at least ${ft(WING_CLEAR.courtMm)}' wide between the arms` : ''}`]),
+    ...(p.suitesByHand ? [] : [spaceText(use, shape)]),
     'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2): set the rated assembly on them',
   ]
   if (steel && below) summary.push(parkadeText(below, 'west'))
   if (fixtures.length || balconies.length) summary.splice(2, 0, fitOutSummary(p.suiteRooms))
   return { widthMm: W, depthMm: Dtot, levels, firstWoodLevel: firstWood, ground, belowGrade: below, walls, openings, rooms, floors, totalSuites, ...(p.suitesByHand ? { byHand: true } : {}), summary, boxes, rects, fixtures, balconies }
+}
+
+/**
+ * HOW WELL A FLOOR IS USED. The share of the floor that is suites, and the
+ * farthest walk from a suite's entry door to an exit stair door along the
+ * corridors (they all run square, so it is the walk across plus the walk
+ * down). What the numbers are held to:
+ * - A double-loaded corridor building runs about 80 to 85% suites, the most
+ *   of any layout (archgyan.com, How to Design an Apartment Building).
+ * - Travel distance to an exit is at most 45 m in a sprinklered floor area,
+ *   which a wood building of suites this tall is (BCBC 3.4.2.5.(1)(c)), and
+ *   from a suite it is measured from the suite's door when the suite is a
+ *   fire separation off a public corridor (3.4.2.4.(2)).
+ */
+export const SPACE_USE = { goodShare: 0.8, travelMm: 45000 }
+
+export function spaceUse(rects: readonly Rect[], rooms: readonly PlanRoom[], openings: readonly PlanOpening[], level: number): { share: number; travelMm: number } {
+  const gross = rects.reduce((t, r) => t + (r.x2 - r.x1) * (r.y2 - r.y1), 0)
+  const net = rooms.filter((r) => r.level === level && /^Suite \d/.test(r.name)).reduce((t, r) => t + (r.x2 - r.x1) * (r.y2 - r.y1), 0)
+  const exits = openings.filter((o) => o.level === level && o.label.startsWith('Exit stair door'))
+  const doors = openings.filter((o) => o.level === level && o.subtype === 'Suite Entry (20 min)')
+  const travelMm = exits.length ? Math.max(0, ...doors.map((d) => Math.min(...exits.map((e) => Math.abs(d.x - e.x) + Math.abs(d.y - e.y))))) : 0
+  return { share: gross ? net / gross : 0, travelMm }
+}
+
+function spaceText(u: { share: number; travelMm: number }, shape: AptShape): string {
+  const pct = Math.round(u.share * 100)
+  const m = Math.round(u.travelMm / 1000)
+  return `Space: ${pct}% of a typical floor is suites (a double-loaded building runs about 80 to 85%)`
+    + (u.share < 0.7 ? `, so the ${shape} is big for this many suites: more suites a floor, or a smaller shape, uses it better` : '')
+    + `; the farthest suite door is about ${m} m from an exit stair along the corridor (BCBC 3.4.2.5: 45 m in a sprinklered building, from the suite door)`
+    + (u.travelMm > SPACE_USE.travelMm ? ', over it, so this needs a third exit stair where the wings meet, or shorter wings' : '')
 }
 
 /**

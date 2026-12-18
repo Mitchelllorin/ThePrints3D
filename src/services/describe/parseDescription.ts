@@ -172,6 +172,8 @@ export interface DescribeSpec {
   stairWindowFloors?: number
   /** Multi-family, a straight building: the elevator in the centre, on the corridor; left out, at the front behind a lobby. */
   elevatorAt?: 'front' | 'centre'
+  /** Multi-family, an L, U or T: what goes across the front where the wings meet, above the lobby. Left out, suites. */
+  aptJoint?: 'suites' | 'common'
   /** Multi-family: what is at the main entrance (services/describe/mainEntry). */
   aptEntry?: 'vestibule' | 'lobby' | 'door'
   /** Multi-family, a straight building: the main entrance in the west end wall; left out, the front. */
@@ -477,6 +479,8 @@ export function parseDescription(raw: string): DescribeSpec {
     const LIFT = String.raw`(?:elevators?|lifts?)(?:\s+(?:shafts?|cores?))?`
     const MID = String.raw`(?:centre|center|middle|central)`
     r.take(new RegExp(String.raw`\b(?:${LIFT}\s+(?:is\s+|goes\s+|sits\s+)?(?:in|at)\s+(?:the\s+)?${MID}(?:\s+of\s+the\s+building)?|(?:a\s+)?${MID}\s+${LIFT})\b`), () => { spec.elevatorAt = 'centre' })
+    // Where the wings meet: "a common room on every floor", "amenity room on each floor".
+    r.take(/\b(?:an?\s+)?(?:common|amenity|lounge)\s+rooms?\s+(?:on\s+)?(?:every|each|all\s+the)\s+(?:floors?|stor(?:e)?(?:y|ies|ys)|levels?)\b/, () => { spec.aptJoint = 'common' })
     // The main entrance: "with a vestibule", "no vestibule", "no lobby",
     // "entrance on the end".
     r.take(/\bno\s+(?:entry\s+)?vestibule\b/, () => { spec.aptEntry = 'lobby' })
