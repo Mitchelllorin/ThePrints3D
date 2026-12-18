@@ -18,7 +18,7 @@ describe('the elevator in a described apartment', () => {
         const alongX = Math.abs(fx) > Math.abs(fy)
         const halfX = ((alongX ? HOISTWAY_OUTSIDE_M.d : HOISTWAY_OUTSIDE_M.w) * 1000) / 2
         const halfY = ((alongX ? HOISTWAY_OUTSIDE_M.w : HOISTWAY_OUTSIDE_M.d) * 1000) / 2
-        const room = p.rooms.find((r) => r.level === e.level && /Elevator|Parkade/.test(r.name)
+        const room = p.rooms.find((r) => r.level === e.level && /Elevator|Parkade|Lobby/.test(r.name)
           && e.x >= r.x1 && e.x <= r.x2 && e.y >= r.y1 && e.y <= r.y2)
         expect(room, `${e.label} level ${e.level}`).toBeDefined()
         expect(e.x - halfX).toBeGreaterThanOrEqual(room!.x1 + SHELL / 2)

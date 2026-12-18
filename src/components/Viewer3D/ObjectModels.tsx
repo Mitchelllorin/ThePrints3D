@@ -17,6 +17,12 @@ import * as THREE from 'three'
 import { RoundedBox } from '@react-three/drei'
 import { concreteFlightProfile, solveStair, stairShapeFromSubtype, STAIR_LANDING_M, type StairMaterial, type StairShape } from '../../services/stairs'
 import ElevatorShaftModel, { type ElevatorShow } from './ElevatorShaftModel'
+import { canopyParts, type CanopyPart } from '../../services/describe/mainEntry'
+
+/** A main entrance's canopy and walk: cast concrete, painted steel, a dark roof. */
+const CANOPY_COLOUR: Record<CanopyPart['kind'], string> = {
+  landing: '#b9b6ae', walk: '#aeaba3', post: '#374151', canopy: '#4b5563', fascia: '#6b7280',
+}
 
 interface ModelProps {
   type: string
@@ -709,6 +715,47 @@ export default function ObjectModel({ type, w, h, d, color, subtype, stair, elev
           <Box args={[w * 0.55, h * 0.04, d * 0.2]} pos={[0, h / 2 - h * 0.08, 0]} color="#9ca3af" metal={0.7} />
           <Cyl r={r * 0.15} height={h * 0.55} pos={[r * 1.15, -h * 0.05, d * 0.15]} color="#111827" />
         </>
+      )
+    }
+    case 'mailbox-bank': {
+      // A front-loading lock-box bank: a steel cabinet, a grid of compartment
+      // doors (a column a 300 mm, six high) and a parcel row along the bottom.
+      const cols = Math.max(1, Math.round(w / 0.3)), rows = 6
+      const cw = w / cols, ch = (h * 0.78) / rows
+      return (
+        <>
+          <Box args={[w, h, d]} pos={[0, 0, 0]} color={color} rough={0.45} metal={0.5} />
+          {Array.from({ length: cols * rows }).map((_, i) => (
+            <Box key={i} args={[cw * 0.9, ch * 0.86, 0.01]} pos={[-w / 2 + cw * ((i % cols) + 0.5), h / 2 - ch * (Math.floor(i / cols) + 0.5), d / 2 + 0.005]} color={shade(color, 0.1)} metal={0.5} />
+          ))}
+          <Box args={[w * 0.96, h * 0.18, 0.01]} pos={[0, -h / 2 + h * 0.1, d / 2 + 0.005]} color={shade(color, -0.1)} metal={0.5} />
+        </>
+      )
+    }
+    case 'enter-phone': {
+      // A flush panel: a speaker grille over a keypad.
+      return (
+        <>
+          <Box args={[w, h, d]} pos={[0, 0, 0]} color={color} rough={0.4} metal={0.6} />
+          <Box args={[w * 0.6, h * 0.2, 0.01]} pos={[0, h * 0.28, d / 2 + 0.005]} color="#111827" />
+          {Array.from({ length: 12 }).map((_, i) => (
+            <Box key={i} args={[w * 0.16, h * 0.08, 0.012]} pos={[(i % 3 - 1) * w * 0.24, -h * 0.02 - Math.floor(i / 3) * h * 0.11, d / 2 + 0.006]} color="#d1d5db" metal={0.4} />
+          ))}
+        </>
+      )
+    }
+    case 'entry-canopy': {
+      // The landing level with the floor, the walk falling 1 in 20 to grade,
+      // the canopy on its two posts (services/describe/mainEntry). Drawn from
+      // the floor: the walk and the posts go below it, to grade.
+      return (
+        <group position={[0, floor, 0]}>
+          {canopyParts(w, d, h).map((p, i) => (
+            <group key={i} position={p.pos} rotation={[p.rotX ?? 0, 0, 0]}>
+              <Box args={p.size} color={CANOPY_COLOUR[p.kind]} rough={p.kind === 'landing' || p.kind === 'walk' ? 0.95 : 0.6} metal={p.kind === 'post' ? 0.4 : 0.05} />
+            </group>
+          ))}
+        </group>
       )
     }
     case 'panel-box': {

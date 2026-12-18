@@ -17,6 +17,7 @@
  */
 import { DRAWN_MARGIN_MM, type DrawnProjectSpec, type FloorChoice } from '../drawnProject'
 import { planHouse, type HouseLayout } from './housePlan'
+import { entryText, entryWallText } from './mainEntry'
 import { planApartment, aptShapeOf, stairWindowText, elevatorAtText, extrasFor, type AptExtra, APT_CEILING_M, type ApartmentLayout, type AptGround } from './apartmentPlan'
 import { HOUSE_STYLES, applyHouseStyle, houseStyle, removeHouseStyle, type HouseStyleId } from './houseStyles'
 import {
@@ -414,6 +415,13 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
   if (!spec.aptDrawn) items.push({ key: 'stair-windows', step: 'building', text: stairWindowText(spec.stairWindowFloors), filled: true })
   // Never asked either: tap it to put the elevator in the centre. Wings round a core keep theirs in the core.
   if (!spec.aptDrawn && !shape) items.push({ key: 'elevator-at', step: 'building', text: elevatorAtText(spec.elevatorAt), filled: true })
+  // The main entrance (Mitchell, 18 Dec 2026: "these multi family's have no
+  // entrances or lobbys"): asked, because it is what makes the front read as
+  // the way in. Which wall it is in is never asked: tap it to move it to the end.
+  if (!spec.aptDrawn) {
+    items.push({ key: 'apt-entry', step: 'building', text: spec.aptEntry ? entryText(spec.aptEntry) : 'Main entrance', filled: !!spec.aptEntry })
+    if (!shape) items.push({ key: 'apt-entry-wall', step: 'building', text: entryWallText(spec.aptEntryWall), filled: true })
+  }
   // The rooms and services that go in with it, each one in or out.
   if (!spec.aptDrawn) for (const x of extrasOf(spec)) {
     const out = spec.leaveOut?.includes(x)
@@ -538,6 +546,8 @@ export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
     ...(spec.leaveOut?.length ? { leaveOut: spec.leaveOut } : {}),
     ...(spec.stairWindowFloors !== undefined ? { stairWindowFloors: spec.stairWindowFloors } : {}),
     ...(spec.elevatorAt === 'centre' ? { elevatorAt: 'centre' as const } : {}),
+    ...(spec.aptEntry ? { entry: spec.aptEntry } : {}),
+    ...(spec.aptEntryWall === 'end' ? { entryWall: 'end' as const } : {}),
     shellThicknessMm: wallDepthMm(spec),
     insideThicknessMm: (wallTypeDepthM(insideWallKey(spec)) ?? 0.0889) * 1000,
     shape: aptShapeOf(spec.shape),
@@ -707,6 +717,30 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       ],
       suggested: 'front',
       current: spec.elevatorAt ?? 'front',
+    }
+  }
+  if (key === 'apt-entry') {
+    return {
+      id: 'apt-entry', step: 'building', kind: 'choice',
+      prompt: 'What is at the main entrance?',
+      because: 'A vestibule is two sets of doors at least 1 500 mm apart plus the width of a door swinging between them (BC Building Code 3.8.3.6), so the heat stays in; the enter-phone goes in it. The lobby behind gets the mailboxes. Both get a canopy over the door and a walk down to grade at 1 in 20, no steeper, so it is not a ramp (3.8.3.2).',
+      options: [
+        { value: 'vestibule', label: 'Vestibule and lobby' },
+        { value: 'lobby', label: 'Straight into the lobby' },
+        { value: 'door', label: 'Door only' },
+      ],
+      suggested: 'vestibule',
+      current: spec.aptEntry,
+    }
+  }
+  if (key === 'apt-entry-wall') {
+    return {
+      id: 'apt-entry-wall', step: 'building', kind: 'choice',
+      prompt: 'Which wall is the main entrance in?',
+      because: 'On the front, it opens into the lobby at the west end, or over a podium partway along to the elevator. On the end, it is in the west end wall, for a building that sides onto the street.',
+      options: [{ value: 'front', label: 'Front' }, { value: 'end', label: 'West end' }],
+      suggested: 'front',
+      current: spec.aptEntryWall ?? 'front',
     }
   }
   if (key === 'stair-windows') {
@@ -1184,6 +1218,15 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
     case 'elevator-at': {
       if (v === 'centre') next.elevatorAt = 'centre'
       else delete next.elevatorAt
+      return next
+    }
+    case 'apt-entry': {
+      if (v === 'vestibule' || v === 'lobby' || v === 'door') next.aptEntry = v
+      return next
+    }
+    case 'apt-entry-wall': {
+      if (v === 'end') next.aptEntryWall = 'end'
+      else delete next.aptEntryWall
       return next
     }
     case 'stair-windows': {
