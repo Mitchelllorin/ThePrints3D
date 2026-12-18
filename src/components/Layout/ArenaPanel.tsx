@@ -31,6 +31,8 @@ import {
   type ArenaSpecimen, type BenchPreset,
 } from '../../services/arena'
 import { loadLog } from '../../lib/fuseRecord'
+import { FUSE_ENDPOINT } from '../../lib/fuseShare'
+import { boardAge, fetchBoard, groupBoard, type BoardRead } from '../../lib/fuseBoard'
 import { useBenchStore } from '../../store/useBenchStore'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import styles from './ArenaPanel.module.css'
@@ -97,6 +99,57 @@ function StressRow({ name, utilisation, reading, limit, unit, owner, service }: 
         <span className={styles.owner}>{owner}</span>
       </div>
     </div>
+  )
+}
+
+
+/**
+ * Everyone: the same parts, from everyone's runs, read from the family
+ * collector (lib/fuseBoard). Parts in the bench's own order; per part, how far
+ * past its rated load it got across every run that reached the record. Not
+ * sorted by score: a part's figure is read against its own rating, never
+ * against another maker's.
+ */
+function EveryoneBoard({ parts }: { parts: Array<{ id: string; label: string }> }) {
+  const [read, setRead] = useState<BoardRead | { state: 'loading'; board: null }>({ state: 'loading', board: null })
+  useEffect(() => {
+    let live = true
+    void fetchBoard({ endpoint: FUSE_ENDPOINT, app: 'theprints3d', metric: 'multiple' }).then((r) => {
+      if (live) setRead(r)
+    })
+    return () => {
+      live = false
+    }
+  }, [])
+  if (read.state === 'loading') return <p className={styles.empty}>Reading everyone's runs…</p>
+  if (read.state === 'off') return <p className={styles.empty}>This build does not share runs, so it has no one else's to show.</p>
+  if (read.state === 'none' || !read.board) return <p className={styles.empty}>No connection, and no copy of everyone's runs on this device yet.</p>
+  const board = read.board
+  const order = parts.map((p) => p.label)
+  const rows = groupBoard(board.parts, (p) => order.indexOf(p)).flatMap((g) => g.rows)
+  const x = (v: number | null) => (v === null ? '—' : `${v.toFixed(2)}×`)
+  return (
+    <>
+      <p className={styles.empty}>
+        {board.runs.toLocaleString()} runs from everyone who shares them ·{' '}
+        {read.state === 'cached' ? `offline, copy from ${boardAge(board.at)}` : `updated ${boardAge(board.at)}`}
+      </p>
+      {rows.length === 0 ? (
+        <p className={styles.empty}>No one's runs have reached the record yet.</p>
+      ) : (
+        <ul className={styles.pbs}>
+          {rows.map((r) => (
+            <li key={`${r.part}|${r.manufacturer ?? ''}|${r.partNumber ?? ''}`} className={styles.pb}>
+              <span className={styles.pbLabel}>{r.part}</span>
+              <span className={styles.pbValue}>best {x(r.best)} · typical {x(r.typical)}</span>
+              <span className={styles.pbCount}>
+                {r.runs.toLocaleString()} run{r.runs === 1 ? '' : 's'} · failed in {r.failed.toLocaleString()}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   )
 }
 
@@ -178,6 +231,9 @@ export default function ArenaPanel() {
     const id = window.setInterval(() => setHeld((Date.now() - holdStartedAt) / 1000), 100)
     return () => window.clearInterval(id)
   }, [holding, holdStartedAt])
+
+  /** The leaderboard's two views: this phone's runs, or everyone's (the collector). */
+  const [scope, setScope] = useState<'phone' | 'everyone'>('phone')
 
   /** The log, re-read whenever a run is filed. */
   const [tick, setTick] = useState(0)
@@ -380,8 +436,13 @@ export default function ArenaPanel() {
             })}
           </div>
 
-          {/* THE LEADERBOARD — device only, read off the spine, per part. */}
+          {/* THE LEADERBOARD — this phone's runs off the spine, or everyone's off the collector. */}
           <div className={styles.section}>
+            <div className={styles.scope} role="group" aria-label="Whose runs">
+              <button type="button" className={styles.scopeBtn} aria-pressed={scope === 'phone'} onClick={() => setScope('phone')}>This phone</button>
+              <button type="button" className={styles.scopeBtn} aria-pressed={scope === 'everyone'} onClick={() => setScope('everyone')}>Everyone</button>
+            </div>
+            {scope === 'everyone' ? <EveryoneBoard parts={parts} /> : (<>
             <span className={styles.sectionHead}>Your breaks</span>
             {runs.length === 0 ? (
               <p className={styles.empty}>No runs yet. Push one until it breaks.</p>
@@ -411,6 +472,7 @@ export default function ArenaPanel() {
                 </li>
               ))}
             </ul>
+            </>)}
           </div>
         </div>
 
