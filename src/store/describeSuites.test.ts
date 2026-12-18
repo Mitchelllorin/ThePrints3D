@@ -86,10 +86,14 @@ describe('Describe it lays out suites, whatever the shape', () => {
       const top = plan.levels - 1
       // Suites from the ground floor up: it is steel stud, not a concrete podium.
       const first = plan.ground === 'concrete' ? plan.firstWoodLevel : 0
+      // The same on every floor, but the lobby floor can give a suite to the lobby.
+      const counts: number[] = []
       for (let lv = first; lv <= top; lv++) {
-        expect(plan.rooms.filter((r) => r.level === lv && r.name.startsWith('Suite ')).length).toBe(plan.totalSuites / (top - first + 1))
+        counts.push(plan.rooms.filter((r) => r.level === lv && r.name.startsWith('Suite ')).length)
         expect(wallsOn(lv).filter((w) => w.fireSeparation?.startsWith('1 h')).length).toBeGreaterThan(10)
       }
+      expect(counts.reduce((t, n) => t + n, 0)).toBe(plan.totalSuites)
+      expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1)
       // The ground storey's shell is the shape, not a rectangle: 6 sides an L
       // or a T, 8 a U.
       const shell = wallsOn(0).filter((w) => w.wallRole === 'exterior-bearing' && !w.roleByHand)

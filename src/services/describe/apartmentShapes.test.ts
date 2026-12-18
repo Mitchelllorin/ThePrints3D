@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { planApartment, aptShapeOf, type AptShape } from './apartmentPlan'
+import { planApartment, aptShapeOf, dropCrowdedBalconies, spaceUse, SPACE_USE, WING_CLEAR, type AptShape, type AptBalcony } from './apartmentPlan'
+import { answerQuestion, apartmentPlanFor, questionFor, summarize } from './describePlan'
+import { parseDescription } from './parseDescription'
+import type { PlanOpening } from './housePlan'
 import { footprintOutline, insetOutline, placeBoxes } from '../footprint'
 
 const FT = 304.8
@@ -37,13 +40,16 @@ describe('apartment shapes from a description', () => {
         expect(p.rects?.length).toBe(shape === 'U' ? 3 : 2)
         // The boxes are the drawn project's boxes, placed the same way.
         expect(placeBoxes(p.boxes!)).toEqual(p.rects)
-        expect(p.totalSuites).toBe(12 * 4)
         expect(p.belowGrade).toBe(below)
+        // Twelve a floor; the lobby floor can give one up to the lobby.
+        const lobbyLv = p.rooms.find((r) => r.name === 'Lobby')!.level
+        let all = 0
         for (let lv = 1; lv <= 4; lv++) {
           const suites = p.rooms.filter((r) => r.level === lv && r.name.startsWith('Suite '))
-          expect(suites).toHaveLength(12)
+          expect(suites.length === 12 || (lv === lobbyLv && suites.length === 11), `level ${lv}: ${suites.length}`).toBe(true)
+          all += suites.length
           // Numbered right round the building, no number twice.
-          expect(new Set(suites.map((r) => r.name)).size).toBe(12)
+          expect(new Set(suites.map((r) => r.name)).size).toBe(suites.length)
           // Suites never overlap one another.
           for (let i = 0; i < suites.length; i++) for (let j = i + 1; j < suites.length; j++) {
             const A = suites[i], B = suites[j]
@@ -52,6 +58,7 @@ describe('apartment shapes from a description', () => {
             expect(ox > 1 && oy > 1, `${A.name} overlaps ${B.name}`).toBe(false)
           }
         }
+        expect(p.totalSuites).toBe(all)
         for (const r of p.rooms) {
           expect(inRects(p.rects!, r.x1, r.y1) && inRects(p.rects!, r.x2, r.y2), `${r.name} outside`).toBe(true)
         }
@@ -93,8 +100,132 @@ describe('apartment shapes from a description', () => {
 
   it('an L is wider than it is deep only by its wings, about the size a framer expects', () => {
     const p = plan('L', { suitesPerFloor: 8 })
-    // Two wings of four suites: 12' end bay + two 24' suites, then a 62' core.
-    expect(Math.round(p.widthMm / FT)).toBe(12 + 48 + 62)
-    expect(Math.round(p.depthMm / FT)).toBe(62 + 12 + 48)
+    // Three suites on the west wing, two on the south, two round the outside
+    // corner and one across the front: a wing is its front row of 24' suites,
+    // or its back row and the 12' stair bay, whichever is longer; then a 62' core.
+    expect(Math.round(p.widthMm / FT)).toBe(48 + 62)
+    expect(Math.round(p.depthMm / FT)).toBe(62 + 36)
+  })
+})
+
+describe('room between the wings', () => {
+  const outsideOf = (p: ReturnType<typeof plan>) => footprintOutline(p.rects!)
+  const insideCorners = (p: ReturnType<typeof plan>) => {
+    const inB = (x: number, y: number) => p.rects!.some((r) => x > r.x1 && x < r.x2 && y > r.y1 && y < r.y2)
+    return outsideOf(p).filter((c) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].filter(([dx, dy]) => inB(c.x + dx * 10, c.y + dy * 10)).length === 3)
+  }
+
+  for (const shape of ['L', 'U', 'T'] as const) {
+    for (const per of [8, 12, 20]) {
+      it(`${shape}, ${per} a floor: no window or balcony crowds the other wing`, () => {
+        const p = plan(shape, { suitesPerFloor: per })
+        const corners = insideCorners(p)
+        expect(corners.length).toBe(shape === 'L' ? 1 : 2)
+        for (const o of p.openings) {
+          if (!(o.type === 'window' || (o.type === 'door' && o.subtype === 'Patio Slider'))) continue
+          for (const c of corners) {
+            const along = o.along === 'x' ? Math.abs(o.x - c.x) : Math.abs(o.y - c.y)
+            const across = o.along === 'x' ? Math.abs(o.y - c.y) : Math.abs(o.x - c.x)
+            if (across > 10) continue
+            expect(along - o.widthMm / 2, `${o.label} on level ${o.level}`).toBeGreaterThanOrEqual(WING_CLEAR.windowMm - 1)
+          }
+        }
+        // Every suite keeps its balcony: none was laid where it had to be dropped.
+        const copy = structuredClone(p.balconies)
+        expect(dropCrowdedBalconies(copy, structuredClone(p.openings), p.rects!, SHELL / 2)).toBe(0)
+        expect(p.balconies).toHaveLength(per)
+        // The elevator is inside the building, not up against an outside wall.
+        const el = p.openings.find((o) => o.type === 'elevator' && o.level === 1)!
+        const out = outsideOf(p)
+        for (let i = 0; i < out.length; i++) {
+          const a = out[i], b = out[(i + 1) % out.length]
+          if (Math.abs(a.x - b.x) < 1) {
+            if (el.y > Math.min(a.y, b.y) && el.y < Math.max(a.y, b.y)) expect(Math.abs(el.x - a.x)).toBeGreaterThan(4 * FT)
+          } else if (el.x > Math.min(a.x, b.x) && el.x < Math.max(a.x, b.x)) expect(Math.abs(el.y - a.y)).toBeGreaterThan(4 * FT)
+        }
+        if (shape === 'U') expect(p.rects![2].x1 - p.rects![1].x2).toBeGreaterThanOrEqual(WING_CLEAR.courtMm - 1)
+      })
+    }
+  }
+
+  it('puts a two-sided corner suite round an outside corner when there are suites to spare', () => {
+    const p = plan('L', { suitesPerFloor: 12 })
+    const suites = p.rooms.filter((r) => r.level === 2 && r.name.startsWith('Suite '))
+    expect(suites).toHaveLength(12)
+    expect(suites.some((r) => Math.round(Math.max(r.x2 - r.x1, r.y2 - r.y1) / FT) === 40)).toBe(true)
+    expect(p.summary.join(' ')).toContain('round the outside corner')
+  })
+
+  it('drops a balcony that would sit in the other wing\'s face, and gives that suite a window instead', () => {
+    const half = SHELL / 2
+    // An L: a 120' wing along the top and a 62' wing down the left side.
+    const rects = [{ x1: 0, y1: 0, x2: 120 * FT, y2: 62 * FT }, { x1: 0, y1: 62 * FT, x2: 62 * FT, y2: 150 * FT }]
+    const y = 62 * FT - half
+    const bal = (x1: number, suite: string): AptBalcony => ({ x1, y1: y, x2: x1 + 12 * FT, y2: y, level: 1, depthMm: 6 * FT, stack: true, suite })
+    const door = (x: number, level: number): PlanOpening => ({ type: 'door', subtype: 'Patio Slider', label: 'Suite 1 patio door', x, y, along: 'x', widthMm: 6 * FT, heightMm: 2032, level, exterior: true })
+    const balconies = [bal(64 * FT, 'Suite 1'), bal(90 * FT, 'Suite 2')]
+    const openings = [door(70 * FT, 1), door(70 * FT, 2), door(96 * FT, 1)]
+    expect(dropCrowdedBalconies(balconies, openings, rects, half)).toBe(1)
+    expect(balconies.map((b) => b.suite)).toEqual(['Suite 2'])
+    expect(openings.filter((o) => o.x === 70 * FT).every((o) => o.type === 'window' && o.label === 'Suite 1 living room window')).toBe(true)
+    expect(openings.find((o) => o.x === 96 * FT)!.type).toBe('door')
+  })
+})
+
+describe('space where the wings meet', () => {
+  const typical = (p: ReturnType<typeof plan>) => p.levels - 1
+  for (const shape of ['L', 'T'] as const) {
+    it(`${shape}: suites across the front of the core above the lobby, no common room on every floor`, () => {
+      const p = plan(shape, { suitesPerFloor: 12 })
+      const lv = typical(p)
+      expect(p.rooms.some((r) => r.level === lv && /^Common room/.test(r.name))).toBe(false)
+      expect(p.rooms.filter((r) => r.level === lv && r.name.startsWith('Suite '))).toHaveLength(12)
+      // The lobby floor gives the lobby a suite's place, and only there.
+      const lobbyLv = p.rooms.find((r) => r.name === 'Lobby')!.level
+      expect(p.rooms.filter((r) => r.level === lobbyLv && r.name.startsWith('Suite '))).toHaveLength(11)
+      expect(p.totalSuites).toBe(12 * 4 - 1)
+      expect(p.summary.join(' ')).toContain('11 on the lobby floor')
+      // Every suite over the lobby still has a balcony: one a suite on the floor above it.
+      expect(p.balconies.filter((b) => b.level === lobbyLv + 1)).toHaveLength(1)
+      expect(p.balconies).toHaveLength(12)
+    })
+  }
+
+  it('no wing end is a storage room: the end suite runs to the end wall, with a window in it', () => {
+    const p = plan('L', { suitesPerFloor: 12 })
+    expect(p.rooms.some((r) => /^Storage \(/.test(r.name))).toBe(false)
+    expect(p.openings.filter((o) => o.level === 2 && /bedroom side window/.test(o.label)).length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('uses the floor about as well as built mid-rises do, once there are suites enough for the shape', () => {
+    for (const [shape, per] of [['L', 12], ['L', 20], ['T', 20], ['U', 20]] as const) {
+      const p = plan(shape, { suitesPerFloor: per })
+      const use = spaceUse(p.rects!, p.rooms, p.openings, typical(p))
+      expect(use.share, `${shape} ${per}`).toBeGreaterThanOrEqual(0.75)
+      expect(use.travelMm, `${shape} ${per}`).toBeLessThanOrEqual(SPACE_USE.travelMm)
+      expect(p.summary.some((l) => l.startsWith('Space: '))).toBe(true)
+    }
+  })
+
+  it('says so when the farthest suite door is past the 45 m an exit can be from it', () => {
+    const p = plan('L', { suitesPerFloor: 40 })
+    expect(spaceUse(p.rects!, p.rooms, p.openings, typical(p)).travelMm).toBeGreaterThan(SPACE_USE.travelMm)
+    expect(p.summary.find((l) => l.startsWith('Space: '))).toContain('third exit stair')
+  })
+
+  it('keeps a common room on every floor from its own picker', () => {
+    const spec = parseDescription('four storey L shaped apartment with 12 suites a floor')
+    const item = summarize(spec).find((i) => i.key === 'apt-joint')!
+    expect(item.filled).toBe(true)
+    expect(questionFor(spec, 'apt-joint')!.options!.map((o) => o.value)).toEqual(['suites', 'common'])
+    const s2 = answerQuestion(spec, 'apt-joint', 'common')
+    expect(s2.aptJoint).toBe('common')
+    const p = apartmentPlanFor(s2)
+    expect(p.rooms.some((r) => r.level === p.levels - 1 && r.name === 'Common room')).toBe(true)
+    // The lobby floor keeps all twelve: the lobby has the common room's place.
+    expect(p.totalSuites).toBe(apartmentPlanFor(spec).totalSuites + 1)
+    expect(answerQuestion(s2, 'apt-joint', 'suites').aptJoint).toBeUndefined()
+    expect(parseDescription('four storey L shaped apartment, 12 suites a floor, a common room on every floor').aptJoint).toBe('common')
+    expect(summarize(parseDescription('four storey apartment with 8 suites a floor')).some((i) => i.key === 'apt-joint')).toBe(false)
   })
 })
