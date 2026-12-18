@@ -58,6 +58,8 @@ import { detectedOpeningsToFrame } from '../services/detectedOpenings'
 import { pitchToRatio, CEILING_TYPES } from '../data/traceLayers'
 import { firstSizeOf, PARAPET_HEIGHT_M, type WallKind } from '../data/wallKinds'
 import { parapetRuns } from '../services/parapet'
+import { footprintOutline } from '../services/footprint'
+import { joinsOverWings } from '../services/joinedRoof'
 import { keepRampOutside, wallsCentrePx } from '../services/parkadeEntrance'
 import { garageRoofTie } from '../services/describe/garageRoof'
 
@@ -880,7 +882,9 @@ interface AppState {
   /** Drag-move a roof area by a pixel-space delta (both corners). */
   translateRoofArea: (id: string, dxPx: number, dyPx: number) => void
   /** Patch a roof area's pixel rect (Stretch) or its X-ray flag. */
-  updateRoofArea: (id: string, patch: Partial<Pick<TracedLine, 'x1' | 'y1' | 'x2' | 'y2' | 'transparent'>>) => void
+  updateRoofArea: (id: string, patch: Partial<Pick<TracedLine, 'x1' | 'y1' | 'x2' | 'y2' | 'transparent' | 'elementType'>>) => void
+  /** Set a roof's pitch ('6:12'); a reshaped ridge takes the same pitch. */
+  setRoofPitch: (id: string, size: string) => void
   /** Commit a ridge edit (pitch/shape) for a roof area. Pass null to clear the
    *  override and fall back to the auto `size`-derived pitch. */
   setRoofRidge: (id: string, ridge: import('../types').RoofRidge | null) => void
@@ -3752,6 +3756,22 @@ export const useAppStore = create<AppState>()(
             // (Mitchell, 16 Dec 2026: parapets for the multi-family).
             const flat = /^(flat|q-deck)/i.test(roof.element.trim())
             const parapetType = sizeOf('parapet', b.drawn?.wallTypeKey ?? 'wood-2x6')
+            // A PITCHED roof over an L, T or U is ONE roof, joined at a hip and
+            // a valley where the wings meet (Mitchell, 18 Dec 2026: "they are
+            // usually just one, think miter"). The area is the box round the
+            // wings, carrying their outline; RoofLayer frames it.
+            if (!flat && boxes.length > 1 && joinsOverWings(roof.element)) {
+              const loop = footprintOutline(boxes)
+              const bx1 = Math.min(...boxes.map((r) => r.x1)), bx2 = Math.max(...boxes.map((r) => r.x2))
+              const by1 = Math.min(...boxes.map((r) => r.y1)), by2 = Math.max(...boxes.map((r) => r.y2))
+              s.roofAreas.push({
+                id: `roof-described-${stamp}-apt`,
+                x1: px(bx1, 'x'), y1: px(by1, 'y'), x2: px(bx2, 'x'), y2: px(by2, 'y'),
+                elementType: roof.element, size: roof.pitch, material: '', level: plan.levels - 1,
+                shape: loop.map((p) => [(p.x - bx1) / (bx2 - bx1), (p.y - by1) / (by2 - by1)] as [number, number]),
+              } as TracedLine)
+              return
+            }
             boxes.forEach((r, i) => s.roofAreas.push({
               id: `roof-described-${stamp}-apt${boxes.length > 1 ? `-${i}` : ''}`,
               x1: px(r.x1, 'x'), y1: px(r.y1, 'y'), x2: px(r.x2, 'x'), y2: px(r.y2, 'y'),
@@ -4827,6 +4847,17 @@ export const useAppStore = create<AppState>()(
         if (!a) return
         if (ridge) a.ridge = ridge
         else delete a.ridge
+      })
+    },
+
+    setRoofPitch: (id, size) => {
+      pushHistory()
+      set((s) => {
+        const a = s.roofAreas.find((ar) => ar.id === id)
+        if (!a) return
+        a.size = size
+        // The ridge override carries its own pitch, which would win over size.
+        if (a.ridge) a.ridge = { ...a.ridge, pitch: pitchToRatio(size) }
       })
     },
 
