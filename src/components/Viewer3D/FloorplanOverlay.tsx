@@ -10,6 +10,7 @@
  */
 
 import { outsideSign, rampPose, wallsCentrePx } from '../../services/parkadeEntrance'
+import { codeRampRunM } from '../../services/rampCode'
 import { tapCycle } from './tapCycle'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
@@ -2810,11 +2811,14 @@ export default function FloorplanOverlay() {
     if (placingType === 'parkade-entrance' && activeLevel < 0) {
       const ramp = getCatalogItem('parkade-ramp')
       const sign = outsideSign(pose.rotationY, { x: opx, y: opy }, wallsCentrePx(drawing.parsedWalls, activeLevel))
-      const r = rampPose(pose, sign, ramp?.defaultD ?? 20.1)
+      // Long enough to come down a storey to code: 10%, then 12.5% (services/rampCode).
+      const defaultD = ramp?.defaultD ?? 20.1
+      const runM = Math.max(defaultD, codeRampRunM(ramp?.defaultH ?? 2.9))
+      const r = rampPose(pose, sign, runM)
       const [rpx, rpy] = worldToPixel(new THREE.Vector3(r.x, 0, r.z))
       addPlacedObject({
         id: genObjectId(), type: 'parkade-ramp', label: 'Parkade entry ramp',
-        x: r.x, z: r.z, rotationY: r.rotationY, scaleX: 1, scaleY: 1, scaleZ: 1,
+        x: r.x, z: r.z, rotationY: r.rotationY, scaleX: 1, scaleY: 1, scaleZ: runM / defaultD,
         pxX: rpx, pxY: rpy, level: activeLevel, entranceId: `parkade-${id}`,
       })
     }
