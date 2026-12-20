@@ -48,7 +48,7 @@ describe('a condo drawn by hand', () => {
     spec = answerAll(spec)
     const b = toBuild(spec)
     expect(b.drawOutline).toBe(true)
-    expect(b.multiFamily).toEqual({ podium: true, parkadeLevels: 1, woodStoreys: 4 })
+    expect(b.multiFamily).toEqual({ podium: true, parkadeLevels: 1, woodStoreys: 4, ground: 'concrete' })
     expect(b.storeys).toBe(5)
     expect(b.drawn.blank).toBe(true)
   })

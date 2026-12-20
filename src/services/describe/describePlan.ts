@@ -1522,7 +1522,7 @@ export interface DescribeBuild {
    * carries it down the parkade levels below grade and up the wood storeys;
    * the suites are laid out space by space on the drawing (the ▦ Suite tool).
    */
-  multiFamily?: { podium: boolean; parkadeLevels: number; woodStoreys: number }
+  multiFamily?: { podium: boolean; parkadeLevels: number; woodStoreys: number; ground?: 'concrete' | 'steel' }
 }
 
 const STANDARD: Record<OpeningKind, { type: 'door' | 'window'; subtype: string; w: number; h: number }> = {
@@ -1742,7 +1742,8 @@ function toDrawnApartmentBuild(spec: DescribeSpec): DescribeBuild {
     drawOutline: true,
     storeys: (podium ? 1 : 0) + woodStoreys,
     floor: 'slab',
-    multiFamily: { podium, parkadeLevels, woodStoreys },
+    // Over a podium the ground storey is cast concrete or 6" steel stud, as asked.
+    multiFamily: { podium, parkadeLevels, woodStoreys, ...(podium ? { ground: groundFloorOf(spec) === 'steel' ? 'steel' as const : 'concrete' as const } : {}) },
   }
 }
 
