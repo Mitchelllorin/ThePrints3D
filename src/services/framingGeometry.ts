@@ -17,6 +17,8 @@ import { joistProfile } from '../data/traceLayers'
 import { supportsAt, LVL_PLY_M, type FloorSupportPlan, type FloorBeam } from './floorSupports'
 import { getManufacturerPart } from '../data/manufacturerParts'
 import { getMember } from '../data/members'
+import { GASKET_T_M, gasketWidthIn, anchorBoltsAlong, ANCHOR_DIA_M } from './sillSeal'
+import { splitEndPost, ROD_GAP_M } from './shearWallEnds'
 import { buildPartModel } from './manufacturer/model'
 import {
   type EnvelopeLayer, type CladdingSpec, type BoardSpec,
@@ -26,6 +28,8 @@ import {
 
 const STUD_WIDTH_M = 0.038    // 1-1/2" nominal stud face
 const PLATE_H_M = 0.038       // one plate's thickness
+/** Longest plate stick before a splice: 16'. */
+const PLATE_STOCK_M = 4.8768
 const STUD_SPACING_M = 0.4064 // 16" on-centre
 
 /** Block face size on the wall (~16") — texture tile size. */
@@ -189,7 +193,42 @@ export interface WallFramingOpts {
    * on a panel layout they read from above as a solid block in the stud line.
    * Centre measured from the wall START in metres, like a tee.
    */
-  packs?: Array<{ atM: number; studs: number; point?: boolean }>
+  packs?: Array<{
+    atM: number; studs: number; point?: boolean
+    /** A shear wall END POST: framed from this end of the wall in, split round
+     *  a tie-down rod or a holdown (services/shearWallEnds), not centred on atM. */
+    end?: 'start' | 'end'
+    tie?: 'rods' | 'holdowns'
+    /** Rod diameter, inches. */
+    tieIn?: number
+    /** Solid blocking under it, down through the framed floor it stands on. */
+    squash?: boolean
+  }>
+  /** Leave the rods and holdowns out of this one: the second row of a double
+   *  party wall, where the first row already carries them. */
+  noTies?: boolean
+  /**
+   * Where another wall arrives on this one's face and laps its cap over it:
+   * this cap stops either side. Centre from the wall START, and the arriving
+   * wall's thickness, metres.
+   */
+  teeLaps?: Array<{ atM: number; widthM: number }>
+  /**
+   * How far this wall's cap runs on past a tee-arrival end, over the lower top
+   * plate of the wall it lands on: that wall's thickness. Metres, per end.
+   */
+  capReach?: { start?: number; end?: number }
+  /**
+   * Carries load from above (BCBC: anything but a non-loadbearing interior
+   * wall). Left out, it does. A partition frames its openings with single
+   * studs and no jack (9.23.10.6(3)).
+   */
+  loadbearing?: boolean
+  /**
+   * The wall stands on concrete: its bottom plate is a treated sill plate with
+   * a seal under it and anchor bolts through it (services/sillSeal).
+   */
+  onConcrete?: { seal: 'gasket' | 'poly' | 'none' }
   /**
    * An end that dies into the FACE of another wall (a tee arrival) stops at that
    * wall's face, not at its centreline: trim that much off the plates, the end
@@ -221,6 +260,7 @@ export type CutRole =
   | 'bottom plate' | 'top plate' | 'cap plate' | 'track'
   | 'stud' | 'king stud' | 'jack stud' | 'cripple' | 'sill cripple' | 'backer'
   | 'sill' | 'header' | 'blocking' | 'channel'
+  | 'squash block'
 
 export interface MemberCut {
   role: CutRole
@@ -271,7 +311,7 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     const row = (opts.thickness - opts.doubleGapM) / 2
     const out = new THREE.Group()
     for (const side of [-1, 1]) {
-      const g = buildWallFraming({ ...opts, doubleGapM: undefined, thickness: row })
+      const g = buildWallFraming({ ...opts, doubleGapM: undefined, thickness: row, noTies: opts.noTies || side > 0 })
       g.position.z = side * (row + opts.doubleGapM) / 2
       g.userData.partyWallRow = side < 0 ? 'A' : 'B'
       out.add(g)
@@ -297,6 +337,10 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     endTrim,
     bend = false,
     sharedStartStud = false,
+    loadbearing = true,
+    teeLaps = [],
+    capReach,
+    onConcrete,
   } = opts
 
   const group = new THREE.Group()
@@ -317,6 +361,15 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     // depending on camera angle. Opaque (built) walls keep depth writes.
     depthWrite: opacity >= 1,
   })
+  // ONE material for everything in the wall that is not lumber: the sill
+  // gasket, the anchor bolts, the tie-down rods and holdowns. Galvanised steel
+  // and white foam read alike in light grey-white, and one material keeps a
+  // merged wall (mergeForDisplay) at two draw calls, not five.
+  let hardware: THREE.MeshStandardMaterial | null = null
+  const hardwareMat = () => (hardware ??= new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#e5e7eb'), roughness: 0.4, metalness: 0.5,
+    transparent: opacity < 1, opacity, depthWrite: opacity >= 1,
+  }))
   const depth = Math.max(STUD_WIDTH_M, thickness)
   const sizeLabel = thickness >= 0.28 ? '2×12' : thickness >= 0.23 ? '2×10'
     : thickness >= 0.18 ? '2×8' : thickness >= 0.13 ? '2×6' : '2×4'
@@ -414,19 +467,81 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     studBottom = SHEET_T
     studTop = height - SHEET_T - deflectionGapMm / 1000
   } else {
-    const plateGeo = new THREE.BoxGeometry(bodyLen, PLATE_H_M, depth)
-    add(plateGeo, bodyX, PLATE_H_M / 2, 0, memberInfo('bottom plate'), cut('bottom plate', bodyLen))      // sole plate
-    add(plateGeo, bodyX, PLATE_H_M * 1.5, 0, memberInfo('bottom plate'), cut('bottom plate', bodyLen))    // 2nd bottom plate
-    add(plateGeo, bodyX, height - PLATE_H_M * 1.5, 0, memberInfo('top plate'), cut('top plate', bodyLen)) // lower top plate
+    // PLATES COME IN STOCK LENGTHS, AND THE JOINTS ARE STAGGERED.
+    //
+    // A plate longer than a 16' stick is spliced, each joint breaking on a
+    // layout line. BCBC 9.23.11.3: "Joints in the top plates of loadbearing
+    // walls shall be staggered not less than one stud spacing", so the cap's
+    // joints are held 4' (on layout) off the lower top plate's, and the second
+    // bottom plate's off the first. Each piece goes on the cut list as cut.
+    const staggerM = Math.max(spacingM, Math.round(1.2192 / spacingM) * spacingM)
+    const plateRun = (a: number, b: number, stagger: boolean): Array<[number, number]> => {
+      const out: Array<[number, number]> = []
+      let at = a
+      let first = true
+      while (b - at > PLATE_STOCK_M + 1e-6) {
+        const limit = at + (first && stagger ? PLATE_STOCK_M - staggerM : PLATE_STOCK_M)
+        let j = -half + Math.floor((limit + half) / spacingM + 1e-9) * spacingM
+        if (j <= at + 0.3) j = limit
+        out.push([at, j])
+        at = j
+        first = false
+      }
+      out.push([at, b])
+      return out
+    }
+    const plate = (a: number, b: number, y: number, info: string, role: CutRole, stock = studStock) => {
+      const len = Math.max(0.02, b - a)
+      add(new THREE.BoxGeometry(len, PLATE_H_M, depth), (a + b) / 2, y, 0, memberInfo(info), cut(role, len, stock))
+    }
+    // On concrete the bottom plate is the SILL PLATE: treated, on a seal,
+    // bolted down (services/sillSeal, BCBC 9.23.7, 9.23.2.3, 9.23.6.1).
+    for (const [a, b] of plateRun(bodyL, bodyR, false)) {
+      plate(a, b, PLATE_H_M / 2, onConcrete ? 'PT bottom plate on the concrete' : 'bottom plate', 'bottom plate', onConcrete ? `${sizeLabel} PT` : studStock) // sole plate
+    }
+    if (onConcrete && onConcrete.seal !== 'none') {
+      const gasket = onConcrete.seal === 'gasket'
+      // A hair wider than the plate so the white line shows along both faces.
+      const m = new THREE.Mesh(new THREE.BoxGeometry(bodyLen, GASKET_T_M, depth + 0.006), hardwareMat())
+      m.position.set(bodyX, GASKET_T_M / 2 + 0.0004, 0)
+      m.userData.layer = 'framing'
+      m.userData.info = gasket
+        ? `Sill gasket, ${gasketWidthIn(depth)}" white foam roll (seals the sill to the concrete, BCBC 9.23.7)`
+        : '6 mil poly under the sill plate, caulked (BCBC 9.23.2.3, 9.23.7)'
+      group.add(m)
+    }
+    // THE SECOND BOTTOM PLATE IS ON PURPOSE. Mitchell, 20 Dec 2026: on multi-
+    // family "they pour everything" after the walls are framed, a levelling
+    // topping about 1.5" thick over the subfloor, "and you're still left with
+    // 1 plate". That topping is gypsum floor underlayment (Gyp-Crete,
+    // Levelrock), poured 3/4" to 1-1/2" deep, usually after the walls are up
+    // (Maxxon Procedures Guide, pp. 5-8; USG multifamily floors guide, p. 4).
+    // So the lower plate ends up in the pour and the upper one stays clear for
+    // the drywall and the base.
+    for (const [a, b] of plateRun(bodyL, bodyR, true)) plate(a, b, PLATE_H_M * 1.5, 'bottom plate, second: stays above the floor topping', 'bottom plate') // 2nd bottom plate
+    for (const [a, b] of plateRun(bodyL, bodyR, false)) plate(a, b, height - PLATE_H_M * 1.5, 'top plate', 'top plate') // lower top plate
     // Upper (cap) plate — see WHERE EACH END ACTUALLY STOPS above. Measured from
     // the extended end, which already sits on the outside face of the building,
     // so a lapping cap is simply full length and nothing projects past the line.
-    let capL = -half + (endTrim?.start ?? 0)
-    let capR = half - (endTrim?.end ?? 0)
+    let capL = -half + (endTrim?.start ?? 0) - (capReach?.start ?? 0)
+    let capR = half - (endTrim?.end ?? 0) + (capReach?.end ?? 0)
     if (lap?.start === 'lap') capL += depth
     if (lap?.end === 'lap') capR -= depth
-    const capLen = Math.max(0.02, capR - capL)
-    add(new THREE.BoxGeometry(capLen, PLATE_H_M, depth), (capL + capR) / 2, height - PLATE_H_M / 2, 0, memberInfo('cap plate'), cut('cap plate', capLen))
+    // TEES ARE LAPPED TOO (BCBC 9.23.11.4(2): top plates "lapped or otherwise
+    // tied at corners and intersecting walls"). Where a wall arrives on this
+    // one's face, this cap stops either side of it and the arriving wall's cap
+    // runs over this wall's lower top plate to the far face, the same bargain
+    // as a corner. The arriving wall's half is `capReach`.
+    const capRuns: Array<[number, number]> = []
+    let from = capL
+    for (const g of [...teeLaps].sort((p, q) => p.atM - q.atM)) {
+      const lo = g.atM - half - g.widthM / 2, hi = g.atM - half + g.widthM / 2
+      if (hi <= from || lo >= capR) continue
+      if (lo - from > 0.02) capRuns.push([from, lo])
+      from = Math.max(from, hi)
+    }
+    if (capR - from > 0.02) capRuns.push([from, capR])
+    for (const [a0, b0] of capRuns) for (const [a, b] of plateRun(a0, b0, a0 === capL)) plate(a, b, height - PLATE_H_M / 2, 'cap plate', 'cap plate')
   }
 
   const studH = Math.max(0.02, studTop - studBottom)
@@ -539,7 +654,47 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
   // Packs under a point load are told apart from corners and tees, so the
   // member colours can draw the load path on its own.
   const pointKeys = new Set<number>()
+  const endPostKeys = new Set<number>()
+  // Where each pack's studs ended up, so the squash blocks below can sit under them.
+  const squashUnder: Array<{ lo: number; hi: number; member: 'point' | 'endpost' }> = []
+  const ties: Array<{ x: number; tie: 'rods' | 'holdowns'; tieIn: number; dir: 1 | -1 }> = []
   for (const pk of packs) {
+    if (pk.end && !steel) {
+      // SHEAR WALL END POST (services/shearWallEnds, CWC Lateral Design Example
+      // App. C3): up to three studs at the outer end, a 6" clear gap for the
+      // rod, the rest inboard. Pulled from the end stud the wall already has,
+      // so a corner post's studs are counted in it, not doubled beside it.
+      const n = Math.max(2, Math.min(20, Math.round(pk.studs)))
+      const { outer, inner } = splitEndPost(n)
+      const dir: 1 | -1 = pk.end === 'start' ? 1 : -1
+      const e = pk.end === 'start' ? endA : endB
+      const at: number[] = []
+      for (let k = 0; k < outer; k++) at.push(e + dir * k * studW)
+      // A rod stands in a 6" gap between the halves; a holdown bolts to the
+      // face of a solid post, so the post has no gap.
+      const gap = pk.tie === 'holdowns' ? 0 : ROD_GAP_M
+      const firstInner = e + dir * ((outer - 1) * studW + studW + gap)
+      for (let k = 0; k < inner; k++) at.push(firstInner + dir * k * studW)
+      const lo = Math.min(...at) - studW / 2, hi = Math.max(...at) + studW / 2
+      // A window or door right at the end: the engineer moves the post to the
+      // side of the opening. Not guessed here; the wall card keeps the pack.
+      if (ops.some((o) => hi > o.x - o.w / 2 - studW * 2 && lo < o.x + o.w / 2 + studW * 2)) continue
+      for (let i = xs.length - 1; i >= 0; i--) {
+        if (xs[i] > lo - studW / 2 && xs[i] < hi + studW / 2 && !packKeys.has(Math.round(xs[i] * 1000))) xs.splice(i, 1)
+      }
+      for (const x of at) {
+        xs.push(x)
+        packKeys.add(Math.round(x * 1000))
+        endPostKeys.add(Math.round(x * 1000))
+      }
+      if (pk.squash) squashUnder.push({ lo, hi, member: 'endpost' })
+      if (pk.tie && !opts.noTies) {
+        const x = pk.tie === 'rods' ? e + dir * ((outer - 0.5) * studW + ROD_GAP_M / 2) : e + dir * ((n - 0.5) * studW + 0.032)
+        ties.push({ x, tie: pk.tie, tieIn: pk.tieIn ?? 0.75, dir })
+      }
+      continue
+    }
+    if (pk.end) continue
     const n = Math.max(2, Math.min(7, Math.round(pk.studs)))
     const span = n * studW
     const c = Math.max(bodyL + span / 2, Math.min(bodyR - span / 2, pk.atM - half))
@@ -555,6 +710,7 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
       packKeys.add(Math.round(x * 1000))
       if (pk.point) pointKeys.add(Math.round(x * 1000))
     }
+    if (pk.squash && !steel) squashUnder.push({ lo, hi, member: 'point' })
   }
 
   const seen = new Set<number>()
@@ -565,11 +721,91 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     if (inClear(x)) continue   // no studs through a rough opening
     const isPack = packKeys.has(key)
     const stud = add(studGeo, Math.max(-half, Math.min(half, x)), studY, 0, framingInfo, { ...cut('stud', studH), pack: isPack })
-    if (isPack) stud.userData.member = pointKeys.has(key) ? 'point' : 'pack'
+    if (isPack) stud.userData.member = endPostKeys.has(key) ? 'endpost' : pointKeys.has(key) ? 'point' : 'pack'
+  }
+
+  // SQUASH BLOCKS — where a pack crosses a framed floor. The load comes down
+  // the pack, through the floor and into the pack below; without blocking it
+  // would bear on the edge of a rim or the top flange of a joist. Solid lumber
+  // the width of the pack, the floor's depth, standing on end under it, so the
+  // load stays on end grain all the way down (STRUCTURE, "To Align or Not to
+  // Align": stacked framing is the direct load path; anything else needs a
+  // transfer member in the floor depth).
+  for (const sq of squashUnder) {
+    const h = FLOOR_ASSEMBLY_H - SUBFLOOR_T
+    const w = sq.hi - sq.lo
+    const blk = add(
+      new THREE.BoxGeometry(w, h, studDepth), (sq.lo + sq.hi) / 2, -SUBFLOOR_T - h / 2, 0,
+      memberInfo('squash block'), cut('squash block', h, studStock, Math.max(1, Math.round(w / studW))),
+    )
+    blk.userData.member = sq.member
+  }
+
+  // THE TIE-DOWN — a steel rod standing in the gap of the end post, the full
+  // storey and down through the floor to the coupler on the rod below; or a
+  // holdown bolted to the inboard face of the post with its anchor rod going
+  // down through the floor. Steel, so the colour key shows it apart from wood.
+  if (ties.length) {
+    // Hardware, not lumber: named on hover, kept off the lumber cut list.
+    const addSteel = (geo: THREE.BufferGeometry, x: number, y: number, z: number, info: string) => {
+      const m = new THREE.Mesh(geo, hardwareMat())
+      m.position.set(x, y, z)
+      m.castShadow = true
+      m.userData.layer = 'framing'
+      m.userData.info = info
+      m.userData.member = 'tie'
+      group.add(m)
+      return m
+    }
+    const below = FLOOR_ASSEMBLY_H
+    for (const t of ties) {
+      const r = (t.tieIn * 0.0254) / 2
+      if (t.tie === 'rods') {
+        const len = height + below
+        addSteel(new THREE.CylinderGeometry(r, r, len, 12), t.x, height - len / 2, 0,
+          `${t.tieIn}" tie-down rod, continuous to the slab, coupler at each floor`)
+        // The bearing plate and take-up nut on the top plate, where the rod pulls.
+        addSteel(new THREE.BoxGeometry(ROD_GAP_M * 0.9, 0.012, Math.min(studDepth, 0.14)), t.x, height + 0.006, 0,
+          'Bearing plate and shrinkage take-up device (EGBC mid-rise 3.5.2(l))')
+      } else {
+        // Holdown on the inboard face of the post, its anchor rod down through
+        // the floor to the post below.
+        const hx = t.x
+        addSteel(new THREE.BoxGeometry(0.064, 0.38, Math.min(studDepth, 0.09)), hx, studBottom + 0.19, 0,
+          'Holdown, bolted through the floor to the end post below')
+        const len = below + 0.25
+        addSteel(new THREE.CylinderGeometry(r, r, len, 10), hx, studBottom + 0.25 - len / 2, 0,
+          `${t.tieIn}" holdown anchor rod`)
+      }
+    }
   }
 
   const ordered = [...seen].map((k) => k / 1000).sort((a, b) => a - b)
   const midY = studBottom + studH / 2
+
+  // ANCHOR BOLTS through the sill plate: 1/2", one near each end and none
+  // more than 2.4 m apart (BCBC 9.23.6.1), 100 mm into the concrete, a nut
+  // and washer on top. Kept out of doorways, and set in the bay beside a stud
+  // rather than under it, where the nut can be reached.
+  if (onConcrete && !steel) {
+    const inDoor = (x: number) => ops.some((o) => o.type === 'door' && Math.abs(x - o.x) < o.w / 2 + studW)
+    const shankTop = studBottom + 0.012
+    const shankLen = shankTop + 0.1
+    for (let x of anchorBoltsAlong(bodyL, bodyR, inDoor)) {
+      const hit = ordered.find((sx) => Math.abs(sx - x) < studW)
+      if (hit !== undefined) x = hit + (x >= hit ? 1 : -1) * (studW / 2 + 0.03)
+      const shank = new THREE.Mesh(new THREE.CylinderGeometry(ANCHOR_DIA_M / 2, ANCHOR_DIA_M / 2, shankLen, 10), hardwareMat())
+      shank.position.set(x, shankTop - shankLen / 2, 0)
+      shank.userData.layer = 'framing'
+      shank.userData.info = '1/2" anchor bolt, 100 mm into the concrete, nut and washer (BCBC 9.23.6.1)'
+      group.add(shank)
+      const washer = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.005, 0.05), hardwareMat())
+      washer.position.set(x, studBottom + 0.0025, 0)
+      washer.userData.layer = 'framing'
+      washer.userData.info = shank.userData.info
+      group.add(washer)
+    }
+  }
   if (steel) {
     // Steel studs are punched with knockouts at 2', 4' and 6'. A cold-rolled
     // carrying channel runs through them ONLY on heavy-duty / exterior walls;
@@ -604,14 +840,46 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     // an inch-and-three-quarter offcut — and the cut list dutifully listed
     // "Blocking 1-3/4" × 1". Nobody cuts those: studs nailed up solid have
     // nothing to block. 150mm (6") is the narrowest gap worth a block.
+    //
+    // STAGGERED, one up and one down. Mitchell, 20 Dec 2026: "That blocking is
+    // usually staggered also." In a straight row the stud between two blocks
+    // has a block end on both faces at the same height, so only one of them
+    // can be end-nailed and the other gets toe-nailed. Stepped a block's depth
+    // up and down bay by bay, each block's ends can be nailed straight through
+    // the stud from both sides (twoflatremade.com, "Blocking Installation":
+    // "staggered so we could end nail from both sides"; the same is drawn for
+    // floor blocking in "Blocking (construction)", "displaced alternately to
+    // allow nailing through their ends").
     const BLOCK_MIN_M = 0.15
+    let bay = 0
     for (let i = 0; i < ordered.length - 1; i++) {
       const gap = ordered[i + 1] - ordered[i]
       const span = gap - STUD_WIDTH_M
       if (span < BLOCK_MIN_M) continue
       const mid = (ordered[i] + ordered[i + 1]) / 2
       if (inClear(mid)) continue   // no blocking across a rough opening
-      add(new THREE.BoxGeometry(span, STUD_WIDTH_M, depth), mid, midY, 0, memberInfo('blocking'), cut('blocking', span))
+      const step = (bay++ % 2 === 0 ? -1 : 1) * STUD_WIDTH_M / 2
+      add(new THREE.BoxGeometry(span, STUD_WIDTH_M, depth), mid, midY + step, 0, memberInfo('blocking'), cut('blocking', span))
+    }
+    // FIRE BLOCKS IN A TALL WALL. BCBC 9.10.16.2: a wall's concealed spaces are
+    // blocked at each floor level and at no more than 3 m vertically; in a
+    // platform-framed storey the plates do it. A wall run through more than one
+    // storey (balloon framed: a stairwell, a two-storey foyer) has no plates
+    // part way up, so it gets rows of solid 38 mm lumber (9.10.16.3) every 3 m,
+    // none of the spaces taller than that. In line and full depth, to
+    // close the bay.
+    const FIRE_BLOCK_MAX_M = 3.0
+    for (let k = 1; studBottom + k * FIRE_BLOCK_MAX_M < studTop - 0.05; k++) {
+      let y = studBottom + k * FIRE_BLOCK_MAX_M - STUD_WIDTH_M / 2
+      // Clear of the mid-height row; lower keeps every space under 3 m.
+      if (Math.abs(y - midY) < STUD_WIDTH_M * 1.5) y = midY - STUD_WIDTH_M * 1.5
+      for (let i = 0; i < ordered.length - 1; i++) {
+        const span = ordered[i + 1] - ordered[i] - STUD_WIDTH_M
+        if (span < 0.03) continue
+        const mid = (ordered[i] + ordered[i + 1]) / 2
+        if (inClear(mid)) continue
+        add(new THREE.BoxGeometry(span, STUD_WIDTH_M, depth), mid, y, 0, memberInfo('fire blocking'), cut('blocking', span))
+      }
     }
   }
 
@@ -624,6 +892,18 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
   // cut as that many pieces. The DEPTH follows the span (lvlHeaderFor): a
   // closet door and a 16-ft garage door do not get the same header.
   const headerPlies = steel ? 2 : Math.max(1, Math.floor(studDepth / 0.0254 / 1.75 + 1e-6))
+  // CRIPPLES STAY ON LAYOUT. Above a header and under a sill they stand where
+  // the field studs would have, pulled from the same face, so the sheathing and
+  // the drywall land on them like on any other stud. They used to be spaced off
+  // the edge of the opening, which put every one of them off the tape.
+  const layoutIn = (lo: number, hi: number): number[] => {
+    const out: number[] = []
+    for (let d = spacingM; d < length; d += spacingM) {
+      const x = -half + d
+      if (x > lo + studW / 2 && x < hi - studW / 2) out.push(x)
+    }
+    return out
+  }
   for (const op of ops) {
     const isDoor = op.type === 'door'
     const hw = op.w / 2
@@ -643,7 +923,7 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     // JACKS AND KINGS BY SPAN — see jacksPerEnd / kingsPerEnd. The jacks stack
     // outward from the opening edge and the kings stand outboard of them all, so
     // a wide opening grows its bearing instead of framing like a closet door.
-    const nJacks = jacksPerEnd(op.w)
+    const nJacks = jacksPerEnd(op.w, loadbearing)
     const nKings = kingsPerEnd(op.w)
 
     // Jack studs — carry the header, from the bottom plate up to the header.
@@ -687,7 +967,7 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     if (studTop - cripBot > 0.05) {
       const ch = studTop - cripBot
       const cripGeo = new THREE.BoxGeometry(studW, ch, studDepth)
-      for (let cx = op.x - hw + spacingM; cx < op.x + hw; cx += spacingM) add(cripGeo, cx, cripBot + ch / 2, 0, memberInfo('cripple stud'), cut('cripple', ch))
+      for (const cx of layoutIn(op.x - hw, op.x + hw)) add(cripGeo, cx, cripBot + ch / 2, 0, memberInfo('cripple stud'), cut('cripple', ch))
     }
 
     // THE POCKET KIT, standing in the hole. It is bought, not cut, so none of
@@ -732,7 +1012,7 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
       const sbH = roBot - studW - studBottom
       if (sbH > 0.05) {
         const sillGeo = new THREE.BoxGeometry(studW, sbH, studDepth)
-        for (let cx = op.x - hw + spacingM; cx < op.x + hw; cx += spacingM) add(sillGeo, cx, studBottom + sbH / 2, 0, memberInfo('sill cripple'), cut('sill cripple', sbH))
+        for (const cx of layoutIn(op.x - hw, op.x + hw)) add(sillGeo, cx, studBottom + sbH / 2, 0, memberInfo('sill cripple'), cut('sill cripple', sbH))
       }
     }
   }
@@ -826,57 +1106,68 @@ export const FLOOR_ASSEMBLY_H = 0.32
  *  centre (x,z) and size (w,d). Used to frame a stairwell/shaft through the deck. */
 export interface FloorHole { x: number; z: number; w: number; d: number }
 
+/** BCBC 9.23.10.6: past this lintel length the studs each side are tripled. */
+export const LINTEL_TRIPLE_M = 3.0
+
 /**
- * HOW MANY JACKS CARRY EACH END OF A HEADER.
+ * HOW MANY JACKS CARRY EACH END OF A LINTEL — BC Building Code 9.23.10.6.
  *
- * Everything the header picks up comes down its ends, so the wider the opening
- * the more jack there has to be under it: a 3 ft door is one jack a side, a 6 ft
- * patio door two, a 16 ft garage opening three. One jack regardless of span —
- * which is what this framed before — puts a garage header on the same bearing
- * as a closet door, and it is the bearing that fails first, not the beam.
+ * (2) A lintel 3 m or less: studs DOUBLED each side, the inner one (the jack)
+ *     from the underside of the lintel to the bottom plate, the outer one (the
+ *     king) full length. One jack.
+ * (1) A lintel over 3 m: studs TRIPLED each side, the two inner ones from the
+ *     lintel down, the outer one full length. Two jacks.
+ * (3) A non-loadbearing interior wall: single studs either side, top plate to
+ *     bottom plate, and no jack. (Also allowed where the opening is narrower
+ *     than the stud spacing; that case is left at the doubled stud here.)
  *
- * The step points are the common prescriptive ones (4 ft and 8 ft of clear
- * span). A real header schedule also reads the load above, which the app does
- * not know yet, so this is the floor and never the last word.
+ * This used to follow a US rule of thumb (one jack to 4 ft, two to 8 ft, three
+ * past it) with US king counts. Mitchell, 15 Dec 2026: "look it up - let's be
+ * correct." BC is what he frames to. An engineered header schedule can ask for
+ * more; this is the code's minimum.
  */
-export function jacksPerEnd(spanM: number): number {
-  if (spanM <= 1.2192) return 1        // up to 4'
-  if (spanM <= 2.4384) return 2        // up to 8'
-  return 3
+export function jacksPerEnd(spanM: number, loadbearing = true): number {
+  if (!loadbearing) return 0
+  return spanM > LINTEL_TRIPLE_M ? 2 : 1
 }
 
 /**
- * KING STUDS EACH SIDE — IRC Table R602.7.5, full-height studs at each end of
- * a header, the ≤115 mph Exposure B column (the least the table allows):
- * one up to 8', two from 8' to 18'. Between listed spans the table says use
- * the next larger one, so 8'-1" is two.
- *
- * It was "two past 12'", which framed a 10' or 12' opening with one king a
- * side — one short of the table. Higher wind (<140 mph B, <130 mph C) asks
- * for more: 2 at 6-8', 3 at 10-14', 4 at 16-18'. The app does not know the
- * site's wind speed yet, so this is the floor, not the last word.
+ * KING STUDS EACH SIDE — BC Building Code 9.23.10.6: one full-length outer
+ * stud each side, at every span. The extra stud a long lintel needs is a jack.
  */
 export function kingsPerEnd(spanM: number): number {
-  return spanM > 2.4384 ? 2 : 1        // past 8'
+  void spanM
+  return 1
 }
 
-/** IRC R502.10 — a floor opening's header may be a single member while it spans
- *  4 ft or less; past that the header AND the trimmer joists must be doubled. */
-export const OPENING_DOUBLE_SPAN_M = 1.2192   // 4'-0"
+/** BCBC 9.23.9.5 — a floor opening's header is doubled past 1.2 m. */
+export const OPENING_DOUBLE_SPAN_M = 1.2
 /** IRC R502.10 — past 6 ft the header must hang on approved framing anchors
  *  rather than bear on a ledger/notch. */
 export const OPENING_HANGER_SPAN_M = 1.8288   // 6'-0"
 
 /**
- * How many plies a floor opening's header and trimmers need, from the header's
- * span (the opening dimension the header crosses).
- *
- * Straight out of IRC R502.10, so a stairwell is framed the way an inspector
- * expects rather than to whatever looked about right. A typical 36" stair well is
- * under 4 ft across and gets single members; anything wider doubles up.
+ * How many plies a floor opening's HEADER needs, from its length (the opening
+ * dimension the header crosses). BCBC 9.23.9.5(1): "Header joists around floor
+ * openings shall be doubled when they exceed 1.2 m in length." Past 3.2 m they
+ * are sized by calculation. (The trimmers have their own, lower step:
+ * trimmerPlies.) This used to read the US rule, which doubled both at 4 ft.
  */
 export function openingPlies(headerSpanM: number): number {
   return headerSpanM > OPENING_DOUBLE_SPAN_M ? 2 : 1
+}
+
+/** BCBC 9.23.9.6: trimmers are doubled once the header between them passes 800 mm. */
+export const TRIMMER_DOUBLE_SPAN_M = 0.8
+
+/**
+ * How many plies each trimmer beside a floor opening needs, from the length
+ * of the header it carries. BCBC 9.23.9.6(1): "Trimmer joists around floor
+ * openings shall be doubled when the length of the header joist exceeds
+ * 800 mm." Past 2 m they are sized by calculation; two is the least.
+ */
+export function trimmerPlies(headerSpanM: number): number {
+  return headerSpanM > TRIMMER_DOUBLE_SPAN_M ? 2 : 1
 }
 
 // ─── Hiding services: box-outs and bulkheads ─────────────────────────────────
@@ -1161,7 +1452,13 @@ function polyPlate(poly: FloorPoly, thick: number): THREE.BufferGeometry {
 
 /** An opening in a floor's own axes: span range s0..s1, run range p0..p1, and
  *  how far its header/trimmer framing reaches outside it (`out`). */
-export interface FloorOpeningSpan { s0: number; s1: number; p0: number; p1: number; out: number }
+export interface FloorOpeningSpan {
+  s0: number; s1: number; p0: number; p1: number
+  /** How far the trimmers reach out past the opening, across the joists. */
+  out: number
+  /** How far the headers reach out past it, along the joists; left out, `out`. */
+  outS?: number
+}
 
 /**
  * The beams of a support plan with every stretch that crosses an opening taken
@@ -1175,7 +1472,7 @@ export function cutBeamsAtOpenings(plan: FloorSupportPlan, openings: FloorOpenin
   const beams: FloorBeam[] = []
   for (const bm of plan.beams) {
     const cuts = openings
-      .filter((o) => bm.s + bm.widthM / 2 > o.s0 - o.out && bm.s - bm.widthM / 2 < o.s1 + o.out)
+      .filter((o) => bm.s + bm.widthM / 2 > o.s0 - (o.outS ?? o.out) && bm.s - bm.widthM / 2 < o.s1 + (o.outS ?? o.out))
       .map((o) => [o.p0 - o.out, o.p1 + o.out] as [number, number])
       .filter(([a, b]) => b > bm.p0 && a < bm.p1)
       .sort((a, b) => a[0] - b[0])
@@ -1269,13 +1566,15 @@ export function buildFloorJoists(opts: {
   const mapped = holes.map((h) => spanAlongX
     ? { s0: h.x - h.w / 2, s1: h.x + h.w / 2, p0: h.z - h.d / 2, p1: h.z + h.d / 2 }
     : { s0: h.z - h.d / 2, s1: h.z + h.d / 2, p0: h.x - h.w / 2, p1: h.x + h.w / 2 })
-  // Per opening: how many plies its header/trimmers need (IRC R502.10, see
-  // openingPlies) and how far that framing reaches beyond the clear opening.
-  // Carried on the opening itself rather than in a parallel array, so a later
-  // filter can never slide the two out of step.
+  // Per opening: how many plies its headers and its trimmers need (BCBC
+  // 9.23.9.5 and 9.23.9.6, see openingPlies / trimmerPlies) and how far that
+  // framing reaches beyond the clear opening. Carried on the opening itself
+  // rather than in a parallel array, so a later filter can never slide the
+  // two out of step.
   const openings = mapped.map((m) => {
-    const plies = openingPlies(m.p1 - m.p0)
-    return { ...m, plies, out: plies * width }
+    const hPlies = openingPlies(m.p1 - m.p0)
+    const tPlies = trimmerPlies(m.p1 - m.p0)
+    return { ...m, hPlies, tPlies, out: tPlies * width, outS: hPlies * width }
   })
   // A joist segment from a→b along the span axis at run-position p. On an
   // angled floor it is cut to the shape, and its ends are where hangers go.
@@ -1303,6 +1602,7 @@ export function buildFloorJoists(opts: {
     ? cutBeamsAtOpenings(supports, openings)
     : undefined
   const beamEnds: Array<{ p: number; e: number; s: number }> = []
+  const tailEnds: Array<{ p: number; e: number; s: number }> = []
   const plainJoistSeg = addJoistSeg
   const splitJoistSeg = (p: number, a: number, b: number, info?: string) => {
     if (!plan) { plainJoistSeg(p, a, b, info); return }
@@ -1324,14 +1624,22 @@ export function buildFloorJoists(opts: {
     const cuts = openings
       .filter((o) => p > o.p0 - o.out && p < o.p1 + o.out)
       .map((o) => [
-        Math.max(-spanHalf, o.s0 - o.out),
-        Math.min(spanHalf, o.s1 + o.out),
+        Math.max(-spanHalf, o.s0 - o.outS),
+        Math.min(spanHalf, o.s1 + o.outS),
       ] as [number, number])
       .filter(([a, b]) => b > a)
       .sort((a, b) => a[0] - b[0])
     if (cuts.length === 0) { addJoistSeg(p, -spanHalf, spanHalf); continue }
     let cursor = -spanHalf
-    for (const [a, b] of cuts) { addJoistSeg(p, cursor, a); cursor = Math.max(cursor, b) }
+    for (const [a, b] of cuts) {
+      addJoistSeg(p, cursor, a)
+      // A TAIL JOIST is framed into the side of the header, so it hangs on a
+      // hanger (BCBC 9.23.9.2: joists framed into the side of a support are
+      // carried by hangers or a ledger).
+      if (a > -spanHalf + 0.05) tailEnds.push({ p, e: a, s: 1 })
+      if (b < spanHalf - 0.05) tailEnds.push({ p, e: b, s: -1 })
+      cursor = Math.max(cursor, b)
+    }
     addJoistSeg(p, cursor, spanHalf)
   }
   // Rim/band joists capping the joist ends (perpendicular to the joists). An
@@ -1380,14 +1688,14 @@ export function buildFloorJoists(opts: {
   for (const o of openings) {
     const clearRun = o.p1 - o.p0
     if (clearRun < 0.05 || o.s1 - o.s0 < 0.05) continue
-    const plyLabel = o.plies > 1 ? `${o.plies}-ply` : 'single'
-    const headerInfo = `Opening header · ${plyLabel} ${element}`
-    const trimmerInfo = `Trimmer joist · ${plyLabel} ${element}`
+    const plyName = (n: number) => (n > 1 ? `${n}-ply` : 'single')
+    const headerInfo = `Opening header · ${plyName(o.hPlies)} ${element}`
+    const trimmerInfo = `Trimmer joist · ${plyName(o.tPlies)} ${element}`
     // Trimmers first: they are the supports, and they set how long the headers
     // must be (a header bears ON the trimmers, so it runs to their outer faces).
     for (const dir of [-1, 1] as const) {
       const edge = dir < 0 ? o.p0 : o.p1
-      for (let i = 0; i < o.plies; i++) {
+      for (let i = 0; i < o.tPlies; i++) {
         const p = edge + dir * (width / 2 + i * width)
         if (Math.abs(p) > halfRun) continue          // past the floor edge
         addJoistSeg(p, -spanHalf, spanHalf, trimmerInfo)
@@ -1398,7 +1706,7 @@ export function buildFloorJoists(opts: {
     const headerLen = clearRun + 2 * o.out
     for (const dir of [-1, 1] as const) {
       const edge = dir < 0 ? o.s0 : o.s1
-      for (let i = 0; i < o.plies; i++) {
+      for (let i = 0; i < o.hPlies; i++) {
         const s = edge + dir * (width / 2 + i * width)
         if (Math.abs(s) > spanHalf) continue
         if (spanAlongX) addJoist(width, headerLen, s, (o.p0 + o.p1) / 2, headerInfo)
@@ -1450,14 +1758,19 @@ export function buildFloorJoists(opts: {
     }
   }
 
-  // Galvanised joist hangers — a shiny metal saddle at each joist-to-rim
-  // connection (bottom seat + two side flanges hugging the joist end).
+  // Galvanised joist hangers — a shiny metal saddle (bottom seat + two side
+  // flanges hugging the joist end) WHERE A JOIST IS FRAMED INTO THE SIDE OF
+  // SOMETHING: a tail joist into an opening's header, a joist into a flush
+  // beam. NOT at the rim. In platform framing the joists bear on the top
+  // plate of the wall below and the rim is end-nailed to them (BCBC 9.23.9.1,
+  // 38 mm of end bearing; 9.23.9.3, end-nailing to the header joist restrains
+  // them). A hanger at every rim end drew a balloon-framed or ledgered floor
+  // that nobody builds over a stud wall.
   const hangerMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#cdd2d9'), roughness: 0.25, metalness: 0.9,
     transparent: opacity < 1, opacity,
   })
   const HSEAT = 0.008, HFLANGE = 0.005, HDEPTH = 0.05
-  const half = spanLen / 2
   const addHanger = (w: number, h: number, d: number, x: number, y: number, z: number) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), hangerMat)
     m.userData.id = `${idPrefix}-hanger-${memberNo++}`
@@ -1468,12 +1781,7 @@ export function buildFloorJoists(opts: {
     m.userData.info = 'Joist hanger (galv.)'
     g.add(m)
   }
-  // No hanger where a joist breaks over a wall or a beam's own pass: those
-  // ends bear, or get the beam's hangers below.
-  const atSupport = (h: { p: number; e: number }) => !!plan && supportsAt(plan, h.p).some((sp) => Math.abs(sp.s - h.e) < sp.w / 2 + 0.01)
-  const hangerAt = [...(outline
-    ? segEnds.filter((h) => !atSupport(h))
-    : positions.flatMap((p) => [-1, 1].map((s) => ({ p, e: s * half, s })))), ...beamEnds]
+  const hangerAt = [...tailEnds, ...beamEnds]
   for (const { p, e: end, s } of hangerAt) {
     {
       if (spanAlongX) {
@@ -2139,8 +2447,10 @@ export function buildGableRoof(opts: {
   for (const gp of [-halfRun + RW / 2, halfRun - RW / 2]) { // gable-end studs
     for (let s = -half + studOC; s < half; s += studOC) {
       const hAt = Math.max(0.05, rise * (1 - Math.abs(s) / half))
-      if (spanAlongX) addBox(TW2, hAt, TW2, s, hAt / 2, gp, 0, 0, 0, 'Gable stud')
-      else addBox(TW2, hAt, TW2, gp, hAt / 2, s, 0, 0, 0, 'Gable stud')
+      // A 2x4 on edge, its 3-1/2" across the wall like any stud. It was drawn
+      // 1-1/2" square, a stick no yard sells.
+      if (spanAlongX) addBox(TW2, hAt, GABLE_STUD_D, s, hAt / 2, gp, 0, 0, 0, 'Gable stud')
+      else addBox(GABLE_STUD_D, hAt, TW2, gp, hAt / 2, s, 0, 0, 0, 'Gable stud')
     }
   }
 
@@ -2304,6 +2614,11 @@ export function buildGableRoof(opts: {
 // Shared stock + helpers so every roof type frames consistently with the gable.
 const ROOF_RT = 0.184   // rafter depth (≈ 2×8)
 const ROOF_RW = 0.038   // rafter width
+/** BCBC 9.23.14.6: hip and valley rafters at least 50 mm deeper than the
+ *  commons. Over 2x8 commons that is a 2x10 (235 mm). */
+const HIP_RT = 0.235
+/** A gable stud's depth across the wall: a 2x4 on edge. */
+const GABLE_STUD_D = 0.089
 
 function roofMat(opacity: number) {
   return new THREE.MeshStandardMaterial({
@@ -2515,12 +2830,45 @@ export function buildHipRoof(opts: {
     const r = new THREE.Vector3(rx, rise, 0)
     const dir = new THREE.Vector3().subVectors(r, c)
     const len = dir.length()
-    const m = new THREE.Mesh(new THREE.BoxGeometry(len, ROOF_RT, ROOF_RW), mat)
+    const m = new THREE.Mesh(new THREE.BoxGeometry(len, HIP_RT, ROOF_RW), mat)
     m.position.copy(c).addScaledVector(dir, 0.5)
     m.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir.clone().normalize())
     m.castShadow = true; m.receiveShadow = true
     m.userData.layer = 'roof'; m.userData.info = 'Hip rafter'
     g.add(m)
+  }
+
+  // HIP JACKS — the short rafters from the plate up to the hip, on layout.
+  // Without them the hip ends were four bare hip rafters over an empty
+  // triangle, nothing to sheath and nothing tying the hips in. On the long
+  // sides they carry on the commons' layout past each end of the ridge; on
+  // each end wall they lay out from a king common in the middle. The hip runs
+  // at 45° in plan, so a jack a distance d in from the corner has d of run.
+  const oc = Math.max(0.3, ocM)
+  const jackInfo = `Hip jack · ${Math.round(pitch * 12)}:12`
+  for (const sx of [-1, 1]) {
+    // Long sides: x past the ridge end, out toward the corner.
+    for (let x = halfRidge + oc; x < L / 2 - 0.05; x += oc) {
+      const zh = x - halfRidge                     // the hip's distance off the centre line here
+      const run = half - zh
+      if (run < 0.05) continue
+      const rj = run * pitch
+      const len = Math.hypot(run, rj)
+      for (const sz of [-1, 1]) {
+        addRoofBox(g, mat, ROOF_RW, ROOF_RT, len, sx * x, rj / 2, sz * (half + zh) / 2, sz * angle, 0, 0, jackInfo)
+      }
+    }
+    // End walls: a king common up the middle to the ridge end, jacks either side of it.
+    for (let z = 0; z < half - 0.05; z += oc) {
+      const xh = halfRidge + z                     // the hip's distance off the middle here
+      const run = L / 2 - xh
+      if (run < 0.05) continue
+      const rj = run * pitch
+      const len = Math.hypot(run, rj)
+      for (const sz of z === 0 ? [1] : [-1, 1]) {
+        addRoofBox(g, mat, len, ROOF_RT, ROOF_RW, sx * (L / 2 + xh) / 2, rj / 2, sz * z, 0, 0, -sx * angle, z === 0 ? `King common · ${Math.round(pitch * 12)}:12` : jackInfo)
+      }
+    }
   }
   if (!ridgeAlongX) g.rotation.y = Math.PI / 2
   return g
@@ -2714,7 +3062,8 @@ export function buildRidgeRoof(opts: {
     const dir = new THREE.Vector3().subVectors(ridgeEnd, corner)
     const len = dir.length()
     if (len < 1e-3) return
-    const m = new THREE.Mesh(new THREE.BoxGeometry(len, ROOF_RT, ROOF_RW), mat)
+    // 50 mm deeper than the commons (BCBC 9.23.14.6).
+    const m = new THREE.Mesh(new THREE.BoxGeometry(len, HIP_RT, ROOF_RW), mat)
     m.position.copy(corner).addScaledVector(dir, 0.5)
     m.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir.clone().normalize())
     m.castShadow = true; m.receiveShadow = true
@@ -2739,7 +3088,7 @@ export function buildRidgeRoof(opts: {
           ? rise * (s + half) / Math.max(0.1, c + half)
           : rise * (half - s) / Math.max(0.1, half - c)
         const hAt = Math.max(0.05, h)
-        addRoofBox(g, mat, ROOF_RW, hAt, ROOF_RW, end.wallX, hAt / 2, s, 0, 0, 0, 'Gable stud')
+        addRoofBox(g, mat, GABLE_STUD_D, hAt, ROOF_RW, end.wallX, hAt / 2, s, 0, 0, 0, 'Gable stud')
       }
     }
   }

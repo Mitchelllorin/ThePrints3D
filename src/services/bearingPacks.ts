@@ -70,9 +70,15 @@ export function sectionBearingPoints(rects: readonly Rect[]): Array<{ x: number;
   return out
 }
 
-/** Studs under one end of a beam of this span: the header table's NJ, never fewer than two. */
+/**
+ * Studs under one end of a beam of this span. BCBC 9.23.8.1: a beam's bearing
+ * at its end supports is "not less than 89 mm long", and two 38 mm studs give
+ * 76 mm, so three is the least a beam end can sit on. Never fewer than the
+ * jacks a lintel of that span would get (9.23.10.6) plus its king.
+ */
+export const BEAM_BEARING_MM = 89
 export function studsUnderBearing(spanMm: number): number {
-  return Math.max(2, jacksPerEnd(spanMm / 1000))
+  return Math.max(Math.ceil(BEAM_BEARING_MM / 38), jacksPerEnd(spanMm / 1000) + 1)
 }
 
 /**

@@ -17,6 +17,7 @@
 // estimates in the panel and in the CSV; the counted-from-the-model members are
 // kept separate for exactly this reason.
 
+import { GASKET_ROLL_FT } from './sillSeal'
 import { parapetLabel, parapetLengthM, parapetQuantities } from './parapet'
 import type { ParsedWall, TracedLine } from '../types'
 import { feetInches, schedule } from './typical'
@@ -355,8 +356,14 @@ const SLAB_IN = 4
 const BASE_IN = 4
 /** Rebar/mesh laps and a little pour waste; form boards cut to the edge. */
 const SLAB_WASTE = 1.05
-/** IRC R403.1.6 — anchor bolts at 6'-0" o.c., one within 12" of each end. */
-const ANCHOR_OC_FT = 6
+/**
+ * BCBC 9.23.6.1(2)(b): 12.7 mm (1/2") anchor bolts at no more than 2.4 m o.c.,
+ * embedded 100 mm (9.23.6.1(5)). Where Sa(0.2) is over 0.70, as in most of the
+ * Lower Mainland, Table 9.23.6.1 closes that up for two- and three-storey
+ * buildings (1.1 to 2.3 m by floors and band); this is the code's widest.
+ * It was the US 6 ft.
+ */
+const ANCHOR_OC_FT = 2.4 / 0.3048
 /** A 5'×10' sheet of welded wire mesh. */
 const MESH_SHEET_SQFT = 50
 
@@ -424,6 +431,8 @@ function foundationSection(floors: TracedLine[], walls: ParsedWall[], mmPerPx: n
       { key: '__vb', label: 'Vapour barrier, 6 mil', quantity: round0(sqft * 1.1), unit: 'sq ft' },
       { key: '__mesh', label: 'Welded wire mesh (5×10 sheets)', quantity: Math.ceil((sqft * 1.1) / MESH_SHEET_SQFT), unit: 'sheets' },
       { key: '__anchors', label: 'Anchor bolts, ½"×10"', quantity: Math.ceil(perimFt / ANCHOR_OC_FT) + 2, unit: 'ea' },
+      // The white foam roll under the sill plates (services/sillSeal): 82 ft rolls.
+      { key: '__sillgasket', label: `Sill gasket, ${GASKET_ROLL_FT}' rolls`, quantity: Math.ceil((perimFt * 1.05) / GASKET_ROLL_FT), unit: 'rolls' },
       { key: '__forms', label: 'Edge forms, 2×10', quantity: round0(perimFt), unit: 'ft' },
     )
   }
@@ -664,15 +673,13 @@ function fastenersSection(
   roofSqFt: number,
   sidingSqFt: number,
 ): TakeoffSection | null {
-  const joistFloors = floors.filter((f) => HANGER_FLOOR_TYPES.has(f.elementType))
-  let hangers = 0
-  for (const f of joistFloors) {
-    const spanFt = (Math.min(Math.abs(f.x2 - f.x1), Math.abs(f.y2 - f.y1)) * mmPerPx) / MM_PER_FT
-    const ocM = (parseFloat(f.size) || STUD_OC_IN) * MM_PER_IN / 1000
-    const spanM = (Math.min(Math.abs(f.x2 - f.x1), Math.abs(f.y2 - f.y1)) * mmPerPx) / MM_PER_M
-    const joists = ocM > 0 ? Math.floor(spanM / ocM) + 1 : Math.ceil(spanFt / (STUD_OC_IN / 12)) + 1
-    hangers += joists * 2 // both ends of every joist
-  }
+  // No hanger at a joist's rim end: in platform framing the joist bears on the
+  // wall's top plate and the rim is end-nailed to it (BCBC 9.23.9.1, 9.23.9.3).
+  // Hangers go only where a joist is framed into the side of a header or a
+  // flush beam, which the 3D floor draws; this list used to buy two for every
+  // joist in the building.
+  void floors; void mmPerPx
+  const hangers = 0
   const items: TakeoffItem[] = []
   if (studs > 0) items.push({ key: '__16d', label: '16d framing nails', quantity: round1(studs * FRAMING_NAIL_LB_PER_STUD), unit: 'lb' })
   if (sheetCount > 0) items.push({ key: '__8d', label: '8d sheathing nails', quantity: round1(sheetCount * SHEATHING_NAIL_LB_PER_SHEET), unit: 'lb' })
