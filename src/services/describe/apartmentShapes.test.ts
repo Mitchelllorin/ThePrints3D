@@ -100,11 +100,12 @@ describe('apartment shapes from a description', () => {
 
   it('an L is wider than it is deep only by its wings, about the size a framer expects', () => {
     const p = plan('L', { suitesPerFloor: 8 })
-    // Three suites on the west wing, two on the south, two round the outside
-    // corner and one across the front: a wing is its front row of 24' suites,
-    // or its back row and the 12' stair bay, whichever is longer; then a 62' core.
+    // Three suites a wing (two would leave a wing too short over a parkade
+    // for stalls) and two round the outside corner: a wing is its front row
+    // of 24' suites, or its back row and the 12' stair bay, whichever is
+    // longer; then a 62' core.
     expect(Math.round(p.widthMm / FT)).toBe(48 + 62)
-    expect(Math.round(p.depthMm / FT)).toBe(62 + 36)
+    expect(Math.round(p.depthMm / FT)).toBe(62 + 48)
   })
 })
 
@@ -131,7 +132,7 @@ describe('room between the wings', () => {
           }
         }
         // Every suite keeps its balcony: none was laid where it had to be dropped.
-        const copy = structuredClone(p.balconies)
+        const copy = structuredClone(p.balconies!)
         expect(dropCrowdedBalconies(copy, structuredClone(p.openings), p.rects!, SHELL / 2)).toBe(0)
         expect(p.balconies).toHaveLength(per)
         // The elevator is inside the building, not up against an outside wall.
@@ -186,7 +187,7 @@ describe('space where the wings meet', () => {
       expect(p.totalSuites).toBe(12 * 4 - 1)
       expect(p.summary.join(' ')).toContain('11 on the lobby floor')
       // Every suite over the lobby still has a balcony: one a suite on the floor above it.
-      expect(p.balconies.filter((b) => b.level === lobbyLv + 1)).toHaveLength(1)
+      expect(p.balconies!.filter((b) => b.level === lobbyLv + 1)).toHaveLength(1)
       expect(p.balconies).toHaveLength(12)
     })
   }
