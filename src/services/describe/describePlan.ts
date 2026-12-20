@@ -396,10 +396,18 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
     items.push({ key: 'parkade', step: 'building', text: spec.parkadeLevels === undefined ? 'Parkade levels' : n ? `${n} parkade level${n > 1 ? 's' : ''} below grade` : 'No parkade below grade', filled: spec.parkadeLevels !== undefined || spec.podium === undefined })
   }
   // How many ways in, once there is a parkade to get into: a podium at grade,
-  // or levels below a steel ground floor.
-  if (hasParkade(spec)) {
+  // or levels below a steel ground floor. Not on an outline drawn by hand:
+  // its gates go on from Place once it is drawn, so a pick here did nothing.
+  if (hasParkade(spec) && !spec.aptDrawn) {
     const e = spec.parkadeEntrances
     items.push({ key: 'parkade-entrances', step: 'building', text: e === undefined ? 'Ways into the parkade' : `${e} way${e > 1 ? 's' : ''} into the parkade`, filled: e !== undefined })
+  }
+  // How the ramps between parkade levels run (Mitchell, 18 Dec 2026: "the
+  // parkade has multiple ramps usually right?"), once there is a ramp inside
+  // the building. A straight building only: wings round a core keep one ramp
+  // a level past the core. Never asked: tap it to change.
+  if (!spec.aptDrawn && !aptShapeOf(spec.shape) && rampsBetweenLevels(spec)) {
+    items.push({ key: 'parkade-ramps', step: 'building', text: RAMP_TEXT[spec.parkadeRamps ?? 'stacked'], filled: true })
   }
   // Drawn by hand, the suites are laid out space by space on the drawing, so
   // how many a floor is not asked.
@@ -502,6 +510,23 @@ export function groundFloorOf(spec: DescribeSpec): AptGround {
   return spec.podium === false ? 'wood' : spec.groundFloor ?? 'steel'
 }
 
+/**
+ * Is there a ramp down inside the building: from the parking at grade to P1
+ * over a concrete podium, or from P1 to P2 under a steel ground floor (P1's
+ * own ramp in from grade is outside).
+ */
+function rampsBetweenLevels(spec: DescribeSpec): boolean {
+  if (spec.podium === false) return false
+  const n = spec.parkadeLevels ?? 0
+  return groundFloorOf(spec) === 'concrete' ? n >= 1 : n >= 2
+}
+
+const RAMP_TEXT: Record<NonNullable<DescribeSpec['parkadeRamps']>, string> = {
+  stacked: 'Parkade ramps stacked',
+  switchback: 'Parkade ramps switch back',
+  split: 'Separate in and out ramps',
+}
+
 /** Is there a parkade to drive into: a concrete podium, or levels below grade. */
 function hasParkade(spec: DescribeSpec): boolean {
   if (spec.podium === false) return false
@@ -550,6 +575,7 @@ export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
     ground: groundFloorOf(spec),
     parkadeLevels: spec.podium === false ? 0 : spec.parkadeLevels ?? 0,
     parkadeEntrances: spec.parkadeEntrances ?? 1,
+    ...(spec.parkadeRamps && spec.parkadeRamps !== 'stacked' && !aptShapeOf(spec.shape) ? { parkadeRamps: spec.parkadeRamps } : {}),
     suitesPerFloor: suitesPerFloorOf(spec) ?? 8,
     suiteRooms: spec.layout !== 'shell' && spec.layout !== 'hand',
     ...(spec.layout === 'hand' ? { suitesByHand: true } : {}),
@@ -674,6 +700,20 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       options: [{ value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }],
       suggested: '1',
       current: spec.parkadeEntrances === undefined ? undefined : String(spec.parkadeEntrances),
+    }
+  }
+  if (key === 'parkade-ramps') {
+    return {
+      id: 'parkade-ramps', step: 'building', kind: 'choice',
+      prompt: 'How do the ramps between parkade levels run?',
+      because: 'Every level down has its own ramp. One two-way ramp a level, 20\' wide, is usual: stacked puts each one under the one above, a switchback turns each the other way so you come off one and onto the next. Separate in and out is a 12\' one-way ramp down and one up, side by side on a curb, for a bigger parkade. Each ramp is an object after: move it, turn it or resize it.',
+      options: [
+        { value: 'stacked', label: 'Stacked' },
+        { value: 'switchback', label: 'Switchback' },
+        { value: 'split', label: 'Separate in and out' },
+      ],
+      suggested: 'stacked',
+      current: spec.parkadeRamps ?? 'stacked',
     }
   }
   if (key === 'suites') {
@@ -1257,6 +1297,11 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
     case 'parkade-entrances': {
       const n = +v
       if (n >= 1 && n <= 3) next.parkadeEntrances = n
+      return next
+    }
+    case 'parkade-ramps': {
+      if (v === 'switchback' || v === 'split') next.parkadeRamps = v
+      else delete next.parkadeRamps
       return next
     }
     case 'elevator-at': {

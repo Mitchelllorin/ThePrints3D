@@ -170,6 +170,8 @@ export interface DescribeSpec {
   parkadeEntrances?: number
   /** Multi-family: floors from grade up with a window in the exit stairs. 0 is none; left out, every floor. */
   stairWindowFloors?: number
+  /** Multi-family, a straight building: how the ramps between parkade levels run (apartmentPlan AptRampLayout); left out, stacked. */
+  parkadeRamps?: 'stacked' | 'switchback' | 'split'
   /** Multi-family, a straight building: the elevator in the centre, on the corridor; left out, at the front behind a lobby. */
   elevatorAt?: 'front' | 'centre'
   /** Multi-family, an L, U or T: what goes across the front where the wings meet, above the lobby. Left out, suites. */
@@ -487,6 +489,12 @@ export function parseDescription(raw: string): DescribeSpec {
     r.take(new RegExp(String.raw`\b(?:${LIFT}\s+(?:is\s+|goes\s+|sits\s+)?(?:in|at)\s+(?:the\s+)?${MID}(?:\s+of\s+the\s+building)?|(?:a\s+)?${MID}\s+${LIFT})\b`), () => { spec.elevatorAt = 'centre' })
     // Where the wings meet: "a common room on every floor", "amenity room on each floor".
     r.take(/\b(?:an?\s+)?(?:common|amenity|lounge)\s+rooms?\s+(?:on\s+)?(?:every|each|all\s+the)\s+(?:floors?|stor(?:e)?(?:y|ies|ys)|levels?)\b/, () => { spec.aptJoint = 'common' })
+    // The parkade ramps: "switchback ramps", "scissor ramps", "separate in and
+    // out ramps", "one-way ramps", "stacked ramps".
+    const RAMPS = String.raw`(?:parkade\s+|parking\s+)?ramps?`
+    r.take(new RegExp(String.raw`\b(?:switch\s*-?\s*back|scissor)\s+${RAMPS}\b`), () => { spec.parkadeRamps = 'switchback' })
+    r.take(new RegExp(String.raw`\b(?:separate\s+(?:in\s+and\s+out|entry\s+and\s+exit|up\s+and\s+down|entrance\s+and\s+exit)|(?:one|1)\s*-?\s*way)\s+${RAMPS}\b`), () => { spec.parkadeRamps = 'split' })
+    r.take(new RegExp(String.raw`\bstacked\s+${RAMPS}\b`), () => { spec.parkadeRamps = 'stacked' })
     // The main entrance: "with a vestibule", "no vestibule", "no lobby",
     // "entrance on the end".
     r.take(/\bno\s+(?:entry\s+)?vestibule\b/, () => { spec.aptEntry = 'lobby' })
