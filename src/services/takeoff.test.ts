@@ -199,13 +199,13 @@ describe('computeTakeoff — envelope', () => {
 })
 
 describe('computeTakeoff — fasteners & consumables', () => {
-  it('counts nails off the studs and hangers off the joist field', () => {
+  it('counts nails off the studs, and no hangers at the rim of a platform floor', () => {
     const s = computeTakeoff({ ...baseInput, walls: [wall()], floors: [floorLine({})] })
     // 32.8 ft at 16" o.c. = 25 studs → 3.8 lb of 16d.
     expect(item(s, 'Fasteners & consumables', '__16d')!.quantity).toBe(3.8)
-    // A 6 m span at 16" o.c. is 15 joists, hanging at both ends.
-    expect(item(s, 'Fasteners & consumables', '__hangers')!.quantity).toBe(30)
-    expect(item(s, 'Fasteners & consumables', '__hangernails')!.quantity).toBe(3)
+    // The joists bear on the wall below and are end-nailed through the rim
+    // (BCBC 9.23.9.1, 9.23.9.3): nothing hangs there.
+    expect(item(s, 'Fasteners & consumables', '__hangers')).toBeUndefined()
   })
 
   it('says nothing on an empty model', () => {

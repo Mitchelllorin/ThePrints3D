@@ -945,23 +945,34 @@ export function kingsPerEnd(spanM: number): number {
   return 1
 }
 
-/** IRC R502.10 — a floor opening's header may be a single member while it spans
- *  4 ft or less; past that the header AND the trimmer joists must be doubled. */
-export const OPENING_DOUBLE_SPAN_M = 1.2192   // 4'-0"
+/** BCBC 9.23.9.5 — a floor opening's header is doubled past 1.2 m. */
+export const OPENING_DOUBLE_SPAN_M = 1.2
 /** IRC R502.10 — past 6 ft the header must hang on approved framing anchors
  *  rather than bear on a ledger/notch. */
 export const OPENING_HANGER_SPAN_M = 1.8288   // 6'-0"
 
 /**
- * How many plies a floor opening's header and trimmers need, from the header's
- * span (the opening dimension the header crosses).
- *
- * Straight out of IRC R502.10, so a stairwell is framed the way an inspector
- * expects rather than to whatever looked about right. A typical 36" stair well is
- * under 4 ft across and gets single members; anything wider doubles up.
+ * How many plies a floor opening's HEADER needs, from its length (the opening
+ * dimension the header crosses). BCBC 9.23.9.5(1): "Header joists around floor
+ * openings shall be doubled when they exceed 1.2 m in length." Past 3.2 m they
+ * are sized by calculation. (The trimmers have their own, lower step:
+ * trimmerPlies.) This used to read the US rule, which doubled both at 4 ft.
  */
 export function openingPlies(headerSpanM: number): number {
   return headerSpanM > OPENING_DOUBLE_SPAN_M ? 2 : 1
+}
+
+/** BCBC 9.23.9.6: trimmers are doubled once the header between them passes 800 mm. */
+export const TRIMMER_DOUBLE_SPAN_M = 0.8
+
+/**
+ * How many plies each trimmer beside a floor opening needs, from the length
+ * of the header it carries. BCBC 9.23.9.6(1): "Trimmer joists around floor
+ * openings shall be doubled when the length of the header joist exceeds
+ * 800 mm." Past 2 m they are sized by calculation; two is the least.
+ */
+export function trimmerPlies(headerSpanM: number): number {
+  return headerSpanM > TRIMMER_DOUBLE_SPAN_M ? 2 : 1
 }
 
 // ─── Hiding services: box-outs and bulkheads ─────────────────────────────────
@@ -1246,7 +1257,13 @@ function polyPlate(poly: FloorPoly, thick: number): THREE.BufferGeometry {
 
 /** An opening in a floor's own axes: span range s0..s1, run range p0..p1, and
  *  how far its header/trimmer framing reaches outside it (`out`). */
-export interface FloorOpeningSpan { s0: number; s1: number; p0: number; p1: number; out: number }
+export interface FloorOpeningSpan {
+  s0: number; s1: number; p0: number; p1: number
+  /** How far the trimmers reach out past the opening, across the joists. */
+  out: number
+  /** How far the headers reach out past it, along the joists; left out, `out`. */
+  outS?: number
+}
 
 /**
  * The beams of a support plan with every stretch that crosses an opening taken
@@ -1260,7 +1277,7 @@ export function cutBeamsAtOpenings(plan: FloorSupportPlan, openings: FloorOpenin
   const beams: FloorBeam[] = []
   for (const bm of plan.beams) {
     const cuts = openings
-      .filter((o) => bm.s + bm.widthM / 2 > o.s0 - o.out && bm.s - bm.widthM / 2 < o.s1 + o.out)
+      .filter((o) => bm.s + bm.widthM / 2 > o.s0 - (o.outS ?? o.out) && bm.s - bm.widthM / 2 < o.s1 + (o.outS ?? o.out))
       .map((o) => [o.p0 - o.out, o.p1 + o.out] as [number, number])
       .filter(([a, b]) => b > bm.p0 && a < bm.p1)
       .sort((a, b) => a[0] - b[0])
@@ -1354,13 +1371,15 @@ export function buildFloorJoists(opts: {
   const mapped = holes.map((h) => spanAlongX
     ? { s0: h.x - h.w / 2, s1: h.x + h.w / 2, p0: h.z - h.d / 2, p1: h.z + h.d / 2 }
     : { s0: h.z - h.d / 2, s1: h.z + h.d / 2, p0: h.x - h.w / 2, p1: h.x + h.w / 2 })
-  // Per opening: how many plies its header/trimmers need (IRC R502.10, see
-  // openingPlies) and how far that framing reaches beyond the clear opening.
-  // Carried on the opening itself rather than in a parallel array, so a later
-  // filter can never slide the two out of step.
+  // Per opening: how many plies its headers and its trimmers need (BCBC
+  // 9.23.9.5 and 9.23.9.6, see openingPlies / trimmerPlies) and how far that
+  // framing reaches beyond the clear opening. Carried on the opening itself
+  // rather than in a parallel array, so a later filter can never slide the
+  // two out of step.
   const openings = mapped.map((m) => {
-    const plies = openingPlies(m.p1 - m.p0)
-    return { ...m, plies, out: plies * width }
+    const hPlies = openingPlies(m.p1 - m.p0)
+    const tPlies = trimmerPlies(m.p1 - m.p0)
+    return { ...m, hPlies, tPlies, out: tPlies * width, outS: hPlies * width }
   })
   // A joist segment from a→b along the span axis at run-position p. On an
   // angled floor it is cut to the shape, and its ends are where hangers go.
@@ -1388,6 +1407,7 @@ export function buildFloorJoists(opts: {
     ? cutBeamsAtOpenings(supports, openings)
     : undefined
   const beamEnds: Array<{ p: number; e: number; s: number }> = []
+  const tailEnds: Array<{ p: number; e: number; s: number }> = []
   const plainJoistSeg = addJoistSeg
   const splitJoistSeg = (p: number, a: number, b: number, info?: string) => {
     if (!plan) { plainJoistSeg(p, a, b, info); return }
@@ -1409,14 +1429,22 @@ export function buildFloorJoists(opts: {
     const cuts = openings
       .filter((o) => p > o.p0 - o.out && p < o.p1 + o.out)
       .map((o) => [
-        Math.max(-spanHalf, o.s0 - o.out),
-        Math.min(spanHalf, o.s1 + o.out),
+        Math.max(-spanHalf, o.s0 - o.outS),
+        Math.min(spanHalf, o.s1 + o.outS),
       ] as [number, number])
       .filter(([a, b]) => b > a)
       .sort((a, b) => a[0] - b[0])
     if (cuts.length === 0) { addJoistSeg(p, -spanHalf, spanHalf); continue }
     let cursor = -spanHalf
-    for (const [a, b] of cuts) { addJoistSeg(p, cursor, a); cursor = Math.max(cursor, b) }
+    for (const [a, b] of cuts) {
+      addJoistSeg(p, cursor, a)
+      // A TAIL JOIST is framed into the side of the header, so it hangs on a
+      // hanger (BCBC 9.23.9.2: joists framed into the side of a support are
+      // carried by hangers or a ledger).
+      if (a > -spanHalf + 0.05) tailEnds.push({ p, e: a, s: 1 })
+      if (b < spanHalf - 0.05) tailEnds.push({ p, e: b, s: -1 })
+      cursor = Math.max(cursor, b)
+    }
     addJoistSeg(p, cursor, spanHalf)
   }
   // Rim/band joists capping the joist ends (perpendicular to the joists). An
@@ -1465,14 +1493,14 @@ export function buildFloorJoists(opts: {
   for (const o of openings) {
     const clearRun = o.p1 - o.p0
     if (clearRun < 0.05 || o.s1 - o.s0 < 0.05) continue
-    const plyLabel = o.plies > 1 ? `${o.plies}-ply` : 'single'
-    const headerInfo = `Opening header · ${plyLabel} ${element}`
-    const trimmerInfo = `Trimmer joist · ${plyLabel} ${element}`
+    const plyName = (n: number) => (n > 1 ? `${n}-ply` : 'single')
+    const headerInfo = `Opening header · ${plyName(o.hPlies)} ${element}`
+    const trimmerInfo = `Trimmer joist · ${plyName(o.tPlies)} ${element}`
     // Trimmers first: they are the supports, and they set how long the headers
     // must be (a header bears ON the trimmers, so it runs to their outer faces).
     for (const dir of [-1, 1] as const) {
       const edge = dir < 0 ? o.p0 : o.p1
-      for (let i = 0; i < o.plies; i++) {
+      for (let i = 0; i < o.tPlies; i++) {
         const p = edge + dir * (width / 2 + i * width)
         if (Math.abs(p) > halfRun) continue          // past the floor edge
         addJoistSeg(p, -spanHalf, spanHalf, trimmerInfo)
@@ -1483,7 +1511,7 @@ export function buildFloorJoists(opts: {
     const headerLen = clearRun + 2 * o.out
     for (const dir of [-1, 1] as const) {
       const edge = dir < 0 ? o.s0 : o.s1
-      for (let i = 0; i < o.plies; i++) {
+      for (let i = 0; i < o.hPlies; i++) {
         const s = edge + dir * (width / 2 + i * width)
         if (Math.abs(s) > spanHalf) continue
         if (spanAlongX) addJoist(width, headerLen, s, (o.p0 + o.p1) / 2, headerInfo)
@@ -1535,14 +1563,19 @@ export function buildFloorJoists(opts: {
     }
   }
 
-  // Galvanised joist hangers — a shiny metal saddle at each joist-to-rim
-  // connection (bottom seat + two side flanges hugging the joist end).
+  // Galvanised joist hangers — a shiny metal saddle (bottom seat + two side
+  // flanges hugging the joist end) WHERE A JOIST IS FRAMED INTO THE SIDE OF
+  // SOMETHING: a tail joist into an opening's header, a joist into a flush
+  // beam. NOT at the rim. In platform framing the joists bear on the top
+  // plate of the wall below and the rim is end-nailed to them (BCBC 9.23.9.1,
+  // 38 mm of end bearing; 9.23.9.3, end-nailing to the header joist restrains
+  // them). A hanger at every rim end drew a balloon-framed or ledgered floor
+  // that nobody builds over a stud wall.
   const hangerMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#cdd2d9'), roughness: 0.25, metalness: 0.9,
     transparent: opacity < 1, opacity,
   })
   const HSEAT = 0.008, HFLANGE = 0.005, HDEPTH = 0.05
-  const half = spanLen / 2
   const addHanger = (w: number, h: number, d: number, x: number, y: number, z: number) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), hangerMat)
     m.userData.id = `${idPrefix}-hanger-${memberNo++}`
@@ -1553,12 +1586,7 @@ export function buildFloorJoists(opts: {
     m.userData.info = 'Joist hanger (galv.)'
     g.add(m)
   }
-  // No hanger where a joist breaks over a wall or a beam's own pass: those
-  // ends bear, or get the beam's hangers below.
-  const atSupport = (h: { p: number; e: number }) => !!plan && supportsAt(plan, h.p).some((sp) => Math.abs(sp.s - h.e) < sp.w / 2 + 0.01)
-  const hangerAt = [...(outline
-    ? segEnds.filter((h) => !atSupport(h))
-    : positions.flatMap((p) => [-1, 1].map((s) => ({ p, e: s * half, s })))), ...beamEnds]
+  const hangerAt = [...tailEnds, ...beamEnds]
   for (const { p, e: end, s } of hangerAt) {
     {
       if (spanAlongX) {
