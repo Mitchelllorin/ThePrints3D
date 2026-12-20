@@ -510,7 +510,15 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
         : '6 mil poly under the sill plate, caulked (BCBC 9.23.2.3, 9.23.7)'
       group.add(m)
     }
-    for (const [a, b] of plateRun(bodyL, bodyR, true)) plate(a, b, PLATE_H_M * 1.5, 'bottom plate', 'bottom plate')      // 2nd bottom plate
+    // THE SECOND BOTTOM PLATE IS ON PURPOSE. Mitchell, 20 Dec 2026: on multi-
+    // family "they pour everything" after the walls are framed, a levelling
+    // topping about 1.5" thick over the subfloor, "and you're still left with
+    // 1 plate". That topping is gypsum floor underlayment (Gyp-Crete,
+    // Levelrock), poured 3/4" to 1-1/2" deep, usually after the walls are up
+    // (Maxxon Procedures Guide, pp. 5-8; USG multifamily floors guide, p. 4).
+    // So the lower plate ends up in the pour and the upper one stays clear for
+    // the drywall and the base.
+    for (const [a, b] of plateRun(bodyL, bodyR, true)) plate(a, b, PLATE_H_M * 1.5, 'bottom plate, second: stays above the floor topping', 'bottom plate') // 2nd bottom plate
     for (const [a, b] of plateRun(bodyL, bodyR, false)) plate(a, b, height - PLATE_H_M * 1.5, 'top plate', 'top plate') // lower top plate
     // Upper (cap) plate — see WHERE EACH END ACTUALLY STOPS above. Measured from
     // the extended end, which already sits on the outside face of the building,
