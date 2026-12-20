@@ -10,14 +10,20 @@
  */
 import { record } from '../../lib/fuseRecord'
 import type { BenchSetup } from './stress'
+import { arenaRoster } from './specimen'
 
 export function fileBenchEnd(specimenId: string | null, setup: BenchSetup, multiple: number, held: boolean): void {
   if (!specimenId || !(multiple > 1)) return
   try {
     const storage = typeof window === 'undefined' ? null : window.localStorage
+    // The same subject, maker and part number a break files (history.ts), so
+    // a part's held runs and its breaks add up on the worldwide board.
+    const s = arenaRoster().find((x) => x.id === specimenId)
     record(storage, {
       app: 'theprints3d',
-      subject: specimenId,
+      subject: s?.label ?? specimenId,
+      manufacturer: s?.manufacturer ?? null,
+      partNumber: s?.designation ?? null,
       family: 'run',
       level: 'safe',
       severity: 0,

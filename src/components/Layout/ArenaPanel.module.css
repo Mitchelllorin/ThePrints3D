@@ -324,6 +324,25 @@
   color: #7b8ca1;
 }
 
+/* This phone | Everyone: text tabs, 48px, the section head's lettering. */
+.scope { display: flex; gap: 4px; }
+.scopeBtn {
+  min-height: 48px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #7b8ca1;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.scopeBtn[aria-pressed='true'] { color: #e8eef5; border-bottom-color: #388bfd; }
+.scopeBtn:focus-visible { outline: 2px solid #388bfd; outline-offset: 2px; }
+
 .runs, .pbs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 
 .run {
