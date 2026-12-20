@@ -613,6 +613,26 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
       if (inClear(mid)) continue   // no blocking across a rough opening
       add(new THREE.BoxGeometry(span, STUD_WIDTH_M, depth), mid, midY, 0, memberInfo('blocking'), cut('blocking', span))
     }
+    // FIRE BLOCKS IN A TALL WALL. BCBC 9.10.16.2: a wall's concealed spaces are
+    // blocked at each floor level and at no more than 3 m vertically; in a
+    // platform-framed storey the plates do it. A wall run through more than one
+    // storey (balloon framed: a stairwell, a two-storey foyer) has no plates
+    // part way up, so it gets rows of solid 38 mm lumber (9.10.16.3) every 3 m,
+    // none of the spaces taller than that. In line and full depth, to
+    // close the bay.
+    const FIRE_BLOCK_MAX_M = 3.0
+    for (let k = 1; studBottom + k * FIRE_BLOCK_MAX_M < studTop - 0.05; k++) {
+      let y = studBottom + k * FIRE_BLOCK_MAX_M - STUD_WIDTH_M / 2
+      // Clear of the mid-height row; lower keeps every space under 3 m.
+      if (Math.abs(y - midY) < STUD_WIDTH_M * 1.5) y = midY - STUD_WIDTH_M * 1.5
+      for (let i = 0; i < ordered.length - 1; i++) {
+        const span = ordered[i + 1] - ordered[i] - STUD_WIDTH_M
+        if (span < 0.03) continue
+        const mid = (ordered[i] + ordered[i + 1]) / 2
+        if (inClear(mid)) continue
+        add(new THREE.BoxGeometry(span, STUD_WIDTH_M, depth), mid, y, 0, memberInfo('fire blocking'), cut('blocking', span))
+      }
+    }
   }
 
   // ── Rough-opening framing: king + jack studs, header, cripples, sill ────────

@@ -516,6 +516,21 @@ describe('gable-end rake termination', () => {
   })
 })
 
+describe('fire blocks in a wall taller than a storey (BCBC 9.10.16.2)', () => {
+  const rowsOf = (g: THREE.Object3D) => {
+    const ys = new Set<number>()
+    g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && /fire block/.test(String(m.userData.info))) ys.add(Math.round(m.position.y * 1000)) })
+    return ys.size
+  }
+  it('none in an ordinary storey, where the plates are the fire blocks', () => {
+    expect(rowsOf(buildWallFraming({ length: 3, height: 2.44, thickness: 0.14 }))).toBe(0)
+  })
+  it('a row at least every 3 m up a two-storey stairwell wall', () => {
+    expect(rowsOf(buildWallFraming({ length: 3, height: 5.8, thickness: 0.14 }))).toBe(1)
+    expect(rowsOf(buildWallFraming({ length: 3, height: 8.9, thickness: 0.14 }))).toBe(2)
+  })
+})
+
 describe('buildRidgeRoof — drag-the-ridge shapes', () => {
   const base = { lenX: 9, lenZ: 7, pitch: 0.5, ocM: 0.6096 }
   const infos = (g: THREE.Object3D) => {
