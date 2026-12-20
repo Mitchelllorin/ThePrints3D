@@ -126,7 +126,8 @@ describe('computeTakeoff — foundation', () => {
     const s = computeTakeoff({ ...baseInput, floors: [floorLine({})] })
     // No wall lines drawn, so the wall follows the floor edge: 32 m = 105 ft.
     expect(item(s, 'Foundation', '__stem')!.quantity).toBe(5.4)
-    expect(item(s, 'Foundation', '__stembolts')!.quantity).toBe(20)
+    // 105 ft at 2.4 m o.c. (BCBC 9.23.6.1) is 14 bolts, plus the two end bolts.
+    expect(item(s, 'Foundation', '__stembolts')!.quantity).toBe(16)
     expect(item(s, 'Foundation', '__slab')).toBeUndefined()
   })
 
@@ -135,7 +136,7 @@ describe('computeTakeoff — foundation', () => {
     // 32.8 ft of wall at 8" × 24", with waste.
     expect(item(s, 'Foundation', '__stem')!.quantity).toBe(1.7)
     expect(item(s, 'Foundation', '__stemforms')!.quantity).toBe(66) // both faces
-    expect(item(s, 'Foundation', '__stembolts')!.quantity).toBe(8)
+    expect(item(s, 'Foundation', '__stembolts')!.quantity).toBe(7)
     expect(item(s, 'Foundation', '__sill')!.quantity).toBe(33)
     // 645.8 sq ft of crawl, plus a lap.
     expect(item(s, 'Foundation', '__groundcover')!.quantity).toBe(710)

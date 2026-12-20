@@ -361,6 +361,15 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     // depending on camera angle. Opaque (built) walls keep depth writes.
     depthWrite: opacity >= 1,
   })
+  // ONE material for everything in the wall that is not lumber: the sill
+  // gasket, the anchor bolts, the tie-down rods and holdowns. Galvanised steel
+  // and white foam read alike in light grey-white, and one material keeps a
+  // merged wall (mergeForDisplay) at two draw calls, not five.
+  let hardware: THREE.MeshStandardMaterial | null = null
+  const hardwareMat = () => (hardware ??= new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#e5e7eb'), roughness: 0.4, metalness: 0.5,
+    transparent: opacity < 1, opacity, depthWrite: opacity >= 1,
+  }))
   const depth = Math.max(STUD_WIDTH_M, thickness)
   const sizeLabel = thickness >= 0.28 ? '2×12' : thickness >= 0.23 ? '2×10'
     : thickness >= 0.18 ? '2×8' : thickness >= 0.13 ? '2×6' : '2×4'
@@ -492,12 +501,8 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     }
     if (onConcrete && onConcrete.seal !== 'none') {
       const gasket = onConcrete.seal === 'gasket'
-      const sealMat = new THREE.MeshStandardMaterial({
-        color: new THREE.Color(gasket ? '#f4f4f0' : '#1f2937'), roughness: 0.9, metalness: 0,
-        transparent: opacity < 1, opacity,
-      })
       // A hair wider than the plate so the white line shows along both faces.
-      const m = new THREE.Mesh(new THREE.BoxGeometry(bodyLen, GASKET_T_M, depth + 0.006), sealMat)
+      const m = new THREE.Mesh(new THREE.BoxGeometry(bodyLen, GASKET_T_M, depth + 0.006), hardwareMat())
       m.position.set(bodyX, GASKET_T_M / 2 + 0.0004, 0)
       m.userData.layer = 'framing'
       m.userData.info = gasket
@@ -733,10 +738,9 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
   // holdown bolted to the inboard face of the post with its anchor rod going
   // down through the floor. Steel, so the colour key shows it apart from wood.
   if (ties.length) {
-    const steelMat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#64748b'), roughness: 0.35, metalness: 0.85, transparent: opacity < 1, opacity })
     // Hardware, not lumber: named on hover, kept off the lumber cut list.
     const addSteel = (geo: THREE.BufferGeometry, x: number, y: number, z: number, info: string) => {
-      const m = new THREE.Mesh(geo, steelMat)
+      const m = new THREE.Mesh(geo, hardwareMat())
       m.position.set(x, y, z)
       m.castShadow = true
       m.userData.layer = 'framing'
@@ -776,19 +780,18 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
   // and washer on top. Kept out of doorways, and set in the bay beside a stud
   // rather than under it, where the nut can be reached.
   if (onConcrete && !steel) {
-    const boltMat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#9ca3af'), roughness: 0.35, metalness: 0.85, transparent: opacity < 1, opacity })
     const inDoor = (x: number) => ops.some((o) => o.type === 'door' && Math.abs(x - o.x) < o.w / 2 + studW)
     const shankTop = studBottom + 0.012
     const shankLen = shankTop + 0.1
     for (let x of anchorBoltsAlong(bodyL, bodyR, inDoor)) {
       const hit = ordered.find((sx) => Math.abs(sx - x) < studW)
       if (hit !== undefined) x = hit + (x >= hit ? 1 : -1) * (studW / 2 + 0.03)
-      const shank = new THREE.Mesh(new THREE.CylinderGeometry(ANCHOR_DIA_M / 2, ANCHOR_DIA_M / 2, shankLen, 10), boltMat)
+      const shank = new THREE.Mesh(new THREE.CylinderGeometry(ANCHOR_DIA_M / 2, ANCHOR_DIA_M / 2, shankLen, 10), hardwareMat())
       shank.position.set(x, shankTop - shankLen / 2, 0)
       shank.userData.layer = 'framing'
       shank.userData.info = '1/2" anchor bolt, 100 mm into the concrete, nut and washer (BCBC 9.23.6.1)'
       group.add(shank)
-      const washer = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.005, 0.05), boltMat)
+      const washer = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.005, 0.05), hardwareMat())
       washer.position.set(x, studBottom + 0.0025, 0)
       washer.userData.layer = 'framing'
       washer.userData.info = shank.userData.info

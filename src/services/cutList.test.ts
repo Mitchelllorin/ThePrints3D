@@ -134,8 +134,8 @@ describe('an opening is framed, and the framing is on the list', () => {
 
   it('makes the header long enough to bear on every jack under it', () => {
     const big = cuts({ ...wall, length: 8, openings: [{ centerM: 4, widthM: 4.9, type: 'door' }] })
-    // 16 ft opening, three jacks a side: the header runs over all six.
-    expect(line(big, 'header')[0].lengthIn).toBeCloseTo(toSixteenth((4.9 + 6 * 0.038) * IN), 1)
+    // 16 ft opening, over 3 m, so two jacks a side (BCBC 9.23.10.6): the header runs over all four.
+    expect(line(big, 'header')[0].lengthIn).toBeCloseTo(toSixteenth((4.9 + 4 * 0.038) * IN), 1)
   })
 
   it('three plies in a 2×6 wall, four in a 2×8', () => {
