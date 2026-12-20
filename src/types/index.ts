@@ -498,6 +498,9 @@ export interface Drawing {
    *  level ("Suite 201", "Parkade P1"), at the room's middle in print px.
    *  Kept apart from parsedRooms, which is one floor's rooms read off the print. */
   planRooms?: Array<{ name: string; level: number; cx: number; cy: number }>
+  /** What goes between a wood wall's sill plate and the concrete it stands on
+   *  (services/sillSeal). Left out, a sill gasket. */
+  sillSeal?: 'gasket' | 'poly' | 'none'
   /** Door/window openings detected as gaps between co-linear wall segments */
   parsedOpenings: ParsedOpening[]
   /** Text entities detected from the source document */

@@ -117,8 +117,8 @@ describe('computeTakeoff — foundation', () => {
     expect(item(s, 'Foundation', '__base')!.quantity).toBe(8.4)
     expect(item(s, 'Foundation', '__vb')!.quantity).toBe(710)
     expect(item(s, 'Foundation', '__mesh')!.quantity).toBe(15)
-    // 32 m perimeter = 105 ft at 6' o.c. = 18 bolts, plus the two end bolts.
-    expect(item(s, 'Foundation', '__anchors')!.quantity).toBe(20)
+    // 32 m perimeter at 2.4 m o.c. (BCBC 9.23.6.1) = 14 bolts, plus the two end bolts.
+    expect(item(s, 'Foundation', '__anchors')!.quantity).toBe(16)
     expect(item(s, 'Foundation', '__forms')!.quantity).toBe(105)
   })
 

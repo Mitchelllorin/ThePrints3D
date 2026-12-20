@@ -665,6 +665,8 @@ interface AppState {
    * `history: false` when it runs inside a build that already pushed one.
    */
   carryPointLoads: (id: string, opts?: { history?: boolean }) => { added: number; notes: string[] }
+  /** What goes under every sill plate on concrete (services/sillSeal), one undo. */
+  setSillSeal: (id: string, to: 'gasket' | 'poly' | 'none') => void
   /** What the last carry-down could not pack: loads over openings or with no wall under them. */
   pointLoadNotes: string[]
   /** Clad every outside wall of one floor in one finish (a CladdingKind), one
@@ -1897,6 +1899,12 @@ export const useAppStore = create<AppState>()(
       return { added: packs.length, notes: text }
     },
     pointLoadNotes: [],
+
+    setSillSeal: (id, to) => {
+      if (!get().drawings.some((dr) => dr.id === id)) return
+      pushHistory()
+      set((s) => { const d = s.drawings.find((dr) => dr.id === id); if (d) d.sillSeal = to })
+    },
 
     setFloorFraming: (id, level, to) => {
       const d0 = get().drawings.find((dr) => dr.id === id)
@@ -3580,6 +3588,8 @@ export const useAppStore = create<AppState>()(
             name: r.name, level: r.level,
             cx: px((r.x1 + r.x2) / 2, 'x'), cy: px((r.y1 + r.y2) / 2, 'y'),
           }))
+          // What goes under the sill plates on the concrete (services/sillSeal).
+          d.sillSeal = apt.sillSeal ?? 'gasket'
           // The ground storey's shell came from the drawn project; over a podium it is rated too.
           if (plan.ground === 'concrete') for (const w of d.parsedWalls) if (w.source === 'user' && (w.level ?? 0) === 0) w.fireSeparation = '2 h podium (BCBC 3.2.1.2)'
           // A suite's own walls (bedroom, bath, closets) carry its name, so

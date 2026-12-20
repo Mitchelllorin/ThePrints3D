@@ -18,6 +18,7 @@
 import { DRAWN_MARGIN_MM, type DrawnProjectSpec, type FloorChoice } from '../drawnProject'
 import { planHouse, type HouseLayout } from './housePlan'
 import { entryText, entryWallText } from './mainEntry'
+import { sillSealText, SILL_SEAL_OPTIONS } from '../sillSeal'
 import { planApartment, aptShapeOf, stairWindowText, elevatorAtText, extrasFor, type AptExtra, APT_CEILING_M, type ApartmentLayout, type AptGround } from './apartmentPlan'
 import { HOUSE_STYLES, applyHouseStyle, houseStyle, removeHouseStyle, type HouseStyleId } from './houseStyles'
 import {
@@ -422,6 +423,9 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
     items.push({ key: 'apt-entry', step: 'building', text: spec.aptEntry ? entryText(spec.aptEntry) : 'Main entrance', filled: !!spec.aptEntry })
     if (!shape) items.push({ key: 'apt-entry-wall', step: 'building', text: entryWallText(spec.aptEntryWall), filled: true })
   }
+  // Never asked: tap it to change what goes under the sill plates.
+  // Mitchell, 20 Dec 2026: "here we use sill gasket it's a white foam roll".
+  if (!spec.aptDrawn) items.push({ key: 'sill-seal', step: 'building', text: sillSealText(spec.sillSeal), filled: true })
   // The rooms and services that go in with it, each one in or out.
   if (!spec.aptDrawn) for (const x of extrasOf(spec)) {
     const out = spec.leaveOut?.includes(x)
@@ -731,6 +735,16 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       ],
       suggested: 'vestibule',
       current: spec.aptEntry,
+    }
+  }
+  if (key === 'sill-seal') {
+    return {
+      id: 'sill-seal', step: 'building', kind: 'choice',
+      prompt: 'What goes under the sill plates?',
+      because: 'Every wood wall on the concrete stands on a treated sill plate, sealed to the slab (BC Building Code 9.23.7) and bolted down with 1/2" anchor bolts no more than 2.4 m apart (9.23.6.1). Sill gasket is the white foam roll laid on the concrete first. Poly and caulking is 6 mil poly under the plate with a bead of caulking (9.23.2.3).',
+      options: SILL_SEAL_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
+      suggested: 'gasket',
+      current: spec.sillSeal ?? 'gasket',
     }
   }
   if (key === 'apt-entry-wall') {
@@ -1224,6 +1238,11 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
       if (v === 'vestibule' || v === 'lobby' || v === 'door') next.aptEntry = v
       return next
     }
+    case 'sill-seal': {
+      if (v === 'poly' || v === 'none') next.sillSeal = v
+      else delete next.sillSeal
+      return next
+    }
     case 'apt-entry-wall': {
       if (v === 'end') next.aptEntryWall = 'end'
       else delete next.aptEntryWall
@@ -1356,7 +1375,7 @@ export interface DescribeBuild {
   /** A house's excavation (services/excavation), set on the job's settings. */
   excavation?: { dig: DigKind; sides: DigSides; stage: DigStage }
   /** A multi-family building, hung the same way: plan plus where its origin lands. */
-  apartment?: { plan: ApartmentLayout; originMm: { x: number; y: number }; woodWallTypeKey: string }
+  apartment?: { plan: ApartmentLayout; originMm: { x: number; y: number }; woodWallTypeKey: string; sillSeal?: 'gasket' | 'poly' | 'none' }
   /**
    * A multi-family building whose outline is drawn by hand. Framing the
    * outline stands it on a podium (cast ground storey) when there is one,
@@ -1555,7 +1574,7 @@ function toApartmentBuild(spec: DescribeSpec): DescribeBuild {
   const roof = { element: ROOF_ELEMENT[roofType], pitch: `${isFlatRoofType(roofType) ? 0 : spec.pitch ?? 4}:12` }
   return {
     drawn, config: aptConfig(spec), roof, openings: [], drawOutline: false,
-    apartment: { plan, originMm: { x: DRAWN_MARGIN_MM, y: DRAWN_MARGIN_MM }, woodWallTypeKey: wood },
+    apartment: { plan, originMm: { x: DRAWN_MARGIN_MM, y: DRAWN_MARGIN_MM }, woodWallTypeKey: wood, sillSeal: spec.sillSeal ?? 'gasket' },
   }
 }
 

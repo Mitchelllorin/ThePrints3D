@@ -41,6 +41,9 @@ export interface WallPlanInput {
   /** Trace it yourself: leave detected walls out of the plan, so the cut list
    *  counts exactly what the model stands up. See modelWalls. */
   tracedOnly?: boolean
+  /** Storeys whose floor is concrete (a slab on grade or a suspended slab):
+   *  a wood wall there stands on a sill plate, sealed and bolted down. */
+  concreteLevels?: readonly number[]
 }
 
 export interface WallOpeningAt {
@@ -391,6 +394,10 @@ export function planWalls(input: WallPlanInput): PlannedWall[] {
           ...tubPacks[i].map((p) => ({ atM: startOff + p.t * rawLen, studs: p.studs })),
         ],
         endTrim: !isBend && (endTrim.start || endTrim.end) ? endTrim : undefined,
+        // Standing on concrete: a treated sill plate, the seal under it and
+        // the anchor bolts (services/sillSeal).
+        ...(!isMasonry && (spec ? spec.material : input.framingMaterial) === 'wood' && input.concreteLevels?.includes(wall.level ?? 0)
+          ? { onConcrete: { seal: drawing?.sillSeal ?? 'gasket' } } : {}),
       },
     }
   })

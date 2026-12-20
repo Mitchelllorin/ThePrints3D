@@ -65,7 +65,7 @@ export function memberKind(tags: { member?: unknown; info?: unknown; componentTy
   const s = String(tags.componentType ?? tags.info ?? '').toLowerCase()
   if (!s) return null
   // Hardware is not a framing member; the post under a beam is the load path.
-  if (/hanger/.test(s)) return null
+  if (/hanger|gasket|anchor bolt|poly under/.test(s)) return null
   if (/post under the beam|beam post/.test(s)) return 'post'
   // Blocking before king: "bloc-KING" contains "king".
   if (/blocking|carrying channel/.test(s)) return 'blocking'

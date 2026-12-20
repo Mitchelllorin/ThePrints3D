@@ -17,6 +17,7 @@ import { joistProfile } from '../data/traceLayers'
 import { supportsAt, LVL_PLY_M, type FloorSupportPlan, type FloorBeam } from './floorSupports'
 import { getManufacturerPart } from '../data/manufacturerParts'
 import { getMember } from '../data/members'
+import { GASKET_T_M, gasketWidthIn, anchorBoltsAlong, ANCHOR_DIA_M } from './sillSeal'
 import { buildPartModel } from './manufacturer/model'
 import {
   type EnvelopeLayer, type CladdingSpec, type BoardSpec,
@@ -210,6 +211,11 @@ export interface WallFramingOpts {
    */
   loadbearing?: boolean
   /**
+   * The wall stands on concrete: its bottom plate is a treated sill plate with
+   * a seal under it and anchor bolts through it (services/sillSeal).
+   */
+  onConcrete?: { seal: 'gasket' | 'poly' | 'none' }
+  /**
    * An end that dies into the FACE of another wall (a tee arrival) stops at that
    * wall's face, not at its centreline: trim that much off the plates, the end
    * stud and the cap. Metres, per end. Corners don't use this — capLap already
@@ -319,6 +325,7 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     loadbearing = true,
     teeLaps = [],
     capReach,
+    onConcrete,
   } = opts
 
   const group = new THREE.Group()
@@ -459,11 +466,30 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
       out.push([at, b])
       return out
     }
-    const plate = (a: number, b: number, y: number, info: string, role: CutRole) => {
+    const plate = (a: number, b: number, y: number, info: string, role: CutRole, stock = studStock) => {
       const len = Math.max(0.02, b - a)
-      add(new THREE.BoxGeometry(len, PLATE_H_M, depth), (a + b) / 2, y, 0, memberInfo(info), cut(role, len))
+      add(new THREE.BoxGeometry(len, PLATE_H_M, depth), (a + b) / 2, y, 0, memberInfo(info), cut(role, len, stock))
     }
-    for (const [a, b] of plateRun(bodyL, bodyR, false)) plate(a, b, PLATE_H_M / 2, 'bottom plate', 'bottom plate')       // sole plate
+    // On concrete the bottom plate is the SILL PLATE: treated, on a seal,
+    // bolted down (services/sillSeal, BCBC 9.23.7, 9.23.2.3, 9.23.6.1).
+    for (const [a, b] of plateRun(bodyL, bodyR, false)) {
+      plate(a, b, PLATE_H_M / 2, onConcrete ? 'PT bottom plate on the concrete' : 'bottom plate', 'bottom plate', onConcrete ? `${sizeLabel} PT` : studStock) // sole plate
+    }
+    if (onConcrete && onConcrete.seal !== 'none') {
+      const gasket = onConcrete.seal === 'gasket'
+      const sealMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(gasket ? '#f4f4f0' : '#1f2937'), roughness: 0.9, metalness: 0,
+        transparent: opacity < 1, opacity,
+      })
+      // A hair wider than the plate so the white line shows along both faces.
+      const m = new THREE.Mesh(new THREE.BoxGeometry(bodyLen, GASKET_T_M, depth + 0.006), sealMat)
+      m.position.set(bodyX, GASKET_T_M / 2 + 0.0004, 0)
+      m.userData.layer = 'framing'
+      m.userData.info = gasket
+        ? `Sill gasket, ${gasketWidthIn(depth)}" white foam roll (seals the sill to the concrete, BCBC 9.23.7)`
+        : '6 mil poly under the sill plate, caulked (BCBC 9.23.2.3, 9.23.7)'
+      group.add(m)
+    }
     for (const [a, b] of plateRun(bodyL, bodyR, true)) plate(a, b, PLATE_H_M * 1.5, 'bottom plate', 'bottom plate')      // 2nd bottom plate
     for (const [a, b] of plateRun(bodyL, bodyR, false)) plate(a, b, height - PLATE_H_M * 1.5, 'top plate', 'top plate') // lower top plate
     // Upper (cap) plate — see WHERE EACH END ACTUALLY STOPS above. Measured from
@@ -631,6 +657,31 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
 
   const ordered = [...seen].map((k) => k / 1000).sort((a, b) => a - b)
   const midY = studBottom + studH / 2
+
+  // ANCHOR BOLTS through the sill plate: 1/2", one near each end and none
+  // more than 2.4 m apart (BCBC 9.23.6.1), 100 mm into the concrete, a nut
+  // and washer on top. Kept out of doorways, and set in the bay beside a stud
+  // rather than under it, where the nut can be reached.
+  if (onConcrete && !steel) {
+    const boltMat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#9ca3af'), roughness: 0.35, metalness: 0.85, transparent: opacity < 1, opacity })
+    const inDoor = (x: number) => ops.some((o) => o.type === 'door' && Math.abs(x - o.x) < o.w / 2 + studW)
+    const shankTop = studBottom + 0.012
+    const shankLen = shankTop + 0.1
+    for (let x of anchorBoltsAlong(bodyL, bodyR, inDoor)) {
+      const hit = ordered.find((sx) => Math.abs(sx - x) < studW)
+      if (hit !== undefined) x = hit + (x >= hit ? 1 : -1) * (studW / 2 + 0.03)
+      const shank = new THREE.Mesh(new THREE.CylinderGeometry(ANCHOR_DIA_M / 2, ANCHOR_DIA_M / 2, shankLen, 10), boltMat)
+      shank.position.set(x, shankTop - shankLen / 2, 0)
+      shank.userData.layer = 'framing'
+      shank.userData.info = '1/2" anchor bolt, 100 mm into the concrete, nut and washer (BCBC 9.23.6.1)'
+      group.add(shank)
+      const washer = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.005, 0.05), boltMat)
+      washer.position.set(x, studBottom + 0.0025, 0)
+      washer.userData.layer = 'framing'
+      washer.userData.info = shank.userData.info
+      group.add(washer)
+    }
+  }
   if (steel) {
     // Steel studs are punched with knockouts at 2', 4' and 6'. A cold-rolled
     // carrying channel runs through them ONLY on heavy-duty / exterior walls;
@@ -685,6 +736,26 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
       if (inClear(mid)) continue   // no blocking across a rough opening
       const step = (bay++ % 2 === 0 ? -1 : 1) * STUD_WIDTH_M / 2
       add(new THREE.BoxGeometry(span, STUD_WIDTH_M, depth), mid, midY + step, 0, memberInfo('blocking'), cut('blocking', span))
+    }
+    // FIRE BLOCKS IN A TALL WALL. BCBC 9.10.16.2: a wall's concealed spaces are
+    // blocked at each floor level and at no more than 3 m vertically; in a
+    // platform-framed storey the plates do it. A wall run through more than one
+    // storey (balloon framed: a stairwell, a two-storey foyer) has no plates
+    // part way up, so it gets rows of solid 38 mm lumber (9.10.16.3) every 3 m,
+    // none of the spaces taller than that. In line and full depth, to
+    // close the bay.
+    const FIRE_BLOCK_MAX_M = 3.0
+    for (let k = 1; studBottom + k * FIRE_BLOCK_MAX_M < studTop - 0.05; k++) {
+      let y = studBottom + k * FIRE_BLOCK_MAX_M - STUD_WIDTH_M / 2
+      // Clear of the mid-height row; lower keeps every space under 3 m.
+      if (Math.abs(y - midY) < STUD_WIDTH_M * 1.5) y = midY - STUD_WIDTH_M * 1.5
+      for (let i = 0; i < ordered.length - 1; i++) {
+        const span = ordered[i + 1] - ordered[i] - STUD_WIDTH_M
+        if (span < 0.03) continue
+        const mid = (ordered[i] + ordered[i + 1]) / 2
+        if (inClear(mid)) continue
+        add(new THREE.BoxGeometry(span, STUD_WIDTH_M, depth), mid, y, 0, memberInfo('fire blocking'), cut('blocking', span))
+      }
     }
   }
 
