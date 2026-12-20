@@ -2252,8 +2252,10 @@ export function buildGableRoof(opts: {
   for (const gp of [-halfRun + RW / 2, halfRun - RW / 2]) { // gable-end studs
     for (let s = -half + studOC; s < half; s += studOC) {
       const hAt = Math.max(0.05, rise * (1 - Math.abs(s) / half))
-      if (spanAlongX) addBox(TW2, hAt, TW2, s, hAt / 2, gp, 0, 0, 0, 'Gable stud')
-      else addBox(TW2, hAt, TW2, gp, hAt / 2, s, 0, 0, 0, 'Gable stud')
+      // A 2x4 on edge, its 3-1/2" across the wall like any stud. It was drawn
+      // 1-1/2" square, a stick no yard sells.
+      if (spanAlongX) addBox(TW2, hAt, GABLE_STUD_D, s, hAt / 2, gp, 0, 0, 0, 'Gable stud')
+      else addBox(GABLE_STUD_D, hAt, TW2, gp, hAt / 2, s, 0, 0, 0, 'Gable stud')
     }
   }
 
@@ -2417,6 +2419,11 @@ export function buildGableRoof(opts: {
 // Shared stock + helpers so every roof type frames consistently with the gable.
 const ROOF_RT = 0.184   // rafter depth (≈ 2×8)
 const ROOF_RW = 0.038   // rafter width
+/** BCBC 9.23.14.6: hip and valley rafters at least 50 mm deeper than the
+ *  commons. Over 2x8 commons that is a 2x10 (235 mm). */
+const HIP_RT = 0.235
+/** A gable stud's depth across the wall: a 2x4 on edge. */
+const GABLE_STUD_D = 0.089
 
 function roofMat(opacity: number) {
   return new THREE.MeshStandardMaterial({
@@ -2628,12 +2635,45 @@ export function buildHipRoof(opts: {
     const r = new THREE.Vector3(rx, rise, 0)
     const dir = new THREE.Vector3().subVectors(r, c)
     const len = dir.length()
-    const m = new THREE.Mesh(new THREE.BoxGeometry(len, ROOF_RT, ROOF_RW), mat)
+    const m = new THREE.Mesh(new THREE.BoxGeometry(len, HIP_RT, ROOF_RW), mat)
     m.position.copy(c).addScaledVector(dir, 0.5)
     m.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir.clone().normalize())
     m.castShadow = true; m.receiveShadow = true
     m.userData.layer = 'roof'; m.userData.info = 'Hip rafter'
     g.add(m)
+  }
+
+  // HIP JACKS — the short rafters from the plate up to the hip, on layout.
+  // Without them the hip ends were four bare hip rafters over an empty
+  // triangle, nothing to sheath and nothing tying the hips in. On the long
+  // sides they carry on the commons' layout past each end of the ridge; on
+  // each end wall they lay out from a king common in the middle. The hip runs
+  // at 45° in plan, so a jack a distance d in from the corner has d of run.
+  const oc = Math.max(0.3, ocM)
+  const jackInfo = `Hip jack · ${Math.round(pitch * 12)}:12`
+  for (const sx of [-1, 1]) {
+    // Long sides: x past the ridge end, out toward the corner.
+    for (let x = halfRidge + oc; x < L / 2 - 0.05; x += oc) {
+      const zh = x - halfRidge                     // the hip's distance off the centre line here
+      const run = half - zh
+      if (run < 0.05) continue
+      const rj = run * pitch
+      const len = Math.hypot(run, rj)
+      for (const sz of [-1, 1]) {
+        addRoofBox(g, mat, ROOF_RW, ROOF_RT, len, sx * x, rj / 2, sz * (half + zh) / 2, sz * angle, 0, 0, jackInfo)
+      }
+    }
+    // End walls: a king common up the middle to the ridge end, jacks either side of it.
+    for (let z = 0; z < half - 0.05; z += oc) {
+      const xh = halfRidge + z                     // the hip's distance off the middle here
+      const run = L / 2 - xh
+      if (run < 0.05) continue
+      const rj = run * pitch
+      const len = Math.hypot(run, rj)
+      for (const sz of z === 0 ? [1] : [-1, 1]) {
+        addRoofBox(g, mat, len, ROOF_RT, ROOF_RW, sx * (L / 2 + xh) / 2, rj / 2, sz * z, 0, 0, -sx * angle, z === 0 ? `King common · ${Math.round(pitch * 12)}:12` : jackInfo)
+      }
+    }
   }
   if (!ridgeAlongX) g.rotation.y = Math.PI / 2
   return g
@@ -2827,7 +2867,8 @@ export function buildRidgeRoof(opts: {
     const dir = new THREE.Vector3().subVectors(ridgeEnd, corner)
     const len = dir.length()
     if (len < 1e-3) return
-    const m = new THREE.Mesh(new THREE.BoxGeometry(len, ROOF_RT, ROOF_RW), mat)
+    // 50 mm deeper than the commons (BCBC 9.23.14.6).
+    const m = new THREE.Mesh(new THREE.BoxGeometry(len, HIP_RT, ROOF_RW), mat)
     m.position.copy(corner).addScaledVector(dir, 0.5)
     m.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir.clone().normalize())
     m.castShadow = true; m.receiveShadow = true
@@ -2852,7 +2893,7 @@ export function buildRidgeRoof(opts: {
           ? rise * (s + half) / Math.max(0.1, c + half)
           : rise * (half - s) / Math.max(0.1, half - c)
         const hAt = Math.max(0.05, h)
-        addRoofBox(g, mat, ROOF_RW, hAt, ROOF_RW, end.wallX, hAt / 2, s, 0, 0, 0, 'Gable stud')
+        addRoofBox(g, mat, GABLE_STUD_D, hAt, ROOF_RW, end.wallX, hAt / 2, s, 0, 0, 0, 'Gable stud')
       }
     }
   }

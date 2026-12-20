@@ -532,6 +532,25 @@ describe('gable-end rake termination', () => {
   })
 })
 
+describe('a hip roof framed to BC code', () => {
+  const hipOf = (g: THREE.Object3D, re: RegExp) => {
+    const out: THREE.Mesh[] = []
+    g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && re.test(String(m.userData.info))) out.push(m) })
+    return out
+  }
+  it('hips 50 mm deeper than the commons (9.23.14.6)', () => {
+    const g = buildRoofByType('Hip', { lenX: 12, lenZ: 8, pitch: 0.5, ocM: 0.4064 })
+    const hip = hipOf(g, /^Hip rafter/)[0], common = hipOf(g, /^Hip · /)[0]
+    const depthOf = (m: THREE.Mesh) => (m.geometry as THREE.BoxGeometry).parameters.height
+    expect(depthOf(hip) - depthOf(common)).toBeGreaterThanOrEqual(0.05)
+  })
+  it('jack rafters fill both hip ends, with a king common up each end wall', () => {
+    const g = buildRoofByType('Hip', { lenX: 12, lenZ: 8, pitch: 0.5, ocM: 0.4064 })
+    expect(hipOf(g, /^Hip jack/).length).toBeGreaterThan(20)
+    expect(hipOf(g, /^King common/)).toHaveLength(2)
+  })
+})
+
 describe('buildRidgeRoof — drag-the-ridge shapes', () => {
   const base = { lenX: 9, lenZ: 7, pitch: 0.5, ocM: 0.6096 }
   const infos = (g: THREE.Object3D) => {
