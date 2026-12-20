@@ -38,7 +38,7 @@ export type SharedJob = Omit<WorkspaceHistorySnapshot, Derived>
 
 /** Build settings that change what the building IS: sizes, members, units. */
 const CONFIG_KEYS = [
-  'activeUnit', 'lengthFormat', 'ceilingHeightM', 'buildType', 'roofOverhangIn',
+  'activeUnit', 'lengthFormat', 'ceilingHeightM', 'buildType', 'roofOverhangIn', 'roofSnowKPa',
   'bulkheadDropIn', 'bulkheadDepthIn', 'mfStoreys', 'mfPodium', 'mfParkadeLevels', 'mfSprinklered',
   'mfSuitesPerFloor', 'houseDig', 'digSides', 'digStage', 'studSpacingIn', 'defaultStudSize', 'cornerType',
   'ceilingMember', 'ceilingSpacingIn', 'ceilingBoard', 'framingMaterial',

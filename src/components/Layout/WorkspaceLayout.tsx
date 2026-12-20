@@ -1,6 +1,7 @@
 import { fireSeparationOf } from '../../services/isolateView'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import FloorBar from './FloorBar'
+import { ROOF_SNOW_OPTIONS, DEFAULT_ROOF_SNOW_KPA } from '../../services/rafterSizing'
 import ArenaMark from './ArenaMark'
 import { readTesterUnlock } from '../../services/testerCodes'
 import { useIsPro } from '../Pro/usePro'
@@ -321,6 +322,10 @@ function SettingsContent() {
 
       <CollapsibleSection id="roof" title="Roof" openId={openId} setOpenId={setOpenId}>
         <Slider label="Eave / soffit overhang" val={cfg.roofOverhangIn} min={0} max={36} step={1} unit={'"'} onChange={(v) => setCfg({ roofOverhangIn: v })} />
+        {/* ROOF SNOW LOAD sizes the rafters: each value is a column of the NBC
+            rafter span table (services/rafterSizing). */}
+        <Select label="Roof snow load" val={(cfg.roofSnowKPa ?? DEFAULT_ROOF_SNOW_KPA).toFixed(1)} options={ROOF_SNOW_OPTIONS} onChange={(v) => setCfg({ roofSnowKPa: Number(v) })} />
+        <p className={styles.sectionNote}>Sizes the rafters. Surrey is 1.6 kPa (ground snow 2.4 plus rain 0.3), framed to 2.0.</p>
       </CollapsibleSection>
 
       {/* HEATING DECIDES WHICH TRADE OWNS THE WORK, so it belongs with the

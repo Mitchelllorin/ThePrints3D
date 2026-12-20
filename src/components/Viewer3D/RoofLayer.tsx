@@ -107,6 +107,9 @@ function RoofAreaMesh({
 
   // Per-roof overhang override (set on this roof) wins over the global default.
   const globalOverhangM = useConfigStore((s) => s.roofOverhangIn) * 0.0254
+  // The snow load sizes the rafters; the stud size sets the plate they seat on.
+  const snowKPa = useConfigStore((s) => s.roofSnowKPa)
+  const plateWidthM = useConfigStore((s) => s.defaultStudSize) === '2x4' ? 0.089 : 0.140
   const overhangM = ridge.overhangM ?? globalOverhangM
   // One edge can differ: zero where a garage roof meets the house.
   const edges = ridge.edgeOverhangM
@@ -149,7 +152,7 @@ function RoofAreaMesh({
           lenX, lenZ, pitch: ridge.pitch, ocM: RAFTER_OC_M, overhangM,
           crossFrac: ridge.crossFrac, insetA: ridge.insetA, insetB: ridge.insetB, ridgeAxis: ridge.axis,
         })
-      : buildRoofByType(area.elementType, { lenX, lenZ, pitch: ridge.pitch, ocM: RAFTER_OC_M, overhangM: overhangSpec, cladding: gableCladding, sheathingVisible, ridgeAxis: ridge.axis })
+      : buildRoofByType(area.elementType, { lenX, lenZ, pitch: ridge.pitch, ocM: RAFTER_OC_M, overhangM: overhangSpec, cladding: gableCladding, sheathingVisible, ridgeAxis: ridge.axis, snowKPa, plateWidthM })
     // A flat roof's parapet stands on its deck, round the outside edge.
     if (area.parapet) {
       const top = new THREE.Box3().setFromObject(r).max.y
@@ -177,7 +180,7 @@ function RoofAreaMesh({
       mesh.userData.label = mesh.userData.info ?? 'Roof member'
     })
     return r
-  }, [joined, lenX, lenZ, shaped, ridge.pitch, ridge.crossFrac, ridge.insetA, ridge.insetB, ridge.axis, area.elementType, area.level, overhangM, overhangSpec, area.id, gableCladding, sheathingVisible, area.parapet])
+  }, [joined, lenX, lenZ, shaped, snowKPa, plateWidthM, ridge.pitch, ridge.crossFrac, ridge.insetA, ridge.insetB, ridge.axis, area.elementType, area.level, overhangM, overhangSpec, area.id, gableCladding, sheathingVisible, area.parapet])
 
   // X-ray. A roof is the single most in-the-way thing in the model — it covers
   // everything you built underneath — so seeing through it has to be one tap.
