@@ -100,6 +100,12 @@ export const OBJECT_CATALOG: ObjectCatalogItem[] = [
   // climbs. Its front (+Z) is the low end, at the parkade gate or the level below.
   // A way into the parkade: the gate, and below grade its ramp with it (FloorplanOverlay).
   { type: 'parkade-entrance', label: 'Parkade Entrance', short: 'Entrance', icon: '⛛', defaultW: 6.096, defaultD: 0.12, defaultH: 2.4384, color: '#9ca3af', placesAs: { type: 'door', subtype: 'Roll-up Gate' } },
+  // FRONT ENTRY — what marks the front door from the street: a cast landing
+  // level with the floor, steps down to grade, and on a porch a roof on 6x6
+  // posts over it (services/describe/housePlan ENTRY_SIZE; BCBC 9.8.6, 9.17.4).
+  // W runs along the wall, D out from it (+Z is the street side), H to the top
+  // of the porch roof. A stoop is the same landing and steps with no roof.
+  { type: 'front-entry',    label: 'Front Entry',     short: 'Entry',    icon: '⌂',  defaultW: 2.4384, defaultD: 2.1088, defaultH: 3.2, color: '#b9b6ae' },
   { type: 'parkade-ramp',   label: 'Parkade Ramp',    short: 'Ramp',     icon: '⛛', defaultW: 6.1,  defaultD: 20.1, defaultH: 2.9,  color: '#a8a29e' },
   { type: 'elevator',       label: 'Elevator',        short: 'Lift',     icon: '🛗', defaultW: 1.7,  defaultD: 1.7,  defaultH: 2.9,  color: '#94a3b8' },
   // Ceiling details a suite's prints show: a framed drop round a duct run or
@@ -255,7 +261,7 @@ export const TRAY_ORDER: string[] = [
   'kitchen-counter', 'base-cabinet', 'upper-cabinet', 'tall-cabinet', 'refrigerator', 'stove', 'range-hood', 'dishwasher', 'kitchen-sink',
   'toilet', 'bathtub', 'shower', 'bathroom-sink',
   'washer', 'dryer', 'stacked-washer-dryer', 'water-heater',
-  'stairs', 'elevator', 'parkade-entrance', 'parkade-ramp',
+  'stairs', 'front-entry', 'elevator', 'parkade-entrance', 'parkade-ramp',
 ]
 
 /** Vertical-circulation types (span a storey; sit on the floor and rise up). */
@@ -273,6 +279,7 @@ export const SUBTYPES: Record<string, string[]> = {
   door: ['Hinged Single', 'Hinged Double', 'Suite Entry (20 min)', 'Patio Slider', 'Pocket', 'Bypass', 'Bifold', 'Garage', 'Roll-up Gate'],
   window: ['Single-hung', 'Double-hung', 'Casement', 'Fixed'],
   stairs: ['Straight', 'L-shaped', 'U-shaped', 'Switchback'],
+  'front-entry': ['Covered porch', 'Stoop'],
 }
 
 export function getCatalogItem(type: string): ObjectCatalogItem | undefined {
