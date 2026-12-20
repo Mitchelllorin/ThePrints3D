@@ -20,7 +20,7 @@ import { planHouse, type HouseLayout } from './housePlan'
 import { entryText, entryWallText } from './mainEntry'
 import { sillSealText, SILL_SEAL_OPTIONS } from '../sillSeal'
 import { shearTiesText, SHEAR_TIES_OPTIONS } from '../shearWallEnds'
-import { planApartment, aptShapeOf, stairWindowText, elevatorAtText, extrasFor, type AptExtra, APT_CEILING_M, type ApartmentLayout, type AptGround } from './apartmentPlan'
+import { planApartment, aptShapeOf, stairWindowText, elevatorAtText, jointText, extrasFor, type AptExtra, APT_CEILING_M, type ApartmentLayout, type AptGround } from './apartmentPlan'
 import { HOUSE_STYLES, applyHouseStyle, houseStyle, removeHouseStyle, type HouseStyleId } from './houseStyles'
 import {
   parseDescription,
@@ -425,6 +425,8 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
   if (!spec.aptDrawn) items.push({ key: 'stair-windows', step: 'building', text: stairWindowText(spec.stairWindowFloors), filled: true })
   // Never asked either: tap it to put the elevator in the centre. Wings round a core keep theirs in the core.
   if (!spec.aptDrawn && !shape) items.push({ key: 'elevator-at', step: 'building', text: elevatorAtText(spec.elevatorAt), filled: true })
+  // Never asked: tap it to keep a common room on every floor where the wings meet.
+  if (!spec.aptDrawn && shape) items.push({ key: 'apt-joint', step: 'building', text: jointText(spec.aptJoint), filled: true })
   // The main entrance (Mitchell, 18 Dec 2026: "these multi family's have no
   // entrances or lobbys"): asked, because it is what makes the front read as
   // the way in. Which wall it is in is never asked: tap it to move it to the end.
@@ -580,6 +582,7 @@ export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
     ...(spec.leaveOut?.length ? { leaveOut: spec.leaveOut } : {}),
     ...(spec.stairWindowFloors !== undefined ? { stairWindowFloors: spec.stairWindowFloors } : {}),
     ...(spec.elevatorAt === 'centre' ? { elevatorAt: 'centre' as const } : {}),
+    ...(spec.aptJoint === 'common' ? { joint: 'common' as const } : {}),
     ...(spec.aptEntry ? { entry: spec.aptEntry } : {}),
     ...(spec.aptEntryWall === 'end' ? { entryWall: 'end' as const } : {}),
     shellThicknessMm: wallDepthMm(spec),
@@ -765,6 +768,19 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       ],
       suggested: 'front',
       current: spec.elevatorAt ?? 'front',
+    }
+  }
+  if (key === 'apt-joint') {
+    return {
+      id: 'apt-joint', step: 'building', kind: 'choice',
+      prompt: 'What goes where the wings meet, above the lobby?',
+      because: 'Suites: a corner suite with windows on two sides wraps each outside corner, a suite goes across the front, and the elevator and garbage room tuck into the inside corner off the corridor, the way built mid-rises do it. The lobby stays on the ground floor, so that floor has a suite fewer. A common room on every floor keeps the front of the core for the residents and costs a suite a floor.',
+      options: [
+        { value: 'suites', label: 'Suites' },
+        { value: 'common', label: 'Common room every floor' },
+      ],
+      suggested: 'suites',
+      current: spec.aptJoint ?? 'suites',
     }
   }
   if (key === 'apt-entry') {
@@ -1291,6 +1307,11 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
     case 'elevator-at': {
       if (v === 'centre') next.elevatorAt = 'centre'
       else delete next.elevatorAt
+      return next
+    }
+    case 'apt-joint': {
+      if (v === 'common') next.aptJoint = 'common'
+      else delete next.aptJoint
       return next
     }
     case 'apt-entry': {
