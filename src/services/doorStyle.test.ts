@@ -36,10 +36,10 @@ describe('doorStyle', () => {
 
   it('offers every Type the card lists, and names each style back', () => {
     expect(SUBTYPES.door).toEqual(DOOR_TYPES.map((t) => t.name))
-    // Suite Entry is a hinged single with a rating; a single still names back
+    // Suite Entry and Pressed Steel are hinged singles with a rating; a single still names back
     // as Hinged Single, and the card reads the rating off the subtype. A
     // roll-up gate is an overhead door the same way.
-    for (const t of DOOR_TYPES) if (t.name !== 'Suite Entry (20 min)' && t.name !== 'Roll-up Gate') expect(doorTypeName(t.style)).toBe(t.name)
+    for (const t of DOOR_TYPES) if (t.name !== 'Suite Entry (20 min)' && !t.name.startsWith('Pressed Steel') && t.name !== 'Roll-up Gate') expect(doorTypeName(t.style)).toBe(t.name)
   })
 
   it('a suite entry door is a hinged single, rated and self-closing on the order', () => {

@@ -20,8 +20,8 @@ import { roughOpening, tubAlcoveM } from '../../services/roughOpening'
 import { getCatalogItem, trayItems, electricalTrayItems, SUBTYPES } from '../../data/objectCatalog'
 import { stockSizes } from '../../data/objectSizes'
 import { pocketConflictsIn } from '../../services/pocketWall'
-import { doorStyle, doorTypeName, isHinged, isSlider, isSuiteEntry, isRollUpGate } from '../../services/doorStyle'
-import { SUITE_ENTRY_DOOR } from '../../services/bcbc/multiFamily'
+import { doorStyle, doorTypeName, isHinged, isSlider, isSuiteEntry, isRollUpGate, isPressedSteel } from '../../services/doorStyle'
+import { SUITE_ENTRY_DOOR, PRESSED_STEEL_DOOR } from '../../services/bcbc/multiFamily'
 import { isDrawnSheet } from '../../services/drawnProject'
 import { planViewCamera } from '../../services/builtScene'
 import {
@@ -2826,7 +2826,7 @@ export default function FloorplanPanel() {
             {objSubtypes ? (
               <select
                 className={styles.select}
-                value={isSuiteEntry(selectedObject) ? 'Suite Entry (20 min)' : isRollUpGate(selectedObject) ? 'Roll-up Gate' : selectedDoorStyle ? doorTypeName(selectedDoorStyle) : (selectedObject.subtype ?? objSubtypes[0])}
+                value={isSuiteEntry(selectedObject) ? 'Suite Entry (20 min)' : isPressedSteel(selectedObject) ? (selectedObject.subtype ?? 'Pressed Steel (1 h)') : isRollUpGate(selectedObject) ? 'Roll-up Gate' : selectedDoorStyle ? doorTypeName(selectedDoorStyle) : (selectedObject.subtype ?? objSubtypes[0])}
                 onChange={(e) => updatePlacedObject(selectedObject.id, { subtype: e.target.value })}
               >
                 {objSubtypes.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -2840,6 +2840,15 @@ export default function FloorplanPanel() {
             <div className={styles.propRow} style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
               <span className={styles.propLabel}>BCBC 2024</span>
               {SUITE_ENTRY_DOOR.rules.map((r) => (
+                <span key={r.ref} style={{ fontSize: 12, lineHeight: 1.35 }}>{r.text} <span style={{ opacity: 0.7 }}>({r.ref})</span></span>
+              ))}
+            </div>
+          )}
+          {/* PRESSED STEEL: what the door off the parkade is, with the articles. */}
+          {isPressedSteel(selectedObject) && (
+            <div className={styles.propRow} style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+              <span className={styles.propLabel}>BCBC</span>
+              {PRESSED_STEEL_DOOR.rules.map((r) => (
                 <span key={r.ref} style={{ fontSize: 12, lineHeight: 1.35 }}>{r.text} <span style={{ opacity: 0.7 }}>({r.ref})</span></span>
               ))}
             </div>

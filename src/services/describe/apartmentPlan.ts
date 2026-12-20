@@ -56,6 +56,7 @@ import { suiteFitOut, offPartitionMm, patioOf, FIT, type Facing } from './suiteF
 import { HOISTWAY_OUTSIDE_M, FRAMED_T } from '../elevatorShaft'
 import { solveStair } from '../stairs'
 import { dressMainEntry, type AptEntry, type AptEntryWall } from './mainEntry'
+import { pressedSteelOffParkade, type ParkadeDoors } from './parkadeDoors'
 
 const FT = 304.8
 const IN = 25.4
@@ -131,6 +132,8 @@ export interface ApartmentProgram {
    * floor, as before 18 Dec 2026.
    */
   joint?: AptJoint
+  /** The doors off the parkade: pressed steel (left out), or plain as laid out. */
+  parkadeDoors?: ParkadeDoors
   /** Outside wall thickness, so inside walls end on the shell's centreline. */
   shellThicknessMm: number
   /** Inside wall thickness, so the bath and kitchen clear it. Left out, a 2x4. */
@@ -516,7 +519,9 @@ function fitSuite(o: {
 
 export function planApartment(p: ApartmentProgram): ApartmentLayout {
   // The main entrance is dressed once the building is laid out (mainEntry).
-  return dressMainEntry(p.shape ? planShapedApartment(p, p.shape) : planBar(p), p.entry ?? 'vestibule', p.shellThicknessMm / 2)
+  const plan = dressMainEntry(p.shape ? planShapedApartment(p, p.shape) : planBar(p), p.entry ?? 'vestibule', p.shellThicknessMm / 2)
+  if (p.parkadeDoors !== 'plain') pressedSteelOffParkade(plan)
+  return plan
 }
 
 /** A straight building: one corridor down the middle. */
@@ -784,6 +789,9 @@ function planBar(p: ApartmentProgram): ApartmentLayout {
       sep(s, LB, coreX2, LB)
       sep(coreX2, s, coreX2, LB)
     }
+    // The way in from the parkade: into the elevator's hall, or the lobby by the elevator.
+    if (centre) door(coreX1, (LB + cy2) / 2, 'y', lv, DOOR.exit, 'Parkade door (to the elevator lobby)', 'Hinged Single', false, { x: coreX1 + 3 * FT, y: (LB + cy2) / 2 }, { x: coreX1, y: cy2 })
+    else door(coreX1 - 4 * FT, LB, 'x', lv, DOOR.exit, 'Parkade door (to the lobby)', 'Hinged Single', false, { x: coreX1 - 4 * FT, y: LB - 3 * FT }, { x: coreX1, y: LB })
     const fx = nL > 0 ? (xL + coreX1) / 2 : xL / 2
     if (endEntry) door(0, LB / 2, 'y', lv, DOOR.entry, 'Front entrance (lobby)', 'Hinged Double', true, { x: -OUT, y: LB / 2 })
     else door(fx, 0, 'x', lv, DOOR.entry, 'Front entrance (lobby)', 'Hinged Double', true, { x: fx, y: -OUT })
@@ -1560,6 +1568,11 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     const run: Rect = { x1: c0.x + a, y1: b, x2: c0.x + b, y2: D }
     rooms.push({ name: 'Lobby', level: 0, ...lobbyRect }, { name: 'Elevator lobby', level: 0, ...hall }, { name: 'Elevator lobby', level: 0, ...run }, { name: 'Elevator', level: 0, ...elevRoom })
     const kept = [lobbyRect, hall, run, elevRoom]
+    // The way in from the parkade at grade: a door in the far side of the run from the elevator.
+    const runSide = elevRoom.x2 <= run.x1 + 1 ? run.x2 : run.x1
+    const runOut = runSide === run.x2 ? 1 : -1
+    door(runSide, (run.y1 + run.y2) / 2, 'y', 0, DOOR.exit, 'Parkade door (to the elevator lobby)', 'Hinged Single', false,
+      { x: runSide - runOut * 3 * FT, y: (run.y1 + run.y2) / 2 }, { x: runSide, y: run.y2 })
     const ring = footprintOutline(kept)
     const inKept = (x: number, y: number) => kept.some((r) => x > r.x1 && x < r.x2 && y > r.y1 && y < r.y2)
     ring.forEach((A, k) => {

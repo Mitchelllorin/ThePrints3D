@@ -414,6 +414,11 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
   if (!spec.aptDrawn && !aptShapeOf(spec.shape) && rampsBetweenLevels(spec)) {
     items.push({ key: 'parkade-ramps', step: 'building', text: RAMP_TEXT[spec.parkadeRamps ?? 'stacked'], filled: true })
   }
+  // The doors off the parkade (Mitchell, 20 Dec 2026: "they use steel pressed
+  // doors, 3-piece steel pressed doors"). Never asked: tap it to change.
+  if (hasParkade(spec) && !spec.aptDrawn) {
+    items.push({ key: 'parkade-doors', step: 'building', text: spec.parkadeDoors === 'plain' ? 'Doors off the parkade: as laid out' : 'Doors off the parkade: pressed steel', filled: true })
+  }
   // Drawn by hand, the suites are laid out space by space on the drawing, so
   // how many a floor is not asked.
   if (!spec.aptDrawn) items.push(
@@ -588,6 +593,7 @@ export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
     ...(spec.stairWindowFloors !== undefined ? { stairWindowFloors: spec.stairWindowFloors } : {}),
     ...(spec.elevatorAt === 'centre' ? { elevatorAt: 'centre' as const } : {}),
     ...(spec.aptJoint === 'common' ? { joint: 'common' as const } : {}),
+    ...(spec.parkadeDoors === 'plain' ? { parkadeDoors: 'plain' as const } : {}),
     ...(spec.aptEntry ? { entry: spec.aptEntry } : {}),
     ...(spec.aptEntryWall === 'end' ? { entryWall: 'end' as const } : {}),
     shellThicknessMm: wallDepthMm(spec),
@@ -722,6 +728,19 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       options: [{ value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }],
       suggested: '1',
       current: spec.parkadeEntrances === undefined ? undefined : String(spec.parkadeEntrances),
+    }
+  }
+  if (key === 'parkade-doors') {
+    return {
+      id: 'parkade-doors', step: 'building', kind: 'choice',
+      prompt: 'What doors go off the parkade?',
+      because: 'Pressed steel: a steel door in a 3-piece knocked-down pressed steel frame (head and two jambs), self-closing and latching. It is 1 h rated in the 1.5 h wall round the parkade and 45 min in the exit stairs (BC Building Code Table 3.1.8.4). As laid out keeps the plain doors the plan drew. Either way each door can be changed on its own card.',
+      options: [
+        { value: 'steel', label: 'Pressed steel' },
+        { value: 'plain', label: 'As laid out' },
+      ],
+      suggested: 'steel',
+      current: spec.parkadeDoors ?? 'steel',
     }
   }
   if (key === 'parkade-ramps') {
@@ -1352,6 +1371,11 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
     case 'parkade-entrances': {
       const n = +v
       if (n >= 1 && n <= 3) next.parkadeEntrances = n
+      return next
+    }
+    case 'parkade-doors': {
+      if (v === 'plain') next.parkadeDoors = 'plain'
+      else delete next.parkadeDoors
       return next
     }
     case 'parkade-ramps': {
