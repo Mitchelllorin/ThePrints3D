@@ -56,7 +56,8 @@ import { autoPlaceOutlets } from '../services/autoPlaceTrades'
 import { useUISettingsStore } from './useUISettingsStore'
 import { detectedOpeningsToFrame } from '../services/detectedOpenings'
 import { pitchToRatio, CEILING_TYPES } from '../data/traceLayers'
-import { firstSizeOf, PARAPET_HEIGHT_M, type WallKind } from '../data/wallKinds'
+import { firstSizeOf, PARAPET_HEIGHT_M, wallKindOf, type WallKind } from '../data/wallKinds'
+import { shearWallEndPosts, type ShearWall, type ShearWallKind } from '../services/shearWallEnds'
 import { parapetRuns } from '../services/parapet'
 import { footprintOutline } from '../services/footprint'
 import { joinsOverWings } from '../services/joinedRoof'
@@ -665,6 +666,9 @@ interface AppState {
    * `history: false` when it runs inside a build that already pushed one.
    */
   carryPointLoads: (id: string, opts?: { history?: boolean }) => { added: number; notes: string[] }
+  /** How the building holds its shear walls down (services/shearWallEnds);
+   *  puts the end posts in again to match, one undo. */
+  setShearTies: (id: string, to: 'rods' | 'holdowns' | 'none') => void
   /** What the last carry-down could not pack: loads over openings or with no wall under them. */
   pointLoadNotes: string[]
   /** Clad every outside wall of one floor in one finish (a CladdingKind), one
@@ -1879,8 +1883,34 @@ export const useAppStore = create<AppState>()(
         }
       }
       const { packs, notes } = carryLoads(walls, beamLandings(beams))
+
+      // THE SHEAR WALL END POSTS (services/shearWallEnds): on a described
+      // mid-rise, an end post at each end of every wood outside, corridor and
+      // party wall, storey by storey, sized bigger on the way down.
+      const shearKinds: Partial<Record<string, ShearWallKind>> = { outside: 'outside', corridor: 'corridor', suite: 'suite' }
+      const shearWalls: ShearWall[] = []
+      if (d.shearTies && d.shearTies !== 'none') {
+        d.parsedWalls.forEach((w, key) => {
+          if (w.source !== 'user' || !(w.framingType ?? '').startsWith('wood')) return
+          const kind = shearKinds[wallKindOf(w)]
+          if (!kind) return
+          const a = toWorld(w.x1, w.y1), b = toWorld(w.x2, w.y2)
+          shearWalls.push({ key, level: w.level ?? 0, kind, ax: a.x, az: a.z, bx: b.x, bz: b.z })
+        })
+      }
+      const endPosts = shearWallEndPosts(shearWalls, d.shearTies ?? 'none')
+      // A carried pack that lands on an end post is carried by it.
+      const lenOf = new Map(walls.map((w) => [w.key, Math.hypot(w.bx - w.ax, w.bz - w.az)]))
+      const carried = packs.filter((p) => !endPosts.some((e) => e.key === p.key && Math.abs(e.atFrac - p.atFrac) * (lenOf.get(p.key) ?? 0) < 0.7))
+
+      // SQUASH BLOCKS: every pack standing on a framed floor gets solid
+      // blocking down through that floor, so the load stays on end grain.
+      const framedFloor = new Set(st.floorsAreas
+        .filter((a) => (a.level ?? 0) >= 1 && !FLOOR_SLAB_TYPES.has(a.elementType) && !isSkidFloor(a.elementType) && !CEILING_TYPES.has(a.elementType))
+        .map((a) => a.level ?? 0))
+
       const hadLoadPacks = d.parsedWalls.some((w) => w.studPacks?.some((k) => k.load))
-      if (opts?.history !== false && (packs.length || hadLoadPacks)) pushHistory()
+      if (opts?.history !== false && (carried.length || endPosts.length || hadLoadPacks)) pushHistory()
       const text = [...new Set(notes.map((n) => n.text))]
       set((s) => {
         s.pointLoadNotes = text
@@ -1888,15 +1918,28 @@ export const useAppStore = create<AppState>()(
         if (!dd) return
         dd.parsedWalls.forEach((w, key) => {
           if (w.source !== 'user') return
-          const keep = (w.studPacks ?? []).filter((k) => !k.load)
-          const mine = packs.filter((p) => p.key === key).map((p) => ({ atFrac: p.atFrac, studs: p.studs, load: p.load }))
-          if (!keep.length && !mine.length) { if (w.studPacks) delete w.studPacks; return }
-          w.studPacks = [...keep, ...mine]
+          const squash = framedFloor.has(w.level ?? 0) ? { squash: true } : {}
+          const keep = (w.studPacks ?? []).filter((k) => !k.load).map((k) => {
+            const { squash: _old, ...rest } = k
+            void _old
+            return { ...rest, ...squash }
+          })
+          const posts = endPosts.filter((p) => p.key === key).map((p) => ({ atFrac: p.atFrac, studs: p.studs, load: p.load, end: p.end, tie: p.tie, tieIn: p.tieIn, ...squash }))
+          const mine = carried.filter((p) => p.key === key).map((p) => ({ atFrac: p.atFrac, studs: p.studs, load: p.load, ...squash }))
+          if (!keep.length && !mine.length && !posts.length) { if (w.studPacks) delete w.studPacks; return }
+          w.studPacks = [...posts, ...keep, ...mine]
         })
       })
-      return { added: packs.length, notes: text }
+      return { added: carried.length + endPosts.length, notes: text }
     },
     pointLoadNotes: [],
+
+    setShearTies: (id, to) => {
+      if (!get().drawings.some((dr) => dr.id === id)) return
+      pushHistory()
+      set((s) => { const d = s.drawings.find((dr) => dr.id === id); if (d) d.shearTies = to })
+      get().carryPointLoads(id, { history: false })
+    },
 
     setFloorFraming: (id, level, to) => {
       const d0 = get().drawings.find((dr) => dr.id === id)
@@ -3580,6 +3623,9 @@ export const useAppStore = create<AppState>()(
             name: r.name, level: r.level,
             cx: px((r.x1 + r.x2) / 2, 'x'), cy: px((r.y1 + r.y2) / 2, 'y'),
           }))
+          // How the shear walls are held down: the carry-down puts an end post
+          // at each end of every outside, corridor and party wall from this.
+          d.shearTies = apt.shearTies ?? 'rods'
           // The ground storey's shell came from the drawn project; over a podium it is rated too.
           if (plan.ground === 'concrete') for (const w of d.parsedWalls) if (w.source === 'user' && (w.level ?? 0) === 0) w.fireSeparation = '2 h podium (BCBC 3.2.1.2)'
           // A suite's own walls (bedroom, bath, closets) carry its name, so

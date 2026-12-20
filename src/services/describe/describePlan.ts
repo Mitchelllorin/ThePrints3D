@@ -18,6 +18,7 @@
 import { DRAWN_MARGIN_MM, type DrawnProjectSpec, type FloorChoice } from '../drawnProject'
 import { planHouse, type HouseLayout } from './housePlan'
 import { entryText, entryWallText } from './mainEntry'
+import { shearTiesText, SHEAR_TIES_OPTIONS } from '../shearWallEnds'
 import { planApartment, aptShapeOf, stairWindowText, elevatorAtText, extrasFor, type AptExtra, APT_CEILING_M, type ApartmentLayout, type AptGround } from './apartmentPlan'
 import { HOUSE_STYLES, applyHouseStyle, houseStyle, removeHouseStyle, type HouseStyleId } from './houseStyles'
 import {
@@ -422,6 +423,9 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
     items.push({ key: 'apt-entry', step: 'building', text: spec.aptEntry ? entryText(spec.aptEntry) : 'Main entrance', filled: !!spec.aptEntry })
     if (!shape) items.push({ key: 'apt-entry-wall', step: 'building', text: entryWallText(spec.aptEntryWall), filled: true })
   }
+  // Never asked: tap it to swap the rods for holdowns or leave them out.
+  // Mitchell, 20 Dec 2026: "I always thought they were in the corners?"
+  if (!spec.aptDrawn) items.push({ key: 'shear-ties', step: 'building', text: shearTiesText(spec.shearTies), filled: true })
   // The rooms and services that go in with it, each one in or out.
   if (!spec.aptDrawn) for (const x of extrasOf(spec)) {
     const out = spec.leaveOut?.includes(x)
@@ -731,6 +735,16 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       ],
       suggested: 'vestibule',
       current: spec.aptEntry,
+    }
+  }
+  if (key === 'shear-ties') {
+    return {
+      id: 'shear-ties', step: 'building', kind: 'choice',
+      prompt: 'How are the shear walls held down?',
+      because: 'The outside, corridor and party walls are the shear walls. Each end of each one gets an end post, studs either side of a tie-down rod run from the slab to the roof, bigger on the way down: 4 studs at the top to 14 at the bottom on a 6-storey (Canadian Wood Council worked example). A holdown bolts each storey\'s post to the one below instead. The engineer sizes the real ones; each post is a stud pack you can change after.',
+      options: SHEAR_TIES_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
+      suggested: 'rods',
+      current: spec.shearTies ?? 'rods',
     }
   }
   if (key === 'apt-entry-wall') {
@@ -1224,6 +1238,11 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
       if (v === 'vestibule' || v === 'lobby' || v === 'door') next.aptEntry = v
       return next
     }
+    case 'shear-ties': {
+      if (v === 'holdowns' || v === 'none') next.shearTies = v
+      else delete next.shearTies
+      return next
+    }
     case 'apt-entry-wall': {
       if (v === 'end') next.aptEntryWall = 'end'
       else delete next.aptEntryWall
@@ -1356,7 +1375,7 @@ export interface DescribeBuild {
   /** A house's excavation (services/excavation), set on the job's settings. */
   excavation?: { dig: DigKind; sides: DigSides; stage: DigStage }
   /** A multi-family building, hung the same way: plan plus where its origin lands. */
-  apartment?: { plan: ApartmentLayout; originMm: { x: number; y: number }; woodWallTypeKey: string }
+  apartment?: { plan: ApartmentLayout; originMm: { x: number; y: number }; woodWallTypeKey: string; shearTies?: 'rods' | 'holdowns' | 'none' }
   /**
    * A multi-family building whose outline is drawn by hand. Framing the
    * outline stands it on a podium (cast ground storey) when there is one,
@@ -1555,7 +1574,7 @@ function toApartmentBuild(spec: DescribeSpec): DescribeBuild {
   const roof = { element: ROOF_ELEMENT[roofType], pitch: `${isFlatRoofType(roofType) ? 0 : spec.pitch ?? 4}:12` }
   return {
     drawn, config: aptConfig(spec), roof, openings: [], drawOutline: false,
-    apartment: { plan, originMm: { x: DRAWN_MARGIN_MM, y: DRAWN_MARGIN_MM }, woodWallTypeKey: wood },
+    apartment: { plan, originMm: { x: DRAWN_MARGIN_MM, y: DRAWN_MARGIN_MM }, woodWallTypeKey: wood, shearTies: spec.shearTies ?? 'rods' },
   }
 }
 
