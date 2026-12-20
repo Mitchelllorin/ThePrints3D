@@ -178,6 +178,10 @@ export interface DescribeSpec {
   aptEntryWall?: 'front' | 'end'
   /** What goes under the sill plates on the concrete (services/sillSeal). */
   sillSeal?: 'gasket' | 'poly' | 'none'
+  /** How the shear walls are held down: an end post at every end of every
+   *  outside, corridor and party wall round a tie-down rod (the default) or a
+   *  holdown, or none (services/shearWallEnds). */
+  shearTies?: 'rods' | 'holdowns' | 'none'
   /** Multi-family: rooms and services left out of the building (all go in unless named here). */
   leaveOut?: AptExtra[]
   /** Multi-family: suites on each storey ("8 suites a floor"). */

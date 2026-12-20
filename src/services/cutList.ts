@@ -48,20 +48,20 @@ export const ROLE_CATEGORY: Readonly<Record<CutRole, WasteCategory>> = {
   'bottom plate': 'plates', 'top plate': 'plates', 'cap plate': 'plates', track: 'plates', sill: 'plates',
   stud: 'studs', 'king stud': 'studs', 'jack stud': 'studs', cripple: 'studs', 'sill cripple': 'studs', backer: 'studs',
   header: 'headers',
-  blocking: 'blocking', channel: 'blocking',
+  blocking: 'blocking', channel: 'blocking', 'squash block': 'blocking',
 }
 
 /** The order a framer reads a wall: plates, the field, the openings, the fill. */
 const ROLE_ORDER: readonly CutRole[] = [
   'bottom plate', 'top plate', 'cap plate', 'track',
   'stud', 'backer', 'king stud', 'jack stud', 'header', 'cripple', 'sill', 'sill cripple',
-  'blocking', 'channel',
+  'blocking', 'squash block', 'channel',
 ]
 
 const ROLE_LABEL: Readonly<Record<CutRole, string>> = {
   'bottom plate': 'Bottom plate', 'top plate': 'Top plate', 'cap plate': 'Cap plate', track: 'Track',
   stud: 'Stud', backer: 'Backer', 'king stud': 'King stud', 'jack stud': 'Jack stud', header: 'Header',
-  cripple: 'Cripple', sill: 'Sill', 'sill cripple': 'Sill cripple', blocking: 'Blocking', channel: 'Channel',
+  cripple: 'Cripple', sill: 'Sill', 'sill cripple': 'Sill cripple', blocking: 'Blocking', channel: 'Channel', 'squash block': 'Squash block',
 }
 
 export function roleLabel(role: CutRole): string {

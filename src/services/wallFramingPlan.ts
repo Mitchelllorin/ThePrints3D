@@ -390,7 +390,12 @@ export function planWalls(input: WallPlanInput): PlannedWall[] {
         // BCBC 9.23.10.6(3): a non-loadbearing interior wall frames its openings with single studs.
         loadbearing: wall.wallRole !== 'interior-non-bearing',
         packs: [
-          ...(wall.studPacks ?? []).map((p) => ({ atM: startOff + p.atFrac * rawLen, studs: p.studs, point: true })),
+          ...(wall.studPacks ?? []).map((p) => ({
+            atM: startOff + p.atFrac * rawLen, studs: p.studs, point: true,
+            ...(p.end ? { end: p.end } : {}),
+            ...(p.tie ? { tie: p.tie, tieIn: p.tieIn } : {}),
+            ...(p.squash ? { squash: true } : {}),
+          })),
           ...tubPacks[i].map((p) => ({ atM: startOff + p.t * rawLen, studs: p.studs })),
         ],
         endTrim: !isBend && (endTrim.start || endTrim.end) ? endTrim : undefined,

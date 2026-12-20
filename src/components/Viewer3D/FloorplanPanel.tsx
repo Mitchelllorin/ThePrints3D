@@ -48,6 +48,7 @@ import MepSteps from './MepSteps'
 import type { Trade } from '../../services/mepWorkflow'
 import OpeningPositionRow from './OpeningPositionRow'
 import { SILL_SEAL_OPTIONS } from '../../services/sillSeal'
+import { SHEAR_TIES_OPTIONS } from '../../services/shearWallEnds'
 import { checkCalibration, MAX_SHEET_MM, MIN_SHEET_MM } from '../../services/calibrationCheck'
 
 // ── Discipline layer tabs (Framing/Plumbing/Electrical wired; HVAC placeholder)
@@ -148,6 +149,7 @@ export default function FloorplanPanel() {
   const setFloorCladding = useAppStore((s) => s.setFloorCladding)
   const carryPointLoads = useAppStore((s) => s.carryPointLoads)
   const setSillSeal = useAppStore((s) => s.setSillSeal)
+  const setShearTies = useAppStore((s) => s.setShearTies)
   const pointLoadNotes = useAppStore((s) => s.pointLoadNotes)
   const updateFloorsArea = useAppStore((s) => s.updateFloorsArea)
   const placedObjects   = useAppStore((s) => s.placedObjects)
@@ -2448,7 +2450,9 @@ export default function FloorplanPanel() {
                         value={p.studs}
                         onChange={(e) => save(packs.map((q, j) => (j === i ? { ...q, studs: Number(e.target.value) } : q)))}
                       >
-                        {[2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n}-pack</option>)}
+                        {/* An end post runs bigger than a pack under a beam: up to
+                            14 studs low in a mid-rise (services/shearWallEnds). */}
+                        {(p.end ? [2, 3, 4, 6, 8, 10, 12, 14, 16, 18, 20] : [2, 3, 4, 5, 6, 7]).map((n) => <option key={n} value={n}>{p.end ? `${n}-stud end post` : `${n}-pack`}</option>)}
                       </select>
                       <button className={styles.secondary} onClick={() => save(packs.filter((_, j) => j !== i))} aria-label={`Remove pack ${i + 1}`}>Remove</button>
                       {/* What it carries, when the carry-down put it there. */}
@@ -2475,6 +2479,20 @@ export default function FloorplanPanel() {
                       onChange={(e) => { setSillSeal(drawing.id, e.target.value as 'gasket' | 'poly' | 'none'); if (modelReady) buildModel() }}
                     >
                       {SILL_SEAL_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                  </label>
+                  {/* SHEAR WALL ENDS — the end posts at every corner and at both
+                      ends of every corridor and party wall, round a tie-down rod
+                      or a holdown. Building-wide, like the carry-down above. */}
+                  <label className={styles.row}>
+                    <span className={styles.propLabel}>Shear wall ends</span>
+                    <select
+                      className={styles.select}
+                      aria-label="Shear wall ends"
+                      value={drawing.shearTies ?? 'none'}
+                      onChange={(e) => { setShearTies(drawing.id, e.target.value as 'rods' | 'holdowns' | 'none'); if (modelReady) buildModel() }}
+                    >
+                      {SHEAR_TIES_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
                   </label>
                   {pointLoadNotes.length > 0 && (

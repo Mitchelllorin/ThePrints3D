@@ -118,6 +118,16 @@ export interface ParsedWall {
     /** What it carries, when the carry-down put it in ('End of the flush
      *  beam on level 2 …'). Absent for one placed by hand. */
     load?: string
+    /** A SHEAR WALL END POST (services/shearWallEnds): framed from this end
+     *  of the wall in, the studs split round a tie-down rod or a holdown,
+     *  rather than centred on atFrac. */
+    end?: 'start' | 'end'
+    tie?: 'rods' | 'holdowns'
+    /** The rod's diameter, inches. */
+    tieIn?: number
+    /** Solid blocking under it in the floor it stands on (a framed floor),
+     *  so the load crosses the floor on wood end grain, not the joists. */
+    squash?: boolean
   }>
   /** Interior face finish preset key (see WALL_MATERIALS), e.g. 'drywall' */
   interiorMaterial?: string
@@ -501,6 +511,10 @@ export interface Drawing {
   /** What goes between a wood wall's sill plate and the concrete it stands on
    *  (services/sillSeal). Left out, a sill gasket. */
   sillSeal?: 'gasket' | 'poly' | 'none'
+  /** How a described mid-rise holds its shear walls down: an end post at each
+   *  end of every outside, corridor and party wall, round a tie-down rod or a
+   *  holdown (services/shearWallEnds). Left out, none are put in. */
+  shearTies?: 'rods' | 'holdowns' | 'none'
   /** Door/window openings detected as gaps between co-linear wall segments */
   parsedOpenings: ParsedOpening[]
   /** Text entities detected from the source document */

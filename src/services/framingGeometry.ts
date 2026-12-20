@@ -18,6 +18,7 @@ import { supportsAt, LVL_PLY_M, type FloorSupportPlan, type FloorBeam } from './
 import { getManufacturerPart } from '../data/manufacturerParts'
 import { getMember } from '../data/members'
 import { GASKET_T_M, gasketWidthIn, anchorBoltsAlong, ANCHOR_DIA_M } from './sillSeal'
+import { splitEndPost, ROD_GAP_M } from './shearWallEnds'
 import { buildPartModel } from './manufacturer/model'
 import {
   type EnvelopeLayer, type CladdingSpec, type BoardSpec,
@@ -192,7 +193,20 @@ export interface WallFramingOpts {
    * on a panel layout they read from above as a solid block in the stud line.
    * Centre measured from the wall START in metres, like a tee.
    */
-  packs?: Array<{ atM: number; studs: number; point?: boolean }>
+  packs?: Array<{
+    atM: number; studs: number; point?: boolean
+    /** A shear wall END POST: framed from this end of the wall in, split round
+     *  a tie-down rod or a holdown (services/shearWallEnds), not centred on atM. */
+    end?: 'start' | 'end'
+    tie?: 'rods' | 'holdowns'
+    /** Rod diameter, inches. */
+    tieIn?: number
+    /** Solid blocking under it, down through the framed floor it stands on. */
+    squash?: boolean
+  }>
+  /** Leave the rods and holdowns out of this one: the second row of a double
+   *  party wall, where the first row already carries them. */
+  noTies?: boolean
   /**
    * Where another wall arrives on this one's face and laps its cap over it:
    * this cap stops either side. Centre from the wall START, and the arriving
@@ -246,6 +260,7 @@ export type CutRole =
   | 'bottom plate' | 'top plate' | 'cap plate' | 'track'
   | 'stud' | 'king stud' | 'jack stud' | 'cripple' | 'sill cripple' | 'backer'
   | 'sill' | 'header' | 'blocking' | 'channel'
+  | 'squash block'
 
 export interface MemberCut {
   role: CutRole
@@ -296,7 +311,7 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     const row = (opts.thickness - opts.doubleGapM) / 2
     const out = new THREE.Group()
     for (const side of [-1, 1]) {
-      const g = buildWallFraming({ ...opts, doubleGapM: undefined, thickness: row })
+      const g = buildWallFraming({ ...opts, doubleGapM: undefined, thickness: row, noTies: opts.noTies || side > 0 })
       g.position.z = side * (row + opts.doubleGapM) / 2
       g.userData.partyWallRow = side < 0 ? 'A' : 'B'
       out.add(g)
@@ -626,7 +641,47 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
   // Packs under a point load are told apart from corners and tees, so the
   // member colours can draw the load path on its own.
   const pointKeys = new Set<number>()
+  const endPostKeys = new Set<number>()
+  // Where each pack's studs ended up, so the squash blocks below can sit under them.
+  const squashUnder: Array<{ lo: number; hi: number; member: 'point' | 'endpost' }> = []
+  const ties: Array<{ x: number; tie: 'rods' | 'holdowns'; tieIn: number; dir: 1 | -1 }> = []
   for (const pk of packs) {
+    if (pk.end && !steel) {
+      // SHEAR WALL END POST (services/shearWallEnds, CWC Lateral Design Example
+      // App. C3): up to three studs at the outer end, a 6" clear gap for the
+      // rod, the rest inboard. Pulled from the end stud the wall already has,
+      // so a corner post's studs are counted in it, not doubled beside it.
+      const n = Math.max(2, Math.min(20, Math.round(pk.studs)))
+      const { outer, inner } = splitEndPost(n)
+      const dir: 1 | -1 = pk.end === 'start' ? 1 : -1
+      const e = pk.end === 'start' ? endA : endB
+      const at: number[] = []
+      for (let k = 0; k < outer; k++) at.push(e + dir * k * studW)
+      // A rod stands in a 6" gap between the halves; a holdown bolts to the
+      // face of a solid post, so the post has no gap.
+      const gap = pk.tie === 'holdowns' ? 0 : ROD_GAP_M
+      const firstInner = e + dir * ((outer - 1) * studW + studW + gap)
+      for (let k = 0; k < inner; k++) at.push(firstInner + dir * k * studW)
+      const lo = Math.min(...at) - studW / 2, hi = Math.max(...at) + studW / 2
+      // A window or door right at the end: the engineer moves the post to the
+      // side of the opening. Not guessed here; the wall card keeps the pack.
+      if (ops.some((o) => hi > o.x - o.w / 2 - studW * 2 && lo < o.x + o.w / 2 + studW * 2)) continue
+      for (let i = xs.length - 1; i >= 0; i--) {
+        if (xs[i] > lo - studW / 2 && xs[i] < hi + studW / 2 && !packKeys.has(Math.round(xs[i] * 1000))) xs.splice(i, 1)
+      }
+      for (const x of at) {
+        xs.push(x)
+        packKeys.add(Math.round(x * 1000))
+        endPostKeys.add(Math.round(x * 1000))
+      }
+      if (pk.squash) squashUnder.push({ lo, hi, member: 'endpost' })
+      if (pk.tie && !opts.noTies) {
+        const x = pk.tie === 'rods' ? e + dir * ((outer - 0.5) * studW + ROD_GAP_M / 2) : e + dir * ((n - 0.5) * studW + 0.032)
+        ties.push({ x, tie: pk.tie, tieIn: pk.tieIn ?? 0.75, dir })
+      }
+      continue
+    }
+    if (pk.end) continue
     const n = Math.max(2, Math.min(7, Math.round(pk.studs)))
     const span = n * studW
     const c = Math.max(bodyL + span / 2, Math.min(bodyR - span / 2, pk.atM - half))
@@ -642,6 +697,7 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
       packKeys.add(Math.round(x * 1000))
       if (pk.point) pointKeys.add(Math.round(x * 1000))
     }
+    if (pk.squash && !steel) squashUnder.push({ lo, hi, member: 'point' })
   }
 
   const seen = new Set<number>()
@@ -652,7 +708,64 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     if (inClear(x)) continue   // no studs through a rough opening
     const isPack = packKeys.has(key)
     const stud = add(studGeo, Math.max(-half, Math.min(half, x)), studY, 0, framingInfo, { ...cut('stud', studH), pack: isPack })
-    if (isPack) stud.userData.member = pointKeys.has(key) ? 'point' : 'pack'
+    if (isPack) stud.userData.member = endPostKeys.has(key) ? 'endpost' : pointKeys.has(key) ? 'point' : 'pack'
+  }
+
+  // SQUASH BLOCKS — where a pack crosses a framed floor. The load comes down
+  // the pack, through the floor and into the pack below; without blocking it
+  // would bear on the edge of a rim or the top flange of a joist. Solid lumber
+  // the width of the pack, the floor's depth, standing on end under it, so the
+  // load stays on end grain all the way down (STRUCTURE, "To Align or Not to
+  // Align": stacked framing is the direct load path; anything else needs a
+  // transfer member in the floor depth).
+  for (const sq of squashUnder) {
+    const h = FLOOR_ASSEMBLY_H - SUBFLOOR_T
+    const w = sq.hi - sq.lo
+    const blk = add(
+      new THREE.BoxGeometry(w, h, studDepth), (sq.lo + sq.hi) / 2, -SUBFLOOR_T - h / 2, 0,
+      memberInfo('squash block'), cut('squash block', h, studStock, Math.max(1, Math.round(w / studW))),
+    )
+    blk.userData.member = sq.member
+  }
+
+  // THE TIE-DOWN — a steel rod standing in the gap of the end post, the full
+  // storey and down through the floor to the coupler on the rod below; or a
+  // holdown bolted to the inboard face of the post with its anchor rod going
+  // down through the floor. Steel, so the colour key shows it apart from wood.
+  if (ties.length) {
+    const steelMat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#64748b'), roughness: 0.35, metalness: 0.85, transparent: opacity < 1, opacity })
+    // Hardware, not lumber: named on hover, kept off the lumber cut list.
+    const addSteel = (geo: THREE.BufferGeometry, x: number, y: number, z: number, info: string) => {
+      const m = new THREE.Mesh(geo, steelMat)
+      m.position.set(x, y, z)
+      m.castShadow = true
+      m.userData.layer = 'framing'
+      m.userData.info = info
+      m.userData.member = 'tie'
+      group.add(m)
+      return m
+    }
+    const below = FLOOR_ASSEMBLY_H
+    for (const t of ties) {
+      const r = (t.tieIn * 0.0254) / 2
+      if (t.tie === 'rods') {
+        const len = height + below
+        addSteel(new THREE.CylinderGeometry(r, r, len, 12), t.x, height - len / 2, 0,
+          `${t.tieIn}" tie-down rod, continuous to the slab, coupler at each floor`)
+        // The bearing plate and take-up nut on the top plate, where the rod pulls.
+        addSteel(new THREE.BoxGeometry(ROD_GAP_M * 0.9, 0.012, Math.min(studDepth, 0.14)), t.x, height + 0.006, 0,
+          'Bearing plate and shrinkage take-up device (EGBC mid-rise 3.5.2(l))')
+      } else {
+        // Holdown on the inboard face of the post, its anchor rod down through
+        // the floor to the post below.
+        const hx = t.x
+        addSteel(new THREE.BoxGeometry(0.064, 0.38, Math.min(studDepth, 0.09)), hx, studBottom + 0.19, 0,
+          'Holdown, bolted through the floor to the end post below')
+        const len = below + 0.25
+        addSteel(new THREE.CylinderGeometry(r, r, len, 10), hx, studBottom + 0.25 - len / 2, 0,
+          `${t.tieIn}" holdown anchor rod`)
+      }
+    }
   }
 
   const ordered = [...seen].map((k) => k / 1000).sort((a, b) => a - b)
