@@ -57,6 +57,37 @@ export const SUITE_ENTRY_DOOR = {
   ] as CodeRule[],
 }
 
+/**
+ * THE PRESSED STEEL DOOR — every door off the parkade (Mitchell, 20 Dec 2026:
+ * "in the parkade or anywhere from the parkade they use steel pressed doors,
+ * 3-piece steel pressed doors").
+ *
+ * What it is, looked up: a commercial steel (hollow metal) door hung in a
+ * pressed steel frame. The 3 pieces are the frame's: it is a knocked-down
+ * frame that "comes in 3 pieces (strike jamb, hinge jamb and head)", 16 gauge,
+ * set after the stud wall is boarded, wrapping it, held by compression anchors
+ * in the jambs; rough opening the door plus 2" wide and 1" high (Trudoor,
+ * commercial KD drywall frame). Knocked-down frames ship unassembled and are
+ * put together as one unit before they go in; interior frames 16 or 18 gauge
+ * (CSDMA, Steel Doors and Frames 08 11 13, 2025). Fire-rated doors and frames
+ * are listed to CAN/ULC-S104 and carry a testing agency's label (same).
+ *
+ * The rating is the wall's: the separation round the parkade is 1.5 h
+ * (3.3.5.6.(1)), and a closure in a 1.5 h separation is 1 h, in a 1 h one
+ * 45 min (BCBC Table 3.1.8.4). Every door in a fire separation closes itself
+ * (3.1.8.13.(1)) and a swing door in one latches (3.1.8.15.(1)).
+ */
+export const PRESSED_STEEL_DOOR = {
+  frame: '3-piece knocked-down pressed steel frame (head, hinge jamb, strike jamb), 16 ga',
+  roughOpeningAddIn: { w: 2, h: 1 },
+  rules: [
+    { text: 'Steel door in a 3-piece knocked-down pressed steel frame (head and two jambs), listed and labelled to CAN/ULC-S104', ref: '3.1.8.4.(1)' },
+    { text: '1 h door in the 1.5 h wall round the parkade; 45 min in a 1 h wall', ref: 'Table 3.1.8.4' },
+    { text: 'Self-closing device', ref: '3.1.8.13.(1)' },
+    { text: 'Positive latching', ref: '3.1.8.15.(1)' },
+  ] as CodeRule[],
+}
+
 // ── Building size: Group C, up to 6 storeys, sprinklered ─────────────────────
 
 export interface MultiFamilyBuilding {

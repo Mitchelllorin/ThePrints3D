@@ -24,6 +24,10 @@ export const DOOR_TYPES: { name: string; style: DoorStyle }[] = [
   // A hinged single with a rating: the door from a suite to the public
   // corridor (BCBC 3.1.8.12, 3.1.8.13). See services/bcbc/multiFamily.
   { name: 'Suite Entry (20 min)', style: 'single' },
+  // A steel door in a 3-piece pressed steel frame: every door off a parkade
+  // (Mitchell, 20 Dec 2026). See services/bcbc/multiFamily PRESSED_STEEL_DOOR.
+  { name: 'Pressed Steel (1 h)', style: 'single' },
+  { name: 'Pressed Steel (45 min)', style: 'single' },
   { name: 'Patio Slider', style: 'patio' },
   { name: 'Pocket', style: 'pocket' },
   { name: 'Bypass', style: 'bypass' },
@@ -49,6 +53,7 @@ export function styleFromSubtype(subtype: string | undefined, widthM: number): D
   const s = (subtype ?? '').toLowerCase()
   if (!s) return null
   if (s.includes('suite')) return 'single'
+  if (s.includes('pressed steel')) return s.includes('pair') || s.includes('double') ? 'double' : 'single'
   if (s.includes('garage') || s.includes('roll-up') || s.includes('gate')) return 'garage'
   if (s.includes('pocket')) return 'pocket'
   if (s.includes('patio')) return 'patio'
@@ -87,6 +92,16 @@ export function isRollUpGate(obj: { type: string; subtype?: string }): boolean {
  *  (BCBC 2024 3.1.8.12.(1)(a)(i), 3.1.8.13.(1)). */
 export function isSuiteEntry(obj: { type: string; subtype?: string }): boolean {
   return obj.type === 'door' && (obj.subtype ?? '').toLowerCase().includes('suite')
+}
+
+/** A steel door in a 3-piece pressed steel frame, the door off a parkade. */
+export function isPressedSteel(obj: { type: string; subtype?: string }): boolean {
+  return obj.type === 'door' && (obj.subtype ?? '').toLowerCase().includes('pressed steel')
+}
+
+/** Its rating, read off its Type: "1 h" or "45 min". */
+export function pressedSteelRating(obj: { subtype?: string }): string {
+  return /\(([^)]*)\)/.exec(obj.subtype ?? '')?.[1] ?? '1 h'
 }
 
 /** Doors that swing on hinges, and so have a hand and a swing side. */
@@ -131,6 +146,7 @@ export function doorOrderName(obj: { type: string; subtype?: string; scaleX: num
   // A prehung single is bought by its hand: a left and a right are two lines.
   const hand = obj.swing === 'right' ? 'RH' : 'LH'
   if (isSuiteEntry(obj)) return `Suite entry door, ${inches}" ${hand}, 20 min rated, self-closing`
+  if (isPressedSteel(obj)) return `Steel door, ${inches}" ${hand}, ${pressedSteelRating(obj)} rated, in a 3-piece KD pressed steel frame, closer and latch`
   switch (style) {
     case 'pocket': return `Pocket door frame kit + slab, ${inches}"`
     case 'patio': return `Patio slider, ${ftIn}`

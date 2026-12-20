@@ -27,17 +27,21 @@
  *   Pocket                   2 × door + 1″, +4½″ tall the pocket frame kit
  *   Garage                   the door's own size      the opening IS the door size
  *   Window                   +½″ each way             nominal unit + ½″
+ *   Pressed steel            +2″ wide, +1″ tall       a 3-piece knocked-down steel
+ *                                                     frame wraps the boarded wall
+ *     (Trudoor, commercial KD drywall frame: door width plus 2″, height plus 1″.)
  */
 
 const IN = 0.0254
 
-export type RoughOpeningRule = 'swing' | 'pocket' | 'garage' | 'window' | 'patio'
+export type RoughOpeningRule = 'swing' | 'pocket' | 'garage' | 'window' | 'patio' | 'steel'
 
 /** Which rule a placed door or window is framed by. Unknown door types frame as a swing door. */
 export function roughOpeningRule(type: string, subtype?: string, widthM = 0): RoughOpeningRule {
   if (type === 'window') return 'window'
   const s = (subtype ?? '').toLowerCase()
   if (s.includes('pocket')) return 'pocket'
+  if (s.includes('pressed steel')) return 'steel'
   if (s.includes('garage') || s.includes('roll-up') || s.includes('gate')) return 'garage'
   if (s.includes('patio')) return 'patio'
   // A plan saved before the slider was split in two says only "Sliding". The
@@ -67,6 +71,8 @@ export function roughOpening(
     case 'window':
     case 'patio':
       return { rule, widthM: widthM + 0.5 * IN, heightM: heightM + 0.5 * IN }
+    case 'steel':
+      return { rule, widthM: widthM + 2 * IN, heightM: heightM + 1 * IN }
     case 'swing':
     default:
       return { rule, widthM: widthM + 2 * IN, heightM: heightM + 2.5 * IN }

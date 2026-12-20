@@ -179,6 +179,8 @@ export interface DescribeSpec {
   /** Multi-family: ways into the parkade, 1 to 3, each a gate (and a ramp
    *  from grade when the parkade is below it). */
   parkadeEntrances?: number
+  /** Multi-family: the doors off the parkade. Left out, pressed steel in a 3-piece frame; plain, as the plan lays them out. */
+  parkadeDoors?: 'steel' | 'plain'
   /** Multi-family: floors from grade up with a window in the exit stairs. 0 is none; left out, every floor. */
   stairWindowFloors?: number
   /** Multi-family, a straight building: how the ramps between parkade levels run (apartmentPlan AptRampLayout); left out, stacked. */
