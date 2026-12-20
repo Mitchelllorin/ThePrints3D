@@ -47,6 +47,7 @@ import FinishesPanel from '../Layout/FinishesPanel'
 import MepSteps from './MepSteps'
 import type { Trade } from '../../services/mepWorkflow'
 import OpeningPositionRow from './OpeningPositionRow'
+import { SILL_SEAL_OPTIONS } from '../../services/sillSeal'
 import { checkCalibration, MAX_SHEET_MM, MIN_SHEET_MM } from '../../services/calibrationCheck'
 
 // ── Discipline layer tabs (Framing/Plumbing/Electrical wired; HVAC placeholder)
@@ -146,6 +147,7 @@ export default function FloorplanPanel() {
   const setFloorFraming = useAppStore((s) => s.setFloorFraming)
   const setFloorCladding = useAppStore((s) => s.setFloorCladding)
   const carryPointLoads = useAppStore((s) => s.carryPointLoads)
+  const setSillSeal = useAppStore((s) => s.setSillSeal)
   const pointLoadNotes = useAppStore((s) => s.pointLoadNotes)
   const updateFloorsArea = useAppStore((s) => s.updateFloorsArea)
   const placedObjects   = useAppStore((s) => s.placedObjects)
@@ -2462,6 +2464,19 @@ export default function FloorplanPanel() {
                   <button className={styles.secondary} onClick={() => { carryPointLoads(drawing.id); if (modelReady) buildModel() }}>
                     Carry point loads down to the foundation
                   </button>
+                  {/* UNDER THE SILL PLATE — what every wood wall standing on
+                      concrete is set on. Building-wide (services/sillSeal). */}
+                  <label className={styles.row}>
+                    <span className={styles.propLabel}>Under the sill plate</span>
+                    <select
+                      className={styles.select}
+                      aria-label="Under the sill plate"
+                      value={drawing.sillSeal ?? 'gasket'}
+                      onChange={(e) => { setSillSeal(drawing.id, e.target.value as 'gasket' | 'poly' | 'none'); if (modelReady) buildModel() }}
+                    >
+                      {SILL_SEAL_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                  </label>
                   {pointLoadNotes.length > 0 && (
                     <span className={styles.propLabel}>
                       {pointLoadNotes.length === 1 ? '1 load needs a look:' : `${pointLoadNotes.length} loads need a look:`}{' '}

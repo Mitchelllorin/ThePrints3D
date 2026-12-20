@@ -17,6 +17,7 @@
 // estimates in the panel and in the CSV; the counted-from-the-model members are
 // kept separate for exactly this reason.
 
+import { GASKET_ROLL_FT } from './sillSeal'
 import { parapetLabel, parapetLengthM, parapetQuantities } from './parapet'
 import type { ParsedWall, TracedLine } from '../types'
 import { feetInches, schedule } from './typical'
@@ -430,6 +431,8 @@ function foundationSection(floors: TracedLine[], walls: ParsedWall[], mmPerPx: n
       { key: '__vb', label: 'Vapour barrier, 6 mil', quantity: round0(sqft * 1.1), unit: 'sq ft' },
       { key: '__mesh', label: 'Welded wire mesh (5×10 sheets)', quantity: Math.ceil((sqft * 1.1) / MESH_SHEET_SQFT), unit: 'sheets' },
       { key: '__anchors', label: 'Anchor bolts, ½"×10"', quantity: Math.ceil(perimFt / ANCHOR_OC_FT) + 2, unit: 'ea' },
+      // The white foam roll under the sill plates (services/sillSeal): 82 ft rolls.
+      { key: '__sillgasket', label: `Sill gasket, ${GASKET_ROLL_FT}' rolls`, quantity: Math.ceil((perimFt * 1.05) / GASKET_ROLL_FT), unit: 'rolls' },
       { key: '__forms', label: 'Edge forms, 2×10', quantity: round0(perimFt), unit: 'ft' },
     )
   }

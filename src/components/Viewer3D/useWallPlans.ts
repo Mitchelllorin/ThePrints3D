@@ -45,6 +45,7 @@ function sameInput(a: WallPlanInput, b: WallPlanInput): boolean {
     && a.steelDeflectionGapMm === b.steelDeflectionGapMm
     && a.studSpacingIn === b.studSpacingIn
     && a.tracedOnly === b.tracedOnly
+    && (a.concreteLevels ?? []).join() === (b.concreteLevels ?? []).join()
 }
 function planFor(input: WallPlanInput): PlannedWall[] {
   if (lastInput && sameInput(lastInput, input)) return lastPlans
@@ -66,11 +67,15 @@ export function useWallPlans(): PlannedWall[] {
   // The plan the model stands up is the plan the cut list counts, so this has to
   // be handed down rather than read separately in each — see modelWalls.
   const tracedOnly = useUISettingsStore((s) => s.traceOwnWalls)
+  // Which storeys stand on concrete, as a string so it only changes when they do.
+  const concreteKey = useAppStore((s) => [...new Set(s.floorsAreas
+    .filter((a) => a.elementType === 'Concrete Slab').map((a) => a.level ?? 0))].sort((p, q) => p - q).join(','))
   const ceilingM = useSceneConfig(wizardInputs).wallHeightM
   return useMemo(() => planFor({
     drawings, overlay, placedObjects,
     ceilingM, storeyM: ceilingM + FLOOR_ASSEMBLY_H,
     framingMaterial, steelGauge, steelTrackTop, steelDeflectionGapMm, studSpacingIn,
     tracedOnly,
-  }), [drawings, overlay, placedObjects, ceilingM, framingMaterial, steelGauge, steelTrackTop, steelDeflectionGapMm, studSpacingIn, tracedOnly])
+    concreteLevels: concreteKey ? concreteKey.split(',').map(Number) : [],
+  }), [drawings, overlay, placedObjects, ceilingM, framingMaterial, steelGauge, steelTrackTop, steelDeflectionGapMm, studSpacingIn, tracedOnly, concreteKey])
 }

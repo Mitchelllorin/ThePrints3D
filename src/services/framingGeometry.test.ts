@@ -531,6 +531,25 @@ describe('fire blocks in a wall taller than a storey (BCBC 9.10.16.2)', () => {
   })
 })
 
+describe('a wall standing on concrete (BCBC 9.23.7, 9.23.6.1)', () => {
+  const infoOf = (g: THREE.Object3D, re: RegExp) => {
+    const out: THREE.Mesh[] = []
+    g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && re.test(String(m.userData.info))) out.push(m) })
+    return out
+  }
+  it('sets a treated sill plate on a sill gasket and bolts it down', () => {
+    const g = buildWallFraming({ length: 6, height: 2.44, thickness: 0.14, onConcrete: { seal: 'gasket' } })
+    expect(infoOf(g, /PT bottom plate/)).toHaveLength(1)
+    expect(infoOf(g, /^Sill gasket, 5.5"/)).toHaveLength(1)
+    // 6 m: a bolt near each end and none more than 2.4 m apart is 4 bolts (shank and washer each).
+    expect(infoOf(g, /anchor bolt/).length).toBe(8)
+  })
+  it('none of it on a wood floor', () => {
+    const g = buildWallFraming({ length: 6, height: 2.44, thickness: 0.14 })
+    expect(infoOf(g, /gasket|anchor bolt|PT bottom/)).toHaveLength(0)
+  })
+})
+
 describe('buildRidgeRoof — drag-the-ridge shapes', () => {
   const base = { lenX: 9, lenZ: 7, pitch: 0.5, ocM: 0.6096 }
   const infos = (g: THREE.Object3D) => {
