@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import * as THREE from 'three'
-import { buildFloorDeck, buildFloorJoists, buildRoofByType, buildFinkTrussRoof, buildWallFraming, buildRidgeRoof, ridgeIsShaped, openingPlies, OPENING_DOUBLE_SPAN_M, buildWallEnvelope, buildWallCladding, buildWallDrywall, buildVeneerSupport, buildBoxOut, buildBulkhead, kingsPerEnd } from './framingGeometry'
+import { buildFloorDeck, buildFloorJoists, buildRoofByType, buildFinkTrussRoof, buildWallFraming, buildRidgeRoof, ridgeIsShaped, openingPlies, trimmerPlies, OPENING_DOUBLE_SPAN_M, buildWallEnvelope, buildWallCladding, buildWallDrywall, buildVeneerSupport, buildBoxOut, buildBulkhead, kingsPerEnd } from './framingGeometry'
 import {
   sheathingLayer, wrbLayer, wallTakesEnvelope, claddingSpec, recommendedWrb, boardSpec,
   finishesVisible,
@@ -358,16 +358,32 @@ describe('cladding', () => {
   })
 })
 
-describe('floor openings are framed (IRC R502.10)', () => {
+describe('floor openings are framed (BCBC 9.23.9.5, 9.23.9.6)', () => {
   const base = { lenX: 8, lenZ: 6, element: '2x10', ocM: 0.4064 }
-  // A 3'x10' stairwell: header spans the 0.91 m dimension → under 4 ft → single.
+  // A 3'x10' stairwell: header spans the 0.91 m dimension → under 1.2 m → single.
   const stairwell = { x: 0, z: 0, w: 0.91, d: 3.05 }
 
-  it('doubles header and trimmers only past a 4 ft header span', () => {
+  it('doubles the header only past 1.2 m (9.23.9.5)', () => {
     expect(openingPlies(0.91)).toBe(1)                          // 3 ft
-    expect(openingPlies(OPENING_DOUBLE_SPAN_M)).toBe(1)         // exactly 4 ft
-    expect(openingPlies(OPENING_DOUBLE_SPAN_M + 0.01)).toBe(2)  // just over
+    expect(OPENING_DOUBLE_SPAN_M).toBe(1.2)
+    expect(openingPlies(1.2)).toBe(1)
+    expect(openingPlies(1.21)).toBe(2)
     expect(openingPlies(2.4)).toBe(2)                           // 8 ft
+  })
+
+  it('doubles the trimmers once the header passes 800 mm (9.23.9.6)', () => {
+    expect(trimmerPlies(0.8)).toBe(1)
+    expect(trimmerPlies(0.91)).toBe(2)
+    const g = buildFloorJoists({ ...base, holes: [stairwell] })
+    expect(withInfo(g, /Trimmer joist · 2-ply/).length).toBeGreaterThan(0)
+    expect(withInfo(g, /Opening header · single/).length).toBe(2)
+  })
+
+  it('hangs the tail joists on the header, and hangs nothing at the rim', () => {
+    const plain = buildFloorJoists({ ...base })
+    expect(plain.children.filter((c) => c.userData.label === 'Joist hanger')).toHaveLength(0)
+    const g = buildFloorJoists({ ...base, holes: [stairwell] })
+    expect(g.children.filter((c) => c.userData.label === 'Joist hanger').length).toBeGreaterThan(0)
   })
 
   it('adds headers AND trimmers around an opening', () => {

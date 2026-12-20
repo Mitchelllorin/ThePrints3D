@@ -664,15 +664,13 @@ function fastenersSection(
   roofSqFt: number,
   sidingSqFt: number,
 ): TakeoffSection | null {
-  const joistFloors = floors.filter((f) => HANGER_FLOOR_TYPES.has(f.elementType))
-  let hangers = 0
-  for (const f of joistFloors) {
-    const spanFt = (Math.min(Math.abs(f.x2 - f.x1), Math.abs(f.y2 - f.y1)) * mmPerPx) / MM_PER_FT
-    const ocM = (parseFloat(f.size) || STUD_OC_IN) * MM_PER_IN / 1000
-    const spanM = (Math.min(Math.abs(f.x2 - f.x1), Math.abs(f.y2 - f.y1)) * mmPerPx) / MM_PER_M
-    const joists = ocM > 0 ? Math.floor(spanM / ocM) + 1 : Math.ceil(spanFt / (STUD_OC_IN / 12)) + 1
-    hangers += joists * 2 // both ends of every joist
-  }
+  // No hanger at a joist's rim end: in platform framing the joist bears on the
+  // wall's top plate and the rim is end-nailed to it (BCBC 9.23.9.1, 9.23.9.3).
+  // Hangers go only where a joist is framed into the side of a header or a
+  // flush beam, which the 3D floor draws; this list used to buy two for every
+  // joist in the building.
+  void floors; void mmPerPx
+  const hangers = 0
   const items: TakeoffItem[] = []
   if (studs > 0) items.push({ key: '__16d', label: '16d framing nails', quantity: round1(studs * FRAMING_NAIL_LB_PER_STUD), unit: 'lb' })
   if (sheetCount > 0) items.push({ key: '__8d', label: '8d sheathing nails', quantity: round1(sheetCount * SHEATHING_NAIL_LB_PER_SHEET), unit: 'lb' })
