@@ -58,6 +58,8 @@ import { detectedOpeningsToFrame } from '../services/detectedOpenings'
 import { pitchToRatio, CEILING_TYPES } from '../data/traceLayers'
 import { firstSizeOf, PARAPET_HEIGHT_M, type WallKind } from '../data/wallKinds'
 import { parapetRuns } from '../services/parapet'
+import { footprintOutline } from '../services/footprint'
+import { joinsOverWings } from '../services/joinedRoof'
 import { keepRampOutside, wallsCentrePx } from '../services/parkadeEntrance'
 import { garageRoofTie } from '../services/describe/garageRoof'
 
@@ -880,7 +882,9 @@ interface AppState {
   /** Drag-move a roof area by a pixel-space delta (both corners). */
   translateRoofArea: (id: string, dxPx: number, dyPx: number) => void
   /** Patch a roof area's pixel rect (Stretch) or its X-ray flag. */
-  updateRoofArea: (id: string, patch: Partial<Pick<TracedLine, 'x1' | 'y1' | 'x2' | 'y2' | 'transparent'>>) => void
+  updateRoofArea: (id: string, patch: Partial<Pick<TracedLine, 'x1' | 'y1' | 'x2' | 'y2' | 'transparent' | 'elementType'>>) => void
+  /** Set a roof's pitch ('6:12'); a reshaped ridge takes the same pitch. */
+  setRoofPitch: (id: string, size: string) => void
   /** Commit a ridge edit (pitch/shape) for a roof area. Pass null to clear the
    *  override and fall back to the auto `size`-derived pitch. */
   setRoofRidge: (id: string, ridge: import('../types').RoofRidge | null) => void
@@ -3448,10 +3452,21 @@ export const useAppStore = create<AppState>()(
           const item = getCatalogItem(o.type)
           const baseW = item?.defaultW ?? 0.9144, baseH = item?.defaultH ?? 2.032, baseD = item?.defaultD ?? 0.12
           if (o.type === 'stairs') {
+            // Floor to floor: the flight rises one storey, so every riser comes
+            // out the same and the top tread lands on the deck above. Left at
+            // the catalog's 2.9 m it rose past an 8 ft storey and stopped a
+            // step proud of the upper floor.
+            const cfg = useConfigStore.getState()
+            const storeyM = deriveWorkspaceSceneConfig(get().wizardInputs ?? null, {
+              ceilingM: cfg.ceilingHeightM, buildType: cfg.buildType,
+            }).wallHeightM + FLOOR_ASSEMBLY_H
             get().addPlacedObject({
               id: `described-stairs-${genId()}`, type: 'stairs', label: o.label,
+              ...(o.subtype ? { subtype: o.subtype } : {}),
               x, z, rotationY: 0,
-              scaleX: o.widthMm / 1000 / baseW, scaleY: 1, scaleZ: (o.runMm ?? 3600) / 1000 / baseD,
+              scaleX: o.widthMm / 1000 / baseW, scaleY: storeyM / baseH, scaleZ: (o.runMm ?? 3600) / 1000 / baseD,
+              ...(o.flightWidthMm ? { stairWidthM: o.flightWidthMm / 1000 } : {}),
+              ...(o.treadMm ? { treadM: o.treadMm / 1000 } : {}),
               pxX, pxY, level: o.level,
             })
             hung++
@@ -3562,6 +3577,9 @@ export const useAppStore = create<AppState>()(
           // rated stud, both separated as service rooms (BCBC 3.6.2).
           'service-room': { framing: 'concrete', role: 'interior-non-bearing', rated: 'Service room fire separation (BCBC 3.6.2)' },
           'service-closet': { framing: sizeOf('partition', insideType), role: 'interior-non-bearing', rated: 'Service room fire separation (BCBC 3.6.2)' },
+          // The lobby at grade over a podium, walled off from the parkade
+          // round it: a storage garage's 1.5 h separation (BCBC 3.3.5.6(1)).
+          'garage-separation': { framing: 'concrete', role: 'interior-non-bearing', rated: '1.5 h separation from the parkade (BCBC 3.3.5.6)' },
           // A parkade level below grade: cast foundation walls all round.
           foundation: { framing: 'concrete', role: 'exterior-bearing' },
           shell: { framing: apt.woodWallTypeKey, role: 'exterior-bearing' },
@@ -3757,6 +3775,22 @@ export const useAppStore = create<AppState>()(
             // (Mitchell, 16 Dec 2026: parapets for the multi-family).
             const flat = /^(flat|q-deck)/i.test(roof.element.trim())
             const parapetType = sizeOf('parapet', b.drawn?.wallTypeKey ?? 'wood-2x6')
+            // A PITCHED roof over an L, T or U is ONE roof, joined at a hip and
+            // a valley where the wings meet (Mitchell, 18 Dec 2026: "they are
+            // usually just one, think miter"). The area is the box round the
+            // wings, carrying their outline; RoofLayer frames it.
+            if (!flat && boxes.length > 1 && joinsOverWings(roof.element)) {
+              const loop = footprintOutline(boxes)
+              const bx1 = Math.min(...boxes.map((r) => r.x1)), bx2 = Math.max(...boxes.map((r) => r.x2))
+              const by1 = Math.min(...boxes.map((r) => r.y1)), by2 = Math.max(...boxes.map((r) => r.y2))
+              s.roofAreas.push({
+                id: `roof-described-${stamp}-apt`,
+                x1: px(bx1, 'x'), y1: px(by1, 'y'), x2: px(bx2, 'x'), y2: px(by2, 'y'),
+                elementType: roof.element, size: roof.pitch, material: '', level: plan.levels - 1,
+                shape: loop.map((p) => [(p.x - bx1) / (bx2 - bx1), (p.y - by1) / (by2 - by1)] as [number, number]),
+              } as TracedLine)
+              return
+            }
             boxes.forEach((r, i) => s.roofAreas.push({
               id: `roof-described-${stamp}-apt${boxes.length > 1 ? `-${i}` : ''}`,
               x1: px(r.x1, 'x'), y1: px(r.y1, 'y'), x2: px(r.x2, 'x'), y2: px(r.y2, 'y'),
@@ -3789,6 +3823,10 @@ export const useAppStore = create<AppState>()(
       if (build.config.outsideWallType) patch.outsideWallType = build.config.outsideWallType
       if (build.config.insideWallType) patch.insideWallType = build.config.insideWallType
       if (build.config.wallSizes) patch.wallSizes = build.config.wallSizes
+      // A house's dig, or none: a dig left from the last job must not show
+      // under a shop or a multi-family building.
+      patch.houseDig = build.excavation?.dig ?? 'none'
+      if (build.excavation) { patch.digSides = build.excavation.sides; patch.digStage = build.excavation.stage }
       cfg.set(patch)
 
       const unplaced: string[] = []
@@ -4828,6 +4866,17 @@ export const useAppStore = create<AppState>()(
         if (!a) return
         if (ridge) a.ridge = ridge
         else delete a.ridge
+      })
+    },
+
+    setRoofPitch: (id, size) => {
+      pushHistory()
+      set((s) => {
+        const a = s.roofAreas.find((ar) => ar.id === id)
+        if (!a) return
+        a.size = size
+        // The ridge override carries its own pitch, which would win over size.
+        if (a.ridge) a.ridge = { ...a.ridge, pitch: pitchToRatio(size) }
       })
     },
 

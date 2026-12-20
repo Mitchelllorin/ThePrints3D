@@ -40,6 +40,7 @@ import NameplateTracker from './NameplateTracker'
 import FloorJoistsLayer from './FloorJoistsLayer'
 import ParkadeLayer from './ParkadeLayer'
 import GradeLayer from './GradeLayer'
+import ExcavationLayer from './ExcavationLayer'
 import CeilingLayer from './CeilingLayer'
 import RoomCeilingLayer from './RoomCeilingLayer'
 import BalconyLayer from './BalconyLayer'
@@ -1323,6 +1324,7 @@ export default function ModelViewer() {
           <FloorJoistsLayer />
           <ParkadeLayer />
           <GradeLayer />
+          <ExcavationLayer />
           <CeilingLayer />
           <RoomCeilingLayer />
           <BalconyLayer />

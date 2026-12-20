@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { BuildingType } from '../onboarding/types'
 import type { LengthFormat } from '../services/unitConverter'
 import { getWallType } from '../data/members'
+import type { DigKind, DigSides, DigStage } from '../services/excavation'
 import { DEFAULT_WALL_SIZES, cleanSizes, isWallKind, plumbingFloor, sizesOf, type WallKind, type WallSizes } from '../data/wallKinds'
 
 /** Waste allowance per kind of member, percent. Matches cutList's WasteCategory. */
@@ -129,6 +130,15 @@ export interface AppConfig {
   /** Suites on a typical floor. */
   mfSuitesPerFloor: number
 
+  // ── House excavation (services/excavation) ────────────────────────────────
+  /** What a house is dug for: a full basement, a crawlspace, a slab on grade's
+   *  footing trench, or no dig drawn. 'none' on every job until it is picked. */
+  houseDig: DigKind
+  /** The sides of a dig over 1.2 m: sloped back 3:4, or shored (WorkSafeBC 20.81). */
+  digSides: DigSides
+  /** The dig open with the footings, walls and drain in it, or backfilled. */
+  digStage: DigStage
+
   // ── Framing ─────────────────────────────────────────────────────────────────
   /** Global stud spacing, on-centre (inches). 16 is the norm, 24 is rare,
    *  8 is for the walls that call for it. A wall can carry its own. */
@@ -218,6 +228,9 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   mfParkadeLevels: 0,
   mfSprinklered: true,
   mfSuitesPerFloor: 16,
+  houseDig: 'none',
+  digSides: 'sloped',
+  digStage: 'open',
   studSpacingIn: 16,
   defaultStudSize: '2x4',
   outsideWallType: 'wood-2x8',

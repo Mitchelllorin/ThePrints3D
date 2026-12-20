@@ -135,3 +135,51 @@ describe('spaceAlongWall', () => {
     expect(unplaced).toEqual([1])
   })
 })
+
+describe('a house is asked what it is dug for', () => {
+  const HOUSE = '2 storey 3 bedroom house, 36 x 28, 8 ft walls, 2x6 at 16, 6/12 gable, no garage'
+
+  it('asks the dig before the floor, suggesting a crawlspace under joists', () => {
+    let s = parseDescription(HOUSE)
+    const asked: string[] = []
+    for (let q = nextQuestion(s); q && q.id !== 'dig' && asked.length < 20; q = nextQuestion(s)) {
+      asked.push(q.id)
+      s = answerQuestion(s, q.id, q.suggested || q.options?.[0]?.value || '')
+    }
+    expect(asked).not.toContain('floor')
+    const q = nextQuestion(s)
+    expect(q?.id).toBe('dig')
+    expect(q?.options?.map((o) => o.value)).toEqual(['basement', 'crawlspace', 'slab', 'none'])
+    expect(q?.suggested).toBe('crawlspace')
+  })
+
+  it('a garage or a shop is not asked', () => {
+    expect(summarize(parseDescription(EXAMPLE)).some((i) => i.key === 'dig')).toBe(false)
+  })
+
+  it('a basement puts the floor on joists and shows its sides and stage', () => {
+    const s = answerQuestion(parseDescription(HOUSE), 'dig', 'basement')
+    expect(s.floor).toBe('joists')
+    const keys = summarize(s).map((i) => i.key)
+    expect(keys).toEqual(expect.arrayContaining(['dig-sides', 'dig-stage']))
+  })
+
+  it('a slab dig makes the floor a slab, and a slab floor makes a basement a slab dig', () => {
+    expect(answerQuestion(parseDescription(HOUSE), 'dig', 'slab').floor).toBe('slab')
+    const b = answerQuestion(answerQuestion(parseDescription(HOUSE), 'dig', 'basement'), 'floor', 'slab')
+    expect(b.dig).toBe('slab')
+  })
+
+  it('"full basement" in the words is read, and carried into the build', () => {
+    const s = parseDescription(HOUSE + ', full basement')
+    expect(s.dig).toBe('basement')
+    expect(s.floor).toBe('joists')
+    const shored = answerQuestion(answerQuestion(s, 'dig-sides', 'shored'), 'dig-stage', 'backfilled')
+    expect(toBuild({ ...shored, layout: 'shell' }).excavation).toEqual({ dig: 'basement', sides: 'shored', stage: 'backfilled' })
+  })
+
+  it('"crawlspace" and "slab" are read too', () => {
+    expect(parseDescription(HOUSE + ' on a crawlspace').dig).toBe('crawlspace')
+    expect(parseDescription(HOUSE + ' on a slab').dig).toBe('slab')
+  })
+})

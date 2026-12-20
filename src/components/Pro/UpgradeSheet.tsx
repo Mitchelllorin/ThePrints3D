@@ -16,7 +16,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { useAppStore } from '../../store/useAppStore'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { billingAvailable, getProPrice, purchasePro, restorePro } from '../../services/billing'
+import { WEB_PRO_LOCK } from './usePro'
 import styles from './UpgradeSheet.module.css'
+
+/** Where the web copy sends people, since Pro cannot be bought in a browser. */
+const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.theprints3d.app'
 
 /** What the unlock buys. Kept short — a list you can read at arm's length. */
 const PRO_FEATURES = [
@@ -149,19 +153,27 @@ export default function UpgradeSheet() {
         ))}
       </ul>
 
-      <div className={styles.actions}>
-        <button className={styles.buy} onClick={buy} disabled={busy !== null || !billingAvailable()}>
-          {busy === 'buying' ? 'Opening Play…' : price ? `Unlock Pro — ${price}` : 'Unlock Pro'}
-        </button>
-        <button className={styles.restore} onClick={restore} disabled={busy !== null || !billingAvailable()}>
-          {busy === 'restoring' ? 'Checking…' : 'Restore purchase'}
-        </button>
-      </div>
+      {WEB_PRO_LOCK ? (
+        <div className={styles.actions}>
+          <a className={styles.buy} href={PLAY_URL} target="_blank" rel="noopener noreferrer">Get it on Google Play</a>
+        </div>
+      ) : (
+        <div className={styles.actions}>
+          <button className={styles.buy} onClick={buy} disabled={busy !== null || !billingAvailable()}>
+            {busy === 'buying' ? 'Opening Play…' : price ? `Unlock Pro — ${price}` : 'Unlock Pro'}
+          </button>
+          <button className={styles.restore} onClick={restore} disabled={busy !== null || !billingAvailable()}>
+            {busy === 'restoring' ? 'Checking…' : 'Restore purchase'}
+          </button>
+        </div>
+      )}
 
       <p className={styles.terms}>
-        {billingAvailable()
-          ? 'One payment, yours for good. No subscription.'
-          : 'Buying is only available in the Play Store build.'}
+        {WEB_PRO_LOCK
+          ? 'Pro is sold in the Android app. One payment, no subscription.'
+          : billingAvailable()
+            ? 'One payment, yours for good. No subscription.'
+            : 'Buying is only available in the Play Store build.'}
       </p>
       {note && <p className={styles.note}>{note}</p>}
     </div>

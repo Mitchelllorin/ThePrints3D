@@ -88,6 +88,7 @@ describe('Describe it, a house', () => {
   it('"Outside walls only" keeps the storeys, the garage and the front door', () => {
     let s = parseDescription('2 storey 3 bedroom house with a 2 car garage on the left, 36 x 28, 8 ft walls, 2x6 at 16, joists, 6/12 gable, covered front porch')
     s = answerQuestion(s, 'layout', 'shell')
+    s = answerQuestion(s, 'dig', 'basement')
     expect(nextQuestion(s)).toBeNull()
     const p = toBuild(s).house!.plan
     expect(p.walls.some((w) => w.kind === 'interior')).toBe(false)

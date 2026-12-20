@@ -26,7 +26,7 @@ import { isDrawnSheet } from '../../services/drawnProject'
 import { planViewCamera } from '../../services/builtScene'
 import {
   TRACE_LAYER_ORDER, LAYER_COLORS, LAYER_LABELS, LAYER_TRACE_HINT, PRO_TRACE_LAYERS,
-  PLUMBING_PICKER, ELECTRICAL_PICKER, HVAC_PICKER, FLOORS_PICKER, ROOF_PICKER, LEVEL_OPTIONS, levelOptionsFor,
+  PLUMBING_PICKER, ELECTRICAL_PICKER, HVAC_PICKER, FLOORS_PICKER, ROOF_PICKER, LEVEL_OPTIONS, levelOptionsFor, pitchToRatio,
 } from '../../data/traceLayers'
 import { requirePro, useIsPro } from '../Pro/usePro'
 import { INTERIOR_FINISHES, CLADDING_OPTIONS, CLADDING_FACE, type CladdingKind } from '../../services/constructionCode'
@@ -41,6 +41,7 @@ import { WALL_TYPES, wallTypesOf, masonryWallTypes, isMasonryFraming } from '../
 import styles from './AmbientGuide.module.css'
 import CeilingStep from './CeilingStep'
 import BuildingSetup from '../Layout/BuildingSetup'
+import ExcavationSetup from '../Layout/ExcavationSetup'
 import EdgeDrawer from '../Layout/EdgeDrawer'
 import FinishesPanel from '../Layout/FinishesPanel'
 import MepSteps from './MepSteps'
@@ -133,6 +134,8 @@ export default function FloorplanPanel() {
   const wetWallMethod = useUISettingsStore((s) => s.wetWallMethod)
   const clearFloorLevel = useAppStore((s) => s.clearFloorLevel)
   const setRoofOverhang = useAppStore((s) => s.setRoofOverhang)
+  const setRoofPitch = useAppStore((s) => s.setRoofPitch)
+  const updateRoofArea = useAppStore((s) => s.updateRoofArea)
   const assignDrawingToLevel = useAppStore((s) => s.assignDrawingToLevel)
   const undoAction      = useAppStore((s) => s.undo)
   const canUndo         = useAppStore((s) => s.historyPast.length > 0)
@@ -1841,6 +1844,17 @@ export default function FloorplanPanel() {
           </details>
         )}
 
+        {/* ── Excavation: what a house is dug for, and the dig in the model.
+            A multi-family building's ground is its podium's (above). ── */}
+        {!traceMode && !pickerOpen && !isMultiFamily && (
+          <details className={styles.step}>
+            <summary className={styles.stepLabel} style={{ cursor: 'pointer', minHeight: 48, display: 'flex', alignItems: 'center' }}>
+              Excavation
+            </summary>
+            <ExcavationSetup />
+          </details>
+        )}
+
         {/* ── Ceiling: what it is framed with, checked against the span ── */}
         {!traceMode && !pickerOpen && <CeilingStep />}
 
@@ -2172,8 +2186,48 @@ export default function FloorplanPanel() {
             {selectedArea.kind === 'roof' && (() => {
               const roof = roofAreas.find((a) => a.id === selectedArea.id)
               const curIn = Math.round(((roof?.ridge?.overhangM ?? roofOverhangIn * 0.0254) / 0.0254))
+              // WHAT THIS ROOF IS, after the fact, the way the floor's type and
+              // spacing are. A described or auto-built roof never went through
+              // the tracing picker, and over an L or T the ridge grip is gone
+              // (there is no one ridge), so the pitch is set here.
+              const flatRoof = !!roof && /^(flat|q-deck)/i.test(roof.elementType.trim())
+              // Over wings only the types that join into one roof are offered;
+              // a flat roof with its parapet came from Describe and stays as is.
+              const overWings = !!roof?.shape && roof.shape.length >= 6
+              const types = overWings ? ROOF_PICKER.element.filter((e) => e === 'Gable' || e === 'Hip') : ROOF_PICKER.element
+              const curPitch = roof?.ridge?.pitch != null
+                ? ROOF_PICKER.size.find((p) => Math.abs(pitchToRatio(p) - roof.ridge!.pitch) < 0.01)
+                : roof?.size
               return (
                 <>
+                  {roof && !roof.parapet && (
+                    <>
+                      <span className={styles.stepHint}>Roof type</span>
+                      <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
+                        {types.map((e) => (
+                          <button
+                            key={e}
+                            className={roof.elementType === e ? styles.action : styles.secondary}
+                            onClick={() => updateRoofArea(roof.id, { elementType: e })}
+                          >{e}</button>
+                        ))}
+                      </div>
+                      {!flatRoof && (
+                        <>
+                          <span className={styles.stepHint}>Pitch</span>
+                          <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
+                            {ROOF_PICKER.size.map((p) => (
+                              <button
+                                key={p}
+                                className={curPitch === p ? styles.action : styles.secondary}
+                                onClick={() => setRoofPitch(roof.id, p)}
+                              >{p}</button>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </>
+                  )}
                   <span className={styles.stepHint}>Eave overhang</span>
                   <div className={styles.btnRow} style={{ flexWrap: 'wrap' }}>
                     {[0, 8, 12, 16, 24, 36].map((inch) => (

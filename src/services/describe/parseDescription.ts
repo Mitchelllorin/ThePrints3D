@@ -33,6 +33,7 @@
  */
 
 import type { AptExtra } from './apartmentPlan'
+import type { DigKind, DigSides, DigStage } from '../excavation'
 import { STYLE_RE, applyHouseStyle, isTallStyle, styleOfMatch, type HouseStyle, type HouseStyleId } from './houseStyles'
 
 const MM_PER_FT = 304.8
@@ -124,6 +125,13 @@ export interface DescribeSpec {
   /** Rise per 12 of run. */
   pitch?: number
   floor?: FloorType
+  /**
+   * A house's excavation (services/excavation): what it is dug for, how the
+   * sides of a deep dig are held, and whether it shows open or backfilled.
+   */
+  dig?: DigKind
+  digSides?: DigSides
+  digStage?: DigStage
   /** Joist member when the user named one ("2x10 joists"). */
   joistSize?: '2x6' | '2x8' | '2x10' | '2x12'
   openings: DescribedOpening[]
@@ -175,6 +183,10 @@ export interface DescribeSpec {
   stairWindowFloors?: number
   /** Multi-family, a straight building: the elevator in the centre, on the corridor; left out, at the front behind a lobby. */
   elevatorAt?: 'front' | 'centre'
+  /** Multi-family: what is at the main entrance (services/describe/mainEntry). */
+  aptEntry?: 'vestibule' | 'lobby' | 'door'
+  /** Multi-family, a straight building: the main entrance in the west end wall; left out, the front. */
+  aptEntryWall?: 'front' | 'end'
   /** Multi-family: rooms and services left out of the building (all go in unless named here). */
   leaveOut?: AptExtra[]
   /** Multi-family: suites on each storey ("8 suites a floor"). */
@@ -476,6 +488,12 @@ export function parseDescription(raw: string): DescribeSpec {
     const LIFT = String.raw`(?:elevators?|lifts?)(?:\s+(?:shafts?|cores?))?`
     const MID = String.raw`(?:centre|center|middle|central)`
     r.take(new RegExp(String.raw`\b(?:${LIFT}\s+(?:is\s+|goes\s+|sits\s+)?(?:in|at)\s+(?:the\s+)?${MID}(?:\s+of\s+the\s+building)?|(?:a\s+)?${MID}\s+${LIFT})\b`), () => { spec.elevatorAt = 'centre' })
+    // The main entrance: "with a vestibule", "no vestibule", "no lobby",
+    // "entrance on the end".
+    r.take(/\bno\s+(?:entry\s+)?vestibule\b/, () => { spec.aptEntry = 'lobby' })
+    r.take(/\bno\s+lobby\b/, () => { spec.aptEntry = 'door' })
+    r.take(/\b(?:an?\s+)?(?:entry\s+|entrance\s+)?vestibule\b/, () => { spec.aptEntry = spec.aptEntry ?? 'vestibule' })
+    r.take(/\b(?:main\s+|front\s+)?(?:entrance|entry)\s+(?:is\s+)?(?:on|in|at)\s+(?:the\s+)?(?:west\s+|side\s+)?end(?:\s+wall)?\b/, () => { spec.aptEntryWall = 'end' })
     // "no bike room", "no garbage room or standpipes": left out. Named without
     // the "no", they go in, as they do anyway.
     const EXTRA: Array<[AptExtra, string]> = [
@@ -756,11 +774,17 @@ export function parseDescription(raw: string): DescribeSpec {
     })
   }
 
-  // ── 8. Floor. ──
-  r.take(/\b(?:slab(?:\s+on\s+grade)?|concrete\s+(?:slab|floor|pad)|on\s+grade|mono(?:lithic)?\s+slab|(?:on\s+(?:the\s+)?)?ground)\b/, () => {
-    if (!spec.floor) spec.floor = 'slab'
+  // ── 8. Floor, and what the house is dug for. A basement carries its main
+  // floor on joists, so it is read first. ──
+  r.take(/\b(?:(?:full|walk-?out|daylight)\s+)?basement\b/, () => {
+    spec.dig = spec.dig ?? 'basement'
+    if (!spec.floor) spec.floor = 'joists'
   })
-  r.take(/\b(?:floor\s+joists?|joists?|crawl\s?space|framed\s+floor|wood\s+floor)\b/, () => {
+  r.take(/\b(?:slab(?:\s+on\s+grade)?|concrete\s+(?:slab|floor|pad)|on\s+grade|mono(?:lithic)?\s+slab|(?:on\s+(?:the\s+)?)?ground)\b/, () => {
+    if (!spec.floor) { spec.floor = 'slab'; spec.dig = spec.dig ?? 'slab' }
+  })
+  r.take(/\b(?:floor\s+joists?|joists?|crawl\s?space|framed\s+floor|wood\s+floor)\b/, (m) => {
+    if (/crawl/.test(m[0])) spec.dig = spec.dig ?? 'crawlspace'
     if (!spec.floor) spec.floor = 'joists'
   })
   r.take(/\b(?:on\s+)?skids?\b/, () => { spec.floor = spec.floor ?? 'skids' })
