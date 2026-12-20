@@ -23,7 +23,7 @@ import * as THREE from 'three'
 
 export type MemberKind =
   | 'stud' | 'pack' | 'king' | 'jack' | 'header' | 'cripple' | 'sill' | 'plate' | 'blocking'
-  | 'joist' | 'ceiling' | 'rim' | 'beam' | 'balcony' | 'point' | 'post'
+  | 'joist' | 'ceiling' | 'rim' | 'beam' | 'balcony' | 'point' | 'post' | 'endpost' | 'tie'
 
 /** In the order a carpenter reads a wall: body, then the opening from outside in. */
 export const MEMBER_KEY: ReadonlyArray<{ kind: MemberKind; label: string; color: string }> = [
@@ -49,6 +49,11 @@ export const MEMBER_KEY: ReadonlyArray<{ kind: MemberKind; label: string; color:
   // and the posts under the flush beams, so the path reads top to bottom.
   { kind: 'point',    label: 'Point-load pack', color: '#dc2626' },
   { kind: 'post',     label: 'Beam post',       color: '#7c3aed' },
+  // Mitchell, 20 Dec 2026: "I always thought they were in the corners?" The
+  // end posts of the shear walls (services/shearWallEnds), and the steel that
+  // ties them down.
+  { kind: 'endpost',  label: 'Shear wall end post', color: '#c026d3' },
+  { kind: 'tie',      label: 'Tie-down rod · holdown', color: '#64748b' },
 ]
 
 const COLOR = Object.fromEntries(MEMBER_KEY.map((m) => [m.kind, m.color])) as Record<MemberKind, string>
@@ -60,12 +65,14 @@ const COLOR = Object.fromEntries(MEMBER_KEY.map((m) => [m.kind, m.color])) as Re
  */
 export function memberKind(tags: { member?: unknown; info?: unknown; componentType?: unknown }): MemberKind | null {
   if (tags.member === 'point') return 'point'
+  if (tags.member === 'endpost') return 'endpost'
+  if (tags.member === 'tie') return 'tie'
   if (tags.member === 'pack') return 'pack'
   if (tags.member === 'joist') return 'joist'
   const s = String(tags.componentType ?? tags.info ?? '').toLowerCase()
   if (!s) return null
   // Hardware is not a framing member; the post under a beam is the load path.
-  if (/hanger/.test(s)) return null
+  if (/hanger|gasket|anchor bolt|poly under/.test(s)) return null
   if (/post under the beam|beam post/.test(s)) return 'post'
   // Blocking before king: "bloc-KING" contains "king".
   if (/blocking|carrying channel/.test(s)) return 'blocking'

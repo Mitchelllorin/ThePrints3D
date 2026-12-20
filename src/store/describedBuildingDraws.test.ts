@@ -49,7 +49,9 @@ describe('described buildings are drawn so a phone can hold them', () => {
       pieces += countMeshes(mergeForDisplay(wall))
     }
     expect(sticks).toBeGreaterThan(5000)
-    expect(pieces).toBeLessThanOrEqual(plans.length * 2)
+    // Wood, and at most one more for the steel and foam (tie-down rods, anchor
+    // bolts, sill gasket share one material): still a wall at a time.
+    expect(pieces).toBeLessThanOrEqual(plans.length * 3)
   }, 60_000)
 
   it('a plain "4 storey building" is big too', () => {
