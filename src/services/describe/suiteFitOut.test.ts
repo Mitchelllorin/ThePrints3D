@@ -127,6 +127,8 @@ describe('planApartment fit-out', () => {
       const fx = p.fixtures ?? []
       expect(fx.filter((x) => x.type === 'toilet')).toHaveLength(p.totalSuites)
       for (const x of fx) {
+        // The entry canopy is outside, in no room.
+        if (x.type === 'entry-canopy') continue
         const room = p.rooms.find((r) => r.name === x.suite && r.level === x.level)!
         expect(x.x >= room.x1 - 1 && x.x <= room.x2 + 1 && x.y >= room.y1 - 1 && x.y <= room.y2 + 1, `${shape} ${x.label}`).toBe(true)
       }
