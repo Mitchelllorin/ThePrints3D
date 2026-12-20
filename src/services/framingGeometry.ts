@@ -19,6 +19,7 @@ import { getManufacturerPart } from '../data/manufacturerParts'
 import { getMember } from '../data/members'
 import { GASKET_T_M, gasketWidthIn, anchorBoltsAlong, ANCHOR_DIA_M } from './sillSeal'
 import { splitEndPost, ROD_GAP_M } from './shearWallEnds'
+import { rafterFor, birdsmouth, RAFTER_STOCK, DEFAULT_ROOF_SNOW_KPA } from './rafterSizing'
 import { buildPartModel } from './manufacturer/model'
 import {
   type EnvelopeLayer, type CladdingSpec, type BoardSpec,
@@ -2170,6 +2171,10 @@ export function buildGableRoof(opts: {
   sheathingVisible?: boolean
   /** Which way the ridge runs. Left out, along the longer side. */
   ridgeAxis?: 'x' | 'z'
+  /** Specified roof snow load, kPa (NBC 9.4.2.2). Sizes the rafters. Left out, 2.0. */
+  snowKPa?: number
+  /** Width of the top plate the rafters seat on, metres. Left out, a 2x6 wall. */
+  plateWidthM?: number
 }): THREE.Group {
   const { lenX, lenZ, pitch, ocM, opacity = 1 } = opts
   const g = new THREE.Group()
@@ -2178,7 +2183,6 @@ export function buildGableRoof(opts: {
     color: new THREE.Color('#c79a5e'), roughness: 0.75, metalness: 0,
     transparent: opacity < 1, opacity,
   })
-  const RT = 0.184   // rafter depth (≈ 2×8)
   const RW = 0.038   // rafter width
   // The ridge runs along the LONGER side, unless the caller names the axis:
   // a garage's ridge runs out from the house whatever its own shape.
@@ -2190,6 +2194,37 @@ export function buildGableRoof(opts: {
   const angle = Math.atan2(rise, half)
   /** Actual gradient of the built slope — `rise` is clamped, so `pitch` can lie. */
   const slope = rise / half
+  /**
+   * THE RAFTER IS SIZED FOR ITS SPAN AND ITS SNOW (services/rafterSizing).
+   * It was a 2x8 on every roof. Its span is level, plate to ridge: half the
+   * building, the way the NBC span tables measure a sloping member.
+   */
+  const rafter = rafterFor(half, ocM, opts.snowKPa ?? DEFAULT_ROOF_SNOW_KPA)
+  const RT = rafter.depthM
+  /**
+   * THE RAFTER SEATS ON THE PLATE WITH A BIRDSMOUTH.
+   *
+   * The roof line used to run through the outside top corner of the wall with
+   * the rafter centred on it, so half of every rafter sank into the wall: a
+   * notch of half the plumb depth, deeper than any framer would cut. The seat
+   * now sits a third of the way up the plumb cut, no longer than the plate is
+   * wide, and the whole roof stands on it.
+   *
+   * The deck, shingles and eave all hang off the rafter's TOP edge, which stays
+   * TOP_OFF above the roof line as it always was. A deeper rafter grows
+   * downward, and the roof is lifted by whatever puts the seat on the plate.
+   * The lift goes on in buildRoofByType, to the roof and its eave together, so
+   * inside this group the plate top sits at y = -plateLift.
+   */
+  const TOP_OFF = 0.092
+  const seat = birdsmouth(RT, slope, opts.plateWidthM ?? 0.140)
+  const plateLift = seat.hapM - TOP_OFF / Math.cos(angle)
+  const plateY = -plateLift
+  g.userData.plateLiftM = plateLift
+  g.userData.rafter = { label: rafter.label, maxSpanM: rafter.maxSpanM, beyondTable: rafter.beyondTable, spanM: half }
+  g.userData.birdsmouth = seat
+  /** How far the rafter reaches below the roof line, for the rake board. */
+  g.userData.rafterBelowM = RT - TOP_OFF
 
   /**
    * THE TAIL IS PART OF THE ROOF.
@@ -2239,7 +2274,7 @@ export function buildGableRoof(opts: {
     }
   }
 
-  const rafterInfo = `Rafter · ${Math.round(pitch * 12)}:12`
+  const rafterInfo = `Rafter · ${rafter.label} · ${Math.round(pitch * 12)}:12${rafter.beyondTable ? ' · past the span table, needs an engineer' : ''}`
   const addBox = (w: number, h: number, d: number, x: number, y: number, z: number, rx: number, ry: number, rz: number, info: string) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat)
     m.position.set(x, y, z)
@@ -2259,19 +2294,55 @@ export function buildGableRoof(opts: {
   // may overhang by different amounts.
   const slopeNeg = slopeOf(-1)
   const slopePos = slopeOf(1)
-  if (spanAlongX) {
-    for (const p of ps) {
-      addBox(slopeNeg.len, RT, RW, slopeNeg.midAcross, slopeNeg.midY, p, 0, 0, angle, rafterInfo)
-      addBox(slopePos.len, RT, RW, slopePos.midAcross, slopePos.midY, p, 0, 0, -angle, rafterInfo)
-    }
-    addBox(RW, RT, runLen, 0, rise, 0, 0, 0, 0, 'Ridge board')                     // ridge board
-  } else {
-    for (const p of ps) {
-      addBox(RW, RT, slopeNeg.len, p, slopeNeg.midY, slopeNeg.midAcross, -angle, 0, 0, rafterInfo)
-      addBox(RW, RT, slopePos.len, p, slopePos.midY, slopePos.midAcross, angle, 0, 0, rafterInfo)
-    }
-    addBox(runLen, RT, RW, 0, rise, 0, 0, 0, 0, 'Ridge board')
+  /**
+   * Each rafter is cut to its real shape: plumb cut at the ridge, a birdsmouth
+   * over the plate, and a plumb cut at the tail where the fascia goes on. Drawn
+   * in (across, up) with `across` measured out from the ridge on this slope,
+   * then turned to face the run. One shape per slope, shared by every rafter.
+   */
+  const RIDGE_T = RW
+  const cosA = Math.cos(angle)
+  const rafterGeo = (sign: 1 | -1) => {
+    const sl = sign > 0 ? slopePos : slopeNeg
+    const line = (a: number) => rise - slope * a
+    const top = (a: number) => line(a) + TOP_OFF / cosA
+    const bot = (a: number) => line(a) + (TOP_OFF - RT) / cosA
+    const a0 = RIDGE_T / 2
+    const aT = half + sl.ovh
+    const pts: [number, number][] = [[a0, top(a0)], [aT, top(aT)]]
+    if (aT > half + 1e-4) pts.push([aT, bot(aT)])
+    pts.push([half, bot(half)], [half, plateY], [half - seat.seatM, plateY], [a0, bot(a0)])
+    // Wind the outline the same way on both slopes, so neither turns inside out.
+    if (sign < 0) pts.reverse()
+    const shape = new THREE.Shape()
+    pts.forEach(([a, y], i) => (i === 0 ? shape.moveTo(sign * a, y) : shape.lineTo(sign * a, y)))
+    shape.closePath()
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: RW, bevelEnabled: false })
+    geo.translate(0, 0, -RW / 2)
+    return geo
   }
+  const addRafter = (geo: THREE.BufferGeometry, p: number) => {
+    const m = new THREE.Mesh(geo, mat)
+    if (spanAlongX) m.position.set(0, 0, p)
+    else { m.rotation.y = -Math.PI / 2; m.position.set(p, 0, 0) }
+    m.castShadow = true; m.receiveShadow = true
+    m.userData.layer = 'roof'
+    m.userData.info = rafterInfo
+    g.add(m)
+  }
+  const geoNeg = rafterGeo(-1)
+  const geoPos = rafterGeo(1)
+  for (const p of ps) { addRafter(geoNeg, p); addRafter(geoPos, p) }
+  /**
+   * The ridge board covers the whole plumb cut of every rafter that lands on
+   * it: the next stock size at least as deep as that cut.
+   */
+  const ridgeStock = RAFTER_STOCK.find((st) => st.depthM >= seat.plumbM - 1e-6) ?? RAFTER_STOCK[RAFTER_STOCK.length - 1]
+  const ridgeTop = rise - slope * (RIDGE_T / 2) + TOP_OFF / cosA
+  const ridgeY = ridgeTop - ridgeStock.depthM / 2
+  const ridgeInfo = `Ridge board · ${ridgeStock.label}`
+  if (spanAlongX) addBox(RIDGE_T, ridgeStock.depthM, runLen, 0, ridgeY, 0, 0, 0, 0, ridgeInfo)
+  else addBox(runLen, ridgeStock.depthM, RIDGE_T, 0, ridgeY, 0, 0, 0, 0, ridgeInfo)
 
   /**
    * SHEATHE AND SHINGLE IT.
@@ -2432,7 +2503,7 @@ export function buildGableRoof(opts: {
    * carried higher up is a different member and a SHORTER one — it lands on the
    * rafters rather than the plates, the way the collar ties below already do.)
    */
-  const tieY = TT / 2                           // bearing on the top plate
+  const tieY = plateY + TT / 2                  // bearing on the top plate
   const collarY = rise * 0.66                    // collar ties in the upper third
   const collarHalf = half * (1 - collarY / rise) // rafter half-width at collar height
   const studOC = 0.4064                          // 16"
@@ -2446,11 +2517,12 @@ export function buildGableRoof(opts: {
   }
   for (const gp of [-halfRun + RW / 2, halfRun - RW / 2]) { // gable-end studs
     for (let s = -half + studOC; s < half; s += studOC) {
-      const hAt = Math.max(0.05, rise * (1 - Math.abs(s) / half))
+      // From the plate up to the underside of the end rafter.
+      const hAt = Math.max(0.05, rise * (1 - Math.abs(s) / half) + (TOP_OFF - RT) / Math.cos(angle) - plateY)
       // A 2x4 on edge, its 3-1/2" across the wall like any stud. It was drawn
       // 1-1/2" square, a stick no yard sells.
-      if (spanAlongX) addBox(TW2, hAt, GABLE_STUD_D, s, hAt / 2, gp, 0, 0, 0, 'Gable stud')
-      else addBox(GABLE_STUD_D, hAt, TW2, gp, hAt / 2, s, 0, 0, 0, 'Gable stud')
+      if (spanAlongX) addBox(TW2, hAt, GABLE_STUD_D, s, plateY + hAt / 2, gp, 0, 0, 0, 'Gable stud')
+      else addBox(GABLE_STUD_D, hAt, TW2, gp, plateY + hAt / 2, s, 0, 0, 0, 'Gable stud')
     }
   }
 
@@ -2497,11 +2569,12 @@ export function buildGableRoof(opts: {
    * the whole way up. The few extra centimetres past the wall line are buried
    * in the eave.
    */
-  const deckLift = (RT / 2) / Math.cos(angle)
-  const triHalf = half + deckLift / Math.max(0.05, slope)
+  const deckLift = TOP_OFF / Math.cos(angle)
+  // The triangle stands on the plate, which the birdsmouth sets at plateY.
+  const triHalf = (rise + deckLift - plateY) / Math.max(0.05, slope)
   const gableTri = new THREE.Shape()
-  gableTri.moveTo(-triHalf, 0)
-  gableTri.lineTo(triHalf, 0)
+  gableTri.moveTo(-triHalf, plateY)
+  gableTri.lineTo(triHalf, plateY)
   gableTri.lineTo(0, rise + deckLift)
   gableTri.closePath()
   /**
@@ -2574,16 +2647,16 @@ export function buildGableRoof(opts: {
     // only for cladding that HAS courses.
     if (!showClad) continue
     if (gableClad && gableClad.exposureM == null) continue
-    const courses = Math.max(1, Math.ceil(apexY / LAP_EXPOSURE))
+    const courses = Math.max(1, Math.ceil((apexY - plateY) / LAP_EXPOSURE))
     for (let i = 0; i < courses; i++) {
-      const y0 = i * LAP_EXPOSURE
+      const y0 = plateY + i * LAP_EXPOSURE
       const y1 = Math.min(apexY, y0 + LAP_EXPOSURE)
       // Width AT THE STRIP'S OWN HEIGHT. Taking it at the course mid-height and
       // then standing the strip at the course TOP made every one of them too
       // wide for where it sat, so each poked past the rake on both sides — a
       // row of dashes down each gable end, which is what the siding course
       // lines had turned into.
-      const w = 2 * triHalf * (1 - y1 / apexY)
+      const w = 2 * triHalf * (apexY - y1) / (apexY - plateY)
       if (w < 0.05) continue
       // A STRIP, not a panel. Sizing whole courses to the triangle left the
       // sheathing showing through in notches at the rake — 47 of 481 rays on a
@@ -3139,16 +3212,23 @@ function buildEaveOverhang(
     spec?: OverhangSpec
     /** The roof builder ran its own tails out, so the fascia drops to meet them. */
     coversOwnEaves?: boolean
+    /** How far the rafters reach below the roof line (perpendicular), metres.
+     *  Left out, a 2x8's lower half. Sizes the rake board and the fascia. */
+    rafterBelowM?: number
   },
 ): void {
   const { lenX, lenZ, overhang, opacity, ridgeAxis, pitch = 0.5, spec, coversOwnEaves } = opts
+  const rafterBelowM = opts.rafterBelowM ?? 0.092
   if (overhang <= 0 || lenX < 0.2 || lenZ < 0.2) return
   const wood = roofMat(opacity)
   const soffitMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#d9d3c6'), roughness: 0.9, metalness: 0,
     transparent: opacity < 1, opacity,
   })
-  const FAS = 0.184, FW = 0.038, SOF = 0.018, LOOK = 0.089
+  // The fascia covers the rafter tail's plumb cut: a 2x10 once a deeper
+  // rafter's tail hangs past a 2x8.
+  const tailBelow = rafterBelowM / Math.cos(Math.atan(Math.max(0, pitch)))
+  const FAS = tailBelow > 0.180 ? 0.235 : 0.184, FW = 0.038, SOF = 0.018, LOOK = 0.089
   const hx = lenX / 2, hz = lenZ / 2
   const ox = hx + overhang, oz = hz + overhang
   const soffitY = -FAS + SOF / 2
@@ -3158,7 +3238,7 @@ function buildEaveOverhang(
     buildGableEaveAndRake(g, wood, soffitMat, {
       lenX, lenZ, overhang, ridgeAxis, pitch,
       FAS, FW, SOF, LOOK, hx, hz, soffitY, fasciaY,
-      spec, coversOwnEaves: !!coversOwnEaves,
+      spec, coversOwnEaves: !!coversOwnEaves, rafterBelowM,
     })
     return
   }
@@ -3213,9 +3293,10 @@ function buildGableEaveAndRake(
     hx: number; hz: number; soffitY: number; fasciaY: number
     spec?: OverhangSpec
     coversOwnEaves: boolean
+    rafterBelowM: number
   },
 ): void {
-  const { lenX, lenZ, overhang, ridgeAxis, pitch, FAS, FW, SOF, LOOK, hx, hz, soffitY, fasciaY, spec, coversOwnEaves } = o
+  const { lenX, lenZ, overhang, ridgeAxis, pitch, FAS, FW, SOF, LOOK, hx, hz, soffitY, fasciaY, spec, coversOwnEaves, rafterBelowM } = o
   const rakeOnZ = ridgeAxis === 'z'   // ridge along Z → gable ends at ±z, eaves at ±x
   const OC = 0.6096
   const tie = 0.3
@@ -3337,8 +3418,8 @@ function buildGableEaveAndRake(
   const half = rakeOnZ ? hx : hz              // across-slope half-span (peak at centre)
   const rise = Math.max(0.1, half * pitch)
   const angle = Math.atan2(rise, half)
-  const BUILDUP_ABOVE = 0.112             // rafter half + deck + felt + shingles
-  const BUILDUP_BELOW = 0.092             // rafter half
+  const BUILDUP_ABOVE = 0.112             // rafter top over the line + deck + felt + shingles
+  const BUILDUP_BELOW = rafterBelowM      // the rafter's depth below the line
   const BELOW_MARGIN = 0.05               // laps down over the siding
   const grade = rise / half                   // the built gradient (rise is clamped)
   // A board cut to the pitch shows a taller face than the same board level.
@@ -3450,6 +3531,10 @@ export function buildRoofByType(
     sheathingVisible?: boolean
     /** Which way the ridge runs (gable and truss). Left out, along the longer side. */
     ridgeAxis?: 'x' | 'z'
+    /** Specified roof snow load, kPa: sizes the gable rafters. Left out, 2.0. */
+    snowKPa?: number
+    /** Top plate width the gable rafters seat on, metres. Left out, 2x6. */
+    plateWidthM?: number
   },
 ): THREE.Group {
   const t = (type || '').trim().toLowerCase()
@@ -3478,6 +3563,11 @@ export function buildRoofByType(
   })()
   // A steel deck roof stops at the wall: no boxed eave round it.
   if (isSteelDeckRoof(t)) return roof
+  // A birdsmouthed rafter stands its seat on the plate, which lifts the roof
+  // line off the wall top (buildGableRoof). The eave hangs off the same tails,
+  // so it goes up with it. The caller positions the returned group itself, so
+  // the lift goes on the children.
+  const lift = Number(roof.userData.plateLiftM) || 0
   const spec: OverhangSpec = opts.overhangM ?? 0.4 // ~16" boxed eave
   const overhangM = Math.max(
     resolveOverhang(spec, 'eaveA'), resolveOverhang(spec, 'eaveB'),
@@ -3495,8 +3585,19 @@ export function buildRoofByType(
     buildEaveOverhang(eave, {
       lenX: opts.lenX, lenZ: opts.lenZ, overhang: overhangM, opacity: opts.opacity ?? 1,
       ridgeAxis, pitch: opts.pitch, spec, coversOwnEaves,
+      rafterBelowM: roof.userData.rafterBelowM != null ? Number(roof.userData.rafterBelowM) : undefined,
     })
     wrapper.add(eave)
+    roof.position.y = lift
+    eave.position.y = lift
+    wrapper.userData = { ...roof.userData }
+    return wrapper
+  }
+  if (lift) {
+    const wrapper = new THREE.Group()
+    roof.position.y = lift
+    wrapper.add(roof)
+    wrapper.userData = { ...roof.userData }
     return wrapper
   }
   return roof

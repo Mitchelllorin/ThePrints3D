@@ -108,6 +108,10 @@ export interface AppConfig {
    *  line on every side. Drives the boxed eave (soffit + fascia + lookouts) and
    *  is applied to every roof the moment it's laid — no manual sizing. */
   roofOverhangIn: number
+  /** Specified roof snow load, kPa (NBC 9.4.2.2: Cb·Ss + Sr), one of the rafter
+   *  span table columns. Sizes the rafters (services/rafterSizing). 2.0 frames
+   *  Surrey: 0.55 × 2.4 + 0.3 = 1.62 kPa, rounded up to its column. */
+  roofSnowKPa: number
 
   // ── Bulkheads / soffits ───────────────────────────────────────────────────
   /** How far a bulkhead hangs BELOW the ceiling (inches). The model drew one at
@@ -219,6 +223,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   buildAutoEnableFraming: true,
   buildAutoShell: true,
   roofOverhangIn: 16,
+  roofSnowKPa: 2.0,
   // 11" below the ceiling and 24" deep is the soffit that was drawn before,
   // now adjustable. See buildSpecialFeatures. 
   bulkheadDropIn: 11,
