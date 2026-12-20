@@ -52,7 +52,7 @@ export const MEMBER_KEY: ReadonlyArray<{ kind: MemberKind; label: string; color:
   // Mitchell, 20 Dec 2026: "I always thought they were in the corners?" The
   // end posts of the shear walls (services/shearWallEnds), and the steel that
   // ties them down.
-  { kind: 'endpost',  label: 'Shear wall end post', color: '#991b1b' },
+  { kind: 'endpost',  label: 'Shear wall end post', color: '#c026d3' },
   { kind: 'tie',      label: 'Tie-down rod · holdown', color: '#64748b' },
 ]
 
