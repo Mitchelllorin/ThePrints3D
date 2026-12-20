@@ -293,6 +293,23 @@ export function planWalls(input: WallPlanInput): PlannedWall[] {
     }
   }
 
+  // TEE LAPS: each wall that arrives on another's face laps its cap over that
+  // wall (BCBC 9.23.11.4(2)). The wall it lands on stops its cap either side,
+  // so it needs where and how wide, as a fraction of its traced line.
+  const lapsOn: Array<Array<{ t: number; widthM: number }>> = walls.map(() => [])
+  walls.forEach((w, i) => {
+    for (const [end, j] of [['start', arrivals[i].start], ['end', arrivals[i].end]] as const) {
+      if (j < 0) continue
+      const h = walls[j]
+      const dx = h.x2 - h.x1, dy = h.y2 - h.y1
+      const len2 = dx * dx + dy * dy
+      if (len2 < 1) continue
+      const ex = end === 'start' ? w.x1 : w.x2, ey = end === 'start' ? w.y1 : w.y2
+      const t = ((ex - h.x1) * dx + (ey - h.y1) * dy) / len2
+      lapsOn[j].push({ t, widthM: renderWallThicknessM(w, userWalls[i].scaleMmPerPx) })
+    }
+  })
+
   const spacingM = input.studSpacingIn * 0.0254
   return userWalls.map(({ wall, scaleMmPerPx }, i) => {
     const thicknessM = renderWallThicknessM(wall, scaleMmPerPx)
@@ -362,6 +379,13 @@ export function planWalls(input: WallPlanInput): PlannedWall[] {
         bend: isBend || undefined,
         sharedStartStud: wall.sharedStartStud || undefined,
         tees: tees[i].map((t) => startOff + t * rawLen),
+        teeLaps: lapsOn[i].map((g) => ({ atM: startOff + g.t * rawLen, widthM: g.widthM })),
+        capReach: isBend ? undefined : {
+          start: !startCorner && arrivals[i].start >= 0 ? 2 * hostHalf(arrivals[i].start) : 0,
+          end: !endCorner && arrivals[i].end >= 0 ? 2 * hostHalf(arrivals[i].end) : 0,
+        },
+        // BCBC 9.23.10.6(3): a non-loadbearing interior wall frames its openings with single studs.
+        loadbearing: wall.wallRole !== 'interior-non-bearing',
         packs: [
           ...(wall.studPacks ?? []).map((p) => ({ atM: startOff + p.atFrac * rawLen, studs: p.studs, point: true })),
           ...tubPacks[i].map((p) => ({ atM: startOff + p.t * rawLen, studs: p.studs })),

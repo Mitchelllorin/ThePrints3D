@@ -26,6 +26,8 @@ import {
 
 const STUD_WIDTH_M = 0.038    // 1-1/2" nominal stud face
 const PLATE_H_M = 0.038       // one plate's thickness
+/** Longest plate stick before a splice: 16'. */
+const PLATE_STOCK_M = 4.8768
 const STUD_SPACING_M = 0.4064 // 16" on-centre
 
 /** Block face size on the wall (~16") — texture tile size. */
@@ -191,6 +193,23 @@ export interface WallFramingOpts {
    */
   packs?: Array<{ atM: number; studs: number; point?: boolean }>
   /**
+   * Where another wall arrives on this one's face and laps its cap over it:
+   * this cap stops either side. Centre from the wall START, and the arriving
+   * wall's thickness, metres.
+   */
+  teeLaps?: Array<{ atM: number; widthM: number }>
+  /**
+   * How far this wall's cap runs on past a tee-arrival end, over the lower top
+   * plate of the wall it lands on: that wall's thickness. Metres, per end.
+   */
+  capReach?: { start?: number; end?: number }
+  /**
+   * Carries load from above (BCBC: anything but a non-loadbearing interior
+   * wall). Left out, it does. A partition frames its openings with single
+   * studs and no jack (9.23.10.6(3)).
+   */
+  loadbearing?: boolean
+  /**
    * An end that dies into the FACE of another wall (a tee arrival) stops at that
    * wall's face, not at its centreline: trim that much off the plates, the end
    * stud and the cap. Metres, per end. Corners don't use this — capLap already
@@ -297,6 +316,9 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     endTrim,
     bend = false,
     sharedStartStud = false,
+    loadbearing = true,
+    teeLaps = [],
+    capReach,
   } = opts
 
   const group = new THREE.Group()
@@ -414,19 +436,58 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     studBottom = SHEET_T
     studTop = height - SHEET_T - deflectionGapMm / 1000
   } else {
-    const plateGeo = new THREE.BoxGeometry(bodyLen, PLATE_H_M, depth)
-    add(plateGeo, bodyX, PLATE_H_M / 2, 0, memberInfo('bottom plate'), cut('bottom plate', bodyLen))      // sole plate
-    add(plateGeo, bodyX, PLATE_H_M * 1.5, 0, memberInfo('bottom plate'), cut('bottom plate', bodyLen))    // 2nd bottom plate
-    add(plateGeo, bodyX, height - PLATE_H_M * 1.5, 0, memberInfo('top plate'), cut('top plate', bodyLen)) // lower top plate
+    // PLATES COME IN STOCK LENGTHS, AND THE JOINTS ARE STAGGERED.
+    //
+    // A plate longer than a 16' stick is spliced, each joint breaking on a
+    // layout line. BCBC 9.23.11.3: "Joints in the top plates of loadbearing
+    // walls shall be staggered not less than one stud spacing", so the cap's
+    // joints are held 4' (on layout) off the lower top plate's, and the second
+    // bottom plate's off the first. Each piece goes on the cut list as cut.
+    const staggerM = Math.max(spacingM, Math.round(1.2192 / spacingM) * spacingM)
+    const plateRun = (a: number, b: number, stagger: boolean): Array<[number, number]> => {
+      const out: Array<[number, number]> = []
+      let at = a
+      let first = true
+      while (b - at > PLATE_STOCK_M + 1e-6) {
+        const limit = at + (first && stagger ? PLATE_STOCK_M - staggerM : PLATE_STOCK_M)
+        let j = -half + Math.floor((limit + half) / spacingM + 1e-9) * spacingM
+        if (j <= at + 0.3) j = limit
+        out.push([at, j])
+        at = j
+        first = false
+      }
+      out.push([at, b])
+      return out
+    }
+    const plate = (a: number, b: number, y: number, info: string, role: CutRole) => {
+      const len = Math.max(0.02, b - a)
+      add(new THREE.BoxGeometry(len, PLATE_H_M, depth), (a + b) / 2, y, 0, memberInfo(info), cut(role, len))
+    }
+    for (const [a, b] of plateRun(bodyL, bodyR, false)) plate(a, b, PLATE_H_M / 2, 'bottom plate', 'bottom plate')       // sole plate
+    for (const [a, b] of plateRun(bodyL, bodyR, true)) plate(a, b, PLATE_H_M * 1.5, 'bottom plate', 'bottom plate')      // 2nd bottom plate
+    for (const [a, b] of plateRun(bodyL, bodyR, false)) plate(a, b, height - PLATE_H_M * 1.5, 'top plate', 'top plate') // lower top plate
     // Upper (cap) plate — see WHERE EACH END ACTUALLY STOPS above. Measured from
     // the extended end, which already sits on the outside face of the building,
     // so a lapping cap is simply full length and nothing projects past the line.
-    let capL = -half + (endTrim?.start ?? 0)
-    let capR = half - (endTrim?.end ?? 0)
+    let capL = -half + (endTrim?.start ?? 0) - (capReach?.start ?? 0)
+    let capR = half - (endTrim?.end ?? 0) + (capReach?.end ?? 0)
     if (lap?.start === 'lap') capL += depth
     if (lap?.end === 'lap') capR -= depth
-    const capLen = Math.max(0.02, capR - capL)
-    add(new THREE.BoxGeometry(capLen, PLATE_H_M, depth), (capL + capR) / 2, height - PLATE_H_M / 2, 0, memberInfo('cap plate'), cut('cap plate', capLen))
+    // TEES ARE LAPPED TOO (BCBC 9.23.11.4(2): top plates "lapped or otherwise
+    // tied at corners and intersecting walls"). Where a wall arrives on this
+    // one's face, this cap stops either side of it and the arriving wall's cap
+    // runs over this wall's lower top plate to the far face, the same bargain
+    // as a corner. The arriving wall's half is `capReach`.
+    const capRuns: Array<[number, number]> = []
+    let from = capL
+    for (const g of [...teeLaps].sort((p, q) => p.atM - q.atM)) {
+      const lo = g.atM - half - g.widthM / 2, hi = g.atM - half + g.widthM / 2
+      if (hi <= from || lo >= capR) continue
+      if (lo - from > 0.02) capRuns.push([from, lo])
+      from = Math.max(from, hi)
+    }
+    if (capR - from > 0.02) capRuns.push([from, capR])
+    for (const [a0, b0] of capRuns) for (const [a, b] of plateRun(a0, b0, a0 === capL)) plate(a, b, height - PLATE_H_M / 2, 'cap plate', 'cap plate')
   }
 
   const studH = Math.max(0.02, studTop - studBottom)
@@ -604,14 +665,26 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     // an inch-and-three-quarter offcut — and the cut list dutifully listed
     // "Blocking 1-3/4" × 1". Nobody cuts those: studs nailed up solid have
     // nothing to block. 150mm (6") is the narrowest gap worth a block.
+    //
+    // STAGGERED, one up and one down. Mitchell, 20 Dec 2026: "That blocking is
+    // usually staggered also." In a straight row the stud between two blocks
+    // has a block end on both faces at the same height, so only one of them
+    // can be end-nailed and the other gets toe-nailed. Stepped a block's depth
+    // up and down bay by bay, each block's ends can be nailed straight through
+    // the stud from both sides (twoflatremade.com, "Blocking Installation":
+    // "staggered so we could end nail from both sides"; the same is drawn for
+    // floor blocking in "Blocking (construction)", "displaced alternately to
+    // allow nailing through their ends").
     const BLOCK_MIN_M = 0.15
+    let bay = 0
     for (let i = 0; i < ordered.length - 1; i++) {
       const gap = ordered[i + 1] - ordered[i]
       const span = gap - STUD_WIDTH_M
       if (span < BLOCK_MIN_M) continue
       const mid = (ordered[i] + ordered[i + 1]) / 2
       if (inClear(mid)) continue   // no blocking across a rough opening
-      add(new THREE.BoxGeometry(span, STUD_WIDTH_M, depth), mid, midY, 0, memberInfo('blocking'), cut('blocking', span))
+      const step = (bay++ % 2 === 0 ? -1 : 1) * STUD_WIDTH_M / 2
+      add(new THREE.BoxGeometry(span, STUD_WIDTH_M, depth), mid, midY + step, 0, memberInfo('blocking'), cut('blocking', span))
     }
   }
 
@@ -624,6 +697,18 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
   // cut as that many pieces. The DEPTH follows the span (lvlHeaderFor): a
   // closet door and a 16-ft garage door do not get the same header.
   const headerPlies = steel ? 2 : Math.max(1, Math.floor(studDepth / 0.0254 / 1.75 + 1e-6))
+  // CRIPPLES STAY ON LAYOUT. Above a header and under a sill they stand where
+  // the field studs would have, pulled from the same face, so the sheathing and
+  // the drywall land on them like on any other stud. They used to be spaced off
+  // the edge of the opening, which put every one of them off the tape.
+  const layoutIn = (lo: number, hi: number): number[] => {
+    const out: number[] = []
+    for (let d = spacingM; d < length; d += spacingM) {
+      const x = -half + d
+      if (x > lo + studW / 2 && x < hi - studW / 2) out.push(x)
+    }
+    return out
+  }
   for (const op of ops) {
     const isDoor = op.type === 'door'
     const hw = op.w / 2
@@ -643,7 +728,7 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     // JACKS AND KINGS BY SPAN — see jacksPerEnd / kingsPerEnd. The jacks stack
     // outward from the opening edge and the kings stand outboard of them all, so
     // a wide opening grows its bearing instead of framing like a closet door.
-    const nJacks = jacksPerEnd(op.w)
+    const nJacks = jacksPerEnd(op.w, loadbearing)
     const nKings = kingsPerEnd(op.w)
 
     // Jack studs — carry the header, from the bottom plate up to the header.
@@ -687,7 +772,7 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     if (studTop - cripBot > 0.05) {
       const ch = studTop - cripBot
       const cripGeo = new THREE.BoxGeometry(studW, ch, studDepth)
-      for (let cx = op.x - hw + spacingM; cx < op.x + hw; cx += spacingM) add(cripGeo, cx, cripBot + ch / 2, 0, memberInfo('cripple stud'), cut('cripple', ch))
+      for (const cx of layoutIn(op.x - hw, op.x + hw)) add(cripGeo, cx, cripBot + ch / 2, 0, memberInfo('cripple stud'), cut('cripple', ch))
     }
 
     // THE POCKET KIT, standing in the hole. It is bought, not cut, so none of
@@ -732,7 +817,7 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
       const sbH = roBot - studW - studBottom
       if (sbH > 0.05) {
         const sillGeo = new THREE.BoxGeometry(studW, sbH, studDepth)
-        for (let cx = op.x - hw + spacingM; cx < op.x + hw; cx += spacingM) add(sillGeo, cx, studBottom + sbH / 2, 0, memberInfo('sill cripple'), cut('sill cripple', sbH))
+        for (const cx of layoutIn(op.x - hw, op.x + hw)) add(sillGeo, cx, studBottom + sbH / 2, 0, memberInfo('sill cripple'), cut('sill cripple', sbH))
       }
     }
   }
@@ -826,38 +911,38 @@ export const FLOOR_ASSEMBLY_H = 0.32
  *  centre (x,z) and size (w,d). Used to frame a stairwell/shaft through the deck. */
 export interface FloorHole { x: number; z: number; w: number; d: number }
 
+/** BCBC 9.23.10.6: past this lintel length the studs each side are tripled. */
+export const LINTEL_TRIPLE_M = 3.0
+
 /**
- * HOW MANY JACKS CARRY EACH END OF A HEADER.
+ * HOW MANY JACKS CARRY EACH END OF A LINTEL — BC Building Code 9.23.10.6.
  *
- * Everything the header picks up comes down its ends, so the wider the opening
- * the more jack there has to be under it: a 3 ft door is one jack a side, a 6 ft
- * patio door two, a 16 ft garage opening three. One jack regardless of span —
- * which is what this framed before — puts a garage header on the same bearing
- * as a closet door, and it is the bearing that fails first, not the beam.
+ * (2) A lintel 3 m or less: studs DOUBLED each side, the inner one (the jack)
+ *     from the underside of the lintel to the bottom plate, the outer one (the
+ *     king) full length. One jack.
+ * (1) A lintel over 3 m: studs TRIPLED each side, the two inner ones from the
+ *     lintel down, the outer one full length. Two jacks.
+ * (3) A non-loadbearing interior wall: single studs either side, top plate to
+ *     bottom plate, and no jack. (Also allowed where the opening is narrower
+ *     than the stud spacing; that case is left at the doubled stud here.)
  *
- * The step points are the common prescriptive ones (4 ft and 8 ft of clear
- * span). A real header schedule also reads the load above, which the app does
- * not know yet, so this is the floor and never the last word.
+ * This used to follow a US rule of thumb (one jack to 4 ft, two to 8 ft, three
+ * past it) with US king counts. Mitchell, 15 Dec 2026: "look it up - let's be
+ * correct." BC is what he frames to. An engineered header schedule can ask for
+ * more; this is the code's minimum.
  */
-export function jacksPerEnd(spanM: number): number {
-  if (spanM <= 1.2192) return 1        // up to 4'
-  if (spanM <= 2.4384) return 2        // up to 8'
-  return 3
+export function jacksPerEnd(spanM: number, loadbearing = true): number {
+  if (!loadbearing) return 0
+  return spanM > LINTEL_TRIPLE_M ? 2 : 1
 }
 
 /**
- * KING STUDS EACH SIDE — IRC Table R602.7.5, full-height studs at each end of
- * a header, the ≤115 mph Exposure B column (the least the table allows):
- * one up to 8', two from 8' to 18'. Between listed spans the table says use
- * the next larger one, so 8'-1" is two.
- *
- * It was "two past 12'", which framed a 10' or 12' opening with one king a
- * side — one short of the table. Higher wind (<140 mph B, <130 mph C) asks
- * for more: 2 at 6-8', 3 at 10-14', 4 at 16-18'. The app does not know the
- * site's wind speed yet, so this is the floor, not the last word.
+ * KING STUDS EACH SIDE — BC Building Code 9.23.10.6: one full-length outer
+ * stud each side, at every span. The extra stud a long lintel needs is a jack.
  */
 export function kingsPerEnd(spanM: number): number {
-  return spanM > 2.4384 ? 2 : 1        // past 8'
+  void spanM
+  return 1
 }
 
 /** IRC R502.10 — a floor opening's header may be a single member while it spans
