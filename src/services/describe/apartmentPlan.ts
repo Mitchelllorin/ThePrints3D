@@ -1295,7 +1295,9 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
   const lobbySlot = (c: Core) => (!c.fronts ? -1 : c.fronts < slotCount(c) ? c.fronts : 0)
   const lobbySpan = (): [number, number] => lobbySlot(c0) < 0 ? frontSpan(c0) : slotsOf(c0)[lobbySlot(c0)]
   /** Suites the lobby takes the place of on its floor. */
-  const lobbyTakes = c0.fronts && c0.fronts === slotCount(c0) ? 1 : 0
+  // Over a concrete podium the lobby is at grade in the podium, so every
+  // wood storey is a floor of suites and none gives a suite up to it.
+  const lobbyTakes = !concrete && c0.fronts && c0.fronts === slotCount(c0) ? 1 : 0
   const lobbyX = (lobbySpan()[0] + lobbySpan()[1]) / 2
   const W = Math.max(...rects.map((r) => r.x2))
   const Dtot = Math.max(...rects.map((r) => r.y2))
@@ -1445,7 +1447,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
       const cx = c.outer === 'w' ? x + a : x + b
       walls.push({ x1: cx, y1: s, x2: cx, y2: a, level: lv, kind: 'suite-separation' })
     }
-    const lobby = i === 0 && ground
+    const lobby = i === 0 && ground && !concrete
     const roomAt = (name: string, g1: number, g2: number, j: string) => {
       rooms.push({ name, level: lv, x1: g1, y1: 0, x2: g2, y2: a })
       const dx = (g1 + g2) / 2
@@ -1471,7 +1473,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
         if (lobby && j === lobbySlot(c)) roomAt('Lobby', g1, g2, '')
         else if (j < c.fronts!) {
           // Over the lobby the suites start a floor up, so their balconies do too.
-          const overLobby = i === 0 && j === lobbySlot(c) && balconyLevel === suiteStart
+          const overLobby = i === 0 && j === lobbySlot(c) && balconyLevel === suiteStart && !concrete
           frontSuites.push({ at: (u, v) => ({ x: g1 + u, y: v }), width: g2 - g1, lv, balcony: lv === balconyLevel + (overLobby ? 1 : 0) })
         }
         else roomAt(cores.length > 1 ? `Common room ${i + 1}` : 'Common room', g1, g2, '')
@@ -1546,6 +1548,29 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     for (const w of wings) { stairCore(w, 0, ', parkade'); outsideExits(w, 0) }
     openings.push({ type: 'elevator', subtype: '', label: 'Elevator', x: elev.x, y: elev.y, along: 'x', widthMm: 7 * FT, heightMm: 0, level: 0, faceTo: elevFace })
     door(lobbyX, 0, 'x', 0, DOOR.entry, 'Front entrance (lobby)', 'Hinged Double', true, { x: lobbyX, y: -OUT })
+    // THE LOBBY AT GRADE (Mitchell, 18 Dec 2026: "still no entrance only one
+    // to the parkade"): behind the front door across the core's front, a hall
+    // back along the corridor's line to the elevator in the inside corner, and
+    // the elevator's own room, all walled off from the parkade round them by
+    // a 1.5 h separation, as on a straight building (BCBC 3.3.5.6(1)).
+    const [l1, l2] = lobbySpan()
+    const lobbyRect: Rect = { x1: l1, y1: 0, x2: l2, y2: a }
+    const hall: Rect = { x1: Math.min(l1, elevRoom.x1), y1: a, x2: Math.max(l2, elevRoom.x2), y2: b }
+    // The elevator's door opens on the corridor's run down the core, so the hall takes that run too.
+    const run: Rect = { x1: c0.x + a, y1: b, x2: c0.x + b, y2: D }
+    rooms.push({ name: 'Lobby', level: 0, ...lobbyRect }, { name: 'Elevator lobby', level: 0, ...hall }, { name: 'Elevator lobby', level: 0, ...run }, { name: 'Elevator', level: 0, ...elevRoom })
+    const kept = [lobbyRect, hall, run, elevRoom]
+    const ring = footprintOutline(kept)
+    const inKept = (x: number, y: number) => kept.some((r) => x > r.x1 && x < r.x2 && y > r.y1 && y < r.y2)
+    ring.forEach((A, k) => {
+      const B = ring[(k + 1) % ring.length]
+      const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2
+      const nx = A.y === B.y ? 0 : 1, ny = A.y === B.y ? 1 : 0
+      const outP = inKept(mx + nx * 10, my + ny * 10) ? { x: mx - nx * 10, y: my - ny * 10 } : { x: mx + nx * 10, y: my + ny * 10 }
+      // The front of the building is its shell, not a separation.
+      if (!inBuilding(outP.x, outP.y)) return
+      walls.push({ x1: A.x, y1: A.y, x2: B.x, y2: B.y, level: 0, kind: 'garage-separation' })
+    })
     // The parkade door: in the middle of the first wing's front.
     const w0 = wings[0]
     wDoor(w0, w0.len / 2, 0, 'x', 0, DOOR.parkade, 'Parkade gate', 'Roll-up Gate', true)
@@ -1556,7 +1581,10 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
       if (w) wDoor(w, w.len / 2, 0, 'x', 0, DOOR.parkade, `Parkade gate ${i + 1}`, 'Roll-up Gate', true)
       else wDoor(w0, w0.len * (i === 1 ? 0.2 : 0.8), 0, 'x', 0, DOOR.parkade, `Parkade gate ${i + 1}`, 'Roll-up Gate', true)
     }
-    rects.forEach((r, i) => rooms.push({ name: rects.length > 1 ? `Parkade ${i + 1}` : 'Parkade', level: 0, ...r }))
+    // The parkade is what is left round the lobby.
+    rects.forEach((r, i) => {
+      for (const piece of rectLess(r, kept)) rooms.push({ name: rects.length > 1 ? `Parkade ${i + 1}` : 'Parkade', level: 0, ...piece })
+    })
   }
 
   // ── Below grade: P1 down, the outline in cast concrete. ──
@@ -1705,7 +1733,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     p.suitesByHand
       ? `Sized for about ${per} suites a floor (${wingText}), left open for you to lay out: draw the walls between suites, then ▦ Suite puts a studio, a one-bed or a two-bed in each space`
       : `${per} suites a floor (${wingText})${lobbyTakes ? `, ${per - lobbyTakes} on the lobby floor` : ''}, ${totalSuites} in all; ${widthText()} by 28' deep, ${cornerCount ? `a corner suite ${ft(CORNER_L)}' x 28' with windows on two sides, ` : ''}each with a 20 min rated entry door${p.suiteRooms ? ', a bedroom and a bath' : ''}`,
-    `${ft(CORRIDOR)}' corridor turning through ${cores.length === 1 ? 'a core' : 'two cores'} with the lobby and the elevator, an exit stair at the end of every wing, ${stairWindowText(p.stairWindowFloors).toLowerCase()}`,
+    `${ft(CORRIDOR)}' corridor turning through ${cores.length === 1 ? 'a core' : 'two cores'} with ${concrete ? 'the elevator (the lobby is at grade in the podium, a hall back to the elevator, walled off from the parkade)' : 'the lobby and the elevator'}, an exit stair at the end of every wing, ${stairWindowText(p.stairWindowFloors).toLowerCase()}`,
     ...(p.suitesByHand
       ? shape === 'U' ? [`The courtyard is at least ${ft(WING_CLEAR.courtMm)}' wide between the arms`] : []
       : [`Room between the wings: where one wing meets another, the suite at the inside corner has its bedroom at the corner and its living room and balcony away from it, no window within ${ft(WING_CLEAR.windowMm)}' of the other wing and no balcony within ${ft(WING_CLEAR.balconyMm)}' of it${shape === 'U' ? `, and the courtyard at least ${ft(WING_CLEAR.courtMm)}' wide between the arms` : ''}`]),
@@ -1715,6 +1743,29 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
   if (steel && below) summary.push(parkadeText(below, 'west', undefined, Math.max(1, Math.min(3, Math.round(p.parkadeEntrances ?? 1)))))
   if (fixtures.length || balconies.length) summary.splice(2, 0, fitOutSummary(p.suiteRooms))
   return { widthMm: W, depthMm: Dtot, levels, firstWoodLevel: firstWood, ground, belowGrade: below, walls, openings, rooms, floors, totalSuites, ...(p.suitesByHand ? { byHand: true } : {}), summary, boxes, rects, fixtures, balconies }
+}
+
+/** A rectangle less the rectangles over it, as rectangles: strips across, joined where they line up. */
+export function rectLess(r: Rect, cut: readonly Rect[]): Rect[] {
+  const xs = [...new Set([r.x1, r.x2, ...cut.flatMap((c) => [c.x1, c.x2]).filter((x) => x > r.x1 && x < r.x2)])].sort((p, q) => p - q)
+  const ys = [...new Set([r.y1, r.y2, ...cut.flatMap((c) => [c.y1, c.y2]).filter((y) => y > r.y1 && y < r.y2)])].sort((p, q) => p - q)
+  const gone = (x: number, y: number) => cut.some((c) => x > c.x1 && x < c.x2 && y > c.y1 && y < c.y2)
+  const out: Rect[] = []
+  for (let j = 0; j + 1 < ys.length; j++) {
+    let start = -1
+    for (let i = 0; i <= xs.length - 1; i++) {
+      const open = i + 1 < xs.length && !gone((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2)
+      if (open && start < 0) start = i
+      if (!open && start >= 0) {
+        const piece = { x1: xs[start], y1: ys[j], x2: xs[i], y2: ys[j + 1] }
+        const above = out.find((o) => o.x1 === piece.x1 && o.x2 === piece.x2 && o.y2 === piece.y1)
+        if (above) above.y2 = piece.y2
+        else out.push(piece)
+        start = -1
+      }
+    }
+  }
+  return out
 }
 
 /**

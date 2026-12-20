@@ -177,18 +177,48 @@ describe('space where the wings meet', () => {
   const typical = (p: ReturnType<typeof plan>) => p.levels - 1
   for (const shape of ['L', 'T'] as const) {
     it(`${shape}: suites across the front of the core above the lobby, no common room on every floor`, () => {
-      const p = plan(shape, { suitesPerFloor: 12 })
+      // Wood to grade: the lobby is on the first storey of suites and takes a suite's place there.
+      const p = plan(shape, { suitesPerFloor: 12, podium: false })
       const lv = typical(p)
       expect(p.rooms.some((r) => r.level === lv && /^Common room/.test(r.name))).toBe(false)
       expect(p.rooms.filter((r) => r.level === lv && r.name.startsWith('Suite '))).toHaveLength(12)
-      // The lobby floor gives the lobby a suite's place, and only there.
       const lobbyLv = p.rooms.find((r) => r.name === 'Lobby')!.level
+      expect(lobbyLv).toBe(0)
       expect(p.rooms.filter((r) => r.level === lobbyLv && r.name.startsWith('Suite '))).toHaveLength(11)
       expect(p.totalSuites).toBe(12 * 4 - 1)
       expect(p.summary.join(' ')).toContain('11 on the lobby floor')
       // Every suite over the lobby still has a balcony: one a suite on the floor above it.
-      expect(p.balconies!.filter((b) => b.level === lobbyLv + 1)).toHaveLength(1)
+      expect(p.balconies!.filter((b) => b.level === lobbyLv + 1)).toHaveLength(12)
       expect(p.balconies).toHaveLength(12)
+    })
+
+    it(`${shape} over a concrete podium: the lobby is at grade, walled off from the parkade, and every wood storey keeps its suites`, () => {
+      const p = plan(shape, { suitesPerFloor: 12, parkadeLevels: 1 })
+      for (let lv = 1; lv <= 4; lv++) expect(p.rooms.filter((r) => r.level === lv && r.name.startsWith('Suite ')), `level ${lv}`).toHaveLength(12)
+      expect(p.totalSuites).toBe(48)
+      expect(p.rooms.some((r) => r.level > 0 && r.name === 'Lobby')).toBe(false)
+      const lobby = p.rooms.find((r) => r.name === 'Lobby')!
+      expect(lobby.level).toBe(0)
+      const front = p.openings.find((o) => o.label === 'Front entrance (lobby)')!
+      expect(front.x).toBeGreaterThan(lobby.x1)
+      expect(front.x).toBeLessThan(lobby.x2)
+      // The elevator opens off the lobby's hall, not the parkade.
+      const lift = p.openings.find((o) => o.type === 'elevator' && o.level === 0)!
+      const own = p.rooms.filter((r) => r.level === 0 && /^(Lobby|Elevator lobby|Elevator)$/.test(r.name))
+      expect(own.some((r) => lift.x > r.x1 && lift.x < r.x2 && lift.y > r.y1 && lift.y < r.y2)).toBe(true)
+      // Its door opens into the hall, with 1 500 mm clear in front of it, as on a straight building.
+      const door = { x: lift.faceTo!.x + Math.sign(lift.faceTo!.x - lift.x) * 1500, y: lift.faceTo!.y }
+      expect(own.some((r) => r.name === 'Elevator lobby' && door.x >= r.x1 - 1 && door.x <= r.x2 + 1 && door.y > r.y1 && door.y < r.y2), `${shape} elevator door`).toBe(true)
+      for (const r of p.rooms.filter((r) => r.level === 0 && r.name.startsWith('Parkade'))) {
+        for (const o of own) {
+          const ox = Math.min(r.x2, o.x2) - Math.max(r.x1, o.x1), oy = Math.min(r.y2, o.y2) - Math.max(r.y1, o.y1)
+          expect(ox > 1 && oy > 1, `${r.name} runs into the ${o.name}`).toBe(false)
+        }
+      }
+      expect(p.walls.filter((w) => w.level === 0 && w.kind === 'garage-separation').length).toBeGreaterThanOrEqual(3)
+      // The vestibule and mailboxes go in it, as on a straight building.
+      expect(p.rooms.some((r) => r.level === 0 && r.name === 'Vestibule')).toBe(true)
+      expect((p.fixtures ?? []).some((f) => f.type === 'mailbox-bank' && f.level === 0)).toBe(true)
     })
   }
 
