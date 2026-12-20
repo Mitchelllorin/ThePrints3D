@@ -17,6 +17,12 @@ import * as THREE from 'three'
 import { RoundedBox } from '@react-three/drei'
 import { concreteFlightProfile, solveStair, stairShapeFromSubtype, STAIR_LANDING_M, type StairMaterial, type StairShape } from '../../services/stairs'
 import ElevatorShaftModel, { type ElevatorShow } from './ElevatorShaftModel'
+import { frontEntryParts, type EntryPartKind } from '../../services/frontEntry'
+
+/** Cast concrete, then the porch's framing lumber and its shingled roof. */
+const ENTRY_COLOUR: Record<EntryPartKind, string> = {
+  landing: '#b9b6ae', step: '#aeaba3', post: '#c9a47a', beam: '#c19a6b', ledger: '#c19a6b', rafter: '#cfae84', roof: '#5b5f66',
+}
 import { canopyParts, type CanopyPart } from '../../services/describe/mainEntry'
 import { rampProfile } from '../../services/rampCode'
 
@@ -561,6 +567,21 @@ export default function ObjectModel({ type, w, h, d, color, subtype, stair, elev
           {porthole && <Box args={[w * 0.5, w * 0.5, d * 0.12]} pos={[0, floor + h * 0.42, d / 2 + d * 0.03]} color="#1e293b" rough={0.1} />}
           <Box args={[w * 0.86, h * 0.1, d * 0.08]} pos={[0, floor + h * 0.93, d / 2]} color={dark} />
         </>
+      )
+    }
+    case 'front-entry': {
+      // The landing level with the floor, steps to grade, and on a porch the
+      // posts, beam, ledger, rafters and roof (services/frontEntry). Drawn from
+      // the floor down as well as up: the steps go below it, to grade.
+      const roofed = subtype !== 'Stoop'
+      return (
+        <group position={[0, floor, 0]}>
+          {frontEntryParts(w, d, roofed).map((p, i) => (
+            <group key={i} position={p.pos} rotation={[p.rotX ?? 0, 0, 0]}>
+              <Box args={p.size} color={ENTRY_COLOUR[p.kind]} rough={p.kind === 'landing' || p.kind === 'step' ? 0.95 : 0.8} />
+            </group>
+          ))}
+        </group>
       )
     }
     case 'parkade-ramp': {

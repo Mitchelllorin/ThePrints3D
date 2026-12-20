@@ -83,7 +83,9 @@ export const HVAC_DEFAULTS = { element: 'Supply Duct', size: '6"', material: 'Sh
 /** Pre-trace picker rows for floors (element = joist type / slab / ceiling, size = on-centre). */
 export const FLOORS_PICKER = {
   element: ['2x10', '2x12', 'I-Joist', 'LVL', 'Concrete Slab', 'Ceiling joists'],
-  size: ['12"', '16"', '19.2"', '24"'],
+  // Mitchell, 20 Dec 2026: 8" o.c. is rare, only under a heavy load, but it
+  // stays an option. The default is still 16" (FLOORS_DEFAULTS).
+  size: ['8"', '12"', '16"', '19.2"', '24"'],
 }
 
 /** Floor-element names that build a CEILING (joists + drywall at wall-top), not a floor. */
@@ -141,8 +143,13 @@ export function joistProfile(element: string) {
 }
 /** On-centre spacing string ('16"') → metres. */
 export function ocToM(size: string): number {
-  const inches = parseFloat(size)
-  return Number.isFinite(inches) ? inches * 0.0254 : 0.4064
+  // A spacing reads as a bare number of inches: '16', '19.2', '24"'. A described
+  // floor used to land here with its joist name as its size ('2x10'), which
+  // parseFloat read as 2" and framed at about 8" on centre. Anything that is
+  // not a spacing takes the 16" default.
+  const m = /^\s*(\d+(?:\.\d+)?)\s*(?:"|in)?\s*(?:o\.?c\.?)?\s*$/i.exec(size ?? '')
+  const inches = m ? Number(m[1]) : NaN
+  return Number.isFinite(inches) && inches >= 8 && inches <= 32 ? inches * 0.0254 : 0.4064
 }
 
 /** Pre-trace picker rows for roofs (element = roof type, size = pitch). */

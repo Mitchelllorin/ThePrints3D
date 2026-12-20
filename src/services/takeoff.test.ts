@@ -117,8 +117,8 @@ describe('computeTakeoff — foundation', () => {
     expect(item(s, 'Foundation', '__base')!.quantity).toBe(8.4)
     expect(item(s, 'Foundation', '__vb')!.quantity).toBe(710)
     expect(item(s, 'Foundation', '__mesh')!.quantity).toBe(15)
-    // 32 m perimeter = 105 ft at 6' o.c. = 18 bolts, plus the two end bolts.
-    expect(item(s, 'Foundation', '__anchors')!.quantity).toBe(20)
+    // 32 m perimeter at 2.4 m o.c. (BCBC 9.23.6.1) = 14 bolts, plus the two end bolts.
+    expect(item(s, 'Foundation', '__anchors')!.quantity).toBe(16)
     expect(item(s, 'Foundation', '__forms')!.quantity).toBe(105)
   })
 
@@ -126,7 +126,8 @@ describe('computeTakeoff — foundation', () => {
     const s = computeTakeoff({ ...baseInput, floors: [floorLine({})] })
     // No wall lines drawn, so the wall follows the floor edge: 32 m = 105 ft.
     expect(item(s, 'Foundation', '__stem')!.quantity).toBe(5.4)
-    expect(item(s, 'Foundation', '__stembolts')!.quantity).toBe(20)
+    // 105 ft at 2.4 m o.c. (BCBC 9.23.6.1) is 14 bolts, plus the two end bolts.
+    expect(item(s, 'Foundation', '__stembolts')!.quantity).toBe(16)
     expect(item(s, 'Foundation', '__slab')).toBeUndefined()
   })
 
@@ -135,7 +136,7 @@ describe('computeTakeoff — foundation', () => {
     // 32.8 ft of wall at 8" × 24", with waste.
     expect(item(s, 'Foundation', '__stem')!.quantity).toBe(1.7)
     expect(item(s, 'Foundation', '__stemforms')!.quantity).toBe(66) // both faces
-    expect(item(s, 'Foundation', '__stembolts')!.quantity).toBe(8)
+    expect(item(s, 'Foundation', '__stembolts')!.quantity).toBe(7)
     expect(item(s, 'Foundation', '__sill')!.quantity).toBe(33)
     // 645.8 sq ft of crawl, plus a lap.
     expect(item(s, 'Foundation', '__groundcover')!.quantity).toBe(710)
@@ -199,13 +200,13 @@ describe('computeTakeoff — envelope', () => {
 })
 
 describe('computeTakeoff — fasteners & consumables', () => {
-  it('counts nails off the studs and hangers off the joist field', () => {
+  it('counts nails off the studs, and no hangers at the rim of a platform floor', () => {
     const s = computeTakeoff({ ...baseInput, walls: [wall()], floors: [floorLine({})] })
     // 32.8 ft at 16" o.c. = 25 studs → 3.8 lb of 16d.
     expect(item(s, 'Fasteners & consumables', '__16d')!.quantity).toBe(3.8)
-    // A 6 m span at 16" o.c. is 15 joists, hanging at both ends.
-    expect(item(s, 'Fasteners & consumables', '__hangers')!.quantity).toBe(30)
-    expect(item(s, 'Fasteners & consumables', '__hangernails')!.quantity).toBe(3)
+    // The joists bear on the wall below and are end-nailed through the rim
+    // (BCBC 9.23.9.1, 9.23.9.3): nothing hangs there.
+    expect(item(s, 'Fasteners & consumables', '__hangers')).toBeUndefined()
   })
 
   it('says nothing on an empty model', () => {

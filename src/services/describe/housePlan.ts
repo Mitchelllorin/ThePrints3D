@@ -65,7 +65,62 @@ export interface HouseProgram {
    * 0 is flush.
    */
   garageSetbackMm?: number
+  /**
+   * Which wall is the front: the long side (the plan-book default) or the
+   * narrow end (a narrow lot, a Vancouver Special). Only read when the size
+   * is worked out here; a footprint given says it already, front wall first.
+   */
+  frontWall?: FrontWall
+  /** What marks the front door from outside. Left out, a covered porch. */
+  entry?: EntryKind
 }
+
+export type FrontWall = 'long' | 'narrow'
+/**
+ * WHAT SAYS "FRONT DOOR" FROM THE STREET.
+ *
+ * Mitchell, 16 Dec 2026: a described house had no front and no back; the only
+ * door that stood out was the patio slider. A front door with nothing in front
+ * of it is one more hole in the wall. Real houses mark the front with what is
+ * built outside it, so the plan does too:
+ *
+ *   porch  a cast landing with steps and a roof on posts over it
+ *   stoop  a cast landing with steps, no roof
+ *   door   the door alone (the user said so)
+ */
+export type EntryKind = 'porch' | 'stoop' | 'door'
+
+/**
+ * The landing and steps outside the front door (and the porch roof over it),
+ * in the plan's coordinates: centre, size along the wall and out from it, and
+ * which way is out. Hung as one placed object ('front-entry').
+ */
+export interface PlanEntry {
+  kind: 'porch' | 'stoop'
+  x: number
+  y: number
+  /** Along the front wall. */
+  widthMm: number
+  /** Out from the wall: the landing, then the steps down to grade. */
+  depthMm: number
+  /** Unit vector pointing away from the house (to the street). */
+  out: { x: number; y: number }
+}
+
+/**
+ * Entry sizes. BCBC 9.8.6.2 wants a landing outside a door that has steps
+ * below it, level with the floor (BCAB #1452); 9.8.6.3 makes it at least as
+ * wide as the stair and at least as long as the lesser of the stair width or
+ * 1100 mm; 9.8.2.1 makes a stair serving one dwelling at least 860 mm wide.
+ * The stoop is 4' x 4': over all three. The porch is a plan-book 8' x 6'.
+ * One tread (255 to 355 mm, 9.8.4) takes the two risers down to grade.
+ */
+export const ENTRY_SIZE = {
+  porch: { w: 8 * 304.8, d: 6 * 304.8 },
+  stoop: { w: 4 * 304.8, d: 4 * 304.8 },
+}
+/** The one tread between the landing and grade, mm. */
+export const ENTRY_TREAD_MM = 280
 
 /** The garage front's default step back from the house front: 2'. */
 export const GARAGE_SETBACK_MM = 2 * 304.8
@@ -133,6 +188,12 @@ export interface HouseLayout {
   rooms: PlanRoom[]
   /** True when the footprint given was too small for rooms either side of a hall. */
   shellOnly: boolean
+  /** Which wall the front door is on: the long side or the narrow end. */
+  frontWall: FrontWall
+  /** The narrow end's own plan was laid out (living across the front, a hall down the middle). */
+  narrowPlan: boolean
+  /** The landing, steps and porch outside the front door; none for 'door'. */
+  entry?: PlanEntry
   /** Plain lines for "Here's what I got". */
   summary: string[]
 }
@@ -206,6 +267,81 @@ function wingWidthNeeded(bedrooms: number, stairW: number): number {
   return 120 * FT
 }
 
+// ─── The front on the narrow end ─────────────────────────────────────────────
+//
+// A house whose front is its narrow end is laid out front to back, not side
+// to side: the living room across the front, the kitchen and dining across
+// the back where the yard is, and a hall down the middle with the rooms off
+// both sides of it. It is how narrow-lot plans read (the street gets the
+// living room's windows and the front door, the yard gets the patio).
+//
+//   One storey             Two storeys, main         Two storeys, upper
+//   ┌────────────────┐     ┌────────────────┐        ┌────────────────┐
+//   │ living   (door)│     │ living   (door)│        │ bedroom 2      │
+//   ├──────┬──┬──────┤     ├──────────┬──┬──┤        ├──────────┬──┬──┤
+//   │laundry│h│bed   │     │mudroom   │h │st│        │bath      │h │st│
+//   │bath  │a│primary│     │powder    │a │ai│        │bedroom 3 │a │ai│
+//   │bed   │l│ensuite│     │den       │l │r │        │          │l │r │
+//   ├──────┴──┴──────┤     ├──────────┴──┴──┤        ├───┬──────┴──┴──┤
+//   │ kitchen / dining (patio door)  │      │ ens│ primary       │
+//   └────────────────┘     └────────────────┘        └───┴────────────┘
+//
+// The garage side (x = 0 before any mirror) gets the mudroom and the bath,
+// which need no window, where the garage covers that wall.
+
+/** The default width of a house fronting on its narrow end: 28', the width of
+ *  a Vancouver Special and of a 33' lot less its side yards. */
+export const NARROW_W = 28 * FT
+const STAIR_RUN = 12 * FT
+const NARROW_FRONT = { one: 14 * FT, two: 12 * FT }
+const NARROW_BACK = 14 * FT
+const LAUNDRY_LEN = 6 * FT
+const POWDER_LEN = 5 * FT
+const DEN_MIN = 8 * FT
+
+type NarrowKind = 'bed' | 'primary' | 'ensuite' | 'bath' | 'laundry' | 'powder' | 'den'
+interface NarrowRoom { kind: NarrowKind; len: number }
+
+/** The rooms down each side of the hall, front to back, and the length they take. */
+function narrowSides(beds: number, two: boolean): { a: NarrowRoom[]; b: NarrowRoom[]; need: number } {
+  const ensuite = beds >= 3
+  if (two) {
+    // Upstairs: the bath, then the bedrooms past the one across the front.
+    const a: NarrowRoom[] = [{ kind: 'bath', len: BATH_W }]
+    for (let i = 0; i < Math.max(0, beds - 2); i++) a.push({ kind: 'bed', len: BED_MIN })
+    const sum = a.reduce((n, r) => n + r.len, 0)
+    return { a, b: [], need: Math.max(STAIR_RUN, sum, LAUNDRY_LEN + POWDER_LEN) }
+  }
+  const a: NarrowRoom[] = [{ kind: 'laundry', len: LAUNDRY_LEN }, { kind: 'bath', len: BATH_W }]
+  const bBeds: NarrowRoom[] = []
+  const tail: NarrowRoom[] = [{ kind: 'primary', len: PRIMARY_MIN }, ...(ensuite ? [{ kind: 'ensuite' as const, len: ENSUITE_W }] : [])]
+  const len = (r: NarrowRoom[]) => r.reduce((n, x) => n + x.len, 0)
+  for (let i = 0; i < beds - 1; i++) {
+    const bed: NarrowRoom = { kind: 'bed', len: BED_MIN }
+    if (len(a) <= len(bBeds) + len(tail)) a.push(bed)
+    else bBeds.push(bed)
+  }
+  const b = [...bBeds, ...tail]
+  return { a, b, need: Math.max(len(a), len(b)) }
+}
+
+/** Fill a side out to `total`: a den where 8' or more is left, else the rooms that can take it grow. */
+function fillSide(rooms: NarrowRoom[], total: number): NarrowRoom[] {
+  const out = rooms.map((r) => ({ ...r }))
+  const extra = total - out.reduce((n, r) => n + r.len, 0)
+  if (extra <= 1) return out
+  if (extra >= DEN_MIN) {
+    // Before the primary suite, so the primary stays at the quiet back.
+    const at = out.findIndex((r) => r.kind === 'primary')
+    out.splice(at < 0 ? out.length : at, 0, { kind: 'den', len: extra })
+    return out
+  }
+  const growers = out.filter((r) => r.kind === 'bed' || r.kind === 'primary')
+  const take = growers.length ? growers : out.slice(-1)
+  for (const r of take) r.len += extra / take.length
+  return out
+}
+
 // ─── Layout ──────────────────────────────────────────────────────────────────
 
 export function planHouse(program: HouseProgram): HouseLayout {
@@ -215,10 +351,23 @@ export function planHouse(program: HouseProgram): HouseLayout {
   const PUBLIC_W = two ? 0 : 24 * FT   // the ranch's living side
 
   // ── Size the box. ──
+  // The front on the narrow end: a footprint says so itself (front wall
+  // first, so a front narrower than the depth), otherwise the picker does.
+  const LF = two ? NARROW_FRONT.two : NARROW_FRONT.one
+  const sides = narrowSides(beds, two)
+  const narrowMinW = two ? BED_MIN + HALL + STAIR_W : 2 * BED_MIN + HALL
   let W: number, D: number
+  let narrow = false
   if (program.footprint) {
     W = program.footprint.widthMm
     D = program.footprint.depthMm
+    narrow = W < D - 1 && W >= narrowMinW - 1 && D - LF - NARROW_BACK >= sides.need - 1
+  } else if (program.frontWall === 'narrow') {
+    // As long as the rooms need and no longer: stretched to the plan-book area
+    // at 28' wide, a three bedroom ranch ran 70' with two dens in it.
+    narrow = true
+    W = NARROW_W
+    D = roundUp(LF + sides.need + NARROW_BACK)
   } else {
     D = two ? 28 * FT : beds <= 2 ? 28 * FT : 32 * FT
     const perStorey = (targetAreaSqft(beds) / (two ? 2 : 1)) * FT * FT
@@ -229,7 +378,8 @@ export function planHouse(program: HouseProgram): HouseLayout {
   const rowD = (D - HALL) / 2
   const wingW = W - PUBLIC_W
   const wing = rowD >= 9 * FT ? fitWing(wingW, beds, two ? STAIR_W : 0) : null
-  const shellOnly = !wing || (two && W < 26 * FT)
+  const shellOnly = !narrow && (!wing || (two && W < 26 * FT))
+  const ensuite = narrow ? beds >= 3 : !!wing?.ensuite
 
   const walls: PlanWall[] = []
   const openings: PlanOpening[] = []
@@ -331,7 +481,121 @@ export function planHouse(program: HouseProgram): HouseLayout {
   const hasGarage = garageCars > 0
   const gd = garageCars > 0 ? GARAGE[garageCars as 1 | 2 | 3] : null
 
-  if (!shellOnly) {
+  if (narrow) {
+    // ── The front on the narrow end: living across the front, kitchen across
+    // the back, a hall down the middle (see narrowSides). ──
+    const yA = LF, yB = D - NARROW_BACK
+    const middle = yB - yA
+    const hx0 = two ? W - STAIR_W - HALL : (W - HALL) / 2
+    const hx1 = hx0 + HALL
+    const hallC = hx0 + HALL / 2
+    // Where the garage covers the x = 0 wall: no window there on the ground floor.
+    const sbG = gd ? Math.max(0, Math.min(D - Math.min(gd.d, D), program.garageSetbackMm ?? GARAGE_SETBACK_MM)) : 0
+    const mudDoorY = yA + LAUNDRY_LEN / 2
+    const gEnd = gd ? Math.min(D, Math.max(sbG + gd.d, mudDoorY + DOOR.garage.w / 2 + 12 * IN)) : 0
+    const sideWinOk = (y: number, w: number, level: number) =>
+      !gd || level > 0 || y + w / 2 < sbG - 6 * IN || y - w / 2 > gEnd + 6 * IN
+    let bedNo = 2
+
+    /** One side of the hall: rooms front to back between x0 and x1, the hall wall at hallX. */
+    const side = (list: NarrowRoom[], x0: number, x1: number, hallX: number, outX: number, level: number) => {
+      let y = yA
+      const into = (x0 + x1) / 2
+      const dir: 1 | -1 = 1
+      list.forEach((r, i) => {
+        const y2 = y + r.len
+        const name = r.kind === 'bed' ? `Bedroom ${bedNo++}` : r.kind === 'primary' ? 'Primary bedroom'
+          : r.kind === 'ensuite' ? 'Ensuite' : r.kind === 'bath' ? 'Bath' : r.kind === 'powder' ? 'Powder room'
+            : r.kind === 'laundry' ? (hasGarage && level === 0 && outX <= 1 ? 'Mudroom / laundry' : 'Laundry') : 'Den'
+        room(name, level, x0, y, x1, y2)
+        if (i < list.length - 1) wallY(y2, x0, x1, level)
+        const size = r.kind === 'bath' || r.kind === 'ensuite' || r.kind === 'powder' ? DOOR.bath : DOOR.interior
+        if (r.kind === 'ensuite') {
+          // Off the primary, through the wall between them.
+          const dx = nearCorner(hallX, DOOR.bath, hallX > x0 + 1 ? -1 : 1)
+          door(name, DOOR.bath, dx, y, 'x', level, 'Hinged Single', false, { x: dx, y: (y + y2) / 2 }, { x: hallX, y })
+        } else {
+          const dy = nearCorner(y, size, dir)
+          door(name, size, hallX, dy, 'y', level, 'Hinged Single', false, { x: into, y: dy }, { x: hallX, y })
+        }
+        // A door from the mudroom into the garage, or outside where there is none.
+        if (r.kind === 'laundry' && level === 0 && outX <= 1) {
+          const my = (y + y2) / 2
+          door(hasGarage ? 'Door to garage' : 'Side door', hasGarage ? DOOR.garage : DOOR.entry, 0, my, 'y', 0, 'Hinged Single', !hasGarage,
+            hasGarage ? { x: 4 * FT, y: my } : undefined)
+        }
+        const winSize = r.kind === 'bed' || r.kind === 'primary' || r.kind === 'den' ? WIN.bedroom
+          : r.kind === 'laundry' ? null : WIN.bath
+        if (winSize) {
+          const n = (r.kind === 'primary' && r.len >= 16 * FT) || (r.kind === 'bed' && r.len >= 14 * FT) ? 2 : 1
+          for (let k = 0; k < n; k++) {
+            const wy = y + ((k + 1) * r.len) / (n + 1)
+            if (outX > 1 || sideWinOk(wy, winSize.w, level)) win(name, winSize, outX, wy, 'y', level)
+          }
+        }
+        y = y2
+      })
+    }
+
+    if (!two) {
+      // ── One storey ──
+      room('Living', 0, 0, 0, W, yA)
+      door('Front door', DOOR.entry, hallC, 0, 'x', 0, 'Hinged Single', true)
+      win('Living', WIN.living, hallC / 2, 0, 'x', 0)
+      win('Living', WIN.living, (hallC + W) / 2, 0, 'x', 0)
+      win('Living', WIN.living, W, yA / 2, 'y', 0)
+      wallY(yA, 0, hx0, 0); wallY(yA, hx1, W, 0)
+      side(fillSide(sides.a, middle), 0, hx0, hx0, 0, 0)
+      side(fillSide(sides.b, middle), hx1, W, hx1, W, 0)
+      wallX(hx0, yA, yB, 0); wallX(hx1, yA, yB, 0)
+      wallY(yB, 0, hx0, 0); wallY(yB, hx1, W, 0)
+      room('Kitchen / dining', 0, 0, yB, W, D)
+      win('Kitchen', WIN.kitchen, 4 * FT, D, 'x', 0)
+      door('Patio door', DOOR.patio, W - 4 * FT - DOOR.patio.w / 2, D, 'x', 0, 'Patio Slider', true)
+      win('Dining', WIN.living, W, yB + NARROW_BACK / 2, 'y', 0)
+    } else {
+      // ── Two storeys: the main floor ──
+      room('Living', 0, 0, 0, W, yA)
+      door('Front door', DOOR.entry, hallC, 0, 'x', 0, 'Hinged Single', true)
+      windows('Living', WIN.living, hx0 >= 16 * FT ? 2 : 1, 0, hx0, 0, 'x', 0)
+      win('Living', WIN.living, W, yA / 2, 'y', 0)
+      wallY(yA, 0, hx0, 0)
+      side(fillSide([{ kind: 'laundry', len: LAUNDRY_LEN }, { kind: 'powder', len: POWDER_LEN }], middle), 0, hx0, hx0, 0, 0)
+      wallX(hx0, yA, yB, 0)
+      wallY(yB, 0, hx0, 0)
+      room('Stair', 0, hx1, yA, W, yA + STAIR_RUN)
+      openings.push({
+        type: 'stairs', subtype: 'Straight', label: 'Stairs',
+        x: W - STAIR_W / 2 - t / 4, y: yA + STAIR_RUN / 2, along: 'y',
+        widthMm: 36 * IN, heightMm: 0, level: 0, runMm: STAIR_RUN,
+      })
+      room('Kitchen / dining', 0, 0, yB, W, D)
+      win('Kitchen', WIN.kitchen, 4 * FT, D, 'x', 0)
+      door('Patio door', DOOR.patio, W - 4 * FT - DOOR.patio.w / 2, D, 'x', 0, 'Patio Slider', true)
+      win('Dining', WIN.living, W, yB + NARROW_BACK / 2, 'y', 0)
+      // ── The upper floor ──
+      const front = beds >= 2 ? `Bedroom ${bedNo++}` : 'Den'
+      room(front, 1, 0, 0, W, yA)
+      wallY(yA, 0, W, 1)
+      door(front, DOOR.interior, hallC, yA, 'x', 1, 'Hinged Single', false, { x: hallC, y: yA / 2 }, { x: hx0, y: yA })
+      windows(front, WIN.bedroom, W >= 14 * FT ? 2 : 1, 0, W, 0, 'x', 1)
+      side(fillSide(sides.a, middle), 0, hx0, hx0, 0, 1)
+      wallX(hx0, yA, yB, 1)
+      room('Stair', 1, hx1, yA, W, yA + STAIR_RUN)
+      wallY(yB, 0, W, 1)
+      const pA = ensuite ? ENSUITE_W : 0
+      room('Primary bedroom', 1, pA, yB, W, D)
+      door('Primary bedroom', DOOR.interior, hallC, yB, 'x', 1, 'Hinged Single', false, { x: hallC, y: (yB + D) / 2 }, { x: hx1, y: yB })
+      windows('Primary bedroom', WIN.bedroom, W - pA >= 16 * FT ? 2 : 1, pA, W, D, 'x', 1)
+      if (ensuite) {
+        room('Ensuite', 1, 0, yB, pA, D)
+        wallX(pA, yB, D, 1)
+        door('Ensuite', DOOR.bath, pA, nearCorner(yB, DOOR.bath), 'y', 1, 'Hinged Single', false,
+          { x: pA / 2, y: nearCorner(yB, DOOR.bath) }, { x: pA, y: yB })
+        win('Ensuite', WIN.bath, pA / 2, D, 'x', 1)
+      }
+    }
+  } else if (!shellOnly) {
     const hy0 = rowD, hy1 = rowD + HALL
     if (two) {
       // ── Main floor ──
@@ -462,6 +726,20 @@ export function planHouse(program: HouseProgram): HouseLayout {
     if (pick) pick.plumbing = true
   }
 
+  // ── What marks the front door from outside: a landing and steps, and over a
+  // porch a roof on posts. Centred on the door, kept within the front wall so
+  // it never runs across the garage. ──
+  let entry: PlanEntry | undefined
+  const entryKind = program.entry ?? 'porch'
+  const frontDoor = openings.find((o) => o.label === 'Front door')
+  if (frontDoor && entryKind !== 'door') {
+    const size = ENTRY_SIZE[entryKind]
+    const w = Math.min(size.w, W)
+    const ex = Math.min(W - w / 2, Math.max(w / 2, frontDoor.x))
+    const depth = size.d + ENTRY_TREAD_MM
+    entry = { kind: entryKind, x: ex, y: -depth / 2, widthMm: w, depthMm: depth, out: { x: 0, y: -1 } }
+  }
+
   // ── Garage on the other side: mirror the whole plan across the house. ──
   // Sheet left is the right as you face the front (the front is the top of the
   // sheet, so facing it you look down the page).
@@ -475,6 +753,7 @@ export function planHouse(program: HouseProgram): HouseLayout {
       if (o.hingeNear) o.hingeNear = { ...o.hingeNear, x: mx(o.hingeNear.x) }
     }
     for (const r of rooms) { const a = mx(r.x2), b = mx(r.x1); r.x1 = a; r.x2 = b }
+    if (entry) entry = { ...entry, x: mx(entry.x), out: { x: -entry.out.x || 0, y: entry.out.y } }
     if (garage) garage.attach.side = 'right'
     if (garageRect) garageRect = { ...garageRect, x1: W, x2: W + (garageRect.x2 - garageRect.x1) }
   }
@@ -486,10 +765,17 @@ export function planHouse(program: HouseProgram): HouseLayout {
   if (shellOnly) {
     summary.push('Too small for rooms off a hall: outside walls and a front door only')
   } else {
-    const baths = (two ? 0.5 : 0) + 1 + (wing?.ensuite ? 1 : 0)
+    const baths = (two ? 0.5 : 0) + 1 + (ensuite ? 1 : 0)
     summary.push(`${baths} bath, ${openings.filter((o) => o.type === 'door').length} doors, ${openings.filter((o) => o.type === 'window').length} windows${two ? ', stairs' : ''}`)
   }
+  const frontWall: FrontWall = narrow || W < D - 1 ? 'narrow' : 'long'
+  summary.push(narrow
+    ? 'Front door on the narrow end: living across the front, kitchen and patio door across the back'
+    : `Front door on the ${frontWall === 'narrow' ? 'narrow end' : 'long side'}${shellOnly ? '' : ', patio door out the back'}`)
+  if (entry) summary.push(entry.kind === 'porch'
+    ? `Covered front porch, ${ftTxt(entry.widthMm)} x ${ftTxt(entry.depthMm - ENTRY_TREAD_MM)}, steps to grade`
+    : `Front stoop, ${ftTxt(entry.widthMm)} x ${ftTxt(entry.depthMm - ENTRY_TREAD_MM)}, steps to grade`)
   if (gd) summary.push(`${garageCars}-car garage on the ${program.garageSide}, ${ftTxt(gd.w)} x ${ftTxt(Math.min(gd.d, D))}`)
 
-  return { widthMm: W, depthMm: D, garage, garageRect, walls, openings, rooms, shellOnly, summary }
+  return { widthMm: W, depthMm: D, garage, garageRect, walls, openings, rooms, shellOnly, frontWall, narrowPlan: narrow, entry, summary }
 }

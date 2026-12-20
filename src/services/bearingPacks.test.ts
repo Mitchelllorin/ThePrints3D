@@ -31,11 +31,9 @@ describe('where a section opens into the main house, a beam comes down at both e
   })
 })
 
-describe('sized like the jacks under a header of the same span (IRC R602.7)', () => {
-  it('never fewer than two studs', () => {
-    expect(studsUnderBearing(3 * FT)).toBe(2)
-  })
-  it('three under a 12-foot opening', () => {
+describe('enough studs for the beam to bear on (BCBC 9.23.8.1, 89 mm)', () => {
+  it('three studs, never two: two give 76 mm of bearing', () => {
+    expect(studsUnderBearing(3 * FT)).toBe(3)
     expect(studsUnderBearing(12 * FT)).toBe(3)
   })
 })

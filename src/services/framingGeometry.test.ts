@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import * as THREE from 'three'
-import { buildFloorDeck, buildFloorJoists, buildRoofByType, buildFinkTrussRoof, buildWallFraming, buildRidgeRoof, ridgeIsShaped, openingPlies, OPENING_DOUBLE_SPAN_M, buildWallEnvelope, buildWallCladding, buildWallDrywall, buildVeneerSupport, buildBoxOut, buildBulkhead, kingsPerEnd } from './framingGeometry'
+import { buildFloorDeck, buildFloorJoists, buildRoofByType, buildFinkTrussRoof, buildWallFraming, buildRidgeRoof, ridgeIsShaped, openingPlies, trimmerPlies, OPENING_DOUBLE_SPAN_M, buildWallEnvelope, buildWallCladding, buildWallDrywall, buildVeneerSupport, buildBoxOut, buildBulkhead, kingsPerEnd, jacksPerEnd } from './framingGeometry'
 import {
   sheathingLayer, wrbLayer, wallTakesEnvelope, claddingSpec, recommendedWrb, boardSpec,
   finishesVisible,
@@ -358,16 +358,32 @@ describe('cladding', () => {
   })
 })
 
-describe('floor openings are framed (IRC R502.10)', () => {
+describe('floor openings are framed (BCBC 9.23.9.5, 9.23.9.6)', () => {
   const base = { lenX: 8, lenZ: 6, element: '2x10', ocM: 0.4064 }
-  // A 3'x10' stairwell: header spans the 0.91 m dimension → under 4 ft → single.
+  // A 3'x10' stairwell: header spans the 0.91 m dimension → under 1.2 m → single.
   const stairwell = { x: 0, z: 0, w: 0.91, d: 3.05 }
 
-  it('doubles header and trimmers only past a 4 ft header span', () => {
+  it('doubles the header only past 1.2 m (9.23.9.5)', () => {
     expect(openingPlies(0.91)).toBe(1)                          // 3 ft
-    expect(openingPlies(OPENING_DOUBLE_SPAN_M)).toBe(1)         // exactly 4 ft
-    expect(openingPlies(OPENING_DOUBLE_SPAN_M + 0.01)).toBe(2)  // just over
+    expect(OPENING_DOUBLE_SPAN_M).toBe(1.2)
+    expect(openingPlies(1.2)).toBe(1)
+    expect(openingPlies(1.21)).toBe(2)
     expect(openingPlies(2.4)).toBe(2)                           // 8 ft
+  })
+
+  it('doubles the trimmers once the header passes 800 mm (9.23.9.6)', () => {
+    expect(trimmerPlies(0.8)).toBe(1)
+    expect(trimmerPlies(0.91)).toBe(2)
+    const g = buildFloorJoists({ ...base, holes: [stairwell] })
+    expect(withInfo(g, /Trimmer joist · 2-ply/).length).toBeGreaterThan(0)
+    expect(withInfo(g, /Opening header · single/).length).toBe(2)
+  })
+
+  it('hangs the tail joists on the header, and hangs nothing at the rim', () => {
+    const plain = buildFloorJoists({ ...base })
+    expect(plain.children.filter((c) => c.userData.label === 'Joist hanger')).toHaveLength(0)
+    const g = buildFloorJoists({ ...base, holes: [stairwell] })
+    expect(g.children.filter((c) => c.userData.label === 'Joist hanger').length).toBeGreaterThan(0)
   })
 
   it('adds headers AND trimmers around an opening', () => {
@@ -513,6 +529,60 @@ describe('gable-end rake termination', () => {
     for (const type of ['Hip', 'Flat', 'Shed', 'Gambrel', 'Saltbox']) {
       expect(rakeBoards(buildRoofByType(type, opts)), type).toBe(0)
     }
+  })
+})
+
+describe('a hip roof framed to BC code', () => {
+  const hipOf = (g: THREE.Object3D, re: RegExp) => {
+    const out: THREE.Mesh[] = []
+    g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && re.test(String(m.userData.info))) out.push(m) })
+    return out
+  }
+  it('hips 50 mm deeper than the commons (9.23.14.6)', () => {
+    const g = buildRoofByType('Hip', { lenX: 12, lenZ: 8, pitch: 0.5, ocM: 0.4064 })
+    const hip = hipOf(g, /^Hip rafter/)[0], common = hipOf(g, /^Hip · /)[0]
+    const depthOf = (m: THREE.Mesh) => (m.geometry as THREE.BoxGeometry).parameters.height
+    expect(depthOf(hip) - depthOf(common)).toBeGreaterThanOrEqual(0.05)
+  })
+  it('jack rafters fill both hip ends, with a king common up each end wall', () => {
+    const g = buildRoofByType('Hip', { lenX: 12, lenZ: 8, pitch: 0.5, ocM: 0.4064 })
+    expect(hipOf(g, /^Hip jack/).length).toBeGreaterThan(20)
+    expect(hipOf(g, /^King common/)).toHaveLength(2)
+  })
+})
+
+describe('fire blocks in a wall taller than a storey (BCBC 9.10.16.2)', () => {
+  const rowsOf = (g: THREE.Object3D) => {
+    const ys = new Set<number>()
+    g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && /fire block/.test(String(m.userData.info))) ys.add(Math.round(m.position.y * 1000)) })
+    return ys.size
+  }
+  it('none in an ordinary storey, where the plates are the fire blocks', () => {
+    expect(rowsOf(buildWallFraming({ length: 3, height: 2.44, thickness: 0.14 }))).toBe(0)
+  })
+  it('a row at least every 3 m up a two-storey stairwell wall', () => {
+    expect(rowsOf(buildWallFraming({ length: 3, height: 5.8, thickness: 0.14 }))).toBe(1)
+    expect(rowsOf(buildWallFraming({ length: 3, height: 8.9, thickness: 0.14 }))).toBe(2)
+  })
+})
+
+describe('a wall standing on concrete (BCBC 9.23.7, 9.23.6.1)', () => {
+  const infoOf = (g: THREE.Object3D, re: RegExp) => {
+    const out: THREE.Mesh[] = []
+    g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && re.test(String(m.userData.info))) out.push(m) })
+    return out
+  }
+  it('sets a treated sill plate on a sill gasket and bolts it down', () => {
+    const g = buildWallFraming({ length: 6, height: 2.44, thickness: 0.14, onConcrete: { seal: 'gasket' } })
+    // 6 m is past a 16' stick, so the sill comes in two pieces, both treated.
+    expect(infoOf(g, /PT bottom plate/)).toHaveLength(2)
+    expect(infoOf(g, /^Sill gasket, 5.5"/)).toHaveLength(1)
+    // 6 m: a bolt near each end and none more than 2.4 m apart is 4 bolts (shank and washer each).
+    expect(infoOf(g, /anchor bolt/).length).toBe(8)
+  })
+  it('none of it on a wood floor', () => {
+    const g = buildWallFraming({ length: 6, height: 2.44, thickness: 0.14 })
+    expect(infoOf(g, /gasket|anchor bolt|PT bottom/)).toHaveLength(0)
   })
 })
 
@@ -957,17 +1027,59 @@ describe('stud packs under point loads', () => {
   })
 })
 
-describe('king studs at an opening — IRC Table R602.7.5, ≤115 mph Exposure B', () => {
-  const FT = 0.3048
-  it('one a side up to 8 ft', () => {
-    expect(kingsPerEnd(3 * FT)).toBe(1)
-    expect(kingsPerEnd(8 * FT)).toBe(1)
+describe('studs at the sides of an opening — BCBC 9.23.10.6', () => {
+  it('one king a side at every span', () => {
+    for (const m of [0.9, 2.4, 3.1, 4.9]) expect(kingsPerEnd(m)).toBe(1)
   })
-  it('two a side past 8 ft, including the 10 and 12 ft openings it used to short', () => {
-    expect(kingsPerEnd(8.1 * FT)).toBe(2)
-    expect(kingsPerEnd(10 * FT)).toBe(2)
-    expect(kingsPerEnd(12 * FT)).toBe(2)
-    expect(kingsPerEnd(16 * FT)).toBe(2)
+  it('one jack a side up to a 3 m lintel, two past it, none in a partition', () => {
+    expect(jacksPerEnd(0.9)).toBe(1)
+    expect(jacksPerEnd(3.0)).toBe(1)
+    expect(jacksPerEnd(3.01)).toBe(2)
+    expect(jacksPerEnd(0.9, false)).toBe(0)
+  })
+})
+
+describe('plates in stock lengths, joints staggered (BCBC 9.23.11.3)', () => {
+  const plates = (g: THREE.Object3D, role: string) => {
+    const out: Array<{ a: number; b: number }> = []
+    g.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (m.isMesh && m.userData.cut?.role === role) {
+        const box = new THREE.Box3().setFromObject(m)
+        out.push({ a: box.min.x, b: box.max.x })
+      }
+    })
+    return out.sort((p, q) => p.a - q.a)
+  }
+  it('splices a 30 ft wall, every piece 16 ft or less, cap joints a stud space or more off the top plate joints', () => {
+    const g = buildWallFraming({ length: 9.144, height: 2.44, thickness: 0.14, spacingM: 0.4064 })
+    const top = plates(g, 'top plate'), cap = plates(g, 'cap plate')
+    expect(top.length).toBeGreaterThan(1)
+    for (const p of [...top, ...cap]) expect(p.b - p.a).toBeLessThan(4.8768 + 1e-6)
+    const joints = (ps: Array<{ a: number; b: number }>) => ps.slice(1).map((p) => p.a)
+    for (const j of joints(cap)) for (const k of joints(top)) expect(Math.abs(j - k)).toBeGreaterThan(0.4064 - 1e-6)
+  })
+  it('stops the cap either side of a wall that laps over it at a tee (BCBC 9.23.11.4)', () => {
+    const g = buildWallFraming({ length: 4, height: 2.44, thickness: 0.14, teeLaps: [{ atM: 2, widthM: 0.09 }] })
+    const cap = plates(g, 'cap plate')
+    expect(cap).toHaveLength(2)
+    expect(cap[1].a - cap[0].b).toBeCloseTo(0.09, 3)
+    expect(plates(g, 'top plate')).toHaveLength(1)
+  })
+  it('runs an arriving wall\'s cap on over the wall it lands on', () => {
+    const plain = plates(buildWallFraming({ length: 3, height: 2.44, thickness: 0.09, endTrim: { end: 0.07 } }), 'cap plate')
+    const lapped = plates(buildWallFraming({ length: 3, height: 2.44, thickness: 0.09, endTrim: { end: 0.07 }, capReach: { end: 0.14 } }), 'cap plate')
+    expect(lapped[0].b - plain[0].b).toBeCloseTo(0.14, 3)
+  })
+})
+
+describe('blocking staggered so each block is end-nailed', () => {
+  it('steps alternate blocks up and down a block depth', () => {
+    const g = buildWallFraming({ length: 3, height: 2.44, thickness: 0.09 })
+    const ys: number[] = []
+    g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.userData.cut?.role === 'blocking') ys.push(m.position.y) })
+    expect(ys.length).toBeGreaterThan(2)
+    for (let i = 1; i < ys.length; i++) expect(Math.abs(ys[i] - ys[i - 1])).toBeCloseTo(0.038, 3)
   })
 })
 
