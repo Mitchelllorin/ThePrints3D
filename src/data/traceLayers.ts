@@ -83,7 +83,9 @@ export const HVAC_DEFAULTS = { element: 'Supply Duct', size: '6"', material: 'Sh
 /** Pre-trace picker rows for floors (element = joist type / slab / ceiling, size = on-centre). */
 export const FLOORS_PICKER = {
   element: ['2x10', '2x12', 'I-Joist', 'LVL', 'Concrete Slab', 'Ceiling joists'],
-  size: ['12"', '16"', '19.2"', '24"'],
+  // Mitchell, 20 Dec 2026: 8" o.c. is rare, only under a heavy load, but it
+  // stays an option. The default is still 16" (FLOORS_DEFAULTS).
+  size: ['8"', '12"', '16"', '19.2"', '24"'],
 }
 
 /** Floor-element names that build a CEILING (joists + drywall at wall-top), not a floor. */
