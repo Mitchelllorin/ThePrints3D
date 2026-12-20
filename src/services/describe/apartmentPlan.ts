@@ -1209,7 +1209,12 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
   // and one beside it, where the core was a blank wall (Mitchell, 15 Dec 2026:
   // "it looks like they're just putting boxes together"), then across the
   // front of a core that has no lobby. The rest goes to the wings.
-  const wingMin = shape === 'U' && per >= 8 ? [4, 2, 2] : Array.from({ length: nWings }, () => 2)
+  // An L's or a T's wings keep three suites where there are enough: at two a
+  // wing is 36' long, too short over a parkade for stalls past the stair. A
+  // U's arms stay at two, as they always were, so the suites go round its
+  // corners instead.
+  const armMin = shape !== 'U' && per >= 3 * nWings ? 3 : 2
+  const wingMin = shape === 'U' && per >= 8 ? [4, 2, 2] : Array.from({ length: nWings }, () => armMin)
   let spare = per - wingMin.reduce((t, n) => t + n, 0)
   let cornerCount = 0
   for (const c of cores) if (c.outer && spare >= 2) { c.wrap = true; spare -= 2; cornerCount += 2 }
