@@ -43,7 +43,7 @@ describe('a stud is as long as the stud, not as tall as the wall', () => {
     expect(qty(ls, 'stud')).toBe(named('2×4 wood stud'))
     expect(qty(ls, 'king stud')).toBe(named('2×4 king stud'))
     expect(qty(ls, 'jack stud')).toBe(named('2×4 jack stud'))
-    expect(qty(ls, 'cripple')).toBe(named('2×4 cripple stud'))
+    expect(qty(ls, 'cripple')).toBe(named('2×4 short stud'))
     expect(qty(ls, 'blocking')).toBe(named('2×4 blocking'))
     // Nothing in the wall is left off the list: every stamped mesh is counted.
     const meshes = countBuiltMembers(g).reduce((n, m) => n + m.count, 0)

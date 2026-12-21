@@ -55,18 +55,24 @@ export function shearTiesText(t: ShearTies | undefined): string {
     : 'Tie-down rods at shear wall ends'
 }
 
-/** Which walls are shear walls in a wood mid-rise: outside, corridor, between suites. */
-export type ShearWallKind = 'outside' | 'corridor' | 'suite'
+/** Which walls are shear walls in a wood mid-rise: outside, corridor, between suites.
+ *  'house' is the outside wall of an engineered house (see HOUSE_* below). */
+export type ShearWallKind = 'outside' | 'corridor' | 'suite' | 'house'
 
 /** CWC Lateral Design Example, final end posts (2x6), top storey first. */
 const END_STUDS: Record<ShearWallKind, readonly number[]> = {
   outside: [4, 4, 8, 8, 14, 14],
   corridor: [4, 4, 8, 8, 14, 14],
   suite: [2, 2, 4, 6, 8, 10],
+  // A house's holdown bolts to a 2-ply post: a Simpson HTT4 tension tie is
+  // rated on a 3" x 3-1/2" member, two 2x studs (HTT4 data sheet).
+  house: [2, 2, 2],
 }
 
 /** Rod diameter, inches, top storey first: 3/4" at the top to 2" at the bottom (CWC example). */
 const ROD_IN: readonly number[] = [0.75, 0.75, 1, 1.25, 1.5, 2]
+/** A house holdown's anchor: 5/8" (HTT4 data sheet). */
+const HOUSE_ANCHOR_IN = 0.625
 
 /** Clear gap the rod stands in, between the two halves of the end post (CWC App. C3). */
 export const ROD_GAP_M = 0.152
@@ -100,7 +106,7 @@ export interface EndPost {
 }
 
 const levelName = (lv: number) => (lv === 0 ? 'the ground floor' : `level ${lv}`)
-const KIND_NAME: Record<ShearWallKind, string> = { outside: 'outside', corridor: 'corridor', suite: 'party' }
+const KIND_NAME: Record<ShearWallKind, string> = { outside: 'outside', corridor: 'corridor', suite: 'party', house: 'outside' }
 
 /** Same point, to the nearest 5 cm. */
 const near = (x1: number, z1: number, x2: number, z2: number) => Math.hypot(x1 - x2, z1 - z2) < 0.05
@@ -127,14 +133,17 @@ export function shearWallEndPosts(walls: readonly ShearWall[], tie: ShearTies): 
     })
     const k = Math.max(0, top - w.level)
     const studs = END_STUDS[w.kind][Math.min(k, END_STUDS[w.kind].length - 1)]
-    const tieIn = ROD_IN[Math.min(k, ROD_IN.length - 1)]
-    const what = tie === 'rods' ? `${tieIn}" tie-down rod` : 'holdown'
+    const house = w.kind === 'house'
+    const tieIn = house ? HOUSE_ANCHOR_IN : ROD_IN[Math.min(k, ROD_IN.length - 1)]
+    const what = tie === 'rods' && !house ? `${tieIn}" tie-down rod` : 'holdown'
     for (const end of ['start', 'end'] as const) {
       const x = end === 'start' ? w.ax : w.bx, z = end === 'start' ? w.az : w.bz
       if (carriesOn(x, z)) continue
       out.push({
-        key: w.key, atFrac: end === 'start' ? 0 : 1, end, studs, tie, tieIn,
-        load: `End of the ${KIND_NAME[w.kind]} shear wall on ${levelName(w.level)}: ${studs}-stud end post round a ${what} (typical, the engineer sizes it)`,
+        key: w.key, atFrac: end === 'start' ? 0 : 1, end, studs, tie: house ? 'holdowns' : tie, tieIn,
+        load: house
+          ? `End of the ${KIND_NAME[w.kind]} wall on ${levelName(w.level)}: ${studs}-ply post with a holdown (engineered house, the engineer sizes it)`
+          : `End of the ${KIND_NAME[w.kind]} shear wall on ${levelName(w.level)}: ${studs}-stud end post round a ${what} (typical, the engineer sizes it)`,
       })
     }
   }

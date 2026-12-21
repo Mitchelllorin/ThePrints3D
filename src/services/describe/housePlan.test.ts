@@ -69,7 +69,7 @@ describe('Describe it, a house', () => {
     let s = parseDescription('two-story three bedroom house with the garage')
     const keys = summarize(s).map((i) => i.key)
     // The house style row is first, never asked: a style can be picked from it.
-    expect(keys.slice(0, 8)).toEqual(['style', 'storeys', 'bedrooms', 'garage', 'front-wall', 'entry', 'footprint', 'walls'])
+    expect(keys.slice(0, 9)).toEqual(['style', 'storeys', 'bedrooms', 'garage', 'front-wall', 'entry', 'shear-ties', 'footprint', 'walls'])
     expect(keys).toContain('layout')
     for (let i = 0; i < 20; i++) {
       const q = nextQuestion(s)

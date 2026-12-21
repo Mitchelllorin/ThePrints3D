@@ -32,7 +32,7 @@ describe('shear wall end posts in 3D', () => {
     expect(box.max.y).toBeCloseTo(-SUBFLOOR_T, 3)
     expect(box.min.y).toBeCloseTo(-FLOOR_ASSEMBLY_H, 3)
     // A holdown, not a rod: the post is solid and the holdown is on its face.
-    expect(meshes(g, (m) => /Holdown, bolted/.test(String(m.userData.info)))).toHaveLength(1)
+    expect(meshes(g, (m) => /^Holdown,/.test(String(m.userData.info)))).toHaveLength(1)
   })
 
   it('leaves the rod out of the second row of a double party wall', () => {

@@ -61,7 +61,9 @@ const ROLE_ORDER: readonly CutRole[] = [
 const ROLE_LABEL: Readonly<Record<CutRole, string>> = {
   'bottom plate': 'Bottom plate', 'top plate': 'Top plate', 'cap plate': 'Cap plate', track: 'Track',
   stud: 'Stud', backer: 'Backer', 'king stud': 'King stud', 'jack stud': 'Jack stud', header: 'Header',
-  cripple: 'Cripple', sill: 'Sill', 'sill cripple': 'Sill cripple', blocking: 'Blocking', channel: 'Channel', 'squash block': 'Squash block',
+  // Mitchell, 21 Dec 2026: "Use short stud" (the studs over a header and
+  // under a sill; "cripple" stays the internal role name only).
+  cripple: 'Short stud', sill: 'Sill', 'sill cripple': 'Short stud under sill', blocking: 'Blocking', channel: 'Channel', 'squash block': 'Squash block',
 }
 
 export function roleLabel(role: CutRole): string {
