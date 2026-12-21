@@ -41,6 +41,7 @@ interface FlagRow {
   key: 'sheathingVisible' | 'wrapVisible' | 'claddingVisible' | 'trimVisible' | 'flashingVisible' | 'drywallVisible'
     | 'gridVisible' | 'gradeVisible' | keyof SuiteLayerFlags
     | 'elevatorWallsVisible' | 'elevatorSteelVisible' | 'elevatorCarVisible' | 'elevatorFurringVisible'
+    | 'bulkheadBoardVisible'
   label: string
   color: string
 }
@@ -92,6 +93,8 @@ const GROUPS: Group[] = [
       { kind: 'flag', key: 'bathFixturesVisible', label: 'Bath fixtures', color: '#f1f5f9' },
       { kind: 'flag', key: 'balconiesVisible', label: 'Balconies', color: '#9ca3af' },
       { kind: 'flag', key: 'bulkheadsVisible', label: 'Bulkheads', color: '#e5e7eb' },
+      // Off shows how each one is framed: two 2x2 ladders and the cross pieces.
+      { kind: 'flag', key: 'bulkheadBoardVisible', label: 'Bulkhead drywall', color: '#f3f4f6' },
       { kind: 'flag', key: 'sprinklersVisible', label: 'Sprinkler heads', color: '#dc2626' },
     ],
   },

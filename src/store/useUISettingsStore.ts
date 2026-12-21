@@ -50,6 +50,8 @@ export interface UISettings {
   bathFixturesVisible: boolean
   balconiesVisible: boolean
   bulkheadsVisible: boolean
+  /** The drywall and corner bead on the suite bulkheads; off shows their 2x2 ladder framing. */
+  bulkheadBoardVisible: boolean
   sprinklersVisible: boolean
   /** The elevator's layers: its block walls and pit, its steel and bars, its car and doors. */
   elevatorWallsVisible: boolean
@@ -235,6 +237,7 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   bathFixturesVisible: true,
   balconiesVisible: true,
   bulkheadsVisible: true,
+  bulkheadBoardVisible: true,
   sprinklersVisible: true,
   elevatorWallsVisible: true,
   elevatorSteelVisible: true,
