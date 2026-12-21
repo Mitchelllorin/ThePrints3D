@@ -699,7 +699,7 @@
   flex-direction: row;
   flex-wrap: wrap-reverse;
   align-items: flex-end;
-  gap: 4px;
+  gap: 0 8px;
   padding: 2px;
   background: none;
   border: none;
@@ -711,14 +711,14 @@
   align-items: center;
   gap: 6px;
   min-height: 48px;
-  padding: 0 8px;
-  border-radius: 8px;
-  /* Outlined, no fill: the trace bar sits over the plan you are drawing on. */
+  padding: 0 4px;
+  /* Bare text, no outline: the trace bar sits over the plan you are drawing on,
+     and a box round every word took more room than the words (Mitchell, 1 Dec). */
   background: none;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  border: none;
   color: #f1f5f9;
   text-shadow: var(--ink-on-model);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -728,7 +728,7 @@
   flex-shrink: 1;
   min-width: 0;
 }
-.traceBarChip:hover { border-color: #fff; }
+.traceBarChip:hover { color: #fff; }
 .traceBarDot {
   width: 10px;
   height: 10px;
@@ -738,23 +738,23 @@
 }
 .traceBarBtn {
   min-height: 48px;
-  padding: 0 8px;
-  border-radius: 8px;
+  min-width: 48px;          /* the tap area stays full size; only the box went */
+  padding: 0 4px;
   background: none;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  border: none;
   color: #f1f5f9;
   text-shadow: var(--ink-on-model);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;           /* buttons stay; the chip truncates instead */
 }
-.traceBarBtn:hover { border-color: #fff; }
-/* On: the accent outline and accent text — still no filled block. */
+.traceBarBtn:hover { color: #fff; }
+.traceBarBtn:active { opacity: 0.7; }
+/* On: accent text. */
 .traceBarBuild {
   background: none;
-  border-color: var(--bp-accent, #38bdf8);
   color: var(--bp-accent, #7dd3fc);
 }
 
@@ -779,9 +779,10 @@
   min-height: 48px;
   background: transparent;
   color: #f1f5f9;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
-  border-radius: 8px;
-  padding: 0 8px;
+  border: none;
+  border-bottom: 1.5px solid rgba(255, 255, 255, 0.7);   /* a line to type on, not a box */
+  border-radius: 0;
+  padding: 0 4px;
   font: inherit;
   font-size: 16px;   /* 16px stops a phone zooming the page on focus */
 }
@@ -793,13 +794,10 @@
   line-height: 1;
 }
 
-/* Square, on: FILLED and ticked; off: a plain outline and an empty box.
-   Shape, not just colour. */
+/* Square, on: ticked box and accent text; off: empty box. The tick is the shape
+   difference, so no fill is needed. */
 .angleOn {
-  background: var(--bp-accent, #38bdf8);
-  border-color: var(--bp-accent, #38bdf8);
-  color: #04121f;
-  text-shadow: none;
+  color: var(--bp-accent, #7dd3fc);
 }
 
 /* Stud packs on the selected wall — one row per pack: distance, size, remove.
