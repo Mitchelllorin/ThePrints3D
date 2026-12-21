@@ -2402,7 +2402,11 @@ export function buildGableRoof(opts: {
       m.userData.layer = 'roof'; m.userData.info = info
       g.add(m)
     }
-    put(deckMat, DECK_T, RT / 2 + DECK_T / 2, 0, 'Roof sheathing · 1/2" OSB')
+    // The deck lies on the rafters' TOP edge, TOP_OFF over the roof line
+    // whatever the rafter's depth (the rafter grows downward). Placing it at
+    // half the rafter depth sank it into a 2x4 or 2x6 and floated it over a
+    // 2x10 once the rafters were sized.
+    put(deckMat, DECK_T, TOP_OFF + DECK_T / 2, 0, 'Roof sheathing · 1/2" OSB')
     /**
      * FELT, BETWEEN THE DECK AND THE SHINGLES.
      *
@@ -2415,7 +2419,7 @@ export function buildGableRoof(opts: {
      * Its own layer tag, so it toggles and X-rays with the rest of the roof
      * build-up rather than being invisible inside the deck.
      */
-    put(feltMat, FELT_T, RT / 2 + DECK_T + FELT_T / 2, 0, 'Underlayment · #15 felt')
+    put(feltMat, FELT_T, TOP_OFF + DECK_T + FELT_T / 2, 0, 'Underlayment · #15 felt')
 
     /**
      * Courses, starting AT THE EAVE and working up — the way they are nailed.
@@ -2426,7 +2430,7 @@ export function buildGableRoof(opts: {
      * last course now laps over the ridge instead, which is what actually
      * happens on site before the cap goes on.
      */
-    const base = RT / 2 + DECK_T + FELT_T + SHINGLE_T / 2
+    const base = TOP_OFF + DECK_T + FELT_T + SHINGLE_T / 2
     const n = Math.max(1, Math.ceil(rafterLen / SHINGLE_EXP))
     for (let i = 0; i < n; i++) {
       const alongOff = rafterLen / 2 - (i + 0.5) * SHINGLE_EXP
