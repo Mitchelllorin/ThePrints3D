@@ -364,3 +364,21 @@ export function cutListCsvRows(walls: readonly WallCuts[], buy: readonly BuyLine
   rows.push(['Total board feet', '', '', '', '', bf.total.toFixed(2)].map(q).join(','))
   return rows
 }
+
+/**
+ * THE BUY LIST AS A MESSAGE — what goes in the body of the text or email to the
+ * yard, so it reads without opening the attached CSV. One line a stick, the
+ * order quantity (waste included), the stock length, then the board-foot total
+ * the yard prices from.
+ */
+export function buyListText(buy: readonly BuyLine[], jobName: string | null): string {
+  if (buy.length === 0) return ''
+  const head = jobName ? `Buy list for ${jobName}` : 'Buy list'
+  const lines = buy.map((b) => `${b.order} x ${b.member} at ${b.stockFt}'`)
+  const bf = orderBoardFeet(buy)
+  const total = bf.total > 0 ? [`Total: ${Math.round(bf.total)} board feet`] : []
+  const byFoot = bf.notCounted.length
+    ? [`Sold by the foot or the piece, not in the total: ${bf.notCounted.join(', ')}`]
+    : []
+  return [head, ...lines, ...total, ...byFoot, 'Quantities include the waste allowance.'].join('\n')
+}

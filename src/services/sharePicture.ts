@@ -25,17 +25,25 @@
  * the building inside it, which opens in 3D in any phone's browser with no
  * install (services/shareLink). The job file still goes for anyone with the app.
  *
+ * A DIMENSIONED PLAN FROM PLAN VIEW (Mitchell, 11 Dec 2026: sharing is what
+ * spreads the app, so the picture has to be worth forwarding). The wall lengths
+ * are page text over the 3D canvas, not part of it, so a copy of the canvas
+ * went out as bare lines. Shared from Plan view, every wall's length is put on
+ * the screen for a moment (the store's shareCapture flag), read off the page,
+ * and drawn into the picture where it sits: the picture is the plan with its
+ * numbers, the way a print reads. Shared from 3D, it is the model as you see it.
+ *
  * Free pictures carry the corner mark, Pro pictures do not. See watermark.ts
  * for why the mark is small: a shared picture is how other trades find the app.
  */
 import { Capacitor } from '@capacitor/core'
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
-import { watermarkedPng } from './watermark'
+import { watermarkedPng, stampMark } from './watermark'
 import { currentJobId, exportCurrentJob, flushJob } from './currentJob'
 import { clearShareNote, leaveShareNote } from './resumeAfterShare'
 import { useFloorplanLocalStore } from '../store/useFloorplanLocalStore'
-import { PLAY_STORE_URL } from './jobFile'
+import { PLAY_STORE_URL, playLink } from './jobFile'
 import { currentSharePayload, shareLinkFor } from './shareLink'
 
 export type ShareOutcome = 'shared' | 'downloaded' | 'cancelled' | 'failed'
@@ -50,8 +58,8 @@ export function shareMessage(jobName: string | null, withFile: boolean, link?: s
   const see = link ? ` See it in 3D in your browser, no app needed: ${link}` : ''
   return withFile
     ? `${what} in ThePrints3D.${see} With ThePrints3D installed, tap the attached ` +
-        `.prints3d.json file to open it in the app. Get the app free: ${PLAY_STORE_URL}`
-    : `${what} in ThePrints3D.${see} Get the app free: ${PLAY_STORE_URL}`
+        `.prints3d.json file to open it in the app. Get the app free: ${playLink('job')}`
+    : `${what} in ThePrints3D.${see} Get the app free: ${playLink('picture')}`
 }
 
 /** Longer than this a link is cut off by some apps; the file still goes. */
@@ -93,6 +101,77 @@ function modelCanvas(): HTMLCanvasElement | null {
   return document.querySelector('canvas')
 }
 
+interface Box { left: number; top: number; width: number; height: number }
+
+/** A number to draw into the picture: its text, and its centre in the picture's pixels. */
+export interface PictureLabel { text: string; x: number; y: number; sizePx: number }
+
+/**
+ * Where a label on the screen lands in the picture. The canvas is drawn at the
+ * device's pixel ratio, so a CSS pixel on the page is `scale` pixels in the
+ * picture. A label whose centre is off the canvas is left out.
+ */
+export function labelInPicture(
+  label: Box, canvas: Box, picWidth: number, picHeight: number,
+): { x: number; y: number; scale: number } | null {
+  if (canvas.width <= 0 || canvas.height <= 0) return null
+  const cx = label.left + label.width / 2 - canvas.left
+  const cy = label.top + label.height / 2 - canvas.top
+  if (cx < 0 || cy < 0 || cx > canvas.width || cy > canvas.height) return null
+  const scale = picWidth / canvas.width
+  return { x: cx * scale, y: cy * (picHeight / canvas.height), scale }
+}
+
+/** Every wall length on the screen just now, placed in the picture. */
+function readLabels(canvas: HTMLCanvasElement): PictureLabel[] {
+  const rect = canvas.getBoundingClientRect()
+  const out: PictureLabel[] = []
+  document.querySelectorAll<HTMLElement>('[data-share-label]').forEach((el) => {
+    const text = el.textContent?.trim()
+    if (!text) return
+    const at = labelInPicture(el.getBoundingClientRect(), rect, canvas.width, canvas.height)
+    if (!at) return
+    const css = parseFloat(getComputedStyle(el).fontSize) || 12
+    out.push({ text, x: at.x, y: at.y, sizePx: Math.round(css * at.scale) })
+  })
+  return out
+}
+
+/** A few frames for the numbers to mount and take their places, and a beat more. */
+function settle(): Promise<void> {
+  return new Promise((done) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 80))))
+  })
+}
+
+/**
+ * The picture: the view, any wall lengths drawn where they sat, and the corner
+ * mark on a free one. Plain text with a dark outline, the same as on screen,
+ * no plate behind a number.
+ */
+function picturePng(canvas: HTMLCanvasElement, labels: PictureLabel[], isPro: boolean): string {
+  if (labels.length === 0) return isPro ? canvas.toDataURL('image/png') : watermarkedPng(canvas)
+  const out = document.createElement('canvas')
+  out.width = canvas.width
+  out.height = canvas.height
+  const ctx = out.getContext('2d')
+  if (!ctx) return isPro ? canvas.toDataURL('image/png') : watermarkedPng(canvas)
+  ctx.drawImage(canvas, 0, 0)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.lineJoin = 'round'
+  for (const l of labels) {
+    ctx.font = `600 ${l.sizePx}px system-ui, -apple-system, "Segoe UI", sans-serif`
+    ctx.lineWidth = Math.max(3, l.sizePx * 0.28)
+    ctx.strokeStyle = 'rgba(2, 6, 23, 0.95)'
+    ctx.strokeText(l.text, l.x, l.y)
+    ctx.fillStyle = '#e2e8f0'
+    ctx.fillText(l.text, l.x, l.y)
+  }
+  if (!isPro) stampMark(ctx, out.width, out.height)
+  return out.toDataURL('image/png')
+}
+
 /** A share sheet closed without picking anything is not an error. */
 function isCancel(e: unknown): boolean {
   const msg = e instanceof Error ? `${e.name} ${e.message}` : String(e)
@@ -103,9 +182,24 @@ export async function sharePicture(isPro: boolean): Promise<ShareOutcome> {
   const canvas = modelCanvas()
   if (!canvas) return 'failed'
 
+  // From Plan view, put every wall's length up for the moment the picture is taken.
+  let labels: PictureLabel[] = []
+  const local = useFloorplanLocalStore.getState()
+  if (local.planView) {
+    local.setShareCapture(true)
+    try {
+      await settle()
+      labels = readLabels(canvas)
+    } catch (e) {
+      console.error('Share: could not read the wall lengths, sharing the view as it is', e)
+    } finally {
+      useFloorplanLocalStore.getState().setShareCapture(false)
+    }
+  }
+
   let dataUrl: string
   try {
-    dataUrl = isPro ? canvas.toDataURL('image/png') : watermarkedPng(canvas)
+    dataUrl = picturePng(canvas, labels, isPro)
   } catch (e) {
     console.error('Share: could not read the view', e)
     return 'failed'
