@@ -287,6 +287,8 @@ export function summarize(spec: DescribeSpec): SummaryItem[] {
     items.push({ key: 'front-wall', step: 'house', text: frontWallOf(spec) === 'narrow' ? 'Front on the narrow end' : 'Front on the long side', filled: true })
     // What marks the front door: asked, because it is what makes the front read as the front.
     items.push({ key: 'entry', step: 'house', text: spec.entry ? ENTRY_TEXT[spec.entry] : 'Front entrance', filled: !!spec.entry })
+    // Never asked: a Part 9 house has no holdowns. Tap it for an engineered one.
+    items.push({ key: 'shear-ties', step: 'house', text: houseTiesText(spec.shearTies), filled: true })
   }
   if (!house) {
     const n = storeysOf(spec)
@@ -610,6 +612,11 @@ const HOUSE = /house|home|cabin|cottage|bungalow|ranch/
  * A house gets the house questions: storeys, bedrooms, garage, layout. Not an
  * L or any other drawn shape: the plan is laid out in a rectangle.
  */
+/** The house's hold-down line on the summary. */
+function houseTiesText(t: DescribeSpec['shearTies']): string {
+  return t === 'holdowns' ? 'Engineered: holdowns at the outside wall ends' : 'Part 9 bracing, no holdowns'
+}
+
 export function isHouse(spec: DescribeSpec): boolean {
   if (spec.shape || isApartment(spec)) return false
   return HOUSE.test(spec.buildingType ?? '') || spec.bedrooms !== undefined || spec.storeys === 2
@@ -846,6 +853,16 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
       options: SILL_SEAL_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
       suggested: 'gasket',
       current: spec.sillSeal ?? 'gasket',
+    }
+  }
+  if (key === 'shear-ties' && isHouse(spec)) {
+    return {
+      id: 'shear-ties', step: 'house', kind: 'choice',
+      prompt: 'Is the house braced to Part 9, or engineered with holdowns?',
+      because: 'A Part 9 house is braced with sheathed wall panels, each held down by an anchor bolt within 0.3 m of each end, and has no holdowns (BC Housing, Illustrated Guide to Lateral Bracing, 3.7). An engineered house puts a holdown at each end of its shear walls, here the outside walls, on a 2-ply post: a Simpson HTT4 is rated on two 2x studs with a 5/8" anchor. The engineer sizes the real ones.',
+      options: [{ value: 'none', label: 'Part 9, no holdowns' }, { value: 'holdowns', label: 'Engineered, holdowns' }],
+      suggested: 'none',
+      current: spec.shearTies === 'holdowns' ? 'holdowns' : 'none',
     }
   }
   if (key === 'shear-ties') {
@@ -1535,7 +1552,7 @@ export interface DescribeBuild {
    * the garage) and where the plan's origin lands on the sheet, in millimetres.
    * The store hangs these in place of `openings`.
    */
-  house?: { plan: HouseLayout; originMm: { x: number; y: number }; storeys: 1 | 2 }
+  house?: { plan: HouseLayout; originMm: { x: number; y: number }; storeys: 1 | 2; shearTies?: 'holdowns' | 'none' }
   /** A house's excavation (services/excavation), set on the job's settings. */
   excavation?: { dig: DigKind; sides: DigSides; stage: DigStage }
   /** A multi-family building, hung the same way: plan plus where its origin lands. */
@@ -1707,7 +1724,7 @@ function toHouseBuild(spec: DescribeSpec): DescribeBuild {
   const roof = { element: ROOF_ELEMENT[roofType], pitch: `${isFlatRoofType(roofType) ? 0 : spec.pitch ?? 6}:12` }
   return {
     drawn, config: buildConfig(spec), joistElement, roof, openings: [], drawOutline: false,
-    house: { plan, originMm: { x: DRAWN_MARGIN_MM + leftGarage, y: DRAWN_MARGIN_MM }, storeys },
+    house: { plan, originMm: { x: DRAWN_MARGIN_MM + leftGarage, y: DRAWN_MARGIN_MM }, storeys, shearTies: spec.shearTies === 'holdowns' ? 'holdowns' : 'none' },
     excavation: { dig: spec.dig ?? 'none', sides: spec.digSides ?? 'sloped', stage: spec.digStage ?? 'open' },
   }
 }

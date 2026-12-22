@@ -85,6 +85,39 @@ export function useNameplateSource(id: string, source: Omit<PlateSource, 'order'
   }, [])
 }
 
+/**
+ * A changing set of nameplates under one prefix, for a component that names
+ * any number of things (the members of a wall). Ids not in the latest list
+ * come off; everything under the prefix comes off when the caller goes.
+ */
+export function useNameplateGroup(prefix: string, list: ReadonlyArray<{ id: string; source: Omit<PlateSource, 'order'> }> | null): void {
+  const mine = useRef(new Set<string>())
+  useEffect(() => {
+    const next = new Set<string>()
+    for (const { id, source } of list ?? []) {
+      const key = `${prefix}:${id}`
+      next.add(key)
+      const prev = sources.get(key)
+      if (prev && sameContent(prev, source)) continue
+      sources.set(key, { ...source, order: prev?.order ?? nextOrder++ })
+      version++
+    }
+    for (const key of mine.current) {
+      if (next.has(key)) continue
+      if (sources.delete(key)) version++
+      if (expandedId === key) expandedId = null
+    }
+    mine.current = next
+  })
+  useEffect(() => () => {
+    for (const key of mine.current) {
+      if (sources.delete(key)) version++
+      if (expandedId === key) expandedId = null
+    }
+    mine.current = new Set()
+  }, [])
+}
+
 // ── The layout, handed from the tracker to the overlay ─────────────────────
 
 type Listener = (layout: NameplateLayout) => void

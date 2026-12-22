@@ -773,7 +773,7 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
         // the floor to the post below.
         const hx = t.x
         addSteel(new THREE.BoxGeometry(0.064, 0.38, Math.min(studDepth, 0.09)), hx, studBottom + 0.19, 0,
-          'Holdown, bolted through the floor to the end post below')
+          opts.onConcrete ? 'Holdown, its anchor set in the concrete' : 'Holdown, its anchor rod down through the floor to the post or foundation below')
         const len = below + 0.25
         addSteel(new THREE.CylinderGeometry(r, r, len, 10), hx, studBottom + 0.25 - len / 2, 0,
           `${t.tieIn}" holdown anchor rod`)
@@ -968,7 +968,7 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     if (studTop - cripBot > 0.05) {
       const ch = studTop - cripBot
       const cripGeo = new THREE.BoxGeometry(studW, ch, studDepth)
-      for (const cx of layoutIn(op.x - hw, op.x + hw)) add(cripGeo, cx, cripBot + ch / 2, 0, memberInfo('cripple stud'), cut('cripple', ch))
+      for (const cx of layoutIn(op.x - hw, op.x + hw)) add(cripGeo, cx, cripBot + ch / 2, 0, memberInfo('short stud'), cut('cripple', ch))
     }
 
     // THE POCKET KIT, standing in the hole. It is bought, not cut, so none of
@@ -1013,7 +1013,7 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
       const sbH = roBot - studW - studBottom
       if (sbH > 0.05) {
         const sillGeo = new THREE.BoxGeometry(studW, sbH, studDepth)
-        for (const cx of layoutIn(op.x - hw, op.x + hw)) add(sillGeo, cx, studBottom + sbH / 2, 0, memberInfo('sill cripple'), cut('sill cripple', sbH))
+        for (const cx of layoutIn(op.x - hw, op.x + hw)) add(sillGeo, cx, studBottom + sbH / 2, 0, memberInfo('short stud under the sill'), cut('sill cripple', sbH))
       }
     }
   }
