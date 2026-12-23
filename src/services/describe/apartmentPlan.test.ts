@@ -82,7 +82,8 @@ describe('Describe it, multi-family', () => {
     const spec = parseDescription('apartment building')
     expect(nextQuestion(spec)?.id).toBe('apt-storeys')
     const s2 = answerQuestion(answerQuestion(spec, 'apt-storeys', '3'), 'podium', 'no')
-    expect(nextQuestion(s2)?.id).toBe('suites')
+    expect(nextQuestion(s2)?.id).toBe('parkade')
+    expect(nextQuestion(answerQuestion(s2, 'parkade', '0'))?.id).toBe('suites')
   })
 })
 

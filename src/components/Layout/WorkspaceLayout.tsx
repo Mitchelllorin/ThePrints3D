@@ -1992,6 +1992,12 @@ export default function WorkspaceLayout() {
                     if (id) setEditSelected({ kind: 'object', id })
                   }}
                 >⧉</button>
+                <button
+                  className={styles.editRailBtn}
+                  aria-label="Put this on every floor"
+                  title="The same one on every floor up; a stair, elevator or standpipe in the parkade too"
+                  onClick={() => useAppStore.getState().copyObjectToFloors(editSelected.id)}
+                >⇈</button>
               </div>
             )}
             {/* TYP. — this one stands for every one like it. Tap TYP to give it

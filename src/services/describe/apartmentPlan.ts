@@ -74,8 +74,9 @@ export interface ApartmentProgram {
    */
   ground?: AptGround
   /**
-   * Parkade levels below grade under the podium: 0 to 3 (P1 to P3). Only with
-   * a podium; each is a level of its own, -1 for P1, -2 for P2, -3 for P3.
+   * Parkade levels below grade: 0 to 3 (P1 to P3), under any ground floor,
+   * wood included (Mitchell, 15 Dec 2026: "we build wood on top of parkades all
+   * the time"). Each is a level of its own, -1 for P1, -2 for P2, -3 for P3.
    */
   parkadeLevels?: number
   /** Suites on each wood storey. */
@@ -128,7 +129,7 @@ export type AptExtra = 'garbage' | 'bikes' | 'service-rooms' | 'closets' | 'stan
 export function extrasFor(p: Pick<ApartmentProgram, 'podium' | 'ground' | 'parkadeLevels' | 'shape'>): AptExtra[] {
   if (p.shape) return ['garbage']
   const g = groundOf(p)
-  const parkade = g === 'concrete' || (g === 'steel' && (p.parkadeLevels ?? 0) > 0)
+  const parkade = g === 'concrete' || (p.parkadeLevels ?? 0) > 0
   return ['garbage', 'bikes', ...(parkade ? ['service-rooms' as const] : []), 'closets', 'standpipes', 'extinguishers']
 }
 
@@ -435,8 +436,8 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
   const levels = firstWood + wood
   // Suites start at grade unless a concrete podium is there.
   const suiteStart = concrete ? 1 : 0
-  // A parkade can only go down under a podium or a steel ground floor.
-  const below = ground !== 'wood' ? Math.max(0, Math.min(MAX_BELOW_GRADE, Math.round(p.parkadeLevels ?? 0))) : 0
+  // A parkade goes down under any ground floor: wood, steel or a podium.
+  const below = Math.max(0, Math.min(MAX_BELOW_GRADE, Math.round(p.parkadeLevels ?? 0)))
   /** Whether a room or service goes in (see AptExtra). */
   const has = (x: AptExtra) => !p.leaveOut?.includes(x)
   // The core in the middle of the front row, and the shaft at its outside end.
@@ -681,11 +682,11 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
     openings.push(elevator(lv, `Elevator (P${k})`))
     rooms.push({ name: `Parkade P${k}`, level: lv, x1: xL, y1: 0, x2: xR, y2: D })
     parkadeExtinguishers(lv, `, P${k}`)
-    // Under a steel ground floor the service rooms are on P1; over a podium, at grade.
+    // Under a ground floor of suites the service rooms are on P1; over a podium, at grade.
     if (k === 1 && !concrete) serviceRooms(lv)
-    if (!steel) continue
+    if (concrete) continue
     if (k === 1) {
-      // THE WAY IN, under a steel ground floor: a roll-up gate in the east
+      // THE WAY IN, under a ground floor of suites: a roll-up gate in the east
       // foundation wall, clear of the stair shaft, off a ramp down from grade.
       // The ramp is outside the building, because the ground floor over the
       // parkade is suites; it is an object, so it moves and turns like one.
@@ -840,7 +841,7 @@ export function planApartment(p: ApartmentProgram): ApartmentLayout {
       `9'-8" floor to floor`,
     ].join(', ').replace(/^a/, 'A'),
   ]
-  if (steel && below) summary.push(parkadeText(below, 'east'))
+  if (!concrete && below) summary.push(parkadeText(below, 'east'))
   if (fixtures.length || balconies.length) summary.splice(2, 0, fitOutSummary(p.suiteRooms))
   return { widthMm: W, depthMm: D, levels, firstWoodLevel: firstWood, ground, belowGrade: below, walls, openings, rooms, floors, totalSuites, ...(p.suitesByHand ? { byHand: true } : {}), summary, fixtures, balconies }
 }
@@ -885,7 +886,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
   const firstWood = ground === 'wood' ? 0 : 1
   const levels = firstWood + wood
   const suiteStart = concrete ? 1 : 0
-  const below = ground !== 'wood' ? Math.max(0, Math.min(MAX_BELOW_GRADE, Math.round(p.parkadeLevels ?? 0))) : 0
+  const below = Math.max(0, Math.min(MAX_BELOW_GRADE, Math.round(p.parkadeLevels ?? 0)))
 
   type Pt = { x: number; y: number }
   interface Wing {
@@ -1096,9 +1097,9 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     const c0 = cores[0]
     openings.push({ type: 'elevator', subtype: '', label: `Elevator (P${k})`, x: c0.x + (b + D) / 2, y: (b + D) / 2, along: 'x', widthMm: 7 * FT, heightMm: 0, level: lv, faceTo: { x: c0.x + b, y: (b + D) / 2 } })
     rects.forEach((r, i) => rooms.push({ name: `Parkade P${k}${rects.length > 1 ? `.${i + 1}` : ''}`, level: lv, ...r }))
-    if (!steel) continue
+    if (concrete) continue
     if (k === 1) {
-      // The way in under a steel ground floor: a roll-up gate in the west
+      // The way in under a ground floor of suites: a roll-up gate in the west
       // foundation wall, clear of the stair core, off a ramp down from grade.
       const gy = (s + D - STAIR_D) / 2
       door(s, gy, 'y', lv, DOOR.parkade, 'Parkade gate', 'Roll-up Gate', true)
@@ -1211,7 +1212,7 @@ function planShapedApartment(p: ApartmentProgram, shape: AptShape): ApartmentLay
     `${ft(CORRIDOR)}' corridor turning through ${cores.length === 1 ? 'a core' : 'two cores'} with the lobby and the elevator, an exit stair at the end of every wing, ${stairWindowText(p.stairWindowFloors).toLowerCase()}`,
     'Suite and corridor walls are fire separations (BCBC 3.3.1.1, 3.3.4.2): set the rated assembly on them',
   ]
-  if (steel && below) summary.push(parkadeText(below, 'west'))
+  if (!concrete && below) summary.push(parkadeText(below, 'west'))
   if (fixtures.length || balconies.length) summary.splice(2, 0, fitOutSummary(p.suiteRooms))
   return { widthMm: W, depthMm: Dtot, levels, firstWoodLevel: firstWood, ground, belowGrade: below, walls, openings, rooms, floors, totalSuites, ...(p.suitesByHand ? { byHand: true } : {}), summary, boxes, rects, fixtures, balconies }
 }

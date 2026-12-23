@@ -1,14 +1,15 @@
 /**
  * NEW BUILDING — a multi-family job set up in one place.
  *
- * How many wood storeys, a concrete podium under them or not, sprinklered,
+ * How many wood storeys, what the ground floor is, the parkade under it, sprinklered,
  * suites per floor. The BC Building Code size check runs as you change them
  * (BCBC 2024 3.2.2.51: 6 storeys, 18 m, building area by storeys), and one
  * button stacks the ground floor's exterior walls up through every storey, so
  * a five-storey shell is one trace and one tap instead of five.
  *
- * The podium and the rated walls between suites are noted here with their
- * articles; framing them in 3D is the next step of this workflow.
+ * The same button frames the ground floor in what was picked and casts the
+ * parkade under it, the way Describe it does (Mitchell, 15 Dec 2026: all of it
+ * available by hand too).
  */
 import { useAppStore } from '../../store/useAppStore'
 import { useConfigStore } from '../../store/useConfigStore'
@@ -70,39 +71,40 @@ export default function BuildingSetup() {
   const findings = checkGroupC6Storey({
     storeys: cfg.mfStoreys, heightM, buildingAreaM2: area ?? 0, sprinklered: cfg.mfSprinklered,
   }).filter((f) => area != null || !f.ref.endsWith('(d)'))
-  const levels = cfg.mfStoreys + (cfg.mfPodium ? 1 : 0)
-  const below = cfg.mfPodium ? cfg.mfParkadeLevels ?? 0 : 0
+  const ground = cfg.mfGround ?? (cfg.mfPodium ? 'concrete' : 'wood')
+  const under = ground === 'wood' ? 0 : 1
+  const levels = cfg.mfStoreys + under
+  const below = cfg.mfParkadeLevels ?? 0
   const hasWalls = useAppStore((s) => {
     const d = s.drawings.find((x) => x.id === s.floorplanOverlay.drawingId) ?? s.drawings[0]
     return (d?.parsedWalls ?? []).some((w) => (w.level ?? 0) === 0)
   })
 
-  /** Stack the ground floor's exterior walls up through every storey. */
+  /** Stack the ground floor's outside walls up the storeys and down the parkade. */
   const setUpFloors = () => {
     const app = useAppStore.getState()
     const d = app.drawings.find((x) => x.id === app.floorplanOverlay.drawingId) ?? app.drawings[0]
     if (!d) return
-    set({ buildType: 'residential-multi' })
-    for (let lv = 0; lv < levels - 1; lv++) {
-      useAppStore.getState().carryWallsUp(d.id, lv)
-      useAppStore.getState().carryFloorUp?.(lv)
-    }
-    // And down: the podium's outside walls carried into each parkade level
-    // below grade, P1 first.
-    for (let lv = 0; lv > -below; lv--) {
-      useAppStore.getState().carryWallsUp(d.id, lv, true, lv - 1)
-      useAppStore.getState().carryFloorUp?.(lv, lv - 1)
-    }
+    app.stackMultiFamily(d.id, { ground, parkadeLevels: below, woodStoreys: cfg.mfStoreys })
     useFloorplanLocalStore.getState().setActiveLevel(0)
   }
 
   return (
     <>
-      <Stepper label="Wood storeys" val={cfg.mfStoreys} min={1} max={MAX_LEVELS - (cfg.mfPodium ? 1 : 0)} onChange={(v) => set({ mfStoreys: v })} />
-      <Check label="Concrete podium under them" val={cfg.mfPodium} onChange={(v) => set({ mfPodium: v, mfStoreys: Math.min(cfg.mfStoreys, MAX_LEVELS - (v ? 1 : 0)) })} />
-      {cfg.mfPodium && (
-        <Stepper label="Parkade levels below grade" val={below} min={0} max={MAX_BELOW_GRADE} onChange={(v) => set({ mfParkadeLevels: v })} />
-      )}
+      <Stepper label="Wood storeys" val={cfg.mfStoreys} min={1} max={MAX_LEVELS - under} onChange={(v) => set({ mfStoreys: v })} />
+      <label className={styles.settingRow}>
+        <span className={styles.settingLabel}>Ground floor</span>
+        <select className={styles.settingSelect} style={{ minHeight: 48, marginLeft: 'auto' }} value={ground} onChange={(e) => {
+          const g = e.target.value as typeof ground
+          const n = g === 'wood' ? 0 : 1
+          set({ mfGround: g, mfPodium: n > 0, mfStoreys: Math.min(cfg.mfStoreys, MAX_LEVELS - n) })
+        }}>
+          <option value="wood">Wood suites</option>
+          <option value="steel">Steel stud suites</option>
+          <option value="concrete">Concrete podium</option>
+        </select>
+      </label>
+      <Stepper label="Parkade levels below grade" val={below} min={0} max={MAX_BELOW_GRADE} onChange={(v) => set({ mfParkadeLevels: v })} />
       <Check label="Sprinklered throughout" val={cfg.mfSprinklered} onChange={(v) => set({ mfSprinklered: v })} />
       <Stepper label="Suites per floor" val={cfg.mfSuitesPerFloor} min={1} max={60} onChange={(v) => set({ mfSuitesPerFloor: v })} />
 
@@ -120,7 +122,7 @@ export default function BuildingSetup() {
       <p className={styles.sectionNote}>
         {cfg.mfStoreys * cfg.mfSuitesPerFloor} suites. {SUITE_SEPARATION.text} ({SUITE_SEPARATION.ref})
       </p>
-      {cfg.mfPodium && (
+      {ground === 'concrete' && (
         <p className={styles.sectionNote}>
           Podium: {PODIUM.rules[0].text} ({PODIUM.rules[0].ref})
         </p>

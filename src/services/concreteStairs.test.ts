@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { concreteFlightProfile, stairMaterialForFloor, solveStair, stairConcreteM3, stairMaterialOf, STAIR_LANDING_M, STAIR_WAIST_M } from './stairs'
 import { computeTakeoff } from './takeoff'
 
-// Mitchell, 15 Dec 2026: exit stairs are concrete to the end of the parkade,
-// then whatever the rest of that floor is.
+// Mitchell, 15 Dec 2026: exit stairs are poured in the parkade and on a podium
+// or steel stud floor, and wood on the wood floors.
 const exit = solveStair({ totalRiseM: 2.946, shape: 'switchback', treadM: 0.28, widthM: 1.1176 })
 
 describe('concrete stairs', () => {
@@ -38,7 +38,7 @@ describe('concrete stairs', () => {
   it('follows the floor above grade and is concrete below it', () => {
     const wall = (level: number, framingType: string, wallRole = 'exterior-bearing') => ({ level, framingType, wallRole })
     const walls = [wall(0, 'steel-6'), wall(0, 'concrete', 'interior-bearing'), wall(0, 'concrete', 'interior-bearing'), wall(1, 'wood-2x8'), wall(2, 'concrete')]
-    expect([-1, 0, 1, 2, 3].map((lv) => stairMaterialForFloor(walls, lv))).toEqual(['concrete', 'steel', 'wood', 'concrete', 'wood'])
+    expect([-1, 0, 1, 2, 3].map((lv) => stairMaterialForFloor(walls, lv))).toEqual(['concrete', 'concrete', 'wood', 'concrete', 'wood'])
   })
   it('reads a stair saved without a material, and keeps one that was picked', () => {
     expect(stairMaterialOf({ level: -1 })).toBe('concrete')

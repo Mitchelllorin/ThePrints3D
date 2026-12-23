@@ -232,7 +232,7 @@ export interface PlanFrame { imageWidth: number; imageHeight: number; overlayW: 
 
 /**
  * The levels that are parking, and the slab rectangles each one covers. Only a
- * multi-family job over a concrete podium: each parkade level below grade, and
+ * multi-family job: each parkade level below grade, and over a concrete podium
  * the podium storey at grade, which is parking under the suspended slab. Its
  * footprint is that slab's (level 1), box by box, so an L or a U follows.
  */
@@ -241,14 +241,14 @@ export function parkadeLevels(
   cfg: { buildType: string; mfPodium: boolean; mfParkadeLevels: number },
 ): Map<number, TracedLine[]> {
   const out = new Map<number, TracedLine[]>()
-  if (cfg.buildType !== 'residential-multi' || !cfg.mfPodium) return out
+  if (cfg.buildType !== 'residential-multi') return out
   const slabs = floorsAreas.filter((a) => FLOOR_SLAB_TYPES.has(a.elementType))
   const at = (lv: number) => slabs.filter((a) => (a.level ?? 0) === lv)
   for (let k = 1; k <= Math.max(0, cfg.mfParkadeLevels); k++) {
     const own = at(-k)
     if (own.length) out.set(-k, own)
   }
-  const podiumTop = at(1)
+  const podiumTop = cfg.mfPodium ? at(1) : []
   if (podiumTop.length) out.set(0, podiumTop)
   return out
 }

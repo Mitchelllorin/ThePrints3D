@@ -275,7 +275,7 @@ export interface DescribePending {
   roof?: { element: string; pitch: string }
   openings: OpeningToPlace[]
   /** A multi-family building drawn by hand (see DescribeBuild.multiFamily). */
-  multiFamily?: { podium: boolean; parkadeLevels: number; woodStoreys: number }
+  multiFamily?: { podium: boolean; parkadeLevels: number; woodStoreys: number; ground?: 'steel' | 'concrete' | 'wood' }
 }
 
 export interface TypicalAsk {
@@ -817,7 +817,17 @@ interface AppState {
    */
   layOutSuiteAt: (level: number, at: { x: number; y: number }, opts?: { kind?: SuiteKind; everyFloor?: boolean }) => { floors: number; name: string | null; note: string }
   /** Frame it, for a multi-family building drawn by hand: the podium, the parkade below grade and the multi-family settings. One undo. */
-  standDrawnMultiFamily: (drawingId: string, mf: { podium: boolean; parkadeLevels: number; woodStoreys: number }) => void
+  standDrawnMultiFamily: (drawingId: string, mf: { podium: boolean; parkadeLevels: number; woodStoreys: number; ground?: 'steel' | 'concrete' | 'wood' }) => void
+  /**
+   * Building setup's one button: the ground floor's outside walls up through
+   * the wood storeys, the ground floor in what was picked, and a cast parkade
+   * under it. Tap it again after a change and only what is missing is added.
+   */
+  stackMultiFamily: (drawingId: string, mf: { ground: 'steel' | 'concrete' | 'wood'; parkadeLevels: number; woodStoreys: number }) => void
+  /** The same thing on every floor up (a stair, an elevator and a standpipe in the parkade too). Returns how many were added. */
+  copyObjectToFloors: (id: string) => number
+  /** Name the room or suite at a point on a floor. An empty name takes it off. */
+  nameRoomAt: (drawingId: string, level: number, at: { x: number; y: number }, rect: readonly [number, number, number, number], was: string, name: string) => string
   /** Run the General's electrical pass on a storey. Returns how many devices
    *  it placed, so the caller can say so. One undo step. */
   autoPlaceElectrical: (level?: number) => number
@@ -1228,6 +1238,11 @@ export const useAppStore = create<AppState>()(
      */
     let batching = false
     let batchRecorded = false
+    /** A slab at grade the shape of these outside walls. */
+    const groundFloorFor = (outline: ParsedWall[]): TracedLine[] =>
+      deriveBuildAreas(outline, { levels: 1, makeId: (role, level) => `floor-drawn-${role}-${level}-${genId()}` }).floors
+        .filter((a) => (a.level ?? 0) === 0 && !CEILING_TYPES.has(a.elementType)).slice(0, 1)
+        .map((a) => ({ ...a, elementType: 'Concrete Slab', size: '8in', material: 'Concrete' }))
     const asOneUndo = (fn: () => void) => {
       // Nested (a shed build stands its walls): already one step — just run it.
       if (batching) { fn(); return }
@@ -1873,6 +1888,7 @@ export const useAppStore = create<AppState>()(
       set((s) => {
         const d = s.drawings.find((dr) => dr.id === id)
         if (!d) return
+        const before = stairMaterialForFloor(d.parsedWalls, level)
         for (const w of d.parsedWalls) {
           if (w.source !== 'user' || (w.level ?? 0) !== level) continue
           const ft = swapFraming(w.framingType, to)
@@ -1880,10 +1896,11 @@ export const useAppStore = create<AppState>()(
           w.framingType = ft
           w.wallType = FRAMING_TO_WALLTYPE[ft] ?? w.wallType
         }
-        // Its stairs are built of what the floor is; a concrete one stays.
+        // Its stairs follow the floor; one picked to be something else stays.
+        const after = stairMaterialForFloor(d.parsedWalls, level)
         for (const o of s.placedObjects) {
-          if (o.type !== 'stairs' || (o.level ?? 0) !== level || stairMaterialOf(o) === 'concrete') continue
-          o.stairMaterial = to
+          if (o.type !== 'stairs' || (o.level ?? 0) !== level || stairMaterialOf(o) !== before) continue
+          o.stairMaterial = after
         }
       })
       return n
@@ -3568,6 +3585,7 @@ export const useAppStore = create<AppState>()(
           buildType: 'residential-multi',
           mfStoreys: plan.levels - plan.firstWoodLevel,
           mfPodium: plan.firstWoodLevel > 0,
+          mfGround: plan.ground,
           mfParkadeLevels: plan.belowGrade,
           mfSuitesPerFloor: Math.round(plan.totalSuites / (plan.levels - plan.firstWoodLevel)),
         })
@@ -4131,15 +4149,42 @@ export const useAppStore = create<AppState>()(
       // separation under the wood) with a suspended slab over it, and each
       // parkade level below grade gets the outline again as cast foundation
       // walls, with a slab. The suites go in space by space (▦ Suite).
-      const firstWood = mf.podium ? 1 : 0
-      const below = mf.podium ? Math.max(0, Math.min(3, mf.parkadeLevels)) : 0
+      const groundKind = mf.ground ?? (mf.podium ? 'concrete' : 'wood')
+      const cast = groundKind === 'concrete'
+      const firstWood = groundKind === 'wood' ? 0 : 1
+      const below = Math.max(0, Math.min(3, mf.parkadeLevels))
       asOneUndo(() => {
         pushHistory()
         set((s) => {
           const d = s.drawings.find((x) => x.id === drawingId)
           if (!d) return
           const ground = d.parsedWalls.filter((w) => w.source === 'user' && (w.level ?? 0) === 0)
-          if (mf.podium) {
+          // A ceiling is not a floor: it stays what it is.
+          const isFloor = (a: TracedLine) => !CEILING_TYPES.has(a.elementType)
+          if (!cast) {
+            // It was a podium and is not now: its walls go back to studs, the
+            // ones on the floor above, and the slab over it to joists.
+            let was = false
+            for (const w of ground) {
+              if (!/podium/i.test(w.fireSeparation ?? '')) continue
+              was = true
+              const ft = useConfigStore.getState().outsideWallType
+              w.framingType = ft
+              w.wallType = FRAMING_TO_WALLTYPE[ft] ?? w.wallType
+              w.fireSeparation = undefined
+              w.exteriorMaterial = undefined
+              w.interiorMaterial = undefined
+            }
+            if (was) for (const a of s.floorsAreas) {
+              if ((a.level ?? 0) === 1 && isFloor(a)) { a.elementType = 'I-Joist'; a.size = 'I-Joist'; a.material = 'Wood' }
+            }
+          }
+          // Suites in steel stud at grade: the whole floor, each wall its own depth.
+          if (groundKind === 'steel') for (const w of ground) {
+            const ft = swapFraming(w.framingType, 'steel')
+            if (ft) { w.framingType = ft; w.wallType = FRAMING_TO_WALLTYPE[ft] ?? w.wallType }
+          }
+          if (cast) {
             const outside = perimeterTest(ground)
             for (const w of ground) {
               if (!outside(w)) continue
@@ -4152,44 +4197,121 @@ export const useAppStore = create<AppState>()(
               w.fireSeparation = '2 h podium (BCBC 3.2.1.2)'
             }
             for (const a of s.floorsAreas) {
-              if ((a.level ?? 0) !== firstWood) continue
+              if ((a.level ?? 0) !== firstWood || !isFloor(a)) continue
               a.elementType = 'Concrete Slab'; a.size = '8in'; a.material = 'Concrete'
             }
           }
           const outline = ground.filter(perimeterTest(ground))
-          const slabs = s.floorsAreas.filter((a) => (a.level ?? 0) === 0)
+          let slabs = s.floorsAreas.filter((a) => (a.level ?? 0) === 0 && isFloor(a))
+          if (below > 0 && slabs.length === 0) {
+            // No floor drawn at grade: the parkade needs the slab over it.
+            const made = groundFloorFor(outline)
+            s.floorsAreas.push(...made)
+            slabs = s.floorsAreas.slice(s.floorsAreas.length - made.length)
+          }
           for (let k = 1; k <= below; k++) {
-            for (const w of outline) {
+            // Tapped again: a level already there is left as it is.
+            const there = d.parsedWalls.some((w) => (w.level ?? 0) === -k && w.source === 'user')
+            const floored = s.floorsAreas.some((a) => (a.level ?? 0) === -k && isFloor(a))
+            if (!there) for (const w of outline) {
               d.parsedWalls.push({
                 ...w, level: -k, framingType: 'concrete', wallType: FRAMING_TO_WALLTYPE.concrete ?? w.wallType,
                 wallRole: 'exterior-bearing', roleByHand: true, sizeByHand: true,
                 exteriorMaterial: 'castConcrete', interiorMaterial: 'castConcrete', fireSeparation: undefined,
               })
             }
-            slabs.forEach((a, i) => s.floorsAreas.push({
+            if (!floored) slabs.forEach((a, i) => s.floorsAreas.push({
               ...a, id: `floor-drawn-parkade-${k}-${i}-${Date.now()}`, level: -k,
               elementType: 'Concrete Slab', size: '8in', material: 'Concrete',
             }))
           }
-          if (mf.podium && below > 0) for (const a of slabs) { a.elementType = 'Concrete Slab'; a.size = '8in'; a.material = 'Concrete' }
+          if (below > 0) for (const a of slabs) { a.elementType = 'Concrete Slab'; a.size = '8in'; a.material = 'Concrete' }
           s.describeNote = 'To lay out the suites: pick a floor, tap Draw walls, draw the corridor and the walls between suites, then tap ▦ Suite, pick Studio, 1 bed or 2 bed, and tap each space.'
         })
         useConfigStore.getState().set({
           buildType: 'residential-multi',
           mfStoreys: mf.woodStoreys,
-          mfPodium: mf.podium,
+          mfPodium: firstWood > 0,
+          mfGround: groundKind,
           mfParkadeLevels: below,
         })
         // Suites laid out on the ground floor before framing: their walls went
         // up with the rest, so lay each one out again to put its doors,
         // windows, kitchen and bath on every floor above too.
-        if (!mf.podium) {
+        if (!cast) {
           const d = get().drawings.find((x) => x.id === drawingId)
           for (const r of (d?.planRooms ?? []).filter((x) => x.level === 0 && /^Suite\b/.test(x.name))) {
             get().layOutSuiteAt(0, { x: r.cx, y: r.cy })
           }
         }
       })
+    },
+
+    stackMultiFamily: (drawingId, mf) => {
+      const d0 = get().drawings.find((x) => x.id === drawingId)
+      if (!d0) return
+      const levels = mf.woodStoreys + (mf.ground === 'wood' ? 0 : 1)
+      const had = new Set(d0.parsedWalls.map((w) => w.level ?? 0))
+      asOneUndo(() => {
+        pushHistory()
+        // No floor drawn at grade: put one in, so every storey up gets its own.
+        set((s) => {
+          if (s.floorsAreas.some((a) => (a.level ?? 0) === 0 && !CEILING_TYPES.has(a.elementType))) return
+          const ground = d0.parsedWalls.filter((w) => (w.level ?? 0) === 0)
+          s.floorsAreas.push(...groundFloorFor(ground.filter(perimeterTest(ground))))
+        })
+        for (let lv = 0; lv < levels - 1; lv++) {
+          get().carryWallsUp(drawingId, lv)
+          get().carryFloorUp(lv)
+        }
+        // The storeys just added are the wood ones, whatever they were carried
+        // up from: a cast or a steel stud ground floor.
+        set((s) => {
+          const d = s.drawings.find((x) => x.id === drawingId)
+          if (!d) return
+          for (const w of d.parsedWalls) {
+            const lv = w.level ?? 0
+            if (lv < 1 || lv >= levels || had.has(lv)) continue
+            const ft = w.framingType === 'concrete' ? useConfigStore.getState().outsideWallType : swapFraming(w.framingType, 'wood')
+            if (!ft) continue
+            if (w.framingType === 'concrete') { w.exteriorMaterial = undefined; w.interiorMaterial = undefined; w.fireSeparation = undefined }
+            w.framingType = ft
+            w.wallType = FRAMING_TO_WALLTYPE[ft] ?? w.wallType
+          }
+          // A floor carried up off the slab at grade is joists up there.
+          for (const a of s.floorsAreas) {
+            const lv = a.level ?? 0
+            if (lv < 1 || lv >= levels || had.has(lv) || !FLOOR_SLAB_TYPES.has(a.elementType)) continue
+            a.elementType = 'I-Joist'; a.size = 'I-Joist'; a.material = 'Wood'
+          }
+        })
+        get().standDrawnMultiFamily(drawingId, { podium: mf.ground !== 'wood', ...mf })
+      })
+    },
+
+    nameRoomAt: (drawingId, level, at, rect, was, name) => {
+      const d0 = get().drawings.find((x) => x.id === drawingId)
+      if (!d0) return was
+      // A suite keeps the word: laying it out again finds it by it.
+      let n = name.trim()
+      const suite = /^Suite\b/.test(was)
+      if (suite && !n) return was
+      if (suite && !/^Suite\b/i.test(n)) n = `Suite ${n}`
+      if (suite) n = n.replace(/^suite\b/i, 'Suite')
+      pushHistory()
+      set((s) => {
+        const d = s.drawings.find((x) => x.id === drawingId)
+        if (!d) return
+        const [x1, y1, x2, y2] = rect
+        // Only this room's own name goes: a corridor's box can hold other rooms.
+        const rest = (d.planRooms ?? []).filter((r) => !(r.level === level && r.name === was && r.cx > x1 && r.cx < x2 && r.cy > y1 && r.cy < y2))
+        d.planRooms = n ? [...rest, { name: n, level, cx: at.x, cy: at.y }] : rest
+        // Its doors, windows and fixtures are labelled with the suite's name.
+        if (suite) for (const o of s.placedObjects) {
+          if ((o.level ?? 0) === level && o.label?.startsWith(`${was} `)) o.label = `${n}${o.label.slice(was.length)}`
+        }
+      })
+      return n || was
     },
 
     /**
@@ -4478,6 +4600,35 @@ export const useAppStore = create<AppState>()(
         s.placedObjects.push({ ...src, id: newId, x: src.x + 0.4, z: src.z + 0.4, circuitId: undefined })
       })
       return newId
+    },
+
+    copyObjectToFloors: (id) => {
+      const st = get()
+      const src = st.placedObjects.find((o) => o.id === id)
+      if (!src) return 0
+      const walls = st.drawings.flatMap((d) => d.parsedWalls)
+      const has = [...new Set(walls.map((w) => w.level ?? 0))]
+      const top = Math.max(0, ...has)
+      const from = src.level ?? 0
+      // What runs the height of the building goes down the parkade too.
+      const shaft = src.type === 'stairs' || src.type === 'elevator' || src.type === 'standpipe'
+      const picked = stairMaterialOf(src) !== stairMaterialForFloor(walls, from)
+      const add: PlacedObject[] = []
+      for (const lv of has) {
+        if (lv === from || (!shaft && lv < from)) continue
+        // A stair climbs to the floor over it, so the top floor has none.
+        if (src.type === 'stairs' && lv === top) continue
+        const there = [...st.placedObjects, ...add].some((o) => o.type === src.type && (o.level ?? 0) === lv && Math.hypot(o.x - src.x, o.z - src.z) < 0.3)
+        if (there) continue
+        add.push({
+          ...src, id: `${src.type}-${genId()}`, level: lv, circuitId: undefined,
+          ...(src.type === 'stairs' && !picked ? { stairMaterial: stairMaterialForFloor(walls, lv) } : {}),
+        })
+      }
+      if (!add.length) return 0
+      pushHistory()
+      set((s) => { s.placedObjects.push(...add) })
+      return add.length
     },
 
     setObjectTypical: (id, on) => {

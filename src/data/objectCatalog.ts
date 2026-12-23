@@ -239,6 +239,8 @@ export const TRAY_ORDER: string[] = [
   'toilet', 'bathtub', 'shower', 'bathroom-sink',
   'washer', 'dryer', 'stacked-washer-dryer', 'water-heater',
   'stairs', 'elevator', 'parkade-ramp',
+  // What a multi-family building is fitted with, placeable by hand too.
+  'bulkhead', 'sprinkler-head', 'fire-extinguisher', 'standpipe',
 ]
 
 /** Vertical-circulation types (span a storey; sit on the floor and rise up). */

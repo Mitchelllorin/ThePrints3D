@@ -161,8 +161,9 @@ function RoomTags() {
     // Names off the print belong to the floor that print is of; names a
     // described building gave its suites and rooms carry their own level.
     const named: NamedPoint[] = [
-      ...((drawing?.floorNumber ?? 0) === isolatedFloor ? drawing?.parsedRooms ?? [] : []),
+      // A name given by hand wins over the one read off the print.
       ...(drawing?.planRooms ?? []).filter((r) => r.level === isolatedFloor),
+      ...((drawing?.floorNumber ?? 0) === isolatedFloor ? drawing?.parsedRooms ?? [] : []),
     ]
     if (isolatedRoom?.kind === 'suite') {
       // Inside a suite: its rooms, numbered (the plan names the suite, not them).
@@ -190,7 +191,7 @@ function RoomTags() {
               type="button"
               className={styles.roomTag}
               onClick={() => setIsolatedRoom({
-                id: r.id, level: r.level, rect: r.rect, label: r.label, kind: tags.kind,
+                id: r.id, level: r.level, rect: r.rect, label: r.label, kind: tags.kind, seed: r.seed,
                 ...(parent ? { parent } : {}),
               })}
               aria-label={`Show ${r.label} on its own`}

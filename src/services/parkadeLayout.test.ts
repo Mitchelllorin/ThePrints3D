@@ -93,8 +93,8 @@ describe('which levels are parking', () => {
     expect([...m.keys()].sort()).toEqual([-1, -2, 0].sort())
     expect(m.get(0)![0].level).toBe(1)
   })
-  it('never a house, and never without a podium', () => {
+  it('never a house; without a podium, only the levels below grade', () => {
     expect(parkadeLevels(floors, { ...multi, buildType: 'residential-single' }).size).toBe(0)
-    expect(parkadeLevels(floors, { ...multi, mfPodium: false }).size).toBe(0)
+    expect([...parkadeLevels(floors, { ...multi, mfPodium: false }).keys()].sort()).toEqual([-1, -2])
   })
 })

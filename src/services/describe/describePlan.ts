@@ -298,16 +298,16 @@ function summarizeApartment(spec: DescribeSpec): SummaryItem[] {
     { key: 'apt-storeys', step: 'building', text: spec.aptStoreys ? `${spec.aptStoreys} wood storey${spec.aptStoreys > 1 ? 's' : ''}` : 'Storeys', filled: !!spec.aptStoreys },
     {
       key: 'podium', step: 'building',
-      text: spec.podium === false ? 'Wood to grade'
+      text: spec.podium === false ? 'Wood ground floor'
         : spec.groundFloor === 'concrete' ? 'Over a concrete podium'
         : spec.groundFloor === 'steel' || spec.podium ? 'Steel stud ground floor'
         : 'Ground floor',
       filled: spec.podium !== undefined || spec.groundFloor !== undefined,
     },
   ]
-  // Below the podium: the parkade levels under grade. Asked once the podium is
-  // settled, so a podium building is never left without its parkade question.
-  if (spec.podium !== false) {
+  // The parkade levels under grade, whatever the ground floor is. Asked once
+  // that is settled, so no building is left without its parkade question.
+  {
     const n = spec.parkadeLevels ?? 0
     items.push({ key: 'parkade', step: 'building', text: spec.parkadeLevels === undefined ? 'Parkade levels' : n ? `${n} parkade level${n > 1 ? 's' : ''} below grade` : 'No parkade below grade', filled: spec.parkadeLevels !== undefined || spec.podium === undefined })
   }
@@ -399,7 +399,7 @@ export function groundFloorOf(spec: DescribeSpec): AptGround {
 function extrasOf(spec: DescribeSpec): AptExtra[] {
   return extrasFor({
     podium: spec.podium ?? true, ground: groundFloorOf(spec),
-    parkadeLevels: spec.podium === false ? 0 : spec.parkadeLevels ?? 0, shape: aptShapeOf(spec.shape),
+    parkadeLevels: spec.parkadeLevels ?? 0, shape: aptShapeOf(spec.shape),
   })
 }
 
@@ -435,7 +435,7 @@ export function apartmentPlanFor(spec: DescribeSpec): ApartmentLayout {
     woodStoreys: spec.aptStoreys ?? 4,
     podium: spec.podium ?? true,
     ground: groundFloorOf(spec),
-    parkadeLevels: spec.podium === false ? 0 : spec.parkadeLevels ?? 0,
+    parkadeLevels: spec.parkadeLevels ?? 0,
     suitesPerFloor: suitesPerFloorOf(spec) ?? 8,
     suiteRooms: spec.layout !== 'shell' && spec.layout !== 'hand',
     ...(spec.layout === 'hand' ? { suitesByHand: true } : {}),
@@ -510,7 +510,7 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
     return {
       id: 'apt-storeys', step: 'building', kind: 'choice',
       prompt: 'How many wood storeys?',
-      because: 'BCBC 2024 allows wood frame up to six storeys (3.2.2.51), over a concrete podium or on grade.',
+      because: 'BCBC 2024 allows wood frame up to six storeys (3.2.2.51), over a parkade, a concrete podium or on grade.',
       options: ['1', '2', '3', '4', '5', '6'].map((v) => ({ value: v, label: v })),
       suggested: '4',
       current: spec.aptStoreys ? String(spec.aptStoreys) : undefined,
@@ -530,8 +530,8 @@ export function questionFor(spec: DescribeSpec, key: string): DescribeQuestion |
     return {
       id: 'podium', step: 'building', kind: 'choice',
       prompt: 'What is the ground floor?',
-      because: 'A low-rise is often a ground floor of suites framed in steel stud, the wood storeys over it and the parkade under it. A concrete podium is cast walls and a suspended slab at grade (BCBC 3.2.1.2 treats it as its own building).',
-      options: [{ value: 'steel', label: 'Steel stud suites' }, { value: 'yes', label: 'Concrete podium' }, { value: 'no', label: 'Wood to grade' }],
+      because: 'Any of them can stand over a parkade. Suites can be wood right down to the ground floor, or steel stud there with the wood storeys over it: BCBC 3.2.2.51 allows either. A concrete podium is cast walls and a suspended slab at grade (BCBC 3.2.1.2 treats it as its own building).',
+      options: [{ value: 'steel', label: 'Steel stud suites' }, { value: 'yes', label: 'Concrete podium' }, { value: 'no', label: 'Wood suites' }],
       suggested: 'steel',
       current: spec.podium === undefined && spec.groundFloor === undefined ? undefined
         : spec.podium === false ? 'no' : spec.groundFloor === 'concrete' ? 'yes' : 'steel',
@@ -955,12 +955,12 @@ function answerOne(spec: DescribeSpec, id: string, value: string): DescribeSpec 
     case 'podium':
       next.podium = v !== 'no'
       if (next.podium) next.groundFloor = v === 'yes' ? 'concrete' : 'steel'
-      else { delete next.groundFloor; delete next.parkadeLevels }
+      else delete next.groundFloor
       return next
     case 'parkade': {
       const n = +v
       if (n === 0) next.parkadeLevels = 0
-      else if (n >= 1 && n <= 3) { next.parkadeLevels = n; next.podium = true }
+      else if (n >= 1 && n <= 3) next.parkadeLevels = n
       return next
     }
     case 'stair-windows': {
@@ -1093,7 +1093,7 @@ export interface DescribeBuild {
    * carries it down the parkade levels below grade and up the wood storeys;
    * the suites are laid out space by space on the drawing (the ▦ Suite tool).
    */
-  multiFamily?: { podium: boolean; parkadeLevels: number; woodStoreys: number }
+  multiFamily?: { podium: boolean; parkadeLevels: number; woodStoreys: number; ground?: AptGround }
 }
 
 const STANDARD: Record<OpeningKind, { type: 'door' | 'window'; subtype: string; w: number; h: number }> = {
@@ -1293,7 +1293,7 @@ function toApartmentBuild(spec: DescribeSpec): DescribeBuild {
 function toDrawnApartmentBuild(spec: DescribeSpec): DescribeBuild {
   const FT = MM_PER_FT
   const podium = spec.podium !== false
-  const parkadeLevels = podium ? Math.max(0, Math.min(3, spec.parkadeLevels ?? 0)) : 0
+  const parkadeLevels = Math.max(0, Math.min(3, spec.parkadeLevels ?? 0))
   const woodStoreys = Math.max(1, Math.min(6, spec.aptStoreys ?? 4))
   const w = 160 * FT, d = 110 * FT
   const roofType = spec.roofType ?? 'flat'
@@ -1309,7 +1309,7 @@ function toDrawnApartmentBuild(spec: DescribeSpec): DescribeBuild {
     drawOutline: true,
     storeys: (podium ? 1 : 0) + woodStoreys,
     floor: 'slab',
-    multiFamily: { podium, parkadeLevels, woodStoreys },
+    multiFamily: { podium, parkadeLevels, woodStoreys, ground: groundFloorOf(spec) },
   }
 }
 

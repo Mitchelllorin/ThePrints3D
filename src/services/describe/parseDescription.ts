@@ -144,7 +144,7 @@ export interface DescribeSpec {
    * suites in steel stud (the default) or a cast concrete podium.
    */
   groundFloor?: 'steel' | 'concrete'
-  /** Multi-family: parkade levels below grade under the podium (1 to 3: P1 to P3). */
+  /** Multi-family: parkade levels below grade, under any ground floor (1 to 3: P1 to P3). */
   parkadeLevels?: number
   /** Multi-family: floors from grade up with a window in the exit stairs. 0 is none; left out, every floor. */
   stairWindowFloors?: number
@@ -471,13 +471,11 @@ export function parseDescription(raw: string): DescribeSpec {
       const n = levelsN(m[1])
       if (n < 1 || n > 3) { note(`${m[0]} (three parkade levels at most)`); return }
       spec.parkadeLevels = n
-      spec.podium = true
     })
     r.take(/\b(?:parkade|underground\s+parking)\s+(\d|one|two|three)\s+(?:levels?|stor(?:e)?(?:y|ies|ys)|floors?)\s+(?:deep|down|below(?:\s+grade)?)\b/, (m) => {
       const n = levelsN(m[1])
       if (n < 1 || n > 3) { note(`${m[0]} (three parkade levels at most)`); return }
       spec.parkadeLevels = n
-      spec.podium = true
     })
     r.take(/\b(\d{1,2})\s*-?\s*(?:stor(?:e)?(?:y|ies|ys)|levels?|floors?)\b(?!\s+(?:of|on)\b)/, (m) => {
       const n = +m[1]
@@ -488,7 +486,10 @@ export function parseDescription(raw: string): DescribeSpec {
     r.take(/\b(?:no|without\s+an?)\s+(?:concrete\s+)?podium\b/, () => { spec.podium = false })
     // A parkade named with no count is one level below grade: asking for a
     // parkade and getting none drew nothing under the podium.
-    r.take(/\b(?:(?:on|over|above)\s+)?(?:an?\s+|the\s+)?(?:concrete\s+)?(?:parkade|underground\s+(?:parking|garage)|parking\s+garage)\b/, () => { spec.podium = true; spec.parkadeLevels = spec.parkadeLevels ?? 1 })
+    r.take(/\b(?:(?:on|over|above)\s+)?(?:an?\s+|the\s+)?(?:concrete\s+)?(?:parkade|underground\s+(?:parking|garage)|parking\s+garage)\b/, () => { spec.parkadeLevels = spec.parkadeLevels ?? 1 })
+    // "wood ground floor", "wood to grade", "all wood": wood suites at grade,
+    // over the parkade if there is one.
+    r.take(/\bwood(?:en)?(?:\s*-?\s*frame(?:d)?)?\s+(?:(?:ground|first|main|bottom)\s+(?:floor|storey|story|level)|(?:right\s+)?(?:down\s+)?to\s+(?:the\s+)?(?:grade|ground)|from\s+the\s+ground\s+up)\b|\b(?:ground|first|main|bottom)\s+(?:floor|storey|story|level)\s+(?:(?:is|in|of)\s+)?wood(?:\s*-?\s*frame(?:d)?)?\b|\ball\s*-?\s*wood\b/, () => { spec.podium = false; delete spec.groundFloor })
     // "steel stud ground floor", "first floor steel stud": suites in steel at
     // grade, the wood storeys over them.
     r.take(/\b(?:steel\s*-?\s*(?:stud|framed?)|steel)\s+(?:ground|first|main|bottom)\s+(?:floor|storey|story|level)\b|\b(?:ground|first|main|bottom)\s+(?:floor|storey|story|level)\s+(?:(?:is|in|of)\s+)?steel(?:\s*-?\s*(?:stud|framed?))?\b/, () => { spec.podium = true; spec.groundFloor = 'steel' })

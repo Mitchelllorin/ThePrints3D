@@ -65,10 +65,10 @@ export function stairMaterialOf(o: { level?: number; stairMaterial?: StairMateri
 
 /**
  * What a floor's stairs are built of, until one is picked: concrete in the
- * parkade, and above it whatever that floor is (Mitchell, 15 Dec 2026: "they're
- * only concrete up until the end of the parkade, after that they're wood or
- * steel or whatever everything else is"). Read off the floor's outside walls,
- * so a cast podium has concrete stairs and a steel ground floor steel ones.
+ * parkade, on a cast podium and on a steel stud floor, where they are poured
+ * (Mitchell, 15 Dec 2026: nobody builds them out of steel stud, "generally it
+ * would be poured"), and wood on a wood floor. Read off the floor's outside
+ * walls. Steel stays a choice on the stair itself.
  */
 export function stairMaterialForFloor(
   walls: ReadonlyArray<{ framingType?: string; level?: number; wallRole?: string }>,
@@ -77,15 +77,13 @@ export function stairMaterialForFloor(
   if (level < 0) return 'concrete'
   const here = walls.filter((w) => (w.level ?? 0) === level)
   const outside = here.filter((w) => w.wallRole === 'exterior-bearing')
-  const n = { wood: 0, steel: 0, concrete: 0 }
+  let wood = 0, poured = 0
   for (const w of outside.length ? outside : here) {
     const ft = w.framingType ?? 'wood-2x4'
-    if (ft.startsWith('steel-')) n.steel++
-    else if (ft === 'concrete') n.concrete++
-    else n.wood++
+    if (ft.startsWith('steel-') || ft === 'concrete') poured++
+    else wood++
   }
-  if (n.concrete > n.wood && n.concrete > n.steel) return 'concrete'
-  return n.steel > n.wood ? 'steel' : 'wood'
+  return poured > wood ? 'concrete' : 'wood'
 }
 
 /** The slab under a concrete flight, square to the slope: 6". */

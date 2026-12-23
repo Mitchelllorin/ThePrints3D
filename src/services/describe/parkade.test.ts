@@ -35,8 +35,18 @@ describe('parkade levels below grade', () => {
     expect(p.floors.find((f) => f.level === 0)?.kind).toBe('slab')
   })
 
-  it('goes down only under a podium, and three levels at most', () => {
-    expect(planApartment({ ...base, podium: false, parkadeLevels: 2 }).belowGrade).toBe(0)
+  it('goes down under a wood or steel ground floor too, three levels at most', () => {
+    // Mitchell, 15 Dec 2026: "we build wood on top of parkades all the time".
+    for (const shape of [undefined, 'L', 'U', 'T'] as const) {
+      const p = planApartment({ ...base, podium: false, parkadeLevels: 2, shape })
+      expect(p.belowGrade).toBe(2)
+      expect(p.ground).toBe('wood')
+      expect(p.levels).toBe(4)
+      expect(p.floors.find((f) => f.level === 0)?.kind).toBe('suspended-slab')
+      expect(p.openings.some((o) => o.level === -1 && o.label === 'Parkade gate')).toBe(true)
+      expect(p.openings.filter((o) => o.type === 'ramp')).toHaveLength(2)
+      expect(p.openings.filter((o) => o.level === -1 && o.type === 'stairs').length).toBeGreaterThanOrEqual(2)
+    }
     expect(planApartment({ ...base, parkadeLevels: 7 }).belowGrade).toBe(3)
   })
 
@@ -56,13 +66,13 @@ describe('reading a parkade from a description', () => {
     const s = parseDescription('four storey apartment over a 2 level parkade with 8 suites a floor')
     expect(s.aptStoreys).toBe(4)
     expect(s.parkadeLevels).toBe(2)
-    expect(s.podium).toBe(true)
+    expect(s.podium).toBeUndefined() // what stands on it is asked
     expect(s.unclear).toEqual([])
   })
   it('reads a parkade named with no count as one level', () => {
     for (const t of ['four storey apartment building with a parkade', 'four storey apartment over underground parking', 'four storey apartment with a parking garage']) {
       const s = parseDescription(t)
-      expect(s.podium, t).toBe(true)
+      expect(s.podium, t).toBeUndefined()
       expect(s.parkadeLevels, t).toBe(1)
       expect(apartmentPlanFor(s).belowGrade, t).toBe(1)
     }
@@ -91,8 +101,23 @@ describe('reading a parkade from a description', () => {
     s = answerQuestion(s, 'parkade', '3')
     expect(apartmentPlanFor(s).belowGrade).toBe(3)
     s = answerQuestion(s, 'podium', 'no')
-    expect(apartmentPlanFor(s).belowGrade).toBe(0)
-    expect(summarize(s).some((i) => i.key === 'parkade')).toBe(false)
+    expect(apartmentPlanFor(s).ground).toBe('wood')
+    expect(apartmentPlanFor(s).belowGrade).toBe(3)
+    expect(summarize(s).some((i) => i.key === 'parkade')).toBe(true)
+  })
+})
+
+describe('wood over a parkade, said in words', () => {
+  it.each([
+    '4 storey apartment, wood ground floor, over a 2 level parkade',
+    '4 storey apartment all wood over a 2 level parkade',
+    '4 storey apartment, wood frame to grade, 2 level parkade',
+    '4 storey apartment with no podium over a 2 level parkade',
+  ])('%s', (t) => {
+    const s = parseDescription(t)
+    expect(s.unclear).toEqual([])
+    expect(apartmentPlanFor(s).ground).toBe('wood')
+    expect(apartmentPlanFor(s).belowGrade).toBe(2)
   })
 })
 

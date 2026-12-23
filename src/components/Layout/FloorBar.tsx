@@ -26,7 +26,7 @@
  * most, one floor on its own, the slowest to reach. Isolating is the tap now;
  * fading moved to the hold. See docs/INTERACTIONS.md.
  */
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { levelName, levelSpoken } from '../../services/levels'
 import { isPartyWall } from '../../services/isolateView'
@@ -56,6 +56,18 @@ export default function FloorBar({ floors }: { floors: number[] }) {
     const o = s.placedObjects.find((x) => x.id === isolatedRoom.objectId)
     return !!o && o.type !== 'door' && o.type !== 'window'
   })
+  // Naming the suite or room shown: the id being named, or null.
+  const [naming, setNaming] = useState<string | null>(null)
+  const canName = !!isolatedRoom?.seed && isolatedRoom.kind !== 'part' && !isolatedRoom.parent
+  const saveName = (name: string) => {
+    setNaming(null)
+    if (!isolatedRoom?.seed || name.trim() === isolatedRoom.label) return
+    const app = useAppStore.getState()
+    const d = app.drawings.find((x) => x.id === app.floorplanOverlay.drawingId) ?? app.drawings[0]
+    if (!d) return
+    const label = app.nameRoomAt(d.id, isolatedRoom.level, isolatedRoom.seed, isolatedRoom.rect, isolatedRoom.label, name)
+    setIsolatedRoom({ ...isolatedRoom, label })
+  }
   const partId = isolatedRoom?.kind === 'part' ? isolatedRoom.objectId ?? null : null
   const exploded = partId !== null && detailExplodeId === partId
   // The isolated floor has party walls: they show orange, so say what orange is.
@@ -149,7 +161,27 @@ export default function FloorBar({ floors }: { floors: number[] }) {
           {isolatedRoom.parent && (
             <span className={styles.floorRoomName} title={isolatedRoom.parent.label}>{isolatedRoom.parent.label}</span>
           )}
-          <span className={styles.floorRoomName} title={isolatedRoom.label}>{isolatedRoom.label}</span>
+          {naming === isolatedRoom.id ? (
+            <input
+              className={styles.floorRoomInput}
+              autoFocus
+              defaultValue={isolatedRoom.label}
+              maxLength={40}
+              aria-label="Name of this room"
+              onFocus={(e) => e.target.select()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur()
+                if (e.key === 'Escape') { e.currentTarget.value = isolatedRoom.label; e.currentTarget.blur() }
+              }}
+              onBlur={(e) => saveName(e.target.value)}
+            />
+          ) : (
+            <span className={styles.floorRoomName} title={isolatedRoom.label}>{isolatedRoom.label}</span>
+          )}
+          {canName && naming !== isolatedRoom.id && (
+            <button type="button" className={styles.floorBtn} onClick={() => setNaming(isolatedRoom.id)}
+              aria-label={`Rename ${isolatedRoom.label}`}>Name</button>
+          )}
           <button
             type="button"
             className={styles.floorBtn}

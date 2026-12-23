@@ -44,6 +44,7 @@ import FinishesPanel from '../Layout/FinishesPanel'
 import MepSteps from './MepSteps'
 import type { Trade } from '../../services/mepWorkflow'
 import OpeningPositionRow from './OpeningPositionRow'
+import { WALL_RATINGS } from '../../services/wallRatings'
 import { checkCalibration, MAX_SHEET_MM, MIN_SHEET_MM } from '../../services/calibrationCheck'
 
 // ── Discipline layer tabs (Framing/Plumbing/Electrical wired; HVAC placeholder)
@@ -89,6 +90,10 @@ const WALL_ROLES = [
   { key: 'interior-plumbing',    label: 'Plumbing wall',        short: 'Plumbing' },
   { key: 'partition',            label: 'Partition',            short: 'Partition' },
 ] as const
+
+/** The fire separations a wall can be marked as, plus the one it carries if it is none of them. */
+const wallRatingOptions = (now?: string) =>
+  now && !WALL_RATINGS.some((r) => r.key === now) ? [...WALL_RATINGS, { key: now, label: now }] : WALL_RATINGS
 
 const framingShort = (key: string) => FRAMING_TYPES.find((t) => t.key === key)?.short ?? key
 const roleShort = (key: string) => WALL_ROLES.find((r) => r.key === key)?.short ?? key
@@ -201,7 +206,6 @@ export default function FloorplanPanel() {
   const setActiveWallRole = useFloorplanLocalStore((s) => s.setActiveWallRole)
   const squareWalls    = useFloorplanLocalStore((s) => s.squareWalls)
   const graphPaper     = useConfigStore((s) => s.graphPaper)
-  const isMultiFamily  = useConfigStore((s) => s.buildType === 'residential-multi')
   const drawEditing    = useFloorplanLocalStore((s) => s.drawEditing)
   const wallNudge      = useFloorplanLocalStore((s) => s.wallNudge)
   const drawStubs      = useFloorplanLocalStore((s) => s.drawStubs)
@@ -1828,8 +1832,8 @@ export default function FloorplanPanel() {
 
         {/* ── Multi-family: storeys, podium, suites and the BC size check, here in
             Build where the building is, not only folded away in Settings.
-            Shown on a multi-family job (Describe it sets it, or Settings). ── */}
-        {!traceMode && !pickerOpen && isMultiFamily && (
+            Always here, folded: any drawing can be made one. ── */}
+        {!traceMode && !pickerOpen && (
           <details className={styles.step}>
             <summary className={styles.stepLabel} style={{ cursor: 'pointer', minHeight: 48, display: 'flex', alignItems: 'center' }}>
               Multi-family building
@@ -2281,6 +2285,19 @@ export default function FloorplanPanel() {
                 }}
               >
                 {WALL_ROLES.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+              </select>
+            </label>
+            {/* What it separates: a suite's party wall, the corridor, a stair
+                shaft. A multi-family layout sets these; so can you. */}
+            <label className={styles.row}>
+              <span className={styles.propLabel}>Rated as</span>
+              <select
+                className={styles.select}
+                value={userWalls[selectedWallIndex].fireSeparation ?? ''}
+                onChange={(e) => updateUserWall(drawing.id, selectedWallIndex, { fireSeparation: e.target.value || undefined })}
+              >
+                <option value="">Not rated</option>
+                {wallRatingOptions(userWalls[selectedWallIndex].fireSeparation).map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
               </select>
             </label>
             {!isMasonryFraming(userWalls[selectedWallIndex].framingType) && (
@@ -2861,6 +2878,10 @@ export default function FloorplanPanel() {
             </button>
             <button className={styles.secondary} onClick={() => { const nid = clonePlacedObject(selectedObject.id); if (nid) setSelectedObjectId(nid) }}>
               Clone
+            </button>
+            <button className={styles.secondary} title="The same one on every floor up; a stair, elevator or standpipe in the parkade too"
+              onClick={() => useAppStore.getState().copyObjectToFloors(selectedObject.id)}>
+              Every floor
             </button>
             <button
               className={detailExplodeId === selectedObject.id ? styles.action : styles.secondary}

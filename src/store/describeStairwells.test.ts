@@ -60,19 +60,21 @@ describe('Describe it: exit stairwells', () => {
     expect(new Set(stairs.map((o) => Math.sign(Math.sin(o.rotationY)))).size).toBe(2)
   })
 
-  it('is concrete in the parkade, steel on a steel ground floor and wood above', () => {
+  it('is poured in the parkade and on a steel stud ground floor, and wood above', () => {
     s().buildFromDescription(toBuild(answerAll({ ...parseDescription('4 storey apartment, steel stud ground floor, 8 suites a floor'), parkadeLevels: 2 })))
     const by = new Map<number, Set<string | undefined>>()
     for (const o of s().placedObjects.filter((x) => x.type === 'stairs')) by.set(o.level ?? 0, (by.get(o.level ?? 0) ?? new Set()).add(o.stairMaterial))
     const got = Object.fromEntries([...by].map(([lv, m]) => [lv, [...m].join()]))
-    expect(got).toMatchObject({ [-2]: 'concrete', [-1]: 'concrete', 0: 'steel', 1: 'wood', 2: 'wood' })
+    expect(got).toMatchObject({ [-2]: 'concrete', [-1]: 'concrete', 0: 'concrete', 1: 'wood', 2: 'wood' })
     // The shaft round them the same way: cast below grade, then the floor's own framing.
     const shaft = (lv: number) => [...new Set(s().drawings[0].parsedWalls
       .filter((w) => /3\.4\.4\.1/.test(w.fireSeparation ?? '') && (w.level ?? 0) === lv).map((w) => w.framingType))]
     expect([-2, -1, 0, 1, 4].map(shaft)).toEqual([['concrete'], ['concrete'], ['steel-3-5-8-double'], ['wood-2x4-double'], ['wood-2x4-double']])
-    // A floor switched to steel stud takes its stairs with it.
+    // A floor switched to steel stud gets poured stairs, and wood again when it goes back.
     s().setFloorFraming(s().drawings[0].id, 1, 'steel')
-    expect(s().placedObjects.filter((x) => x.type === 'stairs' && x.level === 1).map((x) => x.stairMaterial)).toEqual(['steel', 'steel'])
+    expect(s().placedObjects.filter((x) => x.type === 'stairs' && x.level === 1).map((x) => x.stairMaterial)).toEqual(['concrete', 'concrete'])
+    s().setFloorFraming(s().drawings[0].id, 1, 'wood')
+    expect(s().placedObjects.filter((x) => x.type === 'stairs' && x.level === 1).map((x) => x.stairMaterial)).toEqual(['wood', 'wood'])
   })
 
   it('opens the floor over the whole of a stair that doubles back', () => {

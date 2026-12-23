@@ -3,8 +3,8 @@
  * columns under the slab above, the stalls painted on the slab, and the ramp up
  * to the level above. The layout is services/parkadeLayout; this draws it.
  *
- * Only on a multi-family job over a concrete podium: every slab below grade
- * (P1 to P3) and the podium storey at grade, which is parking too. A house's
+ * Only on a multi-family job: every slab below grade (P1 to P3) and, over a
+ * concrete podium, the podium storey at grade, which is parking too. A house's
  * slab on grade never gets any.
  *
  * Drawn merged from the start (one mesh a material a level), the way a big
