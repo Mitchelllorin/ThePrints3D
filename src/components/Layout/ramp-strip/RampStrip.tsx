@@ -15,23 +15,37 @@
  *  - The fill and the readout turn colour with the part's F.U.S.E. level.
  *  - Two ticks on the track: where the part reaches its rating, and where it breaks.
  *  - At the break the phone buzzes and the readout says where it broke.
- *  - 🎲 lives inside the picker, so the row stays as it was: "🎲 Random part"
- *    heads the Solo list; Battle's list has 🎲 Shuffle (same number of parts).
- *  - Battle picks 2 to 5 parts from a short list that opens over the scene and
- *    closes itself on Run or a tap elsewhere. Every part gets its break tick;
- *    the first to break ends the run.
+ *  - The part is picked from the family PartPicker (PartPicker.tsx): one search
+ *    box, the whole catalogue grouped by type, branded parts first. Random sits
+ *    beside it (Mitchell, 28 Nov 2026) and only picks parts that can fail.
+ *  - Battle picks 2 to 5 parts in the same picker; Random fills the line-up.
+ *    Every part gets its break tick; the first to break ends the run.
  *
  * Presentational only: every app keeps its own engine and passes plain values in.
  * Positions are 0..1 along the track; the app maps them to its own units.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import "./ramp-strip.css";
+import { PartPicker, PickerRow, canFail, type PickPart } from "./PartPicker";
 
 export type RampLevel = "safe" | "stressed" | "warning" | "critical" | "failed";
 export type RampState = "idle" | "running" | "paused" | "failed" | "done";
 export type RampRate = "slow" | "fast";
 export type RampTick = { at: number; kind: "limit" | "break"; label: string };
-export type RampOption = { id: string; label: string; disabled?: boolean };
+export type RampOption = { id: string; label: string; disabled?: boolean } & Partial<Omit<PickPart, "id" | "label" | "disabled">>;
+
+/**
+ * One of the four chips (Mitchell, 29 Nov): Environment, Driving, Build,
+ * Condition. The chip shows its setting; tapping it opens its short list above
+ * the strip. Untouched, every chip is at its default and Run is still one tap.
+ */
+export type RampChip = {
+  id: string;
+  label: string;
+  value: string;
+  defaultId: string;
+  options: { id: string; label: string }[];
+};
 
 export type RampStripProps = {
   modes: RampOption[];
@@ -41,11 +55,15 @@ export type RampStripProps = {
   parts?: RampOption[];
   part?: string;
   onPart?: (id: string) => void;
+  /** What the picker row reads, when the part id alone does not say it ("SBC 350 · Pistons"). */
+  partLabel?: string;
+  /** Rows the picker ticks, when more than `part` is on the bench (a motor and its make). */
+  selected?: string[];
   /** Battle: the line-up. Given, the picker becomes a multi-pick of 2..maxPicked. */
   picked?: string[];
   onPicked?: (ids: string[]) => void;
   maxPicked?: number;
-  /** 🎲, inside the picker. randomPart / randomSet below do the picking. */
+  /** Random, beside the picker. randomPart / randomSet below do the picking. */
   onShuffle?: () => void;
   rate: RampRate;
   onRate: (rate: RampRate) => void;
@@ -66,6 +84,9 @@ export type RampStripProps = {
   /** After a break: "Broke at 2.35×". Shown in place of the readout. */
   result?: string | null;
   /** Optional way to the app's own dashboard; a ⋯ at the end of the top row. */
+  /** The four chips, in strip order (Environment, Driving, Build, Condition). */
+  chips?: RampChip[];
+  onChip?: (axis: string, id: string) => void;
   onMore?: () => void;
   /** Reports the strip's measured height so the scene can sit clear of it. */
   onHeight?: (px: number) => void;
@@ -77,9 +98,9 @@ export type RampStripProps = {
 /** Most parts in one Battle. */
 export const RAMP_BATTLE_MAX = 5;
 
-const usable = (parts: RampOption[]) => parts.filter((p) => !p.disabled);
-/** The picker's own 🎲 entry. */
-const RANDOM = "__rs_random__";
+/** Parts Random may choose: not disabled, and with a real limit to fail against. */
+const usable = (parts: RampOption[]) => parts.filter((p) => !p.disabled && !p.holds);
+const asPick = (p: RampOption): PickPart => ({ ...p, group: p.group ?? "Parts" });
 
 /** A different part at random (the same one only if there is no other). */
 export function randomPart(parts: RampOption[], current?: string): string | undefined {
@@ -89,14 +110,22 @@ export function randomPart(parts: RampOption[], current?: string): string | unde
   return from[Math.floor(Math.random() * from.length)]?.id;
 }
 
-/** A random line-up of n different parts. */
-export function randomSet(parts: RampOption[], n: number): string[] {
-  const pool = usable(parts).map((p) => p.id);
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
+/** A random line-up of n different parts, never the same line-up as `last`. */
+export function randomSet(parts: RampOption[], n: number, last: string[] = []): string[] {
+  const ids = usable(parts).map((p) => p.id);
+  const size = Math.max(1, Math.min(n, ids.length));
+  const same = (a: string[]) => a.length === last.length && a.every((id) => last.includes(id));
+  let pick: string[] = [];
+  for (let tries = 0; tries < 8; tries++) {
+    const pool = [...ids];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    pick = pool.slice(0, size);
+    if (!same(pick) || ids.length <= size) break;
   }
-  return pool.slice(0, Math.max(1, n));
+  return pick;
 }
 
 /** A Battle's starting line-up: the current part and the next ones along. */
@@ -156,97 +185,6 @@ function labelled(ticks: RampTick[]): Set<number> {
   return keep;
 }
 
-/** Battle's picker: a summary button, and a short list that opens above the strip. */
-function MultiPick({
-  parts, picked, onPicked, onShuffle, max, disabled,
-}: {
-  parts: RampOption[];
-  picked: string[];
-  onPicked: (ids: string[]) => void;
-  onShuffle?: () => void;
-  max: number;
-  disabled: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const boxRef = useRef<HTMLDivElement | null>(null);
-  const isOpen = open && !disabled;
-  useEffect(() => {
-    if (!isOpen) return;
-    const away = (e: PointerEvent) => {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    // Escape closes the list and nothing else: apps close the whole Arena on it.
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      e.preventDefault();
-      setOpen(false);
-    };
-    document.addEventListener("pointerdown", away, true);
-    window.addEventListener("keydown", esc, true);
-    return () => {
-      document.removeEventListener("pointerdown", away, true);
-      window.removeEventListener("keydown", esc, true);
-    };
-  }, [isOpen]);
-  // The count leads: a narrow strip cuts the end of the button off, never the number.
-  const summary = `${picked.length} parts`;
-  const toggle = (id: string) => {
-    if (picked.includes(id)) {
-      if (picked.length > 2) onPicked(picked.filter((x) => x !== id));
-    } else if (picked.length < max) {
-      onPicked([...picked, id]);
-    }
-  };
-  return (
-    <div className="rs-multi" ref={boxRef}>
-      <button
-        type="button"
-        className="rs-part"
-        disabled={disabled}
-        aria-expanded={isOpen}
-        aria-haspopup="listbox"
-        aria-label={`Parts in the battle: ${picked.length}`}
-        onClick={() => setOpen((o) => !o)}
-      >
-        {summary}
-      </button>
-      {isOpen ? (
-        <div className="rs-pick" role="listbox" aria-multiselectable="true" aria-label="Parts in the battle">
-          <div className="rs-pick-head">
-            <span>{`${picked.length} of ${max}`}</span>
-            {onShuffle ? (
-              <button type="button" className="rs-chip rs-shuffle" onClick={onShuffle}>
-                🎲 Shuffle
-              </button>
-            ) : null}
-            <button type="button" className="rs-chip" onClick={() => setOpen(false)}>
-              Done
-            </button>
-          </div>
-          {parts.map((p) => {
-            const on = picked.includes(p.id);
-            return (
-              <button
-                key={p.id}
-                type="button"
-                role="option"
-                aria-selected={on}
-                className={`rs-pick-item${on ? " is-on" : ""}`}
-                disabled={p.disabled || (!on && picked.length >= max)}
-                onClick={() => toggle(p.id)}
-              >
-                <i aria-hidden>{on ? "✓" : ""}</i>
-                {p.label}
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 const HOLD_MS = 380;
 const REPEAT_MS = 90;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0));
@@ -291,14 +229,89 @@ function Nudge({ dir, onStep, disabled }: { dir: 1 | -1; onStep: (dir: 1 | -1) =
   );
 }
 
+/**
+ * The chips row. Each chip is the plain name of its setting; one at a default
+ * reads dim, one that has been changed is outlined and marked with a bar under
+ * it — a change of shape as well as colour. Its list opens above the strip, on
+ * the bottom edge, and goes on a pick, Escape or a tap anywhere else.
+ */
+function ChipRow({ chips, onChip, disabled }: { chips: RampChip[]; onChip: (axis: string, id: string) => void; disabled: boolean }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (disabled) setOpen(null);
+  }, [disabled]);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e: PointerEvent) => {
+      if (rowRef.current && !rowRef.current.contains(e.target as Node)) setOpen(null);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null);
+    window.addEventListener("pointerdown", away, true);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("pointerdown", away, true);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  const axis = chips.find((c) => c.id === open) ?? null;
+  return (
+    <div className="rs-chips" ref={rowRef} role="group" aria-label="Run conditions">
+      {chips.map((c) => {
+        const opt = c.options.find((o) => o.id === c.value) ?? c.options[0];
+        const set = c.value !== c.defaultId;
+        return (
+          <button
+            key={c.id}
+            type="button"
+            className={`rs-cond${set ? " is-set" : ""}${open === c.id ? " is-open" : ""}`}
+            aria-haspopup="listbox"
+            aria-expanded={open === c.id}
+            aria-label={`${c.label}: ${opt?.label ?? c.value}`}
+            title={c.label}
+            disabled={disabled}
+            onClick={() => setOpen((o) => (o === c.id ? null : c.id))}
+          >
+            <span>{opt?.label ?? c.value}</span>
+          </button>
+        );
+      })}
+      {axis ? (
+        <div className="rs-pick rs-cond-list" role="listbox" aria-label={axis.label}>
+          <div className="rs-pick-head">
+            <span>{axis.label}</span>
+          </div>
+          {axis.options.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              role="option"
+              aria-selected={o.id === axis.value}
+              className={`rs-pick-item${o.id === axis.value ? " is-on" : ""}`}
+              onClick={() => {
+                onChip(axis.id, o.id);
+                setOpen(null);
+              }}
+            >
+              <i aria-hidden>{o.id === axis.value ? "✓" : ""}</i>
+              {o.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function RampStrip(props: RampStripProps) {
   const {
-    modes, mode, onMode, parts, part, onPart, picked, onPicked, maxPicked = RAMP_BATTLE_MAX,
+    modes, mode, onMode, parts, part, onPart, partLabel, selected, picked, onPicked, maxPicked = RAMP_BATTLE_MAX,
     onShuffle, rate, onRate, value, onValue,
     step = 0.02, readout, level, ticks = [], state, onRun, onPause, onResume,
-    onReset, result, onMore, onHeight, className, attrs,
+    onReset, result, onMore, onHeight, className, attrs, chips, onChip,
   } = props;
   const rootRef = useRef<HTMLElement | null>(null);
+  const [picking, setPicking] = useState(false);
   // Read fresh on every repeat: a held button steps faster than the strip repaints.
   const valueRef = useRef(value);
   useLayoutEffect(() => {
@@ -328,6 +341,16 @@ export function RampStrip(props: RampStripProps) {
     prevState.current = state;
   }, [state]);
 
+  const battle = !!(picked && onPicked);
+  const pickList = parts && parts.length > 0 && (battle || onPart) ? parts.map(asPick) : null;
+  const pickLabel = battle
+    ? partLabel ?? `${picked!.length} parts`
+    : partLabel ?? parts?.find((p) => p.id === part)?.label ?? "Pick a part";
+  // A run starts clean: the picker goes the moment the load climbs.
+  useEffect(() => {
+    if (state === "running") setPicking(false);
+  }, [state]);
+
   const ended = state === "failed" || state === "done";
   const v = clamp01(value);
   const shown = labelled(ticks);
@@ -347,6 +370,32 @@ export function RampStrip(props: RampStripProps) {
       aria-label="The Ramp"
       {...attrs}
     >
+      {pickList ? (
+        <div className="rs-pickrow">
+          <PickerRow
+            label={pickLabel}
+            open={picking}
+            onOpen={() => setPicking((o) => !o)}
+            onRandom={onShuffle}
+            disabled={state === "running"}
+            randomDisabled={pickList.filter(canFail).length < (battle ? 2 : 1)}
+          />
+          <PartPicker
+            open={picking && state !== "running"}
+            parts={pickList}
+            selected={battle ? picked ?? [] : selected ?? (part ? [part] : [])}
+            many={battle}
+            min={2}
+            max={maxPicked}
+            onPick={(id) => onPart?.(id)}
+            onChange={(ids) => onPicked?.(ids)}
+            onClose={() => setPicking(false)}
+          />
+        </div>
+      ) : null}
+      {chips && chips.length > 0 && onChip ? (
+        <ChipRow chips={chips} onChip={onChip} disabled={state === "running"} />
+      ) : null}
       <div className="rs-top">
         <div className="rs-group" role="group" aria-label="Arena mode">
           {modes.map((m) => (
@@ -355,6 +404,8 @@ export function RampStrip(props: RampStripProps) {
               type="button"
               className={`rs-chip${mode === m.id ? " is-on" : ""}`}
               aria-pressed={mode === m.id}
+              title={m.note}
+              aria-label={m.note ? `${m.label}: ${m.note}` : undefined}
               disabled={m.disabled}
               onClick={() => mode !== m.id && onMode(m.id)}
             >
@@ -362,45 +413,7 @@ export function RampStrip(props: RampStripProps) {
             </button>
           ))}
         </div>
-        {parts && parts.length > 0 && picked && onPicked ? (
-          <MultiPick
-            parts={parts}
-            picked={picked}
-            onPicked={onPicked}
-            onShuffle={onShuffle}
-            max={maxPicked}
-            disabled={state === "running"}
-          />
-        ) : parts && parts.length > 0 && onPart ? (
-          <select
-            className="rs-part"
-            value={part}
-            disabled={state === "running"}
-            onChange={(e) => (e.target.value === RANDOM ? onShuffle?.() : onPart(e.target.value))}
-            aria-label="Part to test"
-          >
-            {parts.map((p) => (
-              <option key={p.id} value={p.id} disabled={p.disabled}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <span className="rs-spacer" />
-        )}
-        {/* Random, beside the picker, the same place in every family app
-            (Mitchell, 3 Dec 2026). It used to be an option hidden inside the
-            dropdown. Battle's line-up has its own, in the list it opens. */}
-        {onShuffle && parts && parts.length > 1 && onPart && !(picked && onPicked) ? (
-          <button
-            type="button"
-            className="rs-chip rs-random"
-            onClick={onShuffle}
-            disabled={state === "running"}
-          >
-            Random
-          </button>
-        ) : null}
+        <span className="rs-spacer" />
         <div className="rs-group" role="group" aria-label="Ramp speed">
           {(["slow", "fast"] as const).map((r) => (
             <button

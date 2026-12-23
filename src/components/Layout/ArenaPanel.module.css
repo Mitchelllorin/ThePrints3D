@@ -370,3 +370,23 @@
   .preset { min-height: 44px; }
   .push, .hold, .parts, .reset, .close { min-height: 44px; }
 }
+
+/* THE STRIP, on a phone on its side. Stacked, the picker row, modes, ramp and
+   Run take more than half of a 360px-tall screen. Side by side they are two
+   rows: the member and the ramp on the left, the modes and Run on the right. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .rampStrip:global(.rs) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "pick  top"
+      "track bottom";
+    align-items: center;
+    column-gap: 14px;
+    max-height: 40vh;
+  }
+  .rampStrip :global(.rs-pickrow) { grid-area: pick; }
+  .rampStrip :global(.rs-top) { grid-area: top; }
+  .rampStrip :global(.rs-track) { grid-area: track; }
+  .rampStrip :global(.rs-bottom) { grid-area: bottom; }
+}
