@@ -21,10 +21,10 @@
   z-index: 40;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px calc(env(safe-area-inset-right, 0px) + 10px)
+  gap: 5px;
+  padding: 7px calc(env(safe-area-inset-right, 0px) + 10px)
     calc(env(safe-area-inset-bottom, 0px) + 8px) calc(env(safe-area-inset-left, 0px) + 10px);
-  max-height: 33vh;
+  max-height: 34vh;
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
@@ -53,7 +53,10 @@
 .rs button, .rs select { font: inherit; color: inherit; margin: 0; }
 .rs button:disabled { opacity: 0.4; }
 
-/* Row 1: modes · part · speed */
+/* Row 0: the part on the bench, and Random (PartPicker.tsx) */
+.rs-pickrow { min-width: 0; }
+
+/* Row 1: modes · speed */
 .rs-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .rs-group { display: flex; gap: 3px; flex: 0 0 auto; }
 .rs-chip {
@@ -269,6 +272,37 @@
 }
 .rs-pick-item i { width: 14px; flex: 0 0 auto; font-style: normal; color: var(--rs-on); }
 .rs-pick-item.is-on { background: rgba(61, 154, 232, 0.16); }
+
+/* Row 0b: the four chips — Environment, Driving, Build, Condition (29 Nov).
+   One row, four equal cells, on the strip itself; the list opens above it. */
+.rs-chips { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.rs-cond {
+  min-height: 30px;
+  min-width: 0;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--rs-dim);
+  font-size: 12px;
+  cursor: pointer;
+  position: relative;
+}
+.rs-cond span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Changed from its default: outlined, brighter, and a bar under it. */
+.rs-cond.is-set { border-color: var(--rs-on); color: var(--rs-ink); }
+.rs-cond.is-set::after {
+  content: "";
+  position: absolute;
+  left: 30%;
+  right: 30%;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--rs-on);
+}
+.rs-cond.is-open { border-color: var(--rs-line); color: var(--rs-ink); }
+.rs-cond-list { left: 0; bottom: calc(100% + 6px); }
 
 /* ── Family skin, 4 Dec 2026 (Mitchell: "no panel by default"; one look for
    every Arena). Appended identically to every app's copy of this file; the

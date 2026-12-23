@@ -38,13 +38,13 @@ import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import styles from './ArenaPanel.module.css'
 import {
   RampStrip, battleTicks, breakOrder, defaultSet, randomPart, randomSet, shortLabel,
-  type RampState, type RampTick,
+  type RampOption, type RampState, type RampTick,
 } from './ramp-strip/RampStrip'
 
 const MODES = [
-  { id: 'solo', label: 'Solo' },
+  { id: 'solo', label: 'Solo', note: 'One member to its limit' },
   // Two to five members on the same job; the first to break ends the run.
-  { id: 'battle', label: 'Battle' },
+  { id: 'battle', label: 'Battle', note: 'Which member goes first' },
 ]
 const SPAN = RAMP_MAX - 1
 
@@ -60,6 +60,12 @@ function scanRamp(spec: ArenaSpecimen, setup: Setup): { sag: number | null; brea
     if (v.strengthFailed) breaks = m
   }
   return { sag, breaks }
+}
+
+/** What the picker groups the members under, in the trade's words. */
+const FAMILY_LABEL: Partial<Record<ArenaSpecimen['member']['family'], string>> = {
+  sawn: 'Sawn lumber', lvl: 'LVL', lsl: 'LSL', psl: 'PSL', glulam: 'Glulam',
+  'i-joist': 'I-joists', 'rim-board': 'Rim board',
 }
 
 /** What each basis means, on the card, in the trade's words. */
@@ -243,6 +249,32 @@ export default function ArenaPanel() {
     () => roster.filter(isRateable).map((s) => ({ id: s.id, label: s.label })),
     [roster],
   )
+  /**
+   * The picker's rows: every member on the bench, whose it is, and how far this
+   * job takes it. One still waiting on its plate is listed and greyed out, with
+   * the reason. A member that holds is not marked `holds`: it has a limit, this
+   * span just does not reach it.
+   */
+  const pickRows = useMemo<RampOption[]>(
+    () => roster.map((s) => {
+      const rated = isRateable(s)
+      const at = rated ? envelopeOf(s, setup).failedAt : null
+      return {
+        id: s.id,
+        label: s.label,
+        group: FAMILY_LABEL[s.member.family] ?? 'Members',
+        maker: s.manufacturer,
+        partNo: s.designation,
+        disabled: !rated,
+        note: !rated
+          ? `Waiting on the plate: ${s.missing.join(', ')}`
+          : at != null
+            ? `breaks at ${at.toFixed(2)}× on ${setup.spanFt} ft`
+            : `holds to ${RAMP_MAX}× on ${setup.spanFt} ft`,
+      }
+    }),
+    [roster, setup],
+  )
   const bests = useMemo(() => personalBests(log, parts), [log, parts])
 
   /**
@@ -280,7 +312,8 @@ export default function ArenaPanel() {
   const startRun = () => {
     clearSurfaces()
     const s = useBenchStore.getState()
-    if (s.multiple >= RAMP_MAX) s.setMultiple(1)
+    // reset, not setMultiple(1): the run that held is filed, and this is a new one.
+    if (s.multiple >= RAMP_MAX) s.reset()
     if (s.running) s.stop()
     else s.start()
   }
@@ -509,17 +542,19 @@ export default function ArenaPanel() {
 
   return (
     <RampStrip
+      className={styles.rampStrip}
       attrs={{ id: 'arena-strip', 'data-testid': 'ramp-strip' }}
       modes={MODES}
       mode={battle ? 'battle' : 'solo'}
       onMode={(id) => setLineup(id === 'solo' ? null : lineup ?? defaultSet(parts, specimenId ?? undefined, 3))}
-      parts={parts}
+      parts={pickRows}
       part={specimenId ?? undefined}
+      partLabel={battle ? `Which goes first: ${lineup.map((id) => shortLabel(roster.find((r) => r.id === id)?.label ?? id)).join(', ')}` : undefined}
       onPart={(id) => useBenchStore.getState().setSpecimen(id)}
       picked={battle ? lineup : undefined}
       onPicked={battle ? setLineup : undefined}
       onShuffle={() => {
-        if (battle) setLineup(randomSet(parts, lineup.length))
+        if (battle) setLineup(randomSet(parts, lineup.length, lineup))
         else {
           const id = randomPart(parts, specimenId ?? undefined)
           if (id) useBenchStore.getState().setSpecimen(id)
