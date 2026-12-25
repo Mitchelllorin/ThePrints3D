@@ -46,6 +46,7 @@ import RoomCeilingLayer from './RoomCeilingLayer'
 import BalconyLayer from './BalconyLayer'
 import RoofLayer from './RoofLayer'
 import HoverNameplate from './HoverNameplate'
+import IdleLine from './IdleLine'
 import ExplodeDriver from './ExplodeDriver'
 import DrywallLayer from './DrywallLayer'
 import EnvelopeLayer from './EnvelopeLayer'
@@ -1170,6 +1171,9 @@ export default function ModelViewer() {
           <button onClick={() => window.location.reload()}>Reload</button>
         </div>
       )}
+
+      {/* The dancing print's line, while the drawing is off the clock. */}
+      <IdleLine />
 
       {/* FloorplanPanel renders DOM controls (inputs, buttons) outside the
          Canvas so they stay in the react-dom reconciler. */}
