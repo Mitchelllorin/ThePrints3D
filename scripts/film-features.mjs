@@ -299,7 +299,7 @@ if (MODE === 'features') {
   await frame(24, async (i, n) => { const y = lerp(y0, y1, ease((i + 1) / n)); finger.y = y; await p.mouse.move(x, y) })
   await p.mouse.up(); finger.drag = false; finger.at = frameNo
   const pose2 = await p.evaluate(() => window.__pose())
-  await orbitTo({ az: pose2.az + 0.3, dist: pose2.dist * 1.35, el: 0.62 }, 36)
+  await orbitTo({ az: pose2.az + 0.3, dist: pose2.dist * 2.0, el: 0.8 }, 36)
   mark('reset')
   await fingerTap(...(await centre(p.locator('[aria-label="Reset explode"]').first())), 6)
   const pose3 = await p.evaluate(() => window.__pose())
