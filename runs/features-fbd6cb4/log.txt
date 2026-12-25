@@ -1,0 +1,34 @@
+groups {"plate":180,"gasket":11,"pack":159,"stud":331,"bolt":82,"blocking":301,"jack":44,"king":42,"header":22,"sill":24,"cripple":40,"slab":1,"joist":78,"beam":2,"hanger":78,"subfloor":41,"rafter":56,"ridge":1,"sheathing":2,"felt":2,"shingles":242,"ctie":28,"collar":9,"siding":518,"trim":120,"lookout":36,"stairs":15,"door":30,"window":36}
+fit {"c":[0.000600000000000378,3.811013595134648,-0.06711634796849175],"r":8.754039431519198,"fit":31.151058204730436}
+mark whole 0.08
+mark part:Concrete slab 1.58
+mark part:Anchor bolt 2.67
+mark part:Sill gasket 3.75
+mark part:Plates 4.83
+mark part:Stud 5.92
+mark part:Stud packs · L · T 7.00
+mark part:Blocking 8.08
+mark part:King stud 9.17
+mark part:Jack stud 10.25
+mark part:Header 11.33
+mark part:Sill 12.42
+mark part:Short stud 13.50
+mark part:Floor joist 14.58
+mark part:Joist hanger 15.67
+mark part:Beam (LVL) 16.75
+mark part:Subfloor · 3/4" ply 17.83
+mark part:Stairs 18.92
+mark part:Ceiling / rafter tie 20.00
+mark part:Rafter · 2x8 · 6:12 21.08
+mark part:Collar tie 22.17
+mark part:Ridge board · 2x10 23.25
+mark part:Lookout 24.33
+mark part:Roof sheathing · 1/2" OSB 25.42
+mark part:Underlayment · #15 felt 26.50
+mark part:Asphalt shingles 27.58
+mark part:Fiber-cement lap siding 28.67
+mark part:Trim and flashing 29.75
+mark part:Window 30.83
+mark part:Door 31.92
+mark all 33.00
+mark end 36.00

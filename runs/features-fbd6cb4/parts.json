@@ -1,0 +1,130 @@
+[
+ {
+  "name": "whole",
+  "t": 0.08333333333333333
+ },
+ {
+  "name": "part:Concrete slab",
+  "t": 1.5833333333333333
+ },
+ {
+  "name": "part:Anchor bolt",
+  "t": 2.6666666666666665
+ },
+ {
+  "name": "part:Sill gasket",
+  "t": 3.75
+ },
+ {
+  "name": "part:Plates",
+  "t": 4.833333333333333
+ },
+ {
+  "name": "part:Stud",
+  "t": 5.916666666666667
+ },
+ {
+  "name": "part:Stud packs · L · T",
+  "t": 7
+ },
+ {
+  "name": "part:Blocking",
+  "t": 8.083333333333334
+ },
+ {
+  "name": "part:King stud",
+  "t": 9.166666666666666
+ },
+ {
+  "name": "part:Jack stud",
+  "t": 10.25
+ },
+ {
+  "name": "part:Header",
+  "t": 11.333333333333334
+ },
+ {
+  "name": "part:Sill",
+  "t": 12.416666666666666
+ },
+ {
+  "name": "part:Short stud",
+  "t": 13.5
+ },
+ {
+  "name": "part:Floor joist",
+  "t": 14.583333333333334
+ },
+ {
+  "name": "part:Joist hanger",
+  "t": 15.666666666666666
+ },
+ {
+  "name": "part:Beam (LVL)",
+  "t": 16.75
+ },
+ {
+  "name": "part:Subfloor · 3/4\" ply",
+  "t": 17.833333333333332
+ },
+ {
+  "name": "part:Stairs",
+  "t": 18.916666666666668
+ },
+ {
+  "name": "part:Ceiling / rafter tie",
+  "t": 20
+ },
+ {
+  "name": "part:Rafter · 2x8 · 6:12",
+  "t": 21.083333333333332
+ },
+ {
+  "name": "part:Collar tie",
+  "t": 22.166666666666668
+ },
+ {
+  "name": "part:Ridge board · 2x10",
+  "t": 23.25
+ },
+ {
+  "name": "part:Lookout",
+  "t": 24.333333333333332
+ },
+ {
+  "name": "part:Roof sheathing · 1/2\" OSB",
+  "t": 25.416666666666668
+ },
+ {
+  "name": "part:Underlayment · #15 felt",
+  "t": 26.5
+ },
+ {
+  "name": "part:Asphalt shingles",
+  "t": 27.583333333333332
+ },
+ {
+  "name": "part:Fiber-cement lap siding",
+  "t": 28.666666666666668
+ },
+ {
+  "name": "part:Trim and flashing",
+  "t": 29.75
+ },
+ {
+  "name": "part:Window",
+  "t": 30.833333333333332
+ },
+ {
+  "name": "part:Door",
+  "t": 31.916666666666668
+ },
+ {
+  "name": "all",
+  "t": 33
+ },
+ {
+  "name": "end",
+  "t": 36
+ }
+]
