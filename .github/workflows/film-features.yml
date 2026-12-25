@@ -1,0 +1,39 @@
+name: Film the features promo
+on:
+  push:
+    branches: [promo-features]
+  workflow_dispatch:
+jobs:
+  film:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get install -y -qq ffmpeg
+      - name: Dev server
+        run: |
+          npx vite --host 127.0.0.1 --port 5173 > vite.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:5173/ >/dev/null && break; sleep 2; done
+      - name: Film
+        run: node scripts/film-features.mjs "$(cat scripts/film-mode.txt)" film
+      - name: Keep the output on a side branch
+        if: always()
+        run: |
+          set -e
+          dest=runs/features-${GITHUB_SHA::7}
+          git config user.name "film-features"
+          git config user.email "film-features@users.noreply.github.com"
+          mkdir -p /tmp/out && cp film/*.mp4 film/*.png film/*.txt film/*.json /tmp/out/ 2>/dev/null || true
+          cp vite.log /tmp/out/ 2>/dev/null || true
+          git fetch origin idle-stills-out
+          git checkout -q -f -B idle-stills-out origin/idle-stills-out
+          mkdir -p "$dest" && cp /tmp/out/* "$dest"/ 2>/dev/null || true
+          git add "$dest" && git commit -qm "Features film ${GITHUB_SHA::7} [skip ci]" && git push -q origin idle-stills-out
