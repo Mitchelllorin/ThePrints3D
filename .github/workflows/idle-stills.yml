@@ -1,0 +1,38 @@
+name: Idle show stills
+on:
+  push:
+    branches: [idle-show-film]
+  workflow_dispatch:
+jobs:
+  stills:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Dev server
+        run: |
+          npx vite --host 127.0.0.1 --port 5173 > vite.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:5173/ >/dev/null && break; sleep 2; done
+      - name: Stills
+        run: node scripts/idle-stills.mjs idle-stills
+      - name: Keep the stills on a side branch
+        if: always()
+        run: |
+          set -e
+          dest=runs/${GITHUB_SHA::7}
+          git config user.name "idle-stills"
+          git config user.email "idle-stills@users.noreply.github.com"
+          mkdir -p /tmp/out && cp -r idle-stills /tmp/out/stills || true
+          cp vite.log /tmp/out/stills/ || true
+          git fetch origin idle-stills-out || true
+          if git rev-parse --verify -q origin/idle-stills-out >/dev/null; then git checkout -q -f -B idle-stills-out origin/idle-stills-out; else git checkout -q --orphan idle-stills-out; git rm -rq --cached . || true; find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +; fi
+          mkdir -p "$dest" && cp -r /tmp/out/stills/. "$dest"/
+          git add "$dest" && git commit -qm "Idle stills ${GITHUB_SHA::7} [skip ci]" && git push -q origin idle-stills-out
