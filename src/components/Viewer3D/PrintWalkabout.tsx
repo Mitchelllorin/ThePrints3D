@@ -73,8 +73,12 @@ const FORE = 0.12
 const LEG_R = 0.022
 const ARM_R = 0.017
 
-/** Light wire, the same as CircuiTry3D's dancers, so the limbs read over the dark grid. */
-const HOSE = { color: '#c3c8d0', roughness: 0.3, metalness: 0.78 }
+/**
+ * Light wire, the same colour as CircuiTry3D's dancers, so the limbs read over
+ * the dark grid. Less metal than theirs: this scene has no environment map, and
+ * a metal with nothing to reflect renders black.
+ */
+const HOSE = { color: '#c9ced6', roughness: 0.38, metalness: 0.15 }
 const GLOVE = { color: '#ffffff', roughness: 0.62, metalness: 0, emissive: '#2a2a30' }
 const LEATHER = { color: '#a86a32', roughness: 0.6, metalness: 0.04 }
 const SOLE = { color: '#2a2420', roughness: 0.9, metalness: 0.02 }
