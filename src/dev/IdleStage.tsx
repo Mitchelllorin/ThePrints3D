@@ -38,7 +38,7 @@ function Print() {
 function Stage() {
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
-      <Canvas camera={{ position: [0, 13, 17], fov: 45 }} onCreated={({ camera }) => camera.lookAt(0, 2, 0)}>
+      <Canvas camera={{ position: [0, 12, 24], fov: 45 }} onCreated={({ camera }) => camera.lookAt(0, 2.5, 0)}>
         <color attach="background" args={['#0b1424']} />
         <hemisphereLight args={['#dfe8ff', '#2a2f3a', 0.9]} />
         <directionalLight position={[6, 12, 8]} intensity={1.6} />
