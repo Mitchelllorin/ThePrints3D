@@ -54,20 +54,27 @@ const GONE_AT = 1.9
 /** It recedes to this share of its size as it walks, so it reads as distance. */
 const WALK_AWAY_SCALE = 0.34
 /**
+ * It steps back to this share of its size as it stands. A permit sheet stood on
+ * end is several metres of paper; at full size it fills the view the camera had
+ * framed for it lying flat, and the dance happens off the top of the screen.
+ */
+const STANDING_SCALE = 0.58
+/**
  * How far the sheet tips up to stand. Not quite vertical: dead-on 90 degrees
  * goes edge-on and disappears at some camera angles, and a lean reads as alive.
  */
 const STAND_RAD = Math.PI * 0.3
 
 // Proportions, as shares of the print's longest side.
-const THIGH = 0.1
-const SHIN = 0.1
-const UPPER = 0.085
-const FORE = 0.085
-const LEG_R = 0.018
-const ARM_R = 0.014
+const THIGH = 0.15
+const SHIN = 0.15
+const UPPER = 0.12
+const FORE = 0.12
+const LEG_R = 0.022
+const ARM_R = 0.017
 
-const HOSE = { color: '#2b3038', roughness: 0.45, metalness: 0.2 }
+/** Light wire, the same as CircuiTry3D's dancers, so the limbs read over the dark grid. */
+const HOSE = { color: '#c3c8d0', roughness: 0.3, metalness: 0.78 }
 const GLOVE = { color: '#ffffff', roughness: 0.62, metalness: 0, emissive: '#2a2a30' }
 const LEATHER = { color: '#a86a32', roughness: 0.6, metalness: 0.04 }
 const SOLE = { color: '#2a2420', roughness: 0.9, metalness: 0.02 }
@@ -296,7 +303,7 @@ export default function PrintWalkabout({ enabled, width, depth, children }: Prop
 
     // It shrinks as it goes, which reads as distance and keeps it in frame.
     const away = Math.min(1, dist)
-    o.scale.setScalar(1 - (1 - WALK_AWAY_SCALE) * away)
+    o.scale.setScalar((1 - (1 - STANDING_SCALE) * up) * (1 - (1 - WALK_AWAY_SCALE) * away))
     o.position.set(dist * size * 0.6, 0, -dist * size * 0.5)
 
     // The sheet stands up on its legs: tipped up, lifted by its own lean plus
@@ -331,7 +338,7 @@ export default function PrintWalkabout({ enabled, width, depth, children }: Prop
       if (bt) {
         bt.position.copy(foot[i])
         bt.rotation.set(-f[3], pose.yaw * 0.3, 0, 'YXZ')
-        bt.scale.setScalar(0.07 * size * up + 1e-6)
+        bt.scale.setScalar(0.085 * size * up + 1e-6)
       }
 
       const reach = (UPPER + FORE) * size
@@ -349,7 +356,7 @@ export default function PrintWalkabout({ enabled, width, depth, children }: Prop
         // The fingers point along the forearm.
         fingers.copy(hand[i]).sub(elbow[i])
         if (fingers.lengthSq() > 1e-12) gv.quaternion.setFromUnitVectors(DOWN, fingers.normalize())
-        gv.scale.setScalar(0.024 * size * up + 1e-6)
+        gv.scale.setScalar(0.03 * size * up + 1e-6)
       }
     }
   })
