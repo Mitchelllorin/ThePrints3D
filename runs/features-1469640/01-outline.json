@@ -1,0 +1,785 @@
+[
+ {
+  "t": "← Back",
+  "a": "",
+  "ti": "Back to the step before",
+  "x": 54,
+  "y": 576,
+  "w": 75,
+  "h": 48
+ },
+ {
+  "t": "Auto size & role",
+  "a": "",
+  "ti": "Change type / level",
+  "x": 133,
+  "y": 576,
+  "w": 44,
+  "h": 48
+ },
+ {
+  "t": "☑ Square",
+  "a": "",
+  "ti": "Square is on: walls snap square",
+  "x": 181,
+  "y": 576,
+  "w": 88,
+  "h": 48
+ },
+ {
+  "t": "▦ Grid",
+  "a": "",
+  "ti": "Graph paper off — tap to show it",
+  "x": 273,
+  "y": 576,
+  "w": 69,
+  "h": 48
+ },
+ {
+  "t": "◯ Circle",
+  "a": "",
+  "ti": "Draw a circle: tap the centre, then the radius",
+  "x": 346,
+  "y": 576,
+  "w": 83,
+  "h": 48
+ },
+ {
+  "t": "↕ 8' 0\"",
+  "a": "",
+  "ti": "Wall height for the whole floor — tap to type it",
+  "x": 433,
+  "y": 576,
+  "w": 63,
+  "h": 48
+ },
+ {
+  "t": "⊢ Stub",
+  "a": "",
+  "ti": "Put a short wall square off a wall: a door stub, a return",
+  "x": 500,
+  "y": 576,
+  "w": 71,
+  "h": 48
+ },
+ {
+  "t": "▭ Ceilings",
+  "a": "",
+  "ti": "Ceilings & bulkheads: tap a room to set its ceiling height o",
+  "x": 575,
+  "y": 576,
+  "w": 97,
+  "h": 48
+ },
+ {
+  "t": "▦ Suite",
+  "a": "",
+  "ti": "Lay out a suite: tap a space the walls close in",
+  "x": 675,
+  "y": 576,
+  "w": 75,
+  "h": 48
+ },
+ {
+  "t": "▱ Balcony",
+  "a": "",
+  "ti": "Tap an outside wall where a balcony starts, then where it en",
+  "x": 754,
+  "y": 576,
+  "w": 95,
+  "h": 48
+ },
+ {
+  "t": "🔨 Frame it",
+  "a": "",
+  "ti": "Stop drawing, stand the walls up and frame them",
+  "x": 248,
+  "y": 576,
+  "w": 102,
+  "h": 48
+ },
+ {
+  "t": "🙈 Hide plan",
+  "a": "",
+  "ti": "Show or hide the floor-plan image",
+  "x": -244,
+  "y": 64,
+  "w": 82,
+  "h": 48
+ },
+ {
+  "t": "Auto size & role",
+  "a": "",
+  "ti": "Change wall type",
+  "x": -242,
+  "y": 135,
+  "w": 111,
+  "h": 48
+ },
+ {
+  "t": "Ground",
+  "a": "",
+  "ti": "",
+  "x": -242,
+  "y": 215,
+  "w": 62,
+  "h": 48
+ },
+ {
+  "t": "2nd floor",
+  "a": "",
+  "ti": "",
+  "x": -174,
+  "y": 215,
+  "w": 69,
+  "h": 48
+ },
+ {
+  "t": "Line",
+  "a": "",
+  "ti": "Tap corner to corner with a stretchy guide line",
+  "x": -242,
+  "y": 336,
+  "w": 45,
+  "h": 48
+ },
+ {
+  "t": "Freehand",
+  "a": "",
+  "ti": "Draw freehand along each wall",
+  "x": -191,
+  "y": 336,
+  "w": 73,
+  "h": 48
+ },
+ {
+  "t": "Undo",
+  "a": "",
+  "ti": "Undo last wall (Ctrl+Z)",
+  "x": -112,
+  "y": 336,
+  "w": 51,
+  "h": 48
+ },
+ {
+  "t": "Clear",
+  "a": "",
+  "ti": "",
+  "x": -242,
+  "y": 392,
+  "w": 51,
+  "h": 48
+ },
+ {
+  "t": "Done",
+  "a": "",
+  "ti": "",
+  "x": -185,
+  "y": 392,
+  "w": 46,
+  "h": 48
+ },
+ {
+  "t": "SAVE",
+  "a": "Save",
+  "ti": "",
+  "x": 106,
+  "y": 52,
+  "w": 44,
+  "h": 48
+ },
+ {
+  "t": "OPEN",
+  "a": "Open",
+  "ti": "",
+  "x": 156,
+  "y": 52,
+  "w": 44,
+  "h": 48
+ },
+ {
+  "t": "↩\nUNDO",
+  "a": "Undo",
+  "ti": "",
+  "x": 206,
+  "y": 52,
+  "w": 44,
+  "h": 48
+ },
+ {
+  "t": "+",
+  "a": "Zoom in",
+  "ti": "",
+  "x": 256,
+  "y": 52,
+  "w": 44,
+  "h": 48
+ },
+ {
+  "t": "−",
+  "a": "Zoom out",
+  "ti": "",
+  "x": 306,
+  "y": 52,
+  "w": 44,
+  "h": 48
+ },
+ {
+  "t": "✏\nBUILD",
+  "a": "",
+  "ti": "Build",
+  "x": 2,
+  "y": 60,
+  "w": 44,
+  "h": 48
+ },
+ {
+  "t": "💬\nASK",
+  "a": "",
+  "ti": "Ask",
+  "x": 2,
+  "y": 114,
+  "w": 44,
+  "h": 48
+ },
+ {
+  "t": "FUSE",
+  "a": "",
+  "ti": "Fuse",
+  "x": 2,
+  "y": 168,
+  "w": 44,
+  "h": 48
+ },
+ {
+  "t": "⚙\nSETTINGS",
+  "a": "",
+  "ti": "Settings",
+  "x": 2,
+  "y": 222,
+  "w": 44,
+  "h": 48
+ },
+ {
+  "t": "▦\nPLACE",
+  "a": "",
+  "ti": "Place",
+  "x": 2,
+  "y": 276,
+  "w": 44,
+  "h": 48
+ },
+ {
+  "t": "◫\nLAYERS",
+  "a": "",
+  "ti": "Layers",
+  "x": 2,
+  "y": 330,
+  "w": 44,
+  "h": 48
+ },
+ {
+  "t": "STUDS",
+  "a": "",
+  "ti": "Studs",
+  "x": 2,
+  "y": 384,
+  "w": 44,
+  "h": 48
+ },
+ {
+  "t": "3D",
+  "a": "",
+  "ti": "Back to 3D",
+  "x": 2,
+  "y": 438,
+  "w": 44,
+  "h": 48
+ },
+ {
+  "t": "CLEAR",
+  "a": "Clear workspace",
+  "ti": "Clear workspace",
+  "x": 0,
+  "y": 534,
+  "w": 44,
+  "h": 48
+ },
+ {
+  "t": "Open a plan",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 103,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "✏ Draw walls",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 155,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "Describe a new job",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 207,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "Two-Bed Bungalow",
+  "a": "",
+  "ti": "",
+  "x": -228,
+  "y": 263,
+  "w": 146,
+  "h": 48
+ },
+ {
+  "t": "Three-Bed Ranch",
+  "a": "",
+  "ti": "",
+  "x": -223,
+  "y": 319,
+  "w": 137,
+  "h": 48
+ },
+ {
+  "t": "Two-Storey with Garage",
+  "a": "",
+  "ti": "",
+  "x": -242,
+  "y": 375,
+  "w": 173,
+  "h": 48
+ },
+ {
+  "t": "🎓 Guided tutorial",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 431,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "Off",
+  "a": "",
+  "ti": "",
+  "x": -294,
+  "y": 574,
+  "w": 65,
+  "h": 48
+ },
+ {
+  "t": "Name",
+  "a": "",
+  "ti": "",
+  "x": -223,
+  "y": 574,
+  "w": 65,
+  "h": 48
+ },
+ {
+  "t": "Name + size",
+  "a": "",
+  "ti": "",
+  "x": -152,
+  "y": 574,
+  "w": 65,
+  "h": 48
+ },
+ {
+  "t": "Full",
+  "a": "",
+  "ti": "",
+  "x": -81,
+  "y": 574,
+  "w": 65,
+  "h": 48
+ },
+ {
+  "t": "▸\nMulti-family building",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 669,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸\nUnits & calibration",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 718,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸\nFraming",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 767,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸\nCeilings & bulkheads",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 816,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸\nRoof",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 865,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸\nHeating",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 914,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸\nPlumbing / Electrical",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 963,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸\nBuild & build help",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 1012,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸\nWall detection",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 1100,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸\nPreview",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 1149,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸\nExplode",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 1198,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸\nPanels & text",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 1286,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸\nModel labels",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 1335,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸\nLighting & background",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 1384,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸\n3D grid",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 1433,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸\n3D wordmark",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 1482,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸\nJobs — save & load",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 1570,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸\nPro",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 1619,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "Recalibrate the scale",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 1743,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "Re-run Wizard",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 1795,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "Annotate",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 1872,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "Share picture",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 1924,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "📌 Add Annotation",
+  "a": "",
+  "ti": "Click the model to add annotations",
+  "x": -302,
+  "y": 1976,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "📥 Import",
+  "a": "",
+  "ti": "Import annotations from JSON file",
+  "x": -302,
+  "y": 2097,
+  "w": 78,
+  "h": 48
+ },
+ {
+  "t": "▾ Wall 1\n61 pieces",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 2743,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸ Wall 2\n52 pieces",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 3087,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸ Wall 3\n30 pieces",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 3141,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸ Wall 4\n23 pieces",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 3195,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸ Wall 5\n39 pieces",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 3249,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸ Wall 6\n30 pieces",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 3303,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸ What's a board foot?",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 3869,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "▸ Waste allowance",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 3923,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "Send the takeoff and buy list",
+  "a": "",
+  "ti": "",
+  "x": -302,
+  "y": 4028,
+  "w": 294,
+  "h": 48
+ },
+ {
+  "t": "Length\nArea\nVolume\nWeight\nTemperature\nPr",
+  "a": "",
+  "ti": "",
+  "x": -180,
+  "y": 4146,
+  "w": 164,
+  "h": 48
+ },
+ {
+  "t": "1",
+  "a": "",
+  "ti": "",
+  "x": -218,
+  "y": 4198,
+  "w": 44,
+  "h": 48
+ },
+ {
+  "t": "mm\ncm\nm\nin\nft\nyd",
+  "a": "",
+  "ti": "",
+  "x": -164,
+  "y": 4198,
+  "w": 148,
+  "h": 48
+ },
+ {
+  "t": "⇅",
+  "a": "",
+  "ti": "Swap units",
+  "x": -177,
+  "y": 4250,
+  "w": 44,
+  "h": 48
+ },
+ {
+  "t": "mm\ncm\nm\nin\nft\nyd",
+  "a": "",
+  "ti": "",
+  "x": -168,
+  "y": 4302,
+  "w": 152,
+  "h": 48
+ },
+ {
+  "t": "Reset settings to defaults",
+  "a": "",
+  "ti": "",
+  "x": -286,
+  "y": 4560,
+  "w": 262,
+  "h": 48
+ },
+ {
+  "t": "theprints3d.com",
+  "a": "",
+  "ti": "",
+  "x": -222,
+  "y": 4624,
+  "w": 135,
+  "h": 48
+ },
+ {
+  "t": "Send ThePrints3D to someone",
+  "a": "",
+  "ti": "",
+  "x": -286,
+  "y": 4684,
+  "w": 262,
+  "h": 48
+ },
+ {
+  "t": "ARENA",
+  "a": "Open the Arena",
+  "ti": "Arena",
+  "x": 314,
+  "y": 100,
+  "w": 44,
+  "h": 48
+ }
+]

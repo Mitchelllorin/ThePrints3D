@@ -1,0 +1,49 @@
+snap 01-outline 87 controls
+snap 02-framing-0 151 controls
+snap 03-framing-1 151 controls
+snap 04-framing-2 151 controls
+snap 05-framing-3 151 controls
+snap 06-framing-4 151 controls
+snap 07-framing-5 151 controls
+snap 08-studs 155 controls
+snap 09-named-on 155 controls
+snap 10-place 193 controls
+snap 11-layers 222 controls
+ui {"memberColours":true,"nameFraming":true}
+snap 12-describe-open 59 controls
+snap 13-describe-typed 59 controls
+dock 0 {"texts":["No house style","Two storey","3 bedrooms","Garage (size?) ?","Front on the long side","Front entrance ?","Part 9 bracing, no holdowns","Footprint ?","Wall height ?","Outside walls ?","Wall sizes ?","Excavation ?","Floor ?","Roof ?","Rooms, doors and windows ?","Change text","Confirm · 10 to ask"],"q":"Here's what I got Tap any item to change it. Items with a ? get asked next. No house style Two storey 3 bedrooms Garage (size?) ? Front on the long side Front entrance ? Part 9 bracing, no holdowns Footprint ? Wall height ? Outside walls ? Wall sizes ? Excavation ? Floor ? Roof ? Rooms, doors and wi"}
+snap 14-describe-0 74 controls
+dock 1 {"texts":["1-car","2-car","3-car","No garage","Back to summary"],"q":"How big a garage? An attached garage goes on one side, set back 2 ft from the front, with a door into the mudroom. Its roof runs the same pitch, out from the house. 1-car 2-car 3-car No garage Back to summary 10 to go"}
+snap 15-describe-1 62 controls
+dock 2 {"texts":["No house style","Two storey","3 bedrooms","Garage (size?) ?","Front on the long side","Front entrance ?","Part 9 bracing, no holdowns","Footprint ?","Wall height ?","Outside walls ?","Wall sizes ?","Excavation ?","Floor ?","Roof ?","Rooms, doors and windows ?","Change text","Confirm · 10 to ask"],"q":"Here's what I got Tap any item to change it. Items with a ? get asked next. No house style Two storey 3 bedrooms Garage (size?) ? Front on the long side Front entrance ? Part 9 bracing, no holdowns Footprint ? Wall height ? Outside walls ? Wall sizes ? Excavation ? Floor ? Roof ? Rooms, doors and wi"}
+snap 16-describe-2 74 controls
+dock 3 {"texts":["1-car","2-car","3-car","No garage","Back to summary"],"q":"How big a garage? An attached garage goes on one side, set back 2 ft from the front, with a door into the mudroom. Its roof runs the same pitch, out from the house. 1-car 2-car 3-car No garage Back to summary 10 to go"}
+snap 17-describe-3 62 controls
+dock 4 {"texts":["No house style","Two storey","3 bedrooms","Garage (size?) ?","Front on the long side","Front entrance ?","Part 9 bracing, no holdowns","Footprint ?","Wall height ?","Outside walls ?","Wall sizes ?","Excavation ?","Floor ?","Roof ?","Rooms, doors and windows ?","Change text","Confirm · 10 to ask"],"q":"Here's what I got Tap any item to change it. Items with a ? get asked next. No house style Two storey 3 bedrooms Garage (size?) ? Front on the long side Front entrance ? Part 9 bracing, no holdowns Footprint ? Wall height ? Outside walls ? Wall sizes ? Excavation ? Floor ? Roof ? Rooms, doors and wi"}
+snap 18-describe-4 74 controls
+dock 5 {"texts":["1-car","2-car","3-car","No garage","Back to summary"],"q":"How big a garage? An attached garage goes on one side, set back 2 ft from the front, with a door into the mudroom. Its roof runs the same pitch, out from the house. 1-car 2-car 3-car No garage Back to summary 10 to go"}
+snap 19-describe-5 62 controls
+dock 6 {"texts":["No house style","Two storey","3 bedrooms","Garage (size?) ?","Front on the long side","Front entrance ?","Part 9 bracing, no holdowns","Footprint ?","Wall height ?","Outside walls ?","Wall sizes ?","Excavation ?","Floor ?","Roof ?","Rooms, doors and windows ?","Change text","Confirm · 10 to ask"],"q":"Here's what I got Tap any item to change it. Items with a ? get asked next. No house style Two storey 3 bedrooms Garage (size?) ? Front on the long side Front entrance ? Part 9 bracing, no holdowns Footprint ? Wall height ? Outside walls ? Wall sizes ? Excavation ? Floor ? Roof ? Rooms, doors and wi"}
+snap 20-describe-6 74 controls
+dock 7 {"texts":["1-car","2-car","3-car","No garage","Back to summary"],"q":"How big a garage? An attached garage goes on one side, set back 2 ft from the front, with a door into the mudroom. Its roof runs the same pitch, out from the house. 1-car 2-car 3-car No garage Back to summary 10 to go"}
+snap 21-describe-7 62 controls
+dock 8 {"texts":["No house style","Two storey","3 bedrooms","Garage (size?) ?","Front on the long side","Front entrance ?","Part 9 bracing, no holdowns","Footprint ?","Wall height ?","Outside walls ?","Wall sizes ?","Excavation ?","Floor ?","Roof ?","Rooms, doors and windows ?","Change text","Confirm · 10 to ask"],"q":"Here's what I got Tap any item to change it. Items with a ? get asked next. No house style Two storey 3 bedrooms Garage (size?) ? Front on the long side Front entrance ? Part 9 bracing, no holdowns Footprint ? Wall height ? Outside walls ? Wall sizes ? Excavation ? Floor ? Roof ? Rooms, doors and wi"}
+snap 22-describe-8 74 controls
+dock 9 {"texts":["1-car","2-car","3-car","No garage","Back to summary"],"q":"How big a garage? An attached garage goes on one side, set back 2 ft from the front, with a door into the mudroom. Its roof runs the same pitch, out from the house. 1-car 2-car 3-car No garage Back to summary 10 to go"}
+snap 23-describe-9 62 controls
+dock 10 {"texts":["No house style","Two storey","3 bedrooms","Garage (size?) ?","Front on the long side","Front entrance ?","Part 9 bracing, no holdowns","Footprint ?","Wall height ?","Outside walls ?","Wall sizes ?","Excavation ?","Floor ?","Roof ?","Rooms, doors and windows ?","Change text","Confirm · 10 to ask"],"q":"Here's what I got Tap any item to change it. Items with a ? get asked next. No house style Two storey 3 bedrooms Garage (size?) ? Front on the long side Front entrance ? Part 9 bracing, no holdowns Footprint ? Wall height ? Outside walls ? Wall sizes ? Excavation ? Floor ? Roof ? Rooms, doors and wi"}
+snap 24-describe-10 74 controls
+dock 11 {"texts":["1-car","2-car","3-car","No garage","Back to summary"],"q":"How big a garage? An attached garage goes on one side, set back 2 ft from the front, with a door into the mudroom. Its roof runs the same pitch, out from the house. 1-car 2-car 3-car No garage Back to summary 10 to go"}
+snap 25-describe-11 62 controls
+dock 12 {"texts":["No house style","Two storey","3 bedrooms","Garage (size?) ?","Front on the long side","Front entrance ?","Part 9 bracing, no holdowns","Footprint ?","Wall height ?","Outside walls ?","Wall sizes ?","Excavation ?","Floor ?","Roof ?","Rooms, doors and windows ?","Change text","Confirm · 10 to ask"],"q":"Here's what I got Tap any item to change it. Items with a ? get asked next. No house style Two storey 3 bedrooms Garage (size?) ? Front on the long side Front entrance ? Part 9 bracing, no holdowns Footprint ? Wall height ? Outside walls ? Wall sizes ? Excavation ? Floor ? Roof ? Rooms, doors and wi"}
+snap 26-describe-12 74 controls
+dock 13 {"texts":["1-car","2-car","3-car","No garage","Back to summary"],"q":"How big a garage? An attached garage goes on one side, set back 2 ft from the front, with a door into the mudroom. Its roof runs the same pitch, out from the house. 1-car 2-car 3-car No garage Back to summary 10 to go"}
+snap 27-describe-13 62 controls
+dock 14 {"texts":["No house style","Two storey","3 bedrooms","Garage (size?) ?","Front on the long side","Front entrance ?","Part 9 bracing, no holdowns","Footprint ?","Wall height ?","Outside walls ?","Wall sizes ?","Excavation ?","Floor ?","Roof ?","Rooms, doors and windows ?","Change text","Confirm · 10 to ask"],"q":"Here's what I got Tap any item to change it. Items with a ? get asked next. No house style Two storey 3 bedrooms Garage (size?) ? Front on the long side Front entrance ? Part 9 bracing, no holdowns Footprint ? Wall height ? Outside walls ? Wall sizes ? Excavation ? Floor ? Roof ? Rooms, doors and wi"}
+snap 28-describe-14 74 controls
+dock 15 {"texts":["1-car","2-car","3-car","No garage","Back to summary"],"q":"How big a garage? An attached garage goes on one side, set back 2 ft from the front, with a door into the mudroom. Its roof runs the same pitch, out from the house. 1-car 2-car 3-car No garage Back to summary 10 to go"}
+snap 29-describe-15 62 controls
+snap 30-described-0 74 controls
+snap 31-described-1 74 controls
+snap 32-described-2 74 controls
