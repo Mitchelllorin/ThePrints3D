@@ -1,0 +1,18 @@
+snap 01-place-open 129 controls
+snap 02-window-armed 72 controls
+snap 03-window-dropped 87 controls
+snap 04-door-dropped 87 controls
+openings ["placedObjects","hangDescribedOpenings","addPlacedObject","removePlacedObject","updatePlacedObject","clonePlacedObject","setObjectTypical","objectsAllLikeThis"]
+snap 05-before-frame 87 controls
+snap 06-framed 151 controls
+kinds-drawn {"untagged":52,"plate":40,"other:Sill gasket, 5.5\" white foam r":6,"pack":24,"stud":78,"other:1/2\" anchor bolt, 100 mm into ":42,"blocking":82,"jack":4,"king":4,"header":2,"sill":1,"cripple":2,"other:Concrete slab · 4\"":1,"other:Window":3,"other:Door":2}
+snap 07-named 157 controls
+snap 08-named-closed 153 controls
+explode box {"x":312,"y":446,"width":44,"height":96}
+snap 09-exploded 153 controls
+snap 10-walk-0 149 controls
+snap 11-walk-1 149 controls
+snap 12-after-walk 150 controls
+snap 13-share 150 controls
+snap 14-finished 167 controls
+kinds-finished {"untagged":252,"plate":180,"other:Sill gasket, 5.5\" white foam r":4,"pack":159,"stud":331,"other:1/2\" anchor bolt, 100 mm into ":82,"blocking":301,"jack":44,"king":42,"header":22,"sill":24,"cripple":40,"other:Sill gasket, 3.5\" white foam r":7,"other:Concrete slab · 4\"":1,"joist":78,"beam":2,"post":1,"other:Joist hanger (galv.)":78,"other:Subfloor · 3/4\" ply · 4×8":36,"other:Subfloor · 3/4\" ply · cut to o":5,"other:Rafter · 2x8 · 6:12":56,"other:Ridge board · 2x10":1,"other:Roof sheathing · 1/2\" OSB":2,"other:Underlayment · #15 felt":2,"other:Asphalt shingles":78,"other:Ridge cap shingle":164,"other:Ceiling/rafter tie":28,"other:Collar tie":9,"other:Gable fiber-cement lap siding":2,"other:Gable fiber-cement lap siding ":26,"other:Soffit":2,"other:Fascia":2,"other:Frieze":2,"other:Lookout":36,"other:Eave return · pork chop":4,"other:Rake board · mitred at the pea":4,"other:Rake soffit":4,"other:Fiber-cement lap siding · Hard":490,"other:Head casing · 1x4":14,"other:Side casing · 1x4":28,"other:Corner board · 1x4":16,"other:Head flashing (drip cap) over ":28,"other:Floor-line Z-flashing":8,"other:Base flashing":8,"other:Stairs":15,"other:Door":30,"other:Window":36}
