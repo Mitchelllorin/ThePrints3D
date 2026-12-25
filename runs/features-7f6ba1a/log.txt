@@ -1,0 +1,12 @@
+mark start 0.00
+mark drawing 1.33
+mark place 5.75
+mark frame-it-tap 9.17
+mark framed 9.29
+box {"min":[-5.438099781619709,-0.10199999904632567,-8.079738130930277],"max":[3.9308510933370218,2.439999999389052,0.4963686598087037]}
+pose0 {"target":[0,0,0],"dist":31.17475996085113,"az":0.7853981633974483,"el":1.145825221227478}
+mark orbit 9.71
+mark names 13.21
+mark explode 16.88
+mark reset 19.46
+mark end 22.79
