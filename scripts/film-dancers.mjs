@@ -30,10 +30,10 @@ const CLOCK = () => {
 // from when the print starts to get up.
 const ROUTINES = ['shuffle', 'walk', 'twist', 'jacks']
 const CLIPS = [
-  { id: 'a-shuffle', routine: 'shuffle', from: 0.0, to: 6.6 },
-  { id: 'b-jacks', routine: 'jacks', from: 2.4, to: 7.2 },
-  { id: 'c-twist', routine: 'twist', from: 2.0, to: 8.8 },
-  { id: 'd-walk', routine: 'walk', from: 0.2, to: 7.4 },
+  { id: 'a-shuffle', routine: 'shuffle', from: 0.0, to: 6.6, el: 16, az: -14 },
+  { id: 'b-jacks', routine: 'jacks', from: 2.4, to: 7.2, el: 10, az: 12 },
+  { id: 'c-twist', routine: 'twist', from: 2.0, to: 8.8, el: 8, az: -6 },
+  { id: 'd-walk', routine: 'walk', from: 0.2, to: 7.4, el: 18, az: -20 },
 ]
 
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
@@ -62,6 +62,41 @@ await p.evaluate(async () => {
 })
 await p.waitForTimeout(4000)
 await p.screenshot({ path: join(OUT, 'debug-1-loaded.png') })
+// The camera: in front of the print's face, low, framed for it standing up.
+await p.evaluate(async () => {
+  const url = performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('@react-three_fiber'))
+  const fiber = await import(url)
+  const canvas = [...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0]
+  const root = fiber._roots.get(canvas)
+  window.__r3f = () => root.store.getState()
+  window.__frame = (el = 13, az = 0) => {
+    const st = window.__r3f()
+    const THREE = st.camera.position.constructor
+    let print = null
+    st.scene.traverse((o) => {
+      if (!print && o.isMesh && o.userData && o.userData.noPick && o.material && o.material.map && o.geometry && o.geometry.type === 'PlaneGeometry') print = o
+    })
+    if (!print) return 'no print'
+    const outer = print.parent.parent
+    const w = print.geometry.parameters.width, d = print.geometry.parameters.height
+    const size = Math.max(w, d), k = 0.58
+    const centre = new THREE(); outer.getWorldPosition(centre)
+    const q = outer.parent.getWorldQuaternion(st.camera.quaternion.clone())
+    const front = new THREE(0, 0, 1).applyQuaternion(q)
+    const side = new THREE(1, 0, 0).applyQuaternion(q)
+    const H = k * (d * 0.81 + 0.32 * size), Wd = k * (w + 0.5 * size)
+    const target = centre.clone().add(new THREE(0, H * 0.52, 0))
+    const fov = (st.camera.fov * Math.PI) / 180, aspect = st.camera.aspect
+    const dist = 1.18 * Math.max(H / 2 / Math.tan(fov / 2), Wd / 2 / (Math.tan(fov / 2) * aspect))
+    const e = (el * Math.PI) / 180, a = (az * Math.PI) / 180
+    const dir = front.clone().multiplyScalar(Math.cos(a)).add(side.clone().multiplyScalar(Math.sin(a))).multiplyScalar(Math.cos(e)).add(new THREE(0, Math.sin(e), 0))
+    st.camera.position.copy(target).addScaledVector(dir, dist)
+    st.camera.lookAt(target)
+    const c = st.controls
+    if (c && c.target) { c.target.copy(target); c.update() }
+    return JSON.stringify({ w, d, dist: +dist.toFixed(2), controls: !!c })
+  }
+})
 // Only the 3D canvas on screen.
 await p.addStyleTag({ content: 'body * { visibility: hidden !important } canvas { visibility: visible !important }' })
 await p.evaluate(() => window.__filmStart())
@@ -86,6 +121,7 @@ for (const clip of CLIPS) {
     window.__printIdle.next = next
   }, ROUTINES.indexOf(clip.routine))
   for (let i = 0; i < 12; i++) await grab(null)
+  console.log(clip.id, await p.evaluate((c) => window.__frame(c.el, c.az), clip))
   await p.evaluate(() => window.__walkNow && window.__walkNow())
   const total = Math.round(clip.to * FPS)
   let n = 0
