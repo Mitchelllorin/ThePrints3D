@@ -306,5 +306,108 @@ if (MODE === 'features') {
   mark('end')
   await encode('features')
 }
+
+if (MODE === 'parts') {
+  await click(/^Launch$/i)
+  await click(/Show me a finished one/i)
+  await p.waitForTimeout(20000)
+  await setupFilm()
+  await r3fHelpers()
+  await p.evaluate(() => { window.__cinema.active = true; window.__cinema.cleanPlate = true; window.__uiSettingsStore.getState().set({ nameFraming: false }) })
+  await p.addStyleTag({ content: 'body * { visibility: hidden !important } canvas { visibility: visible !important }' })
+  await p.waitForTimeout(3000)
+  await p.evaluate(() => window.__filmStart())
+  await frame(2)
+  // Every tagged mesh, sorted into the showcase groups by what the app calls it.
+  const SHOW = [
+    ['slab', 'Concrete slab', 'info', 'Concrete slab'],
+    ['bolt', 'Anchor bolt', 'info', 'anchor bolt'],
+    ['gasket', 'Sill gasket', 'info', 'Sill gasket'],
+    ['plate', 'Plates', 'kind', 'plate'],
+    ['stud', 'Stud', 'kind', 'stud'],
+    ['pack', 'Stud packs · L · T', 'kind', 'pack'],
+    ['blocking', 'Blocking', 'kind', 'blocking'],
+    ['king', 'King stud', 'kind', 'king'],
+    ['jack', 'Jack stud', 'kind', 'jack'],
+    ['header', 'Header', 'kind', 'header'],
+    ['sill', 'Sill', 'kind', 'sill'],
+    ['cripple', 'Short stud', 'kind', 'cripple'],
+    ['joist', 'Floor joist', 'kind', 'joist'],
+    ['hanger', 'Joist hanger', 'info', 'Joist hanger'],
+    ['beam', 'Beam (LVL)', 'kind', 'beam'],
+    ['subfloor', 'Subfloor · 3/4" ply', 'info', 'Subfloor'],
+    ['stairs', 'Stairs', 'info', 'Stairs'],
+    ['ctie', 'Ceiling / rafter tie', 'info', 'Ceiling/rafter tie'],
+    ['rafter', 'Rafter · 2x8 · 6:12', 'info', 'Rafter'],
+    ['collar', 'Collar tie', 'info', 'Collar tie'],
+    ['ridge', 'Ridge board · 2x10', 'info', 'Ridge board'],
+    ['lookout', 'Lookout', 'info', 'Lookout'],
+    ['sheathing', 'Roof sheathing · 1/2" OSB', 'info', 'Roof sheathing'],
+    ['felt', 'Underlayment · #15 felt', 'info', 'Underlayment'],
+    ['shingles', 'Asphalt shingles', 'info', 'shingle'],
+    ['siding', 'Fiber-cement lap siding', 'info', 'siding'],
+    ['trim', 'Trim and flashing', 'info', 'casing|Corner board|Fascia|Soffit|Frieze|Rake|Eave return|flashing'],
+    ['window', 'Window', 'info', '^Window'],
+    ['door', 'Door', 'info', '^Door'],
+  ]
+  const counts = await p.evaluate(async (SHOW) => {
+    const { memberKind } = await import('/src/services/memberColours.ts')
+    const st = window.__r3f()
+    const T = st.camera.position.constructor
+    let G = null
+    const groups = {}
+    const all = []
+    st.scene.traverse((o) => {
+      if (!o.isMesh || !o.visible) return
+      let u = null
+      for (let n = o; n; n = n.parent) if (n.userData && (n.userData.info || n.userData.member || n.userData.componentType)) { u = n.userData; break }
+      const info = u ? String(u.info ?? u.componentType ?? '') : ''
+      const kind = u ? memberKind(u) : null
+      let g = null
+      for (const [id, , by, m] of SHOW) {
+        if (by === 'kind' && kind === m) { g = id; break }
+        if (by === 'info' && info && new RegExp(m, 'i').test(info) && !kind) { g = id; break }
+      }
+      o.userData.__orig = o.material
+      o.userData.__group = g
+      if (!G && o.material && !Array.isArray(o.material) && o.material.isMeshStandardMaterial) {
+        G = o.material.clone(); G.map = null; G.color.set(0x9fb4d0); G.emissive && G.emissive.set(0x000000)
+        G.transparent = true; G.opacity = 0.06; G.depthWrite = false; G.needsUpdate = true
+      }
+      all.push(o)
+      if (g) groups[g] = (groups[g] || 0) + 1
+    })
+    window.__showAll = all
+    window.__ghostMat = G
+    window.__show = (id) => {
+      for (const o of window.__showAll) o.material = id === '*' || o.userData.__group === id ? o.userData.__orig : window.__ghostMat
+      if (st.invalidate) st.invalidate()
+    }
+    return groups
+  }, SHOW)
+  note('groups', counts)
+  const box = await p.evaluate(() => window.__modelBox())
+  const c = box.min.map((v, i) => (v + box.max[i]) / 2)
+  const r = Math.hypot(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]) / 2
+  const fit = await p.evaluate((r) => { const st = window.__r3f(); const v = st.camera.fov * Math.PI / 180; const h = 2 * Math.atan(Math.tan(v / 2) * st.camera.aspect); return r / Math.sin(Math.min(v, h) / 2) }, r)
+  note('fit', { c, r, fit })
+  let az = 0.6
+  const EL = 0.42, AZS = (6 * Math.PI / 180) / FPS
+  const cam = async () => { az += AZS; await p.evaluate((pp) => window.__setPose(pp), { target: c, dist: fit * 1.02, az, el: EL }) }
+  await p.evaluate(() => window.__show('*'))
+  mark('whole')
+  await frame(36, cam)
+  for (const [id, label] of SHOW) {
+    if (!counts[id]) continue
+    await p.evaluate((id) => window.__show(id), id)
+    mark(`part:${label}`)
+    await frame(26, cam)
+  }
+  await p.evaluate(() => window.__show('*'))
+  mark('all')
+  await frame(72, cam)
+  mark('end')
+  await encode('parts')
+}
 writeFileSync(join(OUT, 'log.txt'), log.join('\n'))
 await b.close()

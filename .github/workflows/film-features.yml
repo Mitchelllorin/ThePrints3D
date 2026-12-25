@@ -36,4 +36,5 @@ jobs:
           git fetch origin idle-stills-out
           git checkout -q -f -B idle-stills-out origin/idle-stills-out
           mkdir -p "$dest" && cp /tmp/out/* "$dest"/ 2>/dev/null || true
-          git add "$dest" && git commit -qm "Features film ${GITHUB_SHA::7} [skip ci]" && git push -q origin idle-stills-out
+          git add "$dest" && git commit -qm "Features film ${GITHUB_SHA::7} [skip ci]"
+          for i in 1 2 3 4; do git push -q origin idle-stills-out && break; sleep 5; git pull -q --rebase origin idle-stills-out; done
