@@ -34,7 +34,7 @@ import { beginIdle, danceAt, printIdle, type Routine } from '../../lib/idle/prin
 /**
  * How long the workspace has to be untouched first.
  *
- * Deliberately far past IDLE_MS in ModelViewer (4s, the idle spin). The spin is
+ * Deliberately far past IDLE_MS in ModelViewer (6s, the idle spin). The spin is
  * ambient and happens while you are still sitting there thinking; this should
  * only ever be found by someone who walked away and came back.
  */
