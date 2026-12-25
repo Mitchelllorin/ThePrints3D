@@ -24,6 +24,7 @@ const CLOCK = () => {
   window.requestAnimationFrame = (cb) => { if (!manual) return realRaf(cb); const i = id++; q.push([i, cb]); return i }
   window.cancelAnimationFrame = (i) => { if (!manual) return realCancel(i); q = q.filter((x) => x[0] !== i) }
   window.__filmStart = () => { t = realNow(); manual = true }
+  window.__filmQ = () => q.length
   window.__filmStep = (ms) => {
     t += ms
     const run = q; q = []
@@ -317,7 +318,15 @@ if (MODE === 'parts') {
   await p.addStyleTag({ content: 'body * { visibility: hidden !important } canvas { visibility: visible !important }' })
   await p.waitForTimeout(3000)
   await p.evaluate(() => window.__filmStart())
+  const dbg = async (tag) => note('dbg', tag, await p.evaluate(() => { const st = window.__r3f(); return { q: window.__filmQ(), loop: st.frameloop, frames: st.internal && st.internal.frames, cam: st.camera.position.toArray().map((v) => +v.toFixed(2)), ctl: !!st.controls, canvases: [...document.querySelectorAll('canvas')].map((c) => c.width + 'x' + c.height) } }))
+  await dbg('start')
   await frame(2)
+  await dbg('after2')
+  await p.evaluate(() => window.__setPose({ target: [0, 3, 0], dist: 25, az: 2.5, el: 0.3 }))
+  await dbg('afterPose')
+  await frame(2)
+  await dbg('after2more')
+  await p.screenshot({ path: join(OUT, 'dbg-pose.png') })
   // Every tagged mesh, sorted into the showcase groups by what the app calls it.
   const SHOW = [
     ['slab', 'Concrete slab', 'info', 'Concrete slab'],
