@@ -318,15 +318,7 @@ if (MODE === 'parts') {
   await p.addStyleTag({ content: 'body * { visibility: hidden !important } canvas { visibility: visible !important }' })
   await p.waitForTimeout(3000)
   await p.evaluate(() => window.__filmStart())
-  const dbg = async (tag) => note('dbg', tag, await p.evaluate(() => { const st = window.__r3f(); return { q: window.__filmQ(), loop: st.frameloop, frames: st.internal && st.internal.frames, cam: st.camera.position.toArray().map((v) => +v.toFixed(2)), ctl: !!st.controls, canvases: [...document.querySelectorAll('canvas')].map((c) => c.width + 'x' + c.height) } }))
-  await dbg('start')
   await frame(2)
-  await dbg('after2')
-  await p.evaluate(() => window.__setPose({ target: [0, 3, 0], dist: 25, az: 2.5, el: 0.3 }))
-  await dbg('afterPose')
-  await frame(2)
-  await dbg('after2more')
-  await p.screenshot({ path: join(OUT, 'dbg-pose.png') })
   // Every tagged mesh, sorted into the showcase groups by what the app calls it.
   const SHOW = [
     ['slab', 'Concrete slab', 'info', 'Concrete slab'],
@@ -379,7 +371,7 @@ if (MODE === 'parts') {
       }
       o.userData.__orig = o.material
       o.userData.__group = g
-      if (!G && o.material && !Array.isArray(o.material) && o.material.isMeshStandardMaterial) {
+      if (!G && o.material && !Array.isArray(o.material) && o.material.color && !o.material.map) {
         G = o.material.clone(); G.map = null; G.color.set(0x9fb4d0); G.emissive && G.emissive.set(0x000000)
         G.transparent = true; G.opacity = 0.06; G.depthWrite = false; G.needsUpdate = true
       }
@@ -387,6 +379,7 @@ if (MODE === 'parts') {
       if (g) groups[g] = (groups[g] || 0) + 1
     })
     window.__showAll = all
+    window.__ghostType = G ? G.type : 'none'
     window.__ghostMat = G
     window.__show = (id) => {
       for (const o of window.__showAll) o.material = id === '*' || o.userData.__group === id ? o.userData.__orig : window.__ghostMat
@@ -394,7 +387,7 @@ if (MODE === 'parts') {
     }
     return groups
   }, SHOW)
-  note('groups', counts)
+  note('groups', counts, await p.evaluate(() => window.__ghostType))
   const box = await p.evaluate(() => window.__modelBox())
   const c = box.min.map((v, i) => (v + box.max[i]) / 2)
   const r = Math.hypot(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]) / 2
