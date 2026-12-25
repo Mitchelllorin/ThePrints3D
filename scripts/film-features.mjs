@@ -15,6 +15,8 @@ const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-un
 const p = await b.newPage({ viewport: { width: 360, height: 640 }, deviceScaleFactor: MODE === 'probe' ? 2 : 3 })
 p.setDefaultTimeout(300000)
 p.on('pageerror', (e) => note('pageerror', e.message))
+let consoleErrors = 0
+p.on('console', (m) => { if (m.type() === 'error') { consoleErrors++; if (consoleErrors < 15) note('console.error', m.text().slice(0, 300)) } })
 const CLOCK = () => {
   const realNow = performance.now.bind(performance)
   const realRaf = window.requestAnimationFrame.bind(window)
@@ -381,8 +383,21 @@ if (MODE === 'parts') {
     window.__showAll = all
     window.__ghostType = G ? G.type : 'none'
     window.__ghostMat = G
+    const ghosts = new Map()
+    const ghostOf = (m) => {
+      if (Array.isArray(m)) return m.map(ghostOf)
+      if (!m) return m
+      let g = ghosts.get(m)
+      if (!g) { g = m.clone(); g.transparent = true; g.opacity = 0.07; g.depthWrite = false; g.needsUpdate = true; ghosts.set(m, g) }
+      return g
+    }
+    window.__mode = 'ghost'
     window.__show = (id) => {
-      for (const o of window.__showAll) o.material = id === '*' || o.userData.__group === id ? o.userData.__orig : window.__ghostMat
+      for (const o of window.__showAll) {
+        const on = id === '*' || o.userData.__group === id
+        if (window.__mode === 'ghost') { o.visible = true; o.material = on ? o.userData.__orig : ghostOf(o.userData.__orig) }
+        else { o.material = o.userData.__orig; o.visible = on }
+      }
       if (st.invalidate) st.invalidate()
     }
     return groups
@@ -399,9 +414,17 @@ if (MODE === 'parts') {
   await p.evaluate(() => window.__show('*'))
   mark('whole')
   await frame(36, cam)
+  let checked = false
   for (const [id, label] of SHOW) {
     if (!counts[id]) continue
     await p.evaluate((id) => window.__show(id), id)
+    if (!checked) {
+      checked = true
+      const before = consoleErrors
+      await frame(1, cam)
+      await p.screenshot({ path: join(OUT, 'dbg-first-show.png') })
+      if (consoleErrors > before) { note('ghost failed, using visibility'); await p.evaluate((id) => { window.__mode = 'vis'; window.__show(id) }, id) }
+    }
     mark(`part:${label}`)
     await frame(26, cam)
   }
