@@ -625,3 +625,23 @@
   cursor: pointer;
 }
 .glLostNotice button:hover { background: rgba(255, 255, 255, 0.18); }
+
+/* The dancing print's line (see IdleLine): plain text along the top edge of the
+   viewer while the drawing is off the clock. Clear of the top controls, never
+   the middle, never a plate, never a touch. Opacity only. */
+.idleLine {
+  position: absolute;
+  top: calc(var(--safe-top, 0px) + 84px);
+  left: 64px;
+  right: 64px;
+  z-index: var(--z-hud);
+  text-align: center;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0;
+  color: #fff;
+  font-weight: 600;
+  font-size: clamp(16px, 1.4vmin + 10px, 24px);
+  line-height: 1.25;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 2px 12px rgba(0, 0, 0, 0.75);
+}
