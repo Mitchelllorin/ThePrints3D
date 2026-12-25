@@ -51,6 +51,7 @@ if (await launch.count()) { await launch.click(); await p.waitForTimeout(6000) }
 await p.evaluate(async () => {
   const { useAppStore } = await import('/src/store/useAppStore.ts')
   useAppStore.getState().loadPresetDrawing('easy', true)
+  window.__app = useAppStore
 })
 await p.waitForTimeout(8000)
 await p.evaluate(async () => {
@@ -59,6 +60,9 @@ await p.evaluate(async () => {
   if (s.setTraceMode) s.setTraceMode(false)
   if (s.exitTutorial) s.exitTutorial()
   window.__printIdle = (await import('/src/lib/idle/printIdle.ts')).printIdle
+  // The sheet at full strength, so the drawing reads on camera.
+  const st = window.__app.getState()
+  if (st.floorplanOverlay) window.__app.setState({ floorplanOverlay: { ...st.floorplanOverlay, opacity: 1 } })
 })
 await p.waitForTimeout(4000)
 await p.screenshot({ path: join(OUT, 'debug-1-loaded.png') })
@@ -85,9 +89,9 @@ await p.evaluate(async () => {
     const front = new THREE(0, 0, 1).applyQuaternion(q)
     const side = new THREE(1, 0, 0).applyQuaternion(q)
     const H = k * (d * 0.81 + 0.32 * size), Wd = k * (w + 0.5 * size)
-    const target = centre.clone().add(new THREE(0, H * 0.52, 0))
+    const target = centre.clone().add(new THREE(0, H * 0.36, 0))
     const fov = (st.camera.fov * Math.PI) / 180, aspect = st.camera.aspect
-    const dist = 1.18 * Math.max(H / 2 / Math.tan(fov / 2), Wd / 2 / (Math.tan(fov / 2) * aspect))
+    const dist = 0.98 * Math.max(H / 2 / Math.tan(fov / 2), Wd / 2 / (Math.tan(fov / 2) * aspect))
     const e = (el * Math.PI) / 180, a = (az * Math.PI) / 180
     const dir = front.clone().multiplyScalar(Math.cos(a)).add(side.clone().multiplyScalar(Math.sin(a))).multiplyScalar(Math.cos(e)).add(new THREE(0, Math.sin(e), 0))
     st.camera.position.copy(target).addScaledVector(dir, dist)
