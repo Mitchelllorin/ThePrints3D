@@ -1,0 +1,38 @@
+dbg start {"q":0,"loop":"always","frames":1,"cam":[9.81,33.03,11.27],"ctl":true,"canvases":["720x1280","260x72"]}
+dbg after2 {"q":1,"loop":"always","frames":1,"cam":[9.81,33.03,11.28],"ctl":true,"canvases":["720x1280","260x72"]}
+dbg afterPose {"q":1,"loop":"always","frames":1,"cam":[14.3,10.39,-19.13],"ctl":true,"canvases":["720x1280","260x72"]}
+dbg after2more {"q":1,"loop":"always","frames":1,"cam":[14.3,10.39,-19.13],"ctl":true,"canvases":["720x1280","260x72"]}
+groups {"plate":180,"gasket":11,"pack":159,"stud":331,"bolt":82,"blocking":301,"jack":44,"king":42,"header":22,"sill":24,"cripple":40,"slab":1,"joist":78,"beam":2,"hanger":78,"subfloor":41,"rafter":56,"ridge":1,"sheathing":2,"felt":2,"shingles":242,"ctie":28,"collar":9,"siding":518,"trim":120,"lookout":36,"stairs":15,"door":30,"window":36}
+fit {"c":[0.000600000000000378,3.811013595134648,-0.06711634796849175],"r":8.754039431519198,"fit":31.151058204730436}
+mark whole 0.17
+mark part:Concrete slab 1.67
+mark part:Anchor bolt 2.75
+mark part:Sill gasket 3.83
+mark part:Plates 4.92
+mark part:Stud 6.00
+mark part:Stud packs · L · T 7.08
+mark part:Blocking 8.17
+mark part:King stud 9.25
+mark part:Jack stud 10.33
+mark part:Header 11.42
+mark part:Sill 12.50
+mark part:Short stud 13.58
+mark part:Floor joist 14.67
+mark part:Joist hanger 15.75
+mark part:Beam (LVL) 16.83
+mark part:Subfloor · 3/4" ply 17.92
+mark part:Stairs 19.00
+mark part:Ceiling / rafter tie 20.08
+mark part:Rafter · 2x8 · 6:12 21.17
+mark part:Collar tie 22.25
+mark part:Ridge board · 2x10 23.33
+mark part:Lookout 24.42
+mark part:Roof sheathing · 1/2" OSB 25.50
+mark part:Underlayment · #15 felt 26.58
+mark part:Asphalt shingles 27.67
+mark part:Fiber-cement lap siding 28.75
+mark part:Trim and flashing 29.83
+mark part:Window 30.92
+mark part:Door 32.00
+mark all 33.08
+mark end 36.08
