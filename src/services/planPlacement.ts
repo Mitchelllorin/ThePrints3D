@@ -417,8 +417,9 @@ export const WALL_BACKED = new Set([
 
 /** Half a finished stud wall, so a flush piece sits on the drywall, not in the studs. */
 export const WALL_FACE_M = 0.075
-/** How far past touching a wall-backed piece is still pulled flush when dropped. */
-export const FLUSH_REACH_M = 0.45
+/** How far past touching a wall-backed piece is still pulled flush when dropped.
+ *  About 2 1/2 ft: a finger on a phone plan lands well short of the wall line. */
+export const FLUSH_REACH_M = 0.75
 
 export interface GroundSeg { ax: number; az: number; bx: number; bz: number }
 
