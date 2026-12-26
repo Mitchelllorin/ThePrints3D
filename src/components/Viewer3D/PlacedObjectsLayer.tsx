@@ -211,8 +211,19 @@ function PieceRing({ type, w, d, onTurn, onSize }: {
   )
 }
 
-export default function PlacedObjectsLayer() {
-  const placedObjects = useAppStore((s) => s.placedObjects)
+/**
+ * PIECES ON THE PLAN. The built model is hidden in plan view (ModelViewer), and
+ * this layer went with it, so a tub placed while drawing walls landed nowhere
+ * you could see, pick or turn. In plan view a second copy of the layer is drawn
+ * outside that group (`plan`): the furniture and fixtures, seen from straight
+ * above, each one pickable with its widget. Doors, windows and what hangs from
+ * the ceiling stay off it, because PlanSheet already draws those as symbols.
+ */
+const PLAN_SKIP = new Set(['door', 'window', 'ceiling-light', 'recessed-light', 'exhaust-fan', 'light-box', 'bulkhead'])
+
+export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } = {}) {
+  const allPlaced = useAppStore((s) => s.placedObjects)
+  const placedObjects = useMemo(() => (plan ? allPlaced.filter((o) => !PLAN_SKIP.has(o.type)) : allPlaced), [plan, allPlaced])
   const updatePlacedObject = useAppStore((s) => s.updatePlacedObject)
   const wizardInputs = useAppStore((s) => s.wizardInputs)
   // The print plane, so a drag can be re-snapped against the walls on it.
@@ -223,7 +234,11 @@ export default function PlacedObjectsLayer() {
   const selectObjectExclusive = useFloorplanLocalStore((s) => s.selectObjectExclusive)
   const setGestureLock = useFloorplanLocalStore((s) => s.setGestureLock)
   const placeObjectType = useFloorplanLocalStore((s) => s.placeObjectType)
-  const editMode = useFloorplanLocalStore((s) => s.editMode)
+  const planView = useFloorplanLocalStore((s) => s.planView)
+  // On the plan, picking a piece IS the edit: there is no 3D edit mode to be in
+  // while drawing. The hidden 3D copy stands down while the plan copy is up.
+  const editMode = useFloorplanLocalStore((s) => s.editMode) || plan
+  const widgetOn = plan || !planView
   const editHover = useFloorplanLocalStore((s) => s.editHover)
   const setEditHover = useFloorplanLocalStore((s) => s.setEditHover)
   /**
@@ -768,7 +783,7 @@ export default function PlacedObjectsLayer() {
             {/* THE PIECE WIDGET on the floor round it: the turn ring and the
                 stretch handles. Drawn over everything (no depth test) so the
                 model can never bury them. See the note above the layer. */}
-            {selected && editMode && !placeObjectType && widgetFor(obj) && (
+            {selected && editMode && widgetOn && !placeObjectType && widgetFor(obj) && (
               <PieceRing type={obj.type} w={w} d={d}
                 onTurn={(e) => beginDrag(e, obj, 'rotate')}
                 onSize={(e, axis, sign) => beginSize(e, obj, axis, sign)} />
@@ -782,7 +797,7 @@ export default function PlacedObjectsLayer() {
           stretching, beside it. */}
       {(() => {
         const obj = placedObjects.find((o) => o.id === selectedObjectId)
-        if (!obj || !editMode || placeObjectType || !widgetFor(obj)) return null
+        if (!obj || !editMode || !widgetOn || placeObjectType || !widgetFor(obj) || (plan && PLAN_SKIP.has(obj.type))) return null
         const { w, d } = partSize(obj)
         const R = Math.hypot(w, d) / 2 + 0.45
         const y = (obj.level ?? 0) * storeyHeight + 0.05
