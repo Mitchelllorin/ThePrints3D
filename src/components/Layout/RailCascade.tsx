@@ -188,8 +188,6 @@ export default function RailCascade() {
   const setDrawerOpen = useFloorplanLocalStore((s) => s.setDrawerOpen)
   const placeObjectType = useFloorplanLocalStore((s) => s.placeObjectType)
   const setPlaceObjectType = useFloorplanLocalStore((s) => s.setPlaceObjectType)
-  const keepPlacing = useFloorplanLocalStore((s) => s.keepPlacing)
-  const setKeepPlacing = useFloorplanLocalStore((s) => s.setKeepPlacing)
   const lineUp = useFloorplanLocalStore((s) => s.lineUpWithNewWalls)
   const setLineUp = useFloorplanLocalStore((s) => s.setLineUpWithNewWalls)
   const setTraceStroke = useFloorplanLocalStore((s) => s.setTraceStroke)
@@ -665,8 +663,6 @@ export default function RailCascade() {
       {placeOpen && (
         <PlaceColumn
           armedType={placeObjectType}
-          keepPlacing={keepPlacing}
-          setKeepPlacing={setKeepPlacing}
           lineUp={lineUp}
           setLineUp={setLineUp}
           onPick={armObject}
