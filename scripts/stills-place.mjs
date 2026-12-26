@@ -82,7 +82,7 @@ if (KIND === 'after') {
   await snap('window-dropped')
   // Another group open.
   await railPlace().click(); await p.waitForTimeout(1500)
-  await p.getByRole('button', { name: /^Kitchen/i }).first().click(); await p.waitForTimeout(1200)
+  await p.getByRole('tab', { name: 'Kitchen' }).first().click(); await p.waitForTimeout(1200)
   await snap('kitchen-open')
 } else {
   await p.locator('button[title="Door"]').first().click(); await p.waitForTimeout(1500)
