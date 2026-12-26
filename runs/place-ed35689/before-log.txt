@@ -1,0 +1,7 @@
+snap before-01-drawn
+snap before-02-place-open
+placed by tap 0 -> 1
+snap before-03-door-dropped
+snap before-04-window-armed
+placed by tap 2
+snap before-05-window-dropped
