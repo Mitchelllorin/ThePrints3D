@@ -1,0 +1,2 @@
+placed [{"id":"obj-0-22180","type":"bathtub","x":-0.14997796313966183,"z":-6.073641212372499,"rot":0,"sx":1,"sz":1,"level":0},{"id":"obj-1-28150","type":"toilet","x":2.6383991244170564,"z":-0.7948462156540802,"rot":-90,"sx":1,"sz":1,"level":0},{"id":"obj-2-34066","type":"kitchen-counter","x":-0.5640468693312334,"z":2.875915475934791,"rot":-180,"sx":1,"sz":1,"level":0}]
+snap before-01-three-pieces-dropped
