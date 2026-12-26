@@ -108,10 +108,14 @@ if (KIND === 'after') {
   const tub = byType('bathtub')
   await sel(tub); await p.waitForTimeout(1200)
   const ts = await sizeOf(tub)
-  const th = tub.rot * Math.PI / 180, hx = ts.w / 2 + 0.14
+  // Pixels per metre on screen, so the handle is found where the widget draws it.
+  const o0 = await toScreen(tub.x, 0.03, tub.z), o1 = await toScreen(tub.x + 1, 0.03, tub.z)
+  const k = Math.hypot(o1.x - o0.x, o1.y - o0.y)
+  const th = tub.rot * Math.PI / 180, hx = ts.w / 2 + Math.max(0.14, 20 / k)
+  note('px per m', k)
   const hw = { x: tub.x + hx * Math.cos(th), z: tub.z - hx * Math.sin(th) }
   const hs = await toScreen(hw.x, 0.03, hw.z)
-  const far = await toScreen(tub.x + (hx + 0.5) * Math.cos(th), 0.03, tub.z - (hx + 0.5) * Math.sin(th))
+  const far = await toScreen(tub.x + (hx + 0.3) * Math.cos(th), 0.03, tub.z - (hx + 0.3) * Math.sin(th))
   note('tub handle', hs, far)
   await drag(hs.x, hs.y, far.x, far.y, 12, false)
   await snap('tub-stretching')
@@ -122,7 +126,9 @@ if (KIND === 'after') {
   const ct = byType('kitchen-counter')
   await sel(ct); await p.waitForTimeout(1200)
   const cs = await sizeOf(ct)
-  const R = Math.hypot(cs.w, cs.d) / 2 + 0.45, cth = ct.rot * Math.PI / 180
+  const c0 = await toScreen(ct.x, 0.03, ct.z), c1 = await toScreen(ct.x + 1, 0.03, ct.z)
+  const kc = Math.hypot(c1.x - c0.x, c1.y - c0.y), gc = Math.max(0.14, 20 / kc), hitc = Math.max(0.2, 22 / kc)
+  const R = Math.max(Math.hypot(cs.w, cs.d) / 2 + 0.45, Math.hypot(cs.w / 2 + gc, cs.d / 2 + gc) + hitc + 14 / kc), cth = ct.rot * Math.PI / 180
   const a = await toScreen(ct.x + R * Math.sin(cth), 0.03, ct.z + R * Math.cos(cth))
   const bpt = await toScreen(ct.x + R * Math.sin(cth + 0.6), 0.03, ct.z + R * Math.cos(cth + 0.6))
   await drag(a.x, a.y, bpt.x, bpt.y, 12, false)
