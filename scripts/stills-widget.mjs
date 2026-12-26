@@ -77,7 +77,7 @@ await tap(P[0][0], P[0][1])
 await p.waitForTimeout(1500)
 // Dropped a little way in from each wall, where a hand lets go.
 await placeFrom('Bath', 'Bathtub', 200, 168)
-await placeFrom('Bath', 'Toilet', 270, 300)
+await placeFrom('Bath', 'Toilet', 282, 300)
 await placeFrom('Kitchen', 'Kitchen Counter', 190, 392)
 note('placed', await objs())
 await snap('three-pieces-dropped')
@@ -115,7 +115,7 @@ if (KIND === 'after') {
   note('px per m', k)
   const hw = { x: tub.x + hx * Math.cos(th), z: tub.z - hx * Math.sin(th) }
   const hs = await toScreen(hw.x, 0.03, hw.z)
-  const far = await toScreen(tub.x + (hx + 0.3) * Math.cos(th), 0.03, tub.z - (hx + 0.3) * Math.sin(th))
+  const far = await toScreen(tub.x + (hx + 0.4) * Math.cos(th), 0.03, tub.z - (hx + 0.4) * Math.sin(th))
   note('tub handle', hs, far)
   await drag(hs.x, hs.y, far.x, far.y, 12, false)
   await snap('tub-stretching')
