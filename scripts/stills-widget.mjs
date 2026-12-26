@@ -70,7 +70,8 @@ const placeFrom = async (tab, title, tx, ty) => {
 
 await click(/^Launch$/i)
 await click(/Draw it/i)
-const P = [[90, 140], [300, 140], [300, 420], [90, 420]]
+// Drawn the other way round (anticlockwise), the way that used to turn pieces backwards.
+const P = [[90, 140], [90, 420], [300, 420], [300, 140]]
 for (const [x, y] of P) await tap(x, y)
 await tap(P[0][0], P[0][1])
 await p.waitForTimeout(1500)
@@ -85,17 +86,27 @@ if (KIND === 'after') {
   const list = await objs()
   const byType = (t) => list.find((o) => o.type === t)
   const sizeOf = (o) => p.evaluate(async ([type, sx, sz]) => { const { getCatalogItem } = await import('/src/data/objectCatalog.ts'); const i = getCatalogItem(type); return { w: i.defaultW * sx, d: i.defaultD * sz } }, [o.type, o.sx, o.sz])
-  const sel = (id) => p.evaluate((id) => { const fl = window.__floorplanLocalStore.getState(); fl.setEditMode?.(true); fl.selectObjectExclusive(id) }, id)
+  // Pick a piece the way a finger does: tap it on the plan. The store pick is
+  // only a fallback so the rest of the stills still come.
+  const sel = async (o) => {
+    const at = await toScreen(o.x, 0.4, o.z)
+    await tap(at.x, at.y); await p.waitForTimeout(900)
+    const got = await p.evaluate(() => window.__floorplanLocalStore.getState().selectedObjectId)
+    note('tap pick', o.type, got === o.id)
+    if (got !== o.id) await p.evaluate((id) => window.__floorplanLocalStore.getState().selectObjectExclusive(id), o.id)
+  }
   // The toilet, picked: ring, handles, bar.
   const toilet = byType('toilet')
-  await sel(toilet.id); await p.waitForTimeout(1500)
+  await sel(toilet); await p.waitForTimeout(1500)
   await snap('toilet-widget')
-  await p.locator('button[aria-label="Turn 90 degrees right"]').first().click(); await p.waitForTimeout(1500)
+  const turnBtn = p.locator('button[aria-label="Turn 90 degrees right"]')
+  note('turn buttons', await turnBtn.count())
+  if (await turnBtn.count()) { await turnBtn.first().click({ timeout: 20000 }); await p.waitForTimeout(1500) }
   note('toilet after turn', (await objs()).find((o) => o.id === toilet.id))
   await snap('toilet-turned-90')
   // The tub: pull its right-hand side out.
   const tub = byType('bathtub')
-  await sel(tub.id); await p.waitForTimeout(1200)
+  await sel(tub); await p.waitForTimeout(1200)
   const ts = await sizeOf(tub)
   const th = tub.rot * Math.PI / 180, hx = ts.w / 2 + 0.14
   const hw = { x: tub.x + hx * Math.cos(th), z: tub.z - hx * Math.sin(th) }
@@ -109,7 +120,7 @@ if (KIND === 'after') {
   await snap('tub-stretched')
   // The counter: turn it by its ring.
   const ct = byType('kitchen-counter')
-  await sel(ct.id); await p.waitForTimeout(1200)
+  await sel(ct); await p.waitForTimeout(1200)
   const cs = await sizeOf(ct)
   const R = Math.hypot(cs.w, cs.d) / 2 + 0.45, cth = ct.rot * Math.PI / 180
   const a = await toScreen(ct.x + R * Math.sin(cth), 0.03, ct.z + R * Math.cos(cth))
