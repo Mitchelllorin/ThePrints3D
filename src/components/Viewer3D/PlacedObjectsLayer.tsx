@@ -314,6 +314,11 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
   const storeyHeight = ceilingM + FLOOR_ASSEMBLY_H
 
   const [drag, setDrag] = useState<DragState | null>(null)
+  // The same drag, for the release. A quick tap can let go before the catcher
+  // below has even mounted, which left the piece stuck to the next finger move;
+  // so a release anywhere on the page ends it too (beginDrag), and that reads
+  // this, not the render it was set up in.
+  const dragRef = useRef<DragState | null>(null)
   /**
    * THE DRAG MOVES THE GROUP, NOT THE WHOLE LAYER.
    *
@@ -483,12 +488,24 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
    * which reads as "it won't move". One press now selects and starts the drag;
    * a press that never moves is still just a selection, decided on release.
    */
+  const startDrag = (d: DragState) => {
+    dragRef.current = d
+    setDrag(d)
+    const up = () => {
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      endDrag()
+    }
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
+
   const beginDrag = (e: ThreeEvent<PointerEvent>, obj: PlacedObject, kind: 'move' | 'rotate') => {
     e.stopPropagation()
     select(obj.id)
     dragTarget.current = obj
     dragPose.current = null
-    setDrag({ id: obj.id, kind, x: obj.x, z: obj.z, rotationY: obj.rotationY, moved: false })
+    startDrag({ id: obj.id, kind, x: obj.x, z: obj.z, rotationY: obj.rotationY, moved: false })
     setGestureLock(true)
   }
 
@@ -498,7 +515,7 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
     dragTarget.current = obj
     dragPose.current = null
     sizePose.current = null
-    setDrag({ id: obj.id, kind: 'size', axis, sign, x: obj.x, z: obj.z, rotationY: obj.rotationY, moved: false })
+    startDrag({ id: obj.id, kind: 'size', axis, sign, x: obj.x, z: obj.z, rotationY: obj.rotationY, moved: false })
     setGestureLock(true)
   }
 
@@ -552,9 +569,11 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
     }
   }
 
-  const endDrag = (e: ThreeEvent<PointerEvent>) => {
+  const endDrag = (e?: ThreeEvent<PointerEvent>) => {
+    const drag = dragRef.current
     if (!drag) return
-    e.stopPropagation()
+    e?.stopPropagation()
+    dragRef.current = null
     const pose = dragPose.current
     const obj = dragTarget.current
     if (drag.kind === 'size') {
