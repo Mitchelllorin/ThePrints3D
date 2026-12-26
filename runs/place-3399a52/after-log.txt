@@ -1,0 +1,10 @@
+snap after-01-drawn
+snap after-02-place-open
+door row {"x":50,"y":108,"width":152,"height":48}
+snap after-03-door-dragging
+placed by drag 0 -> 1
+snap after-04-door-dropped
+snap after-05-window-armed
+placed by tap 2
+snap after-06-window-dropped
+snap after-07-kitchen-open
