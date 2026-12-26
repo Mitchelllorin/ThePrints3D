@@ -19,7 +19,7 @@ import { tapCycle } from './tapCycle'
 import { useState, useRef, useLayoutEffect, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import * as THREE from 'three'
-import type { ThreeEvent } from '@react-three/fiber'
+import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { Edges, Html, Line } from '@react-three/drei'
 import { useExplodeChildren } from './explodeRuntime'
 import { useAppStore } from '../../store/useAppStore'
@@ -137,14 +137,59 @@ function dims(obj: PlacedObject) {
  *     sizes; everything else stretches an inch at a time (data/stockSizes);
  *   • the bar under it turns it 90 degrees a tap, either way, and shows its size.
  *
- * Readouts are plain text, no plate. Every hit area is at least 0.2 m round, and
- * the bar's buttons are 48 px.
+ * Readouts are plain text, no plate. The widget is sized in screen pixels, not
+ * metres (widgetGeom): on a phone plan a whole room is a few hundred pixels, so
+ * a toilet is a thumbnail and a 0.2 m handle is a speck. Every hit area is at
+ * least 44 px across whatever the zoom, and the bar's buttons are 48 px.
  */
 const WIDGET_SKIP = new Set(['stairs', 'elevator', 'parkade-ramp', 'front-entry', 'entry-canopy', 'parkade-entrance'])
 const widgetFor = (o: PlacedObject) => !isWallMountedType(o.type) && !WIDGET_SKIP.has(o.type) && o.type !== 'door' && o.type !== 'window'
 const ACCENT = '#38bdf8'
-/** How far outside the piece's edge its stretch handles sit. */
+/** How far outside the piece's edge its stretch handles sit, at the least. */
 const HANDLE_GAP = 0.14
+/**
+ * THE WIDGET'S SIZES, from how many pixels a metre is on screen right now (k).
+ * Each part has a floor in metres for close up, and a size in pixels for far
+ * out, and takes the bigger: handles 44 px round, the ring clear of them.
+ */
+function widgetGeom(type: string, w: number, d: number, k: number) {
+  const px = (n: number) => n / Math.max(k, 1e-3)
+  const gap = Math.max(HANDLE_GAP, px(20))
+  const hit = Math.max(0.2, px(22))
+  const hx = w / 2 + gap, hz = d / 2 + gap
+  const corners = !isStock(type, 'w') && !isStock(type, 'd')
+  const reach = corners ? Math.hypot(hx, hz) : Math.max(hx, hz)
+  const R = Math.max(Math.hypot(w, d) / 2 + 0.45, reach + hit + px(14))
+  return {
+    gap, hit, hx, hz, corners, R,
+    tube: Math.max(0.18, px(14)), mark: Math.max(0.1, px(11)), notch: Math.max(0.07, px(6)),
+    // A piece smaller than a fingertip on screen gets a fat target inside the
+    // ring to pick it up and move it by.
+    grab: Math.min(w, d) * k < 48,
+    below: px(18),
+  }
+}
+/** The bar's spot on screen, held inside the edges so it never runs off a side
+ *  or under the bottom bar when the piece is against a wall. */
+const barAt = new THREE.Vector3()
+function keepBarOnScreen(el: THREE.Object3D, camera: THREE.Camera, size: { width: number; height: number }): number[] {
+  barAt.setFromMatrixPosition(el.matrixWorld).project(camera)
+  const x = (barAt.x * 0.5 + 0.5) * size.width, y = (-barAt.y * 0.5 + 0.5) * size.height
+  const half = 130
+  return [Math.min(Math.max(x, half + 8), size.width - half - 8), Math.min(Math.max(y, 90), size.height - 130)]
+}
+/** Pixels per metre on screen at a point, kept in state only when it moves enough to matter. */
+function usePxPerM(at: { x: number; y: number; z: number } | null): number {
+  const [k, setK] = useState(60)
+  const v = useRef(new THREE.Vector3())
+  useFrame((st) => {
+    if (!at) return
+    v.current.set(at.x, at.y, at.z)
+    const f = st.viewport.getCurrentViewport(st.camera, v.current).factor
+    if (f > 0 && Math.abs(f - k) / k > 0.08) setK(f)
+  })
+  return k
+}
 const STOCK_COUNT = (type: string, axis: 'w' | 'd') => (STOCK_SIZES_IN[type]?.[axis]?.length ?? 0)
 /** A ring of points on the floor, for the turn ring. */
 function ringPoints(r: number, y: number, n = 72): [number, number, number][] {
@@ -158,15 +203,16 @@ function lengthText(m: number, metric: boolean): string {
 }
 
 /** One stretch handle: a small mark on the floor, a fat invisible target round it. */
-function SizeHandle({ pos, corner, onDown }: { pos: [number, number, number]; corner: boolean; onDown: (e: ThreeEvent<PointerEvent>) => void }) {
+function SizeHandle({ pos, corner, mark, hit, onDown }: { pos: [number, number, number]; corner: boolean; mark: number; hit: number; onDown: (e: ThreeEvent<PointerEvent>) => void }) {
+  const m = corner ? mark * 1.15 : mark
   return (
     <group position={pos}>
       <mesh rotation={[-Math.PI / 2, 0, corner ? 0 : Math.PI / 4]} renderOrder={20}>
-        <planeGeometry args={[corner ? 0.12 : 0.1, corner ? 0.12 : 0.1]} />
+        <planeGeometry args={[m, m]} />
         <meshBasicMaterial color={corner ? '#f8fafc' : ACCENT} depthTest={false} transparent />
       </mesh>
       <mesh onPointerDown={onDown}>
-        <sphereGeometry args={[0.2, 10, 8]} />
+        <sphereGeometry args={[hit, 10, 8]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
     </group>
@@ -174,15 +220,16 @@ function SizeHandle({ pos, corner, onDown }: { pos: [number, number, number]; co
 }
 
 /** The widget on the floor round the selected piece: turn ring, front notch, stretch handles. */
-function PieceRing({ type, w, d, onTurn, onSize }: {
-  type: string; w: number; d: number
+function PieceRing({ type, w, d, k, onTurn, onSize, onGrab }: {
+  type: string; w: number; d: number; k: number
   onTurn: (e: ThreeEvent<PointerEvent>) => void
   onSize: (e: ThreeEvent<PointerEvent>, axis: 'x' | 'z' | 'both', sign: 1 | -1) => void
+  onGrab: (e: ThreeEvent<PointerEvent>) => void
 }) {
-  const R = Math.hypot(w, d) / 2 + 0.45
+  const g = widgetGeom(type, w, d, k)
+  const { R, hx, hz } = g
   const y = 0.03
-  const hx = w / 2 + HANDLE_GAP, hz = d / 2 + HANDLE_GAP
-  const stockW = isStock(type, 'w'), stockD = isStock(type, 'd')
+  const stockD = isStock(type, 'd')
   const handles: [string, [number, number, number], 'x' | 'z' | 'both', 1 | -1, boolean][] = [
     ['xp', [hx, y, 0], 'x', 1, false],
     ['xn', [-hx, y, 0], 'x', -1, false],
@@ -190,22 +237,29 @@ function PieceRing({ type, w, d, onTurn, onSize }: {
   // A stock depth with one size (a vanity) has nothing to pull to.
   if (!(stockD && STOCK_COUNT(type, 'd') < 2)) handles.push(['zp', [0, y, hz], 'z', 1, false], ['zn', [0, y, -hz], 'z', -1, false])
   // Corners make it bigger or smaller all over; not for stock fixtures.
-  if (!stockW && !stockD) for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) handles.push([`c${a}${b}`, [a * hx, y, b * hz], 'both', 1, true])
+  if (g.corners) for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) handles.push([`c${a}${b}`, [a * hx, y, b * hz], 'both', 1, true])
   return (
     <group>
       <Line points={ringPoints(R, y)} color={ACCENT} lineWidth={2} transparent opacity={0.9} depthTest={false} renderOrder={20} />
       {/* The ring takes the finger anywhere round it. */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, y, 0]} onPointerDown={onTurn}>
-        <torusGeometry args={[R, 0.18, 6, 48]} />
+        <torusGeometry args={[R, g.tube, 6, 48]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
       {/* A notch on the ring at the piece's front, so you can see which way it faces. */}
       <mesh position={[0, y, R]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={21}>
-        <circleGeometry args={[0.07, 20]} />
+        <circleGeometry args={[g.notch, 20]} />
         <meshBasicMaterial color={ACCENT} depthTest={false} transparent />
       </mesh>
+      {/* A thumbnail-sized piece: the inside of the ring picks it up too. */}
+      {g.grab && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]} onPointerDown={onGrab}>
+          <circleGeometry args={[Math.max(0.05, R - g.tube * 1.2), 32]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      )}
       {handles.map(([key, pos, axis, sign, corner]) => (
-        <SizeHandle key={key} pos={pos} corner={corner} onDown={(e) => onSize(e, axis, sign)} />
+        <SizeHandle key={key} pos={pos} corner={corner} mark={g.mark} hit={g.hit} onDown={(e) => onSize(e, axis, sign)} />
       ))}
     </group>
   )
@@ -280,6 +334,11 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
   const readoutRef = useRef<HTMLSpanElement | null>(null)
   const sizePose = useRef<{ w: number; d: number; h: number; cx: number; cz: number } | null>(null)
   const metric = useConfigStore((s) => s.activeUnit === 'mm' || s.activeUnit === 'cm' || s.activeUnit === 'm')
+  // How big a metre is on screen at the picked piece, for the widget's sizes.
+  const picked = useMemo(() => placedObjects.find((o) => o.id === selectedObjectId) ?? null, [placedObjects, selectedObjectId])
+  const pxPerM = usePxPerM(picked ? { x: picked.x, y: 0, z: picked.z } : null)
+  // The handle gap the drag started with, so the stretch matches the mark.
+  const gapRef = useRef(HANDLE_GAP)
   // Precision gizmo (edit mode only) — live transform before commit, + its mode.
   const groupRef = useRef<THREE.Group>(null)
   // Double-tap an object to flip its X-ray — quick, no panel/scroll. One detector
@@ -349,6 +408,9 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
 
   const select = (id: string) => {
     selectObjectExclusive(id)
+    // On the plan the widget is the edit; the full card waits on its More mark,
+    // so a tap does not throw a card over half the drawing.
+    if (plan) useFloorplanLocalStore.setState({ activePanel: null })
   }
 
   const drawing = drawings.find((d) => d.id === overlay.drawingId) ?? drawings[0] ?? null
@@ -432,6 +494,7 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
 
   const beginSize = (e: ThreeEvent<PointerEvent>, obj: PlacedObject, axis: 'x' | 'z' | 'both', sign: 1 | -1) => {
     e.stopPropagation()
+    gapRef.current = widgetGeom(obj.type, partSize(obj).w, partSize(obj).d, pxPerM).gap
     dragTarget.current = obj
     dragPose.current = null
     sizePose.current = null
@@ -454,13 +517,13 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
       const sign = drag.sign ?? 1
       let w = w0, d = d0, h = h0, sx = 0, sz = 0
       if (drag.axis === 'x') {
-        w = snapSize(obj.type, 'w', Math.max(0.05, sign * lx - HANDLE_GAP + w0 / 2))
+        w = snapSize(obj.type, 'w', Math.max(0.05, sign * lx - gapRef.current + w0 / 2))
         sx = sign * (w - w0) / 2
       } else if (drag.axis === 'z') {
-        d = snapSize(obj.type, 'd', Math.max(0.05, sign * lz - HANDLE_GAP + d0 / 2))
+        d = snapSize(obj.type, 'd', Math.max(0.05, sign * lz - gapRef.current + d0 / 2))
         sz = sign * (d - d0) / 2
       } else {
-        const r0 = Math.hypot(w0 / 2 + HANDLE_GAP, d0 / 2 + HANDLE_GAP)
+        const r0 = Math.hypot(w0 / 2 + gapRef.current, d0 / 2 + gapRef.current)
         const f = Math.max(0.2, Math.min(5, Math.hypot(lx, lz) / r0))
         w = snapSize(obj.type, 'w', w0 * f); d = snapSize(obj.type, 'd', d0 * f); h = h0 * (w / w0)
       }
@@ -784,7 +847,8 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
                 stretch handles. Drawn over everything (no depth test) so the
                 model can never bury them. See the note above the layer. */}
             {selected && editMode && widgetOn && !placeObjectType && widgetFor(obj) && (
-              <PieceRing type={obj.type} w={w} d={d}
+              <PieceRing type={obj.type} w={w} d={d} k={pxPerM}
+                onGrab={(e) => beginDrag(e, obj, 'move')}
                 onTurn={(e) => beginDrag(e, obj, 'rotate')}
                 onSize={(e, axis, sign) => beginSize(e, obj, axis, sign)} />
             )}
@@ -799,14 +863,15 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
         const obj = placedObjects.find((o) => o.id === selectedObjectId)
         if (!obj || !editMode || !widgetOn || placeObjectType || !widgetFor(obj) || (plan && PLAN_SKIP.has(obj.type))) return null
         const { w, d } = partSize(obj)
-        const R = Math.hypot(w, d) / 2 + 0.45
+        const g = widgetGeom(obj.type, w, d, pxPerM)
         const y = (obj.level ?? 0) * storeyHeight + 0.05
         const turn = (by: number) => updatePlacedObject(obj.id, {
           rotationY: snapTurn(obj.rotationY + by, wallsNear(obj).map((x) => x.yaw)),
         })
         const stop = (e: React.PointerEvent) => e.stopPropagation()
         return (
-          <Html position={[obj.x, y, obj.z + R + 0.12]} zIndexRange={[10, 10]} style={{ pointerEvents: 'none' }}>
+          <Html position={[obj.x, y, obj.z + g.R + g.below]} zIndexRange={[10, 10]} style={{ pointerEvents: 'none' }}
+            calculatePosition={keepBarOnScreen}>
             <div className={pw.bar} onPointerDown={stop}>
               {drag && drag.id === obj.id && drag.kind !== 'move' ? (
                 <span ref={readoutRef} className={pw.readout} aria-live="polite" />
@@ -821,6 +886,11 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
                     <span>90°</span>
                     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 4h5v5" /><path d="M19.4 8.6A8 8 0 1 0 20 12" /></svg>
                   </button>
+                  {plan && (
+                    <button className={pw.btn} onClick={() => useFloorplanLocalStore.getState().openSelectionPanel()} aria-label="More for this piece" title="Size, finish, remove">
+                      <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+                    </button>
+                  )}
                 </>
               )}
             </div>
