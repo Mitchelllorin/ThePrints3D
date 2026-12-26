@@ -1,0 +1,17 @@
+placed [{"id":"obj-0-23141","type":"bathtub","x":-0.14997796313966166,"z":-6.734767320099413,"rot":0,"sx":1,"sz":1,"level":0},{"id":"obj-1-29823","type":"toilet","x":3.3996003067233227,"z":-0.7940687582137188,"rot":-90,"sx":1,"sz":1,"level":0},{"id":"obj-2-36621","type":"kitchen-counter","x":-0.5640468693312335,"z":3.608323579653115,"rot":180,"sx":1,"sz":1,"level":0}]
+snap after-01-three-pieces-dropped
+tap pick toilet true
+snap after-02-toilet-widget
+turn buttons 1
+toilet after turn {"id":"obj-1-29823","type":"toilet","x":2.567418867118149,"z":3.558323579653115,"rot":-180,"sx":1,"sz":1,"level":0}
+snap after-03-toilet-turned-90
+tap pick bathtub true
+px per m 25.057786941838902
+tub handle {"x":239.0622329744803,"y":151.18453061300556} {"x":249.08533450714862,"y":151.16827851486}
+snap after-04-tub-stretching
+tub after stretch {"id":"obj-0-23141","type":"bathtub","x":-0.07377796313966173,"z":-6.734767320099413,"rot":0,"sx":1.0999999999999999,"sz":1,"level":0} {"w":1.6764,"d":0.762}
+snap after-05-tub-stretched
+tap pick kitchen-counter true
+snap after-06-counter-turning
+counter after turn {"id":"obj-2-36621","type":"kitchen-counter","x":-2.394546572008611,"z":0.4864689024208237,"rot":180,"sx":1,"sz":1,"level":0}
+snap after-07-counter-turned
