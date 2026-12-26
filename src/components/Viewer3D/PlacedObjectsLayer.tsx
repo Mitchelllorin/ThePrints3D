@@ -604,7 +604,10 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
       {drag && (
         <mesh
           rotation={[-Math.PI / 2, 0, 0]}
-          position={[0, 0.001, 0]}
+          // On the plan the drawing's own tap catcher lies over the floor and
+          // swallows every move, so this one is lifted clear above it. Looking
+          // straight down, the height changes nothing about where the finger is.
+          position={[0, plan ? (placedObjects.find((o) => o.id === drag.id)?.level ?? 0) * storeyHeight + 2.5 : 0.001, 0]}
           onPointerMove={onPlaneMove}
           onPointerUp={endDrag}
           onPointerLeave={endDrag}
