@@ -1,0 +1,37 @@
+/* The piece widget's bar, under the selected piece (PlacedObjectsLayer). No
+   plate: shadowed text and drawn marks, 48px targets. */
+.bar {
+  pointer-events: auto;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+  color: #f8fafc;
+  text-shadow: var(--ink-on-model);
+  user-select: none;
+}
+.btn {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: none;
+  border: none;
+  border-radius: 8px;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.9));
+}
+.btn:active { background: rgba(255, 255, 255, 0.1); }
+.readout {
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

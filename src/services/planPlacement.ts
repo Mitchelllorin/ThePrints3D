@@ -392,3 +392,95 @@ export function seatOnNewWalls(
   }
   return out
 }
+
+/**
+ * BACK TO THE WALL (Mitchell, 26 Dec 2026: turning furniture and fixtures is
+ * hard, and the automatic placing gets it wrong).
+ *
+ * Orientation used to come from the wall's direction alone, and a wall has two
+ * directions: whichever end was drawn first decided it, so a toilet, a tub or
+ * a sofa set beside a wall faced INTO it about half the time. The fix is the
+ * side of the wall the piece is on: its back goes to the wall and its front
+ * (local +Z, the yaw convention above) faces into the room.
+ *
+ * Things that stand against a wall in real life also slide flush to it when
+ * they are dropped near it, the way the plan apps people know do it (Houzz
+ * Pro, RoomSketcher, Archisketch). Things that stand in the room (a table, a
+ * chair) are only turned to face away from the nearest wall, never pulled.
+ */
+export const WALL_BACKED = new Set([
+  'sofa', 'tv', 'bookshelf', 'desk',
+  'bed-double', 'bed-single', 'nightstand', 'dresser', 'wardrobe',
+  'kitchen-counter', 'base-cabinet', 'upper-cabinet', 'tall-cabinet', 'refrigerator', 'stove', 'range-hood', 'dishwasher', 'kitchen-sink',
+  'toilet', 'bathtub', 'bathroom-sink', 'washer', 'dryer', 'stacked-washer-dryer', 'water-heater',
+])
+
+/** Half a finished stud wall, so a flush piece sits on the drywall, not in the studs. */
+export const WALL_FACE_M = 0.075
+/** How far past touching a wall-backed piece is still pulled flush when dropped. */
+export const FLUSH_REACH_M = 0.45
+
+export interface GroundSeg { ax: number; az: number; bx: number; bz: number }
+
+/** The yaw that puts a piece's back to this wall, facing the side it stands on. */
+export function faceAwayYaw(seg: GroundSeg, x: number, z: number): number {
+  const n = nearestOnSeg(x, z, seg.ax, seg.az, seg.bx, seg.bz)
+  let nx = x - n.x, nz = z - n.z
+  const len = Math.hypot(nx, nz)
+  if (len < 1e-6) {
+    // Standing on the line itself: take the wall's left-hand side.
+    const dx = seg.bx - seg.ax, dz = seg.bz - seg.az
+    const l = Math.hypot(dx, dz) || 1
+    nx = -dz / l; nz = dx / l
+  } else { nx /= len; nz /= len }
+  // Local +Z turned by yaw θ points at (sin θ, cos θ).
+  return Math.atan2(nx, nz)
+}
+
+/**
+ * Where a piece of depth `d` comes to rest near walls: its back to the nearest
+ * wall within `reach` of its back edge, slid flush onto the wall face. Null when
+ * no wall is that close, so the caller keeps the piece where it was dropped.
+ */
+export function backToWall(
+  x: number, z: number, d: number, walls: GroundSeg[], reach = FLUSH_REACH_M,
+): { x: number; z: number; rotationY: number } | null {
+  let best: { seg: GroundSeg; dist: number; px: number; pz: number } | null = null
+  for (const s of walls) {
+    const n = nearestOnSeg(x, z, s.ax, s.az, s.bx, s.bz)
+    if (!best || n.d < best.dist) best = { seg: s, dist: n.d, px: n.x, pz: n.z }
+  }
+  if (!best || best.dist - d / 2 - WALL_FACE_M > reach) return null
+  const yaw = faceAwayYaw(best.seg, x, z)
+  const off = WALL_FACE_M + d / 2
+  return { x: best.px + Math.sin(yaw) * off, z: best.pz + Math.cos(yaw) * off, rotationY: yaw }
+}
+
+/** The nearest wall within `reach` of a point, or null. */
+export function nearestSeg(x: number, z: number, walls: GroundSeg[], reach: number): GroundSeg | null {
+  let best: GroundSeg | null = null, bd = reach
+  for (const s of walls) {
+    const n = nearestOnSeg(x, z, s.ax, s.az, s.bx, s.bz)
+    if (n.d < bd) { bd = n.d; best = s }
+  }
+  return best
+}
+
+/**
+ * A hand turn, snapped: to the nearest 15 degrees, or to square with a nearby
+ * wall when that is within 5 degrees. A free spin left furniture a few degrees
+ * crooked on every turn; nobody sets a sofa at 87 degrees on purpose.
+ */
+export function snapTurn(yaw: number, wallYaws: number[] = []): number {
+  const step = Math.PI / 12
+  let out = Math.round(yaw / step) * step
+  const tol = (5 * Math.PI) / 180
+  for (const wy of wallYaws) {
+    for (let k = 0; k < 4; k++) {
+      const a = wy + (k * Math.PI) / 2
+      const diff = Math.atan2(Math.sin(yaw - a), Math.cos(yaw - a))
+      if (Math.abs(diff) < tol) { out = yaw - diff; return out }
+    }
+  }
+  return out
+}

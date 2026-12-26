@@ -20,7 +20,7 @@ import { useState, useRef, useLayoutEffect, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import * as THREE from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
-import { Edges, Line } from '@react-three/drei'
+import { Edges, Html, Line } from '@react-three/drei'
 import { useExplodeChildren } from './explodeRuntime'
 import { useAppStore } from '../../store/useAppStore'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
@@ -29,7 +29,10 @@ import { stairMaterialOf } from '../../services/stairs'
 import { getCatalogItem, isWallMountedType } from '../../data/objectCatalog'
 import { partCentreY, partLabel, partSize } from '../../services/partDetail'
 import { sectionKeeps } from './sectionCut'
-import { placementPose, roomEdgeWalls, type PlanTransform, type PlanWall } from '../../services/planPlacement'
+import { placementPose, roomEdgeWalls, toWorldWalls, backToWall, snapTurn, WALL_BACKED, type PlanTransform, type PlanWall } from '../../services/planPlacement'
+import { snapSize, isStock, STOCK_SIZES_IN } from '../../data/stockSizes'
+import { formatFeetInches } from '../../services/unitConverter'
+import pw from './PieceWidget.module.css'
 import ObjectModel from './ObjectModels'
 import DoorLeaves from './DoorLeaves'
 import WindowUnit from './WindowUnit'
@@ -49,7 +52,11 @@ import { elevatorStops } from '../../services/elevatorShaft'
 
 interface DragState {
   id: string
-  kind: 'move' | 'rotate'
+  kind: 'move' | 'rotate' | 'size'
+  /** For a stretch: which handle. x / z pull one side (the other stays put);
+   *  both is a corner, bigger or smaller all over about the centre. */
+  axis?: 'x' | 'z' | 'both'
+  sign?: 1 | -1
   x: number
   z: number
   rotationY: number
@@ -112,6 +119,98 @@ function dims(obj: PlacedObject) {
   return { ...partSize(obj), color: getCatalogItem(obj.type)?.color ?? '#9ca3af' }
 }
 
+/**
+ * THE PIECE WIDGET (Mitchell, 26 Dec 2026: "we need a widget" that moves,
+ * turns and resizes the piece, and is easy to use).
+ *
+ * The old drei gizmo was taken out because its arrows and rings were too thin
+ * to hit on a phone and sat inside the model. This one is drawn on the floor
+ * AROUND the piece, outside its footprint, and drawn over everything so the
+ * model can never bury it:
+ *
+ *   • drag the piece itself to move it (as before);
+ *   • drag the ring round it to turn it, snapping every 15 degrees and square
+ *     to a nearby wall, so nothing comes out a few degrees crooked;
+ *   • drag a side handle to stretch it that way (the opposite side stays put),
+ *     or a corner handle to make it bigger or smaller all over. Fixtures that
+ *     come in stock sizes (tubs, showers, vanities, toilets) step between real
+ *     sizes; everything else stretches an inch at a time (data/stockSizes);
+ *   • the bar under it turns it 90 degrees a tap, either way, and shows its size.
+ *
+ * Readouts are plain text, no plate. Every hit area is at least 0.2 m round, and
+ * the bar's buttons are 48 px.
+ */
+const WIDGET_SKIP = new Set(['stairs', 'elevator', 'parkade-ramp', 'front-entry', 'entry-canopy', 'parkade-entrance'])
+const widgetFor = (o: PlacedObject) => !isWallMountedType(o.type) && !WIDGET_SKIP.has(o.type) && o.type !== 'door' && o.type !== 'window'
+const ACCENT = '#38bdf8'
+/** How far outside the piece's edge its stretch handles sit. */
+const HANDLE_GAP = 0.14
+const STOCK_COUNT = (type: string, axis: 'w' | 'd') => (STOCK_SIZES_IN[type]?.[axis]?.length ?? 0)
+/** A ring of points on the floor, for the turn ring. */
+function ringPoints(r: number, y: number, n = 72): [number, number, number][] {
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const t = (i / n) * Math.PI * 2
+    return [Math.cos(t) * r, y, Math.sin(t) * r] as [number, number, number]
+  })
+}
+function lengthText(m: number, metric: boolean): string {
+  return metric ? `${Math.round(m * 100)} cm` : formatFeetInches(m / 0.0254, 1).replace(/^0' /, '')
+}
+
+/** One stretch handle: a small mark on the floor, a fat invisible target round it. */
+function SizeHandle({ pos, corner, onDown }: { pos: [number, number, number]; corner: boolean; onDown: (e: ThreeEvent<PointerEvent>) => void }) {
+  return (
+    <group position={pos}>
+      <mesh rotation={[-Math.PI / 2, 0, corner ? 0 : Math.PI / 4]} renderOrder={20}>
+        <planeGeometry args={[corner ? 0.12 : 0.1, corner ? 0.12 : 0.1]} />
+        <meshBasicMaterial color={corner ? '#f8fafc' : ACCENT} depthTest={false} transparent />
+      </mesh>
+      <mesh onPointerDown={onDown}>
+        <sphereGeometry args={[0.2, 10, 8]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+    </group>
+  )
+}
+
+/** The widget on the floor round the selected piece: turn ring, front notch, stretch handles. */
+function PieceRing({ type, w, d, onTurn, onSize }: {
+  type: string; w: number; d: number
+  onTurn: (e: ThreeEvent<PointerEvent>) => void
+  onSize: (e: ThreeEvent<PointerEvent>, axis: 'x' | 'z' | 'both', sign: 1 | -1) => void
+}) {
+  const R = Math.hypot(w, d) / 2 + 0.45
+  const y = 0.03
+  const hx = w / 2 + HANDLE_GAP, hz = d / 2 + HANDLE_GAP
+  const stockW = isStock(type, 'w'), stockD = isStock(type, 'd')
+  const handles: [string, [number, number, number], 'x' | 'z' | 'both', 1 | -1, boolean][] = [
+    ['xp', [hx, y, 0], 'x', 1, false],
+    ['xn', [-hx, y, 0], 'x', -1, false],
+  ]
+  // A stock depth with one size (a vanity) has nothing to pull to.
+  if (!(stockD && STOCK_COUNT(type, 'd') < 2)) handles.push(['zp', [0, y, hz], 'z', 1, false], ['zn', [0, y, -hz], 'z', -1, false])
+  // Corners make it bigger or smaller all over; not for stock fixtures.
+  if (!stockW && !stockD) for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) handles.push([`c${a}${b}`, [a * hx, y, b * hz], 'both', 1, true])
+  return (
+    <group>
+      <Line points={ringPoints(R, y)} color={ACCENT} lineWidth={2} transparent opacity={0.9} depthTest={false} renderOrder={20} />
+      {/* The ring takes the finger anywhere round it. */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, y, 0]} onPointerDown={onTurn}>
+        <torusGeometry args={[R, 0.18, 6, 48]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+      {/* A notch on the ring at the piece's front, so you can see which way it faces. */}
+      <mesh position={[0, y, R]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={21}>
+        <circleGeometry args={[0.07, 20]} />
+        <meshBasicMaterial color={ACCENT} depthTest={false} transparent />
+      </mesh>
+      {handles.map(([key, pos, axis, sign, corner]) => (
+        <SizeHandle key={key} pos={pos} corner={corner} onDown={(e) => onSize(e, axis, sign)} />
+      ))}
+    </group>
+  )
+}
+
 export default function PlacedObjectsLayer() {
   const placedObjects = useAppStore((s) => s.placedObjects)
   const updatePlacedObject = useAppStore((s) => s.updatePlacedObject)
@@ -161,6 +260,11 @@ export default function PlacedObjectsLayer() {
   const dragGroup = useRef<THREE.Group | null>(null)
   const dragPose = useRef<{ x: number; z: number; rotationY: number; moved: boolean } | null>(null)
   const dragTarget = useRef<PlacedObject | null>(null)
+  // The live readout while turning or stretching, written straight to the DOM
+  // like the pose, so the finger's travel re-renders nothing.
+  const readoutRef = useRef<HTMLSpanElement | null>(null)
+  const sizePose = useRef<{ w: number; d: number; h: number; cx: number; cz: number } | null>(null)
+  const metric = useConfigStore((s) => s.activeUnit === 'mm' || s.activeUnit === 'cm' || s.activeUnit === 'm')
   // Precision gizmo (edit mode only) — live transform before commit, + its mode.
   const groupRef = useRef<THREE.Group>(null)
   // Double-tap an object to flip its X-ray — quick, no panel/scroll. One detector
@@ -253,8 +357,26 @@ export default function PlacedObjectsLayer() {
    * room must not spin it back. Everything gets its pixel position rewritten,
    * because that is what the framing and boarding layers read.
    */
-  const dropPose = (obj: PlacedObject, x: number, z: number): Partial<PlacedObject> => {
+  /** The walls on an object's storey, in world space, yours first. */
+  const wallsNear = (obj: PlacedObject) => {
+    if (!drawing || !planTransform) return []
+    const level = obj.level ?? 0
+    const on = (w: { level?: number }) => (w.level ?? 0) === level
+    const traced = drawing.parsedWalls.filter((w) => w.source === 'user' && on(w)) as PlanWall[]
+    const detected = drawing.parsedWalls.filter((w) => w.source !== 'user' && on(w)) as PlanWall[]
+    return toWorldWalls(planTransform, traced.length ? traced : detected)
+  }
+  const dropPose = (obj: PlacedObject, x: number, z: number, flush = true): Partial<PlacedObject> => {
     if (!drawing || !planTransform) return { x, z }
+    // BACK TO THE WALL: a piece that stands against a wall in real life, let go
+    // near one, slides flush with its back on it (services/planPlacement).
+    if (flush && WALL_BACKED.has(obj.type)) {
+      const b = backToWall(x, z, partSize(obj).d, wallsNear(obj))
+      if (b) {
+        const at = dropPose(obj, b.x, b.z, false)
+        return { ...at, x: b.x, z: b.z, rotationY: b.rotationY }
+      }
+    }
     const level = obj.level ?? 0
     const onLevel = (w: { level?: number }) => (w.level ?? 0) === level
     const walls = drawing.parsedWalls
@@ -293,18 +415,62 @@ export default function PlacedObjectsLayer() {
     setGestureLock(true)
   }
 
+  const beginSize = (e: ThreeEvent<PointerEvent>, obj: PlacedObject, axis: 'x' | 'z' | 'both', sign: 1 | -1) => {
+    e.stopPropagation()
+    dragTarget.current = obj
+    dragPose.current = null
+    sizePose.current = null
+    setDrag({ id: obj.id, kind: 'size', axis, sign, x: obj.x, z: obj.z, rotationY: obj.rotationY, moved: false })
+    setGestureLock(true)
+  }
+
   const onPlaneMove = (e: ThreeEvent<PointerEvent>) => {
     if (!drag) return
     e.stopPropagation()
     const obj = dragTarget.current
     if (!obj) return
+    if (drag.kind === 'size') {
+      const { w: w0, d: d0, h: h0 } = partSize(obj)
+      const th = obj.rotationY
+      const wx = e.point.x - obj.x, wz = e.point.z - obj.z
+      // World to the piece's own axes (local +X along its width, +Z its front).
+      const lx = wx * Math.cos(th) - wz * Math.sin(th)
+      const lz = wx * Math.sin(th) + wz * Math.cos(th)
+      const sign = drag.sign ?? 1
+      let w = w0, d = d0, h = h0, sx = 0, sz = 0
+      if (drag.axis === 'x') {
+        w = snapSize(obj.type, 'w', Math.max(0.05, sign * lx - HANDLE_GAP + w0 / 2))
+        sx = sign * (w - w0) / 2
+      } else if (drag.axis === 'z') {
+        d = snapSize(obj.type, 'd', Math.max(0.05, sign * lz - HANDLE_GAP + d0 / 2))
+        sz = sign * (d - d0) / 2
+      } else {
+        const r0 = Math.hypot(w0 / 2 + HANDLE_GAP, d0 / 2 + HANDLE_GAP)
+        const f = Math.max(0.2, Math.min(5, Math.hypot(lx, lz) / r0))
+        w = snapSize(obj.type, 'w', w0 * f); d = snapSize(obj.type, 'd', d0 * f); h = h0 * (w / w0)
+      }
+      const cx = obj.x + sx * Math.cos(th) + sz * Math.sin(th)
+      const cz = obj.z - sx * Math.sin(th) + sz * Math.cos(th)
+      sizePose.current = { w, d, h, cx, cz }
+      if (dragGroup.current) {
+        dragGroup.current.scale.set(w / w0, h / h0, d / d0)
+        dragGroup.current.position.set(cx, (obj.level ?? 0) * storeyHeight, cz)
+      }
+      if (readoutRef.current) readoutRef.current.textContent = `${lengthText(w, metric)} × ${lengthText(d, metric)}`
+      return
+    }
     if (drag.kind === 'move') {
       dragPose.current = { x: e.point.x, z: e.point.z, rotationY: obj.rotationY, moved: true }
       dragGroup.current?.position.set(e.point.x, (obj.level ?? 0) * storeyHeight, e.point.z)
     } else {
-      const yaw = Math.atan2(e.point.x - obj.x, e.point.z - obj.z)
+      // Snapped: 15 degree steps, or square to a wall within 5 degrees.
+      const yaw = snapTurn(Math.atan2(e.point.x - obj.x, e.point.z - obj.z), wallsNear(obj).map((w) => w.yaw))
       dragPose.current = { x: obj.x, z: obj.z, rotationY: yaw, moved: true }
       if (dragGroup.current) dragGroup.current.rotation.y = yaw
+      if (readoutRef.current) {
+        const deg = ((Math.round((yaw * 180) / Math.PI) % 360) + 360) % 360
+        readoutRef.current.textContent = `${deg}°`
+      }
     }
   }
 
@@ -313,6 +479,24 @@ export default function PlacedObjectsLayer() {
     e.stopPropagation()
     const pose = dragPose.current
     const obj = dragTarget.current
+    if (drag.kind === 'size') {
+      const sp = sizePose.current
+      if (obj && sp) {
+        const item = getCatalogItem(obj.type)
+        const bw = item?.defaultW ?? 1, bd = item?.defaultD ?? 1, bh = item?.defaultH ?? 1
+        updatePlacedObject(drag.id, {
+          scaleX: sp.w / bw, scaleZ: sp.d / bd, scaleY: sp.h / bh,
+          ...dropPose(obj, sp.cx, sp.cz, false),
+        })
+      }
+      dragGroup.current?.scale.set(1, 1, 1)
+      sizePose.current = null
+      dragPose.current = null
+      dragTarget.current = null
+      setDrag(null)
+      setGestureLock(false)
+      return
+    }
     if (pose?.moved) {
       if (drag.kind === 'move') {
         updatePlacedObject(drag.id, obj ? dropPose(obj, pose.x, pose.z) : { x: pose.x, z: pose.z })
@@ -581,19 +765,53 @@ export default function PlacedObjectsLayer() {
               )
             })()}
 
-            {/* Rotate handle — a small knob in front of the object. */}
-            {selected && !placeObjectType && (
-              <mesh
-                position={[0, mountY, d / 2 + 0.4]}
-                onPointerDown={(e) => beginDrag(e, obj, 'rotate')}
-              >
-                <sphereGeometry args={[0.14, 16, 16]} />
-                <meshBasicMaterial color="#f472b6" />
-              </mesh>
+            {/* THE PIECE WIDGET on the floor round it: the turn ring and the
+                stretch handles. Drawn over everything (no depth test) so the
+                model can never bury them. See the note above the layer. */}
+            {selected && editMode && !placeObjectType && widgetFor(obj) && (
+              <PieceRing type={obj.type} w={w} d={d}
+                onTurn={(e) => beginDrag(e, obj, 'rotate')}
+                onSize={(e, axis, sign) => beginSize(e, obj, axis, sign)} />
             )}
           </group>
         )
       })}
+
+      {/* THE WIDGET'S BAR, under the piece: turn it 90 degrees a tap, either
+          way, and its size as plain text. And the live readout while turning or
+          stretching, beside it. */}
+      {(() => {
+        const obj = placedObjects.find((o) => o.id === selectedObjectId)
+        if (!obj || !editMode || placeObjectType || !widgetFor(obj)) return null
+        const { w, d } = partSize(obj)
+        const R = Math.hypot(w, d) / 2 + 0.45
+        const y = (obj.level ?? 0) * storeyHeight + 0.05
+        const turn = (by: number) => updatePlacedObject(obj.id, {
+          rotationY: snapTurn(obj.rotationY + by, wallsNear(obj).map((x) => x.yaw)),
+        })
+        const stop = (e: React.PointerEvent) => e.stopPropagation()
+        return (
+          <Html position={[obj.x, y, obj.z + R + 0.12]} zIndexRange={[10, 10]} style={{ pointerEvents: 'none' }}>
+            <div className={pw.bar} onPointerDown={stop}>
+              {drag && drag.id === obj.id && drag.kind !== 'move' ? (
+                <span ref={readoutRef} className={pw.readout} aria-live="polite" />
+              ) : (
+                <>
+                  <button className={pw.btn} onClick={() => turn(Math.PI / 2)} aria-label="Turn 90 degrees left" title="Turn 90° left">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 4H4v5" /><path d="M4.6 8.6A8 8 0 1 1 4 12" /></svg>
+                    <span>90°</span>
+                  </button>
+                  <span className={pw.readout}>{lengthText(w, metric)} × {lengthText(d, metric)}</span>
+                  <button className={pw.btn} onClick={() => turn(-Math.PI / 2)} aria-label="Turn 90 degrees right" title="Turn 90° right">
+                    <span>90°</span>
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 4h5v5" /><path d="M19.4 8.6A8 8 0 1 0 20 12" /></svg>
+                  </button>
+                </>
+              )}
+            </div>
+          </Html>
+        )
+      })()}
     </group>
   )
 }
