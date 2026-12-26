@@ -1,0 +1,124 @@
+// Stills of the piece widget and back-to-the-wall placing at 360x640 (stills branch, not for main).
+//   node scripts/stills-widget.mjs <url> <out> <before|after>
+import { chromium } from 'playwright'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const [URL, OUT, KIND] = process.argv.slice(2)
+mkdirSync(OUT, { recursive: true })
+const log = []
+const note = (...a) => { const s = a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '); console.log(s); log.push(s) }
+
+const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+const p = await b.newPage({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 2 })
+p.setDefaultTimeout(300000)
+p.on('pageerror', (e) => note('pageerror', e.message))
+await p.goto(URL, { waitUntil: 'load', timeout: 300000 })
+await p.waitForTimeout(20000)
+await p.goto(URL, { waitUntil: 'load', timeout: 300000 })
+await p.waitForFunction(() => !!window.__appStore, null, { timeout: 300000 })
+await p.waitForTimeout(6000)
+
+let shot = 0
+const snap = async (name) => { const f = `${KIND}-${String(++shot).padStart(2, '0')}-${name}`; await p.screenshot({ path: join(OUT, `${f}.png`) }); note('snap', f) }
+const click = async (re) => { const l = p.getByRole('button', { name: re }).first(); if (!(await l.count())) { note('no button', String(re)); return false } await l.click({ timeout: 30000 }); await p.waitForTimeout(2500); return true }
+const tap = async (x, y) => { await p.mouse.move(x, y); await p.mouse.down(); await p.waitForTimeout(40); await p.mouse.up(); await p.waitForTimeout(700) }
+const objs = () => p.evaluate(() => window.__appStore.getState().placedObjects.map((o) => ({ id: o.id, type: o.type, x: o.x, z: o.z, rot: Math.round(o.rotationY * 180 / Math.PI), sx: o.scaleX, sz: o.scaleZ, level: o.level ?? 0 })))
+// World point to screen point, through the scene's own camera.
+const toScreen = (wx, wy, wz) => p.evaluate(async ([wx, wy, wz]) => {
+  const url = performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('@react-three_fiber'))
+  const fiber = await import(url)
+  const canvas = [...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0]
+  const st = fiber._roots.get(canvas).store.getState()
+  const v = new st.camera.position.constructor(wx, wy, wz).project(st.camera)
+  const r = canvas.getBoundingClientRect()
+  return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }
+}, [wx, wy, wz])
+const screenToWorld = (sx, sy) => p.evaluate(async ([sx, sy]) => {
+  const url = performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('@react-three_fiber'))
+  const fiber = await import(url)
+  const canvas = [...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0]
+  const st = fiber._roots.get(canvas).store.getState()
+  const r = canvas.getBoundingClientRect()
+  const V = st.camera.position.constructor
+  const ndc = new V(((sx - r.left) / r.width) * 2 - 1, -((sy - r.top) / r.height) * 2 + 1, 0.5).unproject(st.camera)
+  const dir = ndc.sub(st.camera.position).normalize()
+  const t = -st.camera.position.y / dir.y
+  return { x: st.camera.position.x + dir.x * t, z: st.camera.position.z + dir.z * t }
+}, [sx, sy])
+const railPlace = () => p.locator('button[title="Place"]').first()
+const drag = async (sx, sy, tx, ty, steps = 16, out = true) => {
+  await p.mouse.move(sx, sy); await p.mouse.down()
+  if (out) for (let i = 1; i <= 4; i++) { await p.mouse.move(sx + 10 * i, sy); await p.waitForTimeout(50) }
+  const ox = out ? 40 : 0
+  for (let i = 1; i <= steps; i++) { await p.mouse.move(sx + ox + (tx - sx - ox) * i / steps, sy + (ty - sy) * i / steps); await p.waitForTimeout(60) }
+}
+const placeFrom = async (tab, title, tx, ty) => {
+  await railPlace().click(); await p.waitForTimeout(1500)
+  if (KIND === 'after') {
+    await p.getByRole('tab', { name: tab }).first().click(); await p.waitForTimeout(800)
+    const bb = await p.locator(`button[title="${title}"]`).first().boundingBox()
+    await drag(bb.x + 30, bb.y + bb.height / 2, tx, ty)
+    await p.mouse.up(); await p.waitForTimeout(1800)
+  } else {
+    // Main has one long list; scroll the item into view and tap it, then tap the plan.
+    const row = p.locator(`button[title="${title}"]`).first()
+    await row.scrollIntoViewIfNeeded(); await row.click(); await p.waitForTimeout(1500)
+    await tap(tx, ty); await p.waitForTimeout(1500)
+  }
+}
+
+await click(/^Launch$/i)
+await click(/Draw it/i)
+const P = [[90, 140], [300, 140], [300, 420], [90, 420]]
+for (const [x, y] of P) await tap(x, y)
+await tap(P[0][0], P[0][1])
+await p.waitForTimeout(1500)
+// Dropped a little way in from each wall, where a hand lets go.
+await placeFrom('Bath', 'Bathtub', 200, 168)
+await placeFrom('Bath', 'Toilet', 270, 300)
+await placeFrom('Kitchen', 'Kitchen Counter', 190, 392)
+note('placed', await objs())
+await snap('three-pieces-dropped')
+
+if (KIND === 'after') {
+  const list = await objs()
+  const byType = (t) => list.find((o) => o.type === t)
+  const sizeOf = (o) => p.evaluate(async ([type, sx, sz]) => { const { getCatalogItem } = await import('/src/data/objectCatalog.ts'); const i = getCatalogItem(type); return { w: i.defaultW * sx, d: i.defaultD * sz } }, [o.type, o.sx, o.sz])
+  const sel = (id) => p.evaluate((id) => { const fl = window.__floorplanLocalStore.getState(); fl.setEditMode?.(true); fl.selectObjectExclusive(id) }, id)
+  // The toilet, picked: ring, handles, bar.
+  const toilet = byType('toilet')
+  await sel(toilet.id); await p.waitForTimeout(1500)
+  await snap('toilet-widget')
+  await p.locator('button[aria-label="Turn 90 degrees right"]').first().click(); await p.waitForTimeout(1500)
+  note('toilet after turn', (await objs()).find((o) => o.id === toilet.id))
+  await snap('toilet-turned-90')
+  // The tub: pull its right-hand side out.
+  const tub = byType('bathtub')
+  await sel(tub.id); await p.waitForTimeout(1200)
+  const ts = await sizeOf(tub)
+  const th = tub.rot * Math.PI / 180, hx = ts.w / 2 + 0.14
+  const hw = { x: tub.x + hx * Math.cos(th), z: tub.z - hx * Math.sin(th) }
+  const hs = await toScreen(hw.x, 0.03, hw.z)
+  const far = await toScreen(tub.x + (hx + 0.5) * Math.cos(th), 0.03, tub.z - (hx + 0.5) * Math.sin(th))
+  note('tub handle', hs, far)
+  await drag(hs.x, hs.y, far.x, far.y, 12, false)
+  await snap('tub-stretching')
+  await p.mouse.up(); await p.waitForTimeout(1800)
+  note('tub after stretch', (await objs()).find((o) => o.id === tub.id), await sizeOf((await objs()).find((o) => o.id === tub.id)))
+  await snap('tub-stretched')
+  // The counter: turn it by its ring.
+  const ct = byType('kitchen-counter')
+  await sel(ct.id); await p.waitForTimeout(1200)
+  const cs = await sizeOf(ct)
+  const R = Math.hypot(cs.w, cs.d) / 2 + 0.45, cth = ct.rot * Math.PI / 180
+  const a = await toScreen(ct.x + R * Math.sin(cth), 0.03, ct.z + R * Math.cos(cth))
+  const bpt = await toScreen(ct.x + R * Math.sin(cth + 0.6), 0.03, ct.z + R * Math.cos(cth + 0.6))
+  await drag(a.x, a.y, bpt.x, bpt.y, 12, false)
+  await snap('counter-turning')
+  await p.mouse.up(); await p.waitForTimeout(1500)
+  note('counter after turn', (await objs()).find((o) => o.id === ct.id))
+  await snap('counter-turned')
+}
+writeFileSync(join(OUT, `${KIND}-log.txt`), log.join('\n'))
+await b.close()
