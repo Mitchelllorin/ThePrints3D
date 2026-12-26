@@ -46,6 +46,7 @@ import {
   type BenchPose,
 } from '../../services/arena/bench'
 import { cameraControls } from './cameraControls'
+import { buzzBreak } from '../../lib/haptics'
 
 const WOOD = new THREE.Color('#c9a978')
 const CHAR = new THREE.Color('#14100c')
@@ -204,6 +205,8 @@ export default function BenchViz() {
 
   const phase = useRef<'idle' | 'sweep' | 'burn'>('idle')
   const clock = useRef(0)
+  /** This break has buzzed the phone (once, as the halves let go). */
+  const buzzed = useRef(false)
   const from = useRef<BenchPose | null>(null)
 
   useEffect(() => {
@@ -222,6 +225,7 @@ export default function BenchViz() {
     }
     phase.current = 'sweep'
     clock.current = 0
+    buzzed.current = false
     // The card/strip are in the DOM by the time this effect runs, so measure
     // the visible band now rather than on the first frame.
     applyView(true)
@@ -266,6 +270,13 @@ export default function BenchViz() {
     if (phase.current !== 'burn') return
     clock.current += delta
     const t = clock.current
+
+    // The phone buzzes as the halves start to drop (the droop starts 0.2 s into the burn), not
+    // when the bench first knows: that is a sweep earlier, before the picture.
+    if (!buzzed.current && t >= 0.2) {
+      buzzed.current = true
+      buzzBreak()
+    }
 
     // Heat first, then the char follows it — a part that goes black before it
     // glows reads as a texture swap rather than as something being loaded.

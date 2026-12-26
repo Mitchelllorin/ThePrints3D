@@ -328,18 +328,10 @@ export function RampStrip(props: RampStripProps) {
     return () => ro.disconnect();
   }, [onHeight]);
 
-  // The break is felt as well as seen.
-  const prevState = useRef(state);
-  useEffect(() => {
-    if (state === "failed" && prevState.current !== "failed") {
-      try {
-        navigator.vibrate?.([60, 40, 140]);
-      } catch {
-        /* no vibration motor, or blocked: the card still says it */
-      }
-    }
-    prevState.current = state;
-  }, [state]);
+  // The break is felt as well as seen, but not from here: the strip turns to
+  // "failed" when the run knows, which is ahead of the picture. Each app buzzes
+  // from its own fail moment, as the part lets go on camera (utils/haptics or
+  // lib/haptics, buzzBreak).
 
   const battle = !!(picked && onPicked);
   const pickList = parts && parts.length > 0 && (battle || onPart) ? parts.map(asPick) : null;
