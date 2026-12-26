@@ -246,3 +246,61 @@
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .col { background: rgba(var(--bp-panel-rgb, 10, 16, 30), 0.94); }
 }
+
+/* ── PLACE (PlaceColumn) ────────────────────────────────────────────────────
+   Grouped, drawn, only as tall as what is open in it. Glass like the other
+   columns; the plan to its right stays in view. Rows keep the 48px target. */
+.placeCol {
+  align-self: flex-start;
+  max-height: 100%;
+  width: 164px;
+  padding: 4px 6px 6px;
+  gap: 0;
+}
+.placeGroup { display: flex; flex-direction: column; }
+.placeGroup + .placeGroup { border-top: 1px solid rgba(226, 232, 240, 0.1); }
+.groupHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 4px;
+  background: none;
+  border: none;
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: left;
+  text-shadow: var(--ink-on-model);
+  cursor: pointer;
+}
+.groupHeadOpen { color: #f8fafc; }
+.groupLabel { flex: 1 1 auto; line-height: 1.2; }
+.placeRow,
+.optionRow {
+  min-height: 48px;
+  gap: 10px;
+  padding: 0 4px;
+  font-size: 13.5px;
+  font-weight: 500;
+  /* Up and down scrolls the column; pulling sideways is the drag onto the plan. */
+  touch-action: pan-y;
+  border-radius: 8px;
+}
+.placeRow:active { background: rgba(255, 255, 255, 0.08); }
+.placeGlyph {
+  flex: 0 0 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.85));
+}
+.placeOptions {
+  margin-top: 2px;
+  padding-top: 2px;
+  border-top: 1px solid rgba(226, 232, 240, 0.1);
+}
+.optionRow { font-size: 12.5px; color: #cbd5e1; }
