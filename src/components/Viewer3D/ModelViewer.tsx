@@ -1309,6 +1309,9 @@ export default function ModelViewer() {
             `!planView` group with FloorplanOverlay, for the same reason: the
             print IS the 2D view, so hiding the model must not hide it. */}
         <PlanSheet />
+        {/* The furniture and fixtures on the plan, pickable, in plan view only.
+            See the note in PlacedObjectsLayer. */}
+        {planView && <PlacedObjectsLayer plan />}
         {/* The tour's worked example, drawn ON the print so it orbits with it. */}
         <TourGhost />
         {/* …and the one-shot duck underneath when the real floor lands. */}
