@@ -37,7 +37,7 @@ function el(tag: string, attrs: Record<string, string | boolean | null | undefin
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs)) {
     if (value == null || value === false) continue;
-    if (key === 'text') node.textContent = value;
+    if (key === 'text') node.textContent = String(value);
     else node.setAttribute(key, value === true ? '' : String(value));
   }
   for (const child of ([] as (Node | string | null | undefined)[]).concat(children)) if (child) node.append(child);
@@ -162,7 +162,7 @@ export function showGatePage(config: GateConfig, list: AccessList, onOpen: () =>
     busy = true;
     button.disabled = true;
     msg.textContent = '';
-    let ok = false;
+    let ok: boolean;
     try {
       ok = await codeIsActive(value, list);
     } catch {

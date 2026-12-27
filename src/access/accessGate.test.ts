@@ -69,7 +69,7 @@ describe('browser access codes', () => {
 
   it('ships fingerprints only, one per ID', () => {
     const ids = new Set<string>()
-    for (const c of accessList.codes) {
+    for (const c of (accessList as AccessList).codes) {
       expect(c.hash).toMatch(/^[0-9a-f]{64}$/)
       expect(ids.has(c.id)).toBe(false)
       ids.add(c.id)
