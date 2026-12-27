@@ -91,3 +91,41 @@ describe('gable roof sized and seated', () => {
     expect(lowestInside).toBeCloseTo(0, 4)
   })
 })
+
+describe('the roof deck lies on the rafters at every rafter size', () => {
+  // A narrow roof at light snow sizes small rafters, a wide one at heavy snow
+  // deep ones. Either way the deck sits on the rafters' top edge: no rafter
+  // pokes through it, and none hangs a gap below it.
+  const cases = [
+    { lenX: 5.0, snowKPa: 1.0 },  // 2.5 m span: a 2x4
+    { lenX: 7.0, snowKPa: 1.0 },  // 3.5 m: a 2x6
+    { lenX: 9.6, snowKPa: 2.0 },  // 4.8 m: a 2x10
+    { lenX: 11.0, snowKPa: 3.0 }, // 5.5 m: a 2x12
+  ]
+  for (const c of cases) {
+    it(`${c.lenX} m wide at ${c.snowKPa} kPa`, () => {
+      const g = buildGableRoof({ lenX: c.lenX, lenZ: 12, pitch: 0.5, ocM: OC16, overhangM: 0.4, snowKPa: c.snowKPa })
+      g.updateMatrixWorld(true)
+      const ray = new THREE.Raycaster()
+      let rafterHits = 0
+      for (let x = -c.lenX / 2 + 0.3; x < c.lenX / 2 - 0.3; x += 0.37) {
+        // Straight down the middle of three rafters on layout.
+        for (const z of [5, 15, 25].map((k) => -6 + 0.019 + k * OC16)) {
+          ray.set(new THREE.Vector3(x, 20, z), new THREE.Vector3(0, -1, 0))
+          const hits = ray.intersectObject(g, true)
+          expect(hits.length).toBeGreaterThan(0)
+          const first = String(hits[0].object.userData.info)
+          expect(first.startsWith('Rafter')).toBe(false)
+          const deck = hits.find((h) => String(h.object.userData.info).startsWith('Roof sheathing'))
+          const raf = hits.find((h) => String(h.object.userData.info).startsWith('Rafter'))
+          if (deck && raf) {
+            rafterHits++
+            // From the deck's top face to the rafter's top edge is just the deck.
+            expect(raf.distance - deck.distance).toBeLessThan(0.02)
+          }
+        }
+      }
+      expect(rafterHits).toBeGreaterThan(0)
+    })
+  }
+})

@@ -28,6 +28,14 @@ export function watermarkedPng(source: HTMLCanvasElement): string {
   if (!ctx) return source.toDataURL('image/png')   // no 2D context: better unmarked than nothing
 
   ctx.drawImage(source, 0, 0)
+  stampMark(ctx, out.width, out.height)
+  return out.toDataURL('image/png')
+}
+
+/** The corner mark, onto a 2D picture already drawn. */
+export function stampMark(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  ctx.save()
+  const out = { width, height }
 
   // Scale with the image, with a floor so a small export is still legible.
   const size = Math.max(14, Math.round(out.height * 0.028))
@@ -44,6 +52,5 @@ export function watermarkedPng(source: HTMLCanvasElement): string {
   ctx.shadowBlur = Math.round(size * 0.5)
   ctx.fillStyle = 'rgba(255, 255, 255, 0.92)'
   ctx.fillText(MARK, out.width - pad, out.height - pad)
-
-  return out.toDataURL('image/png')
+  ctx.restore()
 }

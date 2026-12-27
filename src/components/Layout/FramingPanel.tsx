@@ -32,6 +32,7 @@ import styles from './FramingPanel.module.css'
 export default function FramingPanel() {
   const topPlatesHidden = useUISettingsStore((s) => s.topPlatesHidden)
   const memberColours = useUISettingsStore((s) => s.memberColours)
+  const nameFraming = useUISettingsStore((s) => s.nameFraming)
   const setUI = useUISettingsStore((s) => s.set)
   const planView = useFloorplanLocalStore((s) => s.planView)
   const setPlanView = useFloorplanLocalStore((s) => s.setPlanView)
@@ -90,6 +91,21 @@ export default function FramingPanel() {
         <span className={styles.text}>
           <span className={styles.label}>Colour by member</span>
           <span className={styles.note}>Every stick by what it is</span>
+        </span>
+      </button>
+
+      {/* NAME THE FRAMING: a nameplate on each opening's header, kings, jacks,
+          short studs and sill, and on the packs, end posts and holdowns. */}
+      <button
+        type="button"
+        className={`${styles.row} ${nameFraming ? styles.on : ''}`}
+        onClick={() => setUI({ nameFraming: !nameFraming })}
+        aria-pressed={nameFraming}
+      >
+        <span className={styles.check} aria-hidden>{nameFraming ? '✓' : ''}</span>
+        <span className={styles.text}>
+          <span className={styles.label}>Name the framing</span>
+          <span className={styles.note}>Openings, packs, end posts, holdowns</span>
         </span>
       </button>
 

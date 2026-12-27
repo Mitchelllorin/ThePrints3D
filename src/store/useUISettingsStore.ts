@@ -50,6 +50,8 @@ export interface UISettings {
   bathFixturesVisible: boolean
   balconiesVisible: boolean
   bulkheadsVisible: boolean
+  /** The drywall and corner bead on the suite bulkheads; off shows their 2x2 ladder framing. */
+  bulkheadBoardVisible: boolean
   sprinklersVisible: boolean
   /** The elevator's layers: its block walls and pit, its steel and bars, its car and doors. */
   elevatorWallsVisible: boolean
@@ -94,6 +96,10 @@ export interface UISettings {
   memberColours: boolean
   /** Hide top/cap plates and top track so the stud heads — L's, T's, packs — read from above. */
   topPlatesHidden: boolean
+  /** Nameplates on the framing that matters: what is round each opening, and
+   *  the packs, end posts and holdowns that carry a load down. Off by default,
+   *  like every nameplate (Mitchell, 12 Dec 2026: "default them to off again"). */
+  nameFraming: boolean
   /** How much every part's nameplate says when nothing is picked — see
    *  NameplateTier. 0 by default: the model is clean until you ask. A finished
    *  storey with every plate open is a wall of text with the building behind
@@ -231,6 +237,7 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   bathFixturesVisible: true,
   balconiesVisible: true,
   bulkheadsVisible: true,
+  bulkheadBoardVisible: true,
   sprinklersVisible: true,
   elevatorWallsVisible: true,
   elevatorSteelVisible: true,
@@ -251,6 +258,7 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   // On by default (Mitchell, 15 Dec 2026: "Can we default the 🖼 to color coded").
   memberColours: true,
   topPlatesHidden: false,
+  nameFraming: false,
   nameplateTier: 0,
   presetMode: 'practice',
   traceOwnWalls: false,

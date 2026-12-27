@@ -71,6 +71,11 @@
          stored by the app. The text field works without it. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- VIBRATE: the buzz as a member breaks on the bench (lib/haptics). A normal
+         permission, never asked for. @capacitor/haptics merges it too; it is
+         written here so the app never ships without it again. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <!-- No photo/video permissions. Drawings are imported through the system file
          and photo picker (the WebView file input), which needs no storage
          permission. Google Play rejected READ_MEDIA_IMAGES under the Photo and

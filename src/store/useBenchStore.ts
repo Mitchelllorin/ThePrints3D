@@ -20,7 +20,8 @@
  */
 
 import { create } from 'zustand'
-import { DEFAULT_SETUP, RAMP_MAX, type BenchSetup } from '../services/arena/stress'
+import { DEFAULT_SETUP, RAMP_MAX, verdictAt, type BenchSetup } from '../services/arena/stress'
+import { arenaRoster, isRateable } from '../services/arena/specimen'
 import type { BenchBreak } from '../services/arena/bench'
 import { defaultSpecimenId } from '../services/arena/bench'
 import { fileBenchEnd } from '../services/arena/runEnd'
@@ -32,8 +33,11 @@ import { startFuseSync } from '../lib/fuseShare'
 startFuseSync()
 
 /** Round to the ramp's 0.05 grid so 0.1 accumulation cannot drift the reading. */
-/** Load added per tick (~11 a second) at each speed. Fast is three times Slow. */
-const RATE_STEP = { slow: 0.02, fast: 0.06 } as const
+/** Load added per step, and steps per tick (~11 ticks a second). Fast is three
+ *  times Slow in the same small steps, so a member breaks at the same figure at
+ *  either speed and the runs can be compared. */
+const LOAD_STEP = 0.02
+const RATE_STEPS = { slow: 1, fast: 3 } as const
 
 function snap(m: number): number {
   return Math.round(m * 100) / 100
@@ -101,11 +105,21 @@ export const useBenchStore = create<BenchState>((set) => ({
   setSetup: (patch) => set((s) => (endRun(s), { setup: { ...s.setup, ...patch }, multiple: 1, running: false, holding: false, holdStartedAt: null, break: null, runFiled: false })),
   applyPreset: (specimenId, setup) => set((s) => (endRun(s), { specimenId, setup, multiple: 1, running: false, holding: false, holdStartedAt: null, break: null, runFiled: false })),
   setRate: (rate) => set({ rate }),
-  setMultiple: (m) => set({ multiple: Math.min(RAMP_MAX, Math.max(1, snap(m))), holding: false, holdStartedAt: null }),
+  // Nudging a parked load keeps it parked, at the new load, with its own clock.
+  setMultiple: (m) => set((s) => ({
+    multiple: Math.min(RAMP_MAX, Math.max(1, snap(m))),
+    holdStartedAt: s.holding ? Date.now() : null,
+  })),
 
   push: () => set((s) => {
     if (s.break) return {}
-    const next = snap(s.multiple + RATE_STEP[s.rate])
+    const spec = arenaRoster().find((r) => r.id === s.specimenId)
+    let next = s.multiple
+    for (let i = 0; i < RATE_STEPS[s.rate] && next < RAMP_MAX; i++) {
+      next = snap(next + LOAD_STEP)
+      // Stop on the step that broke it; the panel reads the break from here.
+      if (spec && isRateable(spec) && verdictAt(spec, s.setup, next).strengthFailed) break
+    }
     if (next >= RAMP_MAX) {
       // Carried the load to the top of the ramp: that is a result, filed now.
       endRun({ ...s, multiple: RAMP_MAX }, true)

@@ -13,6 +13,8 @@
  * render — just blockier — until they get a shape here.
  */
 import { useEffect, useMemo } from 'react'
+import { useUISettingsStore } from '../../store/useUISettingsStore'
+import { bulkheadParts } from '../../services/bulkheadParts'
 import * as THREE from 'three'
 import { RoundedBox } from '@react-three/drei'
 import { concreteFlightProfile, solveStair, stairShapeFromSubtype, STAIR_LANDING_M, type StairMaterial, type StairShape } from '../../services/stairs'
@@ -62,6 +64,20 @@ interface PartProps {
   color: THREE.Color | string
   rough?: number
   metal?: number
+}
+
+/** A suite bulkhead, piece by piece; the drywall follows its own layer switch. */
+function BulkheadModel({ w, d, h }: { w: number; d: number; h: number }) {
+  const board = useUISettingsStore((s) => s.bulkheadBoardVisible)
+  const parts = bulkheadParts(w, d, h, { board })
+  return (
+    <>
+      {parts.map((p, i) => (
+        <Box key={i} args={p.size} pos={p.pos} color={p.color}
+          rough={p.what === 'bead' ? 0.4 : p.what === 'board' ? 0.9 : 0.75} metal={p.what === 'bead' ? 0.6 : 0.05} />
+      ))}
+    </>
+  )
 }
 
 function Box({ args, pos = [0, 0, 0], color, rough = 0.7, metal = 0.05 }: PartProps) {
@@ -415,23 +431,9 @@ export default function ObjectModel({ type, w, h, d, color, subtype, stair, elev
       )
     }
     case 'bulkhead': {
-      // A framed drop round a duct run or over the uppers: 2x2 ladder framing
-      // hung off the joists, boarded on the sides and bottom.
-      const bt = 0.0159
-      const board = shade('#f3f4f6', 0)
-      const stick = shade('#c9a56c', 0)
-      const n = Math.max(1, Math.round(w / 0.406))
-      return (
-        <>
-          <Box args={[w, bt, d]} pos={[0, -h / 2 + bt / 2, 0]} color={board} rough={0.9} />
-          <Box args={[w, h - bt, bt]} pos={[0, bt / 2, d / 2 - bt / 2]} color={board} rough={0.9} />
-          {Array.from({ length: n + 1 }, (_, i) => (
-            <Box key={i} args={[0.038, h - bt, 0.038]} pos={[-w / 2 + 0.02 + (i * (w - 0.04)) / n, bt / 2, d / 2 - bt - 0.02]} color={stick} />
-          ))}
-          <Box args={[w, 0.038, 0.038]} pos={[0, -h / 2 + bt + 0.02, d / 2 - bt - 0.02]} color={stick} />
-          <Box args={[w, 0.038, 0.038]} pos={[0, -h / 2 + bt + 0.02, -d / 2 + 0.02]} color={stick} />
-        </>
-      )
+      // Framed as it is built (services/bulkheadParts): two 2x2 ladders and
+      // the cross pieces, drywall on the face and underside, corner bead.
+      return <BulkheadModel w={w} d={d} h={h} />
     }
     case 'sprinkler-head': {
       // A residential pendent: the escutcheon on the ceiling, the frame and

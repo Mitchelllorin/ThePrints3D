@@ -773,7 +773,7 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
         // the floor to the post below.
         const hx = t.x
         addSteel(new THREE.BoxGeometry(0.064, 0.38, Math.min(studDepth, 0.09)), hx, studBottom + 0.19, 0,
-          'Holdown, bolted through the floor to the end post below')
+          opts.onConcrete ? 'Holdown, its anchor set in the concrete' : 'Holdown, its anchor rod down through the floor to the post or foundation below')
         const len = below + 0.25
         addSteel(new THREE.CylinderGeometry(r, r, len, 10), hx, studBottom + 0.25 - len / 2, 0,
           `${t.tieIn}" holdown anchor rod`)
@@ -968,7 +968,7 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     if (studTop - cripBot > 0.05) {
       const ch = studTop - cripBot
       const cripGeo = new THREE.BoxGeometry(studW, ch, studDepth)
-      for (const cx of layoutIn(op.x - hw, op.x + hw)) add(cripGeo, cx, cripBot + ch / 2, 0, memberInfo('cripple stud'), cut('cripple', ch))
+      for (const cx of layoutIn(op.x - hw, op.x + hw)) add(cripGeo, cx, cripBot + ch / 2, 0, memberInfo('short stud'), cut('cripple', ch))
     }
 
     // THE POCKET KIT, standing in the hole. It is bought, not cut, so none of
@@ -1013,7 +1013,7 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
       const sbH = roBot - studW - studBottom
       if (sbH > 0.05) {
         const sillGeo = new THREE.BoxGeometry(studW, sbH, studDepth)
-        for (const cx of layoutIn(op.x - hw, op.x + hw)) add(sillGeo, cx, studBottom + sbH / 2, 0, memberInfo('sill cripple'), cut('sill cripple', sbH))
+        for (const cx of layoutIn(op.x - hw, op.x + hw)) add(sillGeo, cx, studBottom + sbH / 2, 0, memberInfo('short stud under the sill'), cut('sill cripple', sbH))
       }
     }
   }
@@ -2402,7 +2402,11 @@ export function buildGableRoof(opts: {
       m.userData.layer = 'roof'; m.userData.info = info
       g.add(m)
     }
-    put(deckMat, DECK_T, RT / 2 + DECK_T / 2, 0, 'Roof sheathing · 1/2" OSB')
+    // The deck lies on the rafters' TOP edge, TOP_OFF over the roof line
+    // whatever the rafter's depth (the rafter grows downward). Placing it at
+    // half the rafter depth sank it into a 2x4 or 2x6 and floated it over a
+    // 2x10 once the rafters were sized.
+    put(deckMat, DECK_T, TOP_OFF + DECK_T / 2, 0, 'Roof sheathing · 1/2" OSB')
     /**
      * FELT, BETWEEN THE DECK AND THE SHINGLES.
      *
@@ -2415,7 +2419,7 @@ export function buildGableRoof(opts: {
      * Its own layer tag, so it toggles and X-rays with the rest of the roof
      * build-up rather than being invisible inside the deck.
      */
-    put(feltMat, FELT_T, RT / 2 + DECK_T + FELT_T / 2, 0, 'Underlayment · #15 felt')
+    put(feltMat, FELT_T, TOP_OFF + DECK_T + FELT_T / 2, 0, 'Underlayment · #15 felt')
 
     /**
      * Courses, starting AT THE EAVE and working up — the way they are nailed.
@@ -2426,7 +2430,7 @@ export function buildGableRoof(opts: {
      * last course now laps over the ridge instead, which is what actually
      * happens on site before the cap goes on.
      */
-    const base = RT / 2 + DECK_T + FELT_T + SHINGLE_T / 2
+    const base = TOP_OFF + DECK_T + FELT_T + SHINGLE_T / 2
     const n = Math.max(1, Math.ceil(rafterLen / SHINGLE_EXP))
     for (let i = 0; i < n; i++) {
       const alongOff = rafterLen / 2 - (i + 0.5) * SHINGLE_EXP

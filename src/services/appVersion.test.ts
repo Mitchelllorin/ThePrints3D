@@ -8,7 +8,7 @@ describe('the version the app shows', () => {
   it('a typed release name keeps its build number beside it', () => {
     expect(versionLabel('2.1', '59')).toBe('Version 2.1 (build 59)')
   })
-  it('a local build says dev', () => {
-    expect(versionLabel('dev', '')).toBe('Version dev')
+  it('a build with no number says web, like the other two apps', () => {
+    expect(versionLabel('web', '')).toBe('Version web')
   })
 })

@@ -34,7 +34,8 @@ export const MEMBER_KEY: ReadonlyArray<{ kind: MemberKind; label: string; color:
   { kind: 'king',     label: 'King stud',       color: '#a3e635' },
   { kind: 'jack',     label: 'Jack stud',       color: '#22d3ee' },
   { kind: 'header',   label: 'Header',          color: '#f97316' },
-  { kind: 'cripple',  label: 'Cripple',         color: '#facc15' },
+  // Mitchell, 21 Dec 2026: "Use short stud" for the studs over a header and under a sill.
+  { kind: 'cripple',  label: 'Short stud',      color: '#facc15' },
   { kind: 'sill',     label: 'Sill',            color: '#a16207' },
   // The floors, ceilings and balconies (Mitchell, 14 Dec 2026: "we may need to
   // add those [the balconies] and the ceiling joists to the color coded
@@ -81,7 +82,7 @@ export function memberKind(tags: { member?: unknown; info?: unknown; componentTy
   if (/balcony joist/.test(s)) return 'balcony'
   if (/ceiling joist|resilient channel/.test(s)) return 'ceiling'
   if (/flush beam|\blvl beam/.test(s)) return 'beam'
-  if (/cripple/.test(s)) return 'cripple'
+  if (/cripple|short stud/.test(s)) return 'cripple'
   if (/king/.test(s)) return 'king'
   if (/jack|trimmer/.test(s)) return 'jack'
   if (/sill/.test(s)) return 'sill'

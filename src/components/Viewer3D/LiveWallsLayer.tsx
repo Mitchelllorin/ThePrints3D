@@ -20,7 +20,8 @@ import { applyMemberColours, applyTopPlatesHidden, ownedMaterial } from '../../s
 import { useUISettingsStore } from '../../store/useUISettingsStore'
 import { useConfigStore } from '../../store/useConfigStore'
 import { wallFigure, wallNameplate, wallTitle } from '../../services/nameplate'
-import { useNameplateSource } from './nameplateRegistry'
+import { useNameplateGroup, useNameplateSource } from './nameplateRegistry'
+import { framingNameplates } from '../../services/framingNameplates'
 import { useHeavyModel, useMergedDisplay } from './useMergedDisplay'
 import { useSuiteLayers } from './useSuiteLayers'
 import { wallShown } from '../../services/suiteLayers'
@@ -143,6 +144,48 @@ function WallMesh({ plan, opacity, storeyHeight, detailExplode, selected, merge 
     selected,
     warning: false,
   })
+
+  // NAME THE FRAMING (Studs panel): a plate on each opening's members and on
+  // the packs, end posts and holdowns. A plate needs something in the scene
+  // to follow, and a merged wall has no separate members, so each plate gets
+  // an invisible box over the members it names, carried on the drawn wall.
+  const nameFraming = useUISettingsStore((s) => s.nameFraming)
+  const framePlates = useMemo(
+    () => (nameFraming && !isMasonry ? framingNameplates(framing) : []),
+    [nameFraming, isMasonry, framing],
+  )
+  const anchors = useMemo(() => {
+    const group = new THREE.Group()
+    group.userData.noPick = true
+    const byId = new Map<string, THREE.Object3D>()
+    const hidden = new THREE.MeshBasicMaterial({ visible: false })
+    for (const p of framePlates) {
+      const size = p.box.getSize(new THREE.Vector3())
+      const m = new THREE.Mesh(new THREE.BoxGeometry(Math.max(size.x, 0.01), Math.max(size.y, 0.01), Math.max(size.z, 0.01)), hidden)
+      p.box.getCenter(m.position)
+      m.userData.noPick = true
+      m.raycast = () => {}
+      group.add(m)
+      byId.set(p.id, m)
+    }
+    return { group, byId, hidden }
+  }, [framePlates])
+  useLayoutEffect(() => {
+    if (!framePlates.length) return
+    display.add(anchors.group)
+    return () => {
+      display.remove(anchors.group)
+      anchors.group.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose() })
+      anchors.hidden.dispose()
+    }
+  }, [display, anchors, framePlates.length])
+  useNameplateGroup(`frame:${plan.index}`, length < 0.05 || opacity === 0 ? null : framePlates.map((p) => ({
+    id: p.id,
+    source: {
+      object: anchors.byId.get(p.id)!, title: p.title, figure: p.figure, fields: null,
+      selected: false, warning: false, tier: p.figure ? 2 : 1,
+    },
+  })))
 
   if (length < 0.05) return null
 

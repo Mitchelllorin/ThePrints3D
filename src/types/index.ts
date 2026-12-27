@@ -515,6 +515,9 @@ export interface Drawing {
    *  end of every outside, corridor and party wall, round a tie-down rod or a
    *  holdown (services/shearWallEnds). Left out, none are put in. */
   shearTies?: 'rods' | 'holdowns' | 'none'
+  /** A described house: its outside walls are the shear walls, each end a 2-ply
+   *  post with a holdown (services/shearWallEnds, kind 'house'). */
+  shearWallsHouse?: boolean
   /** Door/window openings detected as gaps between co-linear wall segments */
   parsedOpenings: ParsedOpening[]
   /** Text entities detected from the source document */

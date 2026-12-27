@@ -2,6 +2,11 @@ import { defineConfig } from 'vite'
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import { VitePWA } from 'vite-plugin-pwa'
+import { fileURLToPath } from 'node:url'
+
+/** A folder at the top of this repo, as the forward-slash path the watcher matches on. */
+const rootFolder = (name: string) =>
+  fileURLToPath(new URL(name, import.meta.url)).replace(/\\/g, '/')
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -35,6 +40,14 @@ export default defineConfig({
      */
     port: process.env.PORT ? Number(process.env.PORT) : 5173,
     strictPort: true,
+    /**
+     * Folders the app never imports from, about 52,000 files between them.
+     * Watching them slows the cold start on this laptop. Anchored to the repo
+     * root on purpose: matching any folder named data would stop src/data reloading.
+     */
+    watch: {
+      ignored: [`${rootFolder('.venv-train')}/**`, `${rootFolder('data')}/**`],
+    },
     /**
      * Let a tunnel reach the dev server.
      *

@@ -471,7 +471,7 @@ function placeOpeningFraming(
         position: [crx, crippleBottomY + crippleH / 2, crz],
         rotation: [0, -wg.angle, 0],
         dimensions: [widthM, crippleH, depth],
-        label: 'Cripple stud',
+        label: 'Short stud',
       })
     }
   }
@@ -495,7 +495,7 @@ function placeOpeningFraming(
         position: [crx, plateHeight + sillCrippleH / 2, crz],
         rotation: [0, -wg.angle, 0],
         dimensions: [widthM, sillCrippleH, depth],
-        label: 'Sill cripple',
+        label: 'Short stud under sill',
       })
     }
   }

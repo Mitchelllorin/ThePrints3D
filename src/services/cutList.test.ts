@@ -3,7 +3,7 @@ import { buildWallFraming } from './framingGeometry'
 import {
   cutsFromFraming, buyList, nestIntoStock, stockLengthsFt, toSixteenth,
   DEFAULT_WASTE_PCT, type WallCuts, type BuyLine,
-  nominalSize, boardFeet, orderBoardFeet,
+  nominalSize, boardFeet, orderBoardFeet, buyListText,
 } from './cutList'
 import { countBuiltMembers } from './builtScene'
 
@@ -43,7 +43,7 @@ describe('a stud is as long as the stud, not as tall as the wall', () => {
     expect(qty(ls, 'stud')).toBe(named('2×4 wood stud'))
     expect(qty(ls, 'king stud')).toBe(named('2×4 king stud'))
     expect(qty(ls, 'jack stud')).toBe(named('2×4 jack stud'))
-    expect(qty(ls, 'cripple')).toBe(named('2×4 cripple stud'))
+    expect(qty(ls, 'cripple')).toBe(named('2×4 short stud'))
     expect(qty(ls, 'blocking')).toBe(named('2×4 blocking'))
     // Nothing in the wall is left off the list: every stamped mesh is counted.
     const meshes = countBuiltMembers(g).reduce((n, m) => n + m.count, 0)
@@ -299,5 +299,33 @@ describe('board feet — how the yard prices it', () => {
       { member: 'LVL 1-3/4×9-1/4', category: 'headers', stockFt: 12, needed: 1, order: 1, boardFt: null },
     ]
     expect(orderBoardFeet(buy)).toEqual({ total: 48, notCounted: ['LVL 1-3/4×9-1/4'] })
+  })
+})
+
+describe('buyListText', () => {
+  const line = (member: string, stockFt: number, order: number, boardFt: number | null): BuyLine => ({
+    member, category: 'studs' as BuyLine['category'], stockFt, needed: order, order, boardFt,
+  })
+
+  it('is empty when there is nothing to buy', () => {
+    expect(buyListText([], 'Smith Reno')).toBe('')
+  })
+
+  it('lists each stick with its order, stock length and the board-foot total', () => {
+    const text = buyListText([line('2x4', 8, 12, 64), line('2x6', 16, 3, 48)], 'Smith Reno')
+    expect(text.split('\n')).toEqual([
+      'Buy list for Smith Reno',
+      "12 x 2x4 at 8'",
+      "3 x 2x6 at 16'",
+      'Total: 112 board feet',
+      'Quantities include the waste allowance.',
+    ])
+  })
+
+  it('names what is not counted in board feet', () => {
+    const text = buyListText([line('1-3/4" x 9-1/2" LVL', 12, 2, null)], null)
+    expect(text).toContain('Buy list\n')
+    expect(text).not.toContain('Total:')
+    expect(text).toContain('not in the total: 1-3/4" x 9-1/2" LVL')
   })
 })

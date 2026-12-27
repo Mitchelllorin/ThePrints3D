@@ -3050,7 +3050,7 @@ export default function FloorplanPanel() {
               they span a storey, so landing one on the wrong floor is not a small
               nudge to correct. */}
           <span className={styles.placeHint}>
-            Tap the plan to place {getCatalogItem(placeObjectType)?.label ?? placeObjectType}
+            Tap or drag on the plan to place {getCatalogItem(placeObjectType)?.label ?? placeObjectType}
             {keepPlacing && ' — keeps placing until you stop'}
           </span>
           {/* CONFIGURE BEFORE PLACING. A stair is sized to the hole it has to

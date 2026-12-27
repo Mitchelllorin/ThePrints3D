@@ -1930,7 +1930,10 @@ export const useAppStore = create<AppState>()(
       if (d.shearTies && d.shearTies !== 'none') {
         d.parsedWalls.forEach((w, key) => {
           if (w.source !== 'user' || !(w.framingType ?? '').startsWith('wood')) return
-          const kind = shearKinds[wallKindOf(w)]
+          // An engineered house: only its outside walls, each end a 2-ply post.
+          const kind = d.shearWallsHouse
+            ? (wallKindOf(w) === 'outside' ? 'house' : undefined)
+            : shearKinds[wallKindOf(w)]
           if (!kind) return
           const a = toWorld(w.x1, w.y1), b = toWorld(w.x2, w.y2)
           shearWalls.push({ key, level: w.level ?? 0, kind, ax: a.x, az: a.z, bx: b.x, bz: b.z })
@@ -3487,6 +3490,11 @@ export const useAppStore = create<AppState>()(
         set((s) => {
           const d = s.drawings.find((x) => x.id === drawing.id)
           if (!d) return
+          // HOLDOWNS ON A HOUSE: only when it is engineered. A Part 9 house is
+          // braced with anchor bolts at each end of each braced wall panel and
+          // has none (BC Housing, Illustrated Guide, Lateral Bracing, 3.7).
+          if (house.shearTies === 'holdowns') { d.shearTies = 'holdowns'; d.shearWallsHouse = true }
+          else { delete d.shearTies; delete d.shearWallsHouse }
           for (const w of plan.walls) {
             // Each kind of wall from its own sizes (data/wallKinds): inside
             // walls bearing, the bath's and laundry's plumbing, the house to
@@ -3942,7 +3950,13 @@ export const useAppStore = create<AppState>()(
           })
           return
         }
-        if (build.house) { placed = hangHousePlan(build); return }
+        if (build.house) {
+          placed = hangHousePlan(build)
+          // An engineered house: the carry-down puts its holdown posts in.
+          const sheet = get().floorplanOverlay.drawingId
+          if (sheet && build.house.shearTies === 'holdowns') get().carryPointLoads(sheet, { history: false })
+          return
+        }
         if (build.apartment) {
           placed = hangApartmentPlan(build)
           // The point loads come down to the foundation: a pack under every

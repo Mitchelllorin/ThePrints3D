@@ -46,7 +46,7 @@ import {
 } from '../../services/wallTraceReducer'
 import { ensureInkBuffer, getInkBuffer, snapSegmentToInk } from '../../services/inkRaster'
 import { getCatalogItem, ELECTRICAL_TRAY_ORDER, OUTLET_TYPES, isWallMountedType, deviceMountHeightM, CEILING_DEVICES } from '../../data/objectCatalog'
-import { roomEdgeWalls } from '../../services/planPlacement'
+import { roomEdgeWalls, WALL_BACKED, backToWall, faceAwayYaw, nearestSeg, type GroundSeg } from '../../services/planPlacement'
 import { useSceneConfig } from '../../store/useSceneConfig'
 import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
 import { validateElectrical } from '../../services/constructionCode'
@@ -416,6 +416,7 @@ export default function FloorplanOverlay() {
   const placedObjects = useAppStore((s) => s.placedObjects)
   const visibleLayers = useAppStore((s) => s.visibleLayers)
   const planView = useFloorplanLocalStore((s) => s.planView)
+  const shareCapture = useFloorplanLocalStore((s) => s.shareCapture)
   const graphPaper = useConfigStore((s) => s.graphPaper)
   const paperMetric = useConfigStore((s) => s.lengthFormat === 'decimal' && (s.activeUnit === 'mm' || s.activeUnit === 'cm' || s.activeUnit === 'm'))
   const wizardInputs = useAppStore((s) => s.wizardInputs)
@@ -2621,8 +2622,27 @@ export default function FloorplanOverlay() {
     // Otherwise: doors/windows belong IN a wall — snap them onto the nearest wall
     // centreline (like wall devices) so the opening lands exactly on the wall and
     // frames in, instead of only framing when dropped pixel-perfectly on the line.
-    const snapped = isWallMountedType(type) ? snapToWall(x, z) : { x, z }
-    return { x: snapped.x, z: snapped.z, rotationY: autoOrientYaw(snapped.x, snapped.z) }
+    if (isWallMountedType(type)) {
+      const snapped = snapToWall(x, z)
+      return { x: snapped.x, z: snapped.z, rotationY: autoOrientYaw(snapped.x, snapped.z) }
+    }
+    // BACK TO THE WALL (services/planPlacement). The wall's direction alone said
+    // which way a piece runs but not which way it faces, so a toilet or a sofa
+    // came down facing into the wall about half the time. A piece that stands
+    // against a wall slides flush with its back on it; anything else just turns
+    // to face away from the nearest wall. Your walls first, as everywhere.
+    const segsOf = (ws: typeof placementWalls): GroundSeg[] => ws.map((w) => {
+      const a = planeLocalToWorld([w.x1, w.y1]); const b = planeLocalToWorld([w.x2, w.y2])
+      return { ax: a[0], az: a[2], bx: b[0], bz: b[2] }
+    })
+    const traced = segsOf(tracedWalls), detected = segsOf(detectedWalls)
+    const depth = getCatalogItem(type)?.defaultD ?? 0.5
+    if (WALL_BACKED.has(type)) {
+      const flush = backToWall(x, z, depth, traced) ?? backToWall(x, z, depth, detected)
+      if (flush) return flush
+    }
+    const near = nearestSeg(x, z, traced, ORIENT_REACH_M) ?? nearestSeg(x, z, detected, ORIENT_REACH_M)
+    return { x, z, rotationY: near ? faceAwayYaw(near, x, z) : 0 }
   }
 
   /** The placement walls as world-space ground segments, for gap seating. */
@@ -2911,7 +2931,9 @@ export default function FloorplanOverlay() {
       })
     : []
 
-  const lengthWallIdx = nameplateTier > 0
+  // A shared picture of Plan view is a dimensioned plan: every wall's length,
+  // whatever the Nameplates setting, for the moment it is taken.
+  const lengthWallIdx = nameplateTier > 0 || shareCapture
     ? levelWallIdx
     : (drawEditing && editPick != null && levelWallIdx.includes(editPick) ? [editPick] : [])
 
@@ -2942,10 +2964,11 @@ export default function FloorplanOverlay() {
       )}
       {/* Looking straight down, the workspace is endless graph paper. */}
       {drawing && planView && graphPaper && <GraphPaper y={traceElevation} metric={paperMetric} />}
-      {/* Every wall's length while you draw, like the Draw it sheet. */}
-      {/* Nameplates Off: only the picked wall's length, so it can still be
-          typed. Any other setting: every wall's length, as before. */}
-      {drawing?.scaleMmPerPx && planView && traceMode && activeTraceLayer === 'framing' && lengthWallIdx.length > 0 && (
+      {/* Every wall's length while you draw, like the Draw it sheet, and for
+          the moment a picture of Plan view is shared, so the picture that goes
+          out is a dimensioned plan, not bare lines. Nameplates Off: only the
+          picked wall's length, so it can still be typed. */}
+      {drawing?.scaleMmPerPx && planView && ((traceMode && activeTraceLayer === 'framing') || shareCapture) && lengthWallIdx.length > 0 && (
         <WallLengths
           walls={lengthWallIdx.map((i) => userWalls[i])}
           toWorld={planeLocalToTrace}
@@ -2955,7 +2978,7 @@ export default function FloorplanOverlay() {
             const { activeUnit, lengthFormat } = useConfigStore.getState()
             return formatMeasureMm(lenPx * drawing.scaleMmPerPx!, activeUnit, lengthFormat)
           }}
-          live={drawEditing ? {
+          live={drawEditing && !shareCapture ? {
             typing: lengthTyping != null && lengthTyping === editPick ? lengthWallIdx.indexOf(lengthTyping) : null,
             // A tap picks that wall; on the wall already picked, it types.
             onTap: (k) => { const i = lengthWallIdx[k]; setLengthTyping(i === editPick ? i : null); setEditPick(i) },

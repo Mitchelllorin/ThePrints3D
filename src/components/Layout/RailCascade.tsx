@@ -4,8 +4,8 @@
  * 3D workspace reads through the gaps. One section open at a time.
  *
  * Wiring status (migrating real content in, section by section):
- *  • PLACE   — REAL. Cascade column of the actual catalog; tapping a row arms
- *              placement (armPlaceExclusive), so you tap the plan to drop it.
+ *  • PLACE   — REAL. PlaceColumn: the catalog in groups, drawn plan symbols;
+ *              drag an item onto the plan, or tap it and then tap the plan.
  *  • BUILD / SETTINGS — open their existing real drawers (rich content) beside
  *              the rail for now; these become slim columns next.
  *  • ASK     — opens the real panel-less Ask overlay.
@@ -15,7 +15,6 @@ import type { ReactNode } from 'react'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { useAppStore } from '../../store/useAppStore'
 import { useUISettingsStore, type NameplateTier } from '../../store/useUISettingsStore'
-import { trayItems } from '../../data/objectCatalog'
 import LayersPanel from './LayersPanel'
 import FramingPanel from './FramingPanel'
 import FusePanel from './FusePanel'
@@ -26,6 +25,7 @@ import { sharePicture, type ShareOutcome } from '../../services/sharePicture'
 import { PRO_REASON_GENERAL } from '../Pro/UpgradeSheet'
 import { planViewCamera } from '../../services/builtScene'
 import FamilyDrawer, { FamilyGlyph } from './FamilyDrawer'
+import PlaceColumn from './PlaceColumn'
 import styles from './RailCascade.module.css'
 
 /** Wastebasket, drawn rather than typed — the rail's glyphs are thin monochrome
@@ -69,24 +69,6 @@ function ShareIcon() {
       <path d="M12 3.5v11" />
       <path d="M8 7.5 12 3.5l4 4" />
       <path d="M8.5 11H6.2A1.2 1.2 0 0 0 5 12.2v7.1A1.2 1.2 0 0 0 6.2 20.5h11.6a1.2 1.2 0 0 0 1.2-1.2v-7.1A1.2 1.2 0 0 0 17.8 11h-2.3" />
-    </svg>
-  )
-}
-
-/** Patio door: two glass panels lapping on one track, seen square on. The tray
- *  used to show 🚪 for this — the same glyph as a plain swing door, which is the
- *  one thing a patio slider is not. Two panes at different fills say "one slides
- *  past the other" even at 16px, which no emoji door can. */
-function SliderDoorIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
-      strokeWidth="1.6" strokeLinejoin="round" aria-hidden
-    >
-      <rect x="2" y="5" width="20" height="14" rx="1" />
-      <rect x="4" y="7" width="8.4" height="10" fill="currentColor" opacity="0.18" stroke="none" />
-      <rect x="12.6" y="7" width="7.4" height="10" fill="currentColor" opacity="0.34" stroke="none" />
-      <path d="M12.6 5v14" />
     </svg>
   )
 }
@@ -206,8 +188,6 @@ export default function RailCascade() {
   const setDrawerOpen = useFloorplanLocalStore((s) => s.setDrawerOpen)
   const placeObjectType = useFloorplanLocalStore((s) => s.placeObjectType)
   const setPlaceObjectType = useFloorplanLocalStore((s) => s.setPlaceObjectType)
-  const keepPlacing = useFloorplanLocalStore((s) => s.keepPlacing)
-  const setKeepPlacing = useFloorplanLocalStore((s) => s.setKeepPlacing)
   const lineUp = useFloorplanLocalStore((s) => s.lineUpWithNewWalls)
   const setLineUp = useFloorplanLocalStore((s) => s.setLineUpWithNewWalls)
   const setTraceStroke = useFloorplanLocalStore((s) => s.setTraceStroke)
@@ -681,46 +661,13 @@ export default function RailCascade() {
       )}
 
       {placeOpen && (
-        <div className={styles.col}>
-          {/* PLACE MULTIPLE, where the things are picked. It lived only in the
-              plan panel, so placing every door on a print meant reopening this
-              list once per door. On, the picked item stays armed after each
-              drop; tap it again here (or Escape) to put it down. */}
-          <button
-            className={`${styles.row} ${keepPlacing ? styles.rowActive : ''}`}
-            onClick={() => setKeepPlacing(!keepPlacing)}
-            aria-pressed={keepPlacing}
-            title="Stay armed after each drop, to place several in a row"
-          >
-            <span className={styles.rowGlyph} aria-hidden>{keepPlacing ? '☑' : '☐'}</span>
-            <span className={styles.rowLabel}>Place multiple</span>
-          </button>
-          {/* Place first, draw the walls after: a wall drawn through or beside
-              what is already down lines it up — doors and windows onto the
-              line, the rest turned to it. Off, nothing moves. */}
-          <button
-            className={`${styles.row} ${lineUp ? styles.rowActive : ''}`}
-            onClick={() => setLineUp(!lineUp)}
-            aria-pressed={lineUp}
-            title="A wall drawn later lines up what is already placed"
-          >
-            <span className={styles.rowGlyph} aria-hidden>{lineUp ? '☑' : '☐'}</span>
-            <span className={styles.rowLabel}>Line up with walls</span>
-          </button>
-          {trayItems().map((item) => (
-            <button
-              key={item.type}
-              className={`${styles.row} ${placeObjectType === item.type ? styles.rowActive : ''}`}
-              onClick={() => armObject(item.type)}
-              title={item.label}
-            >
-              <span className={styles.rowGlyph}>
-                {item.glyph === 'patio-slider' ? <SliderDoorIcon /> : item.icon}
-              </span>
-              <span className={styles.rowLabel}>{item.short}</span>
-            </button>
-          ))}
-        </div>
+        <PlaceColumn
+          armedType={placeObjectType}
+          lineUp={lineUp}
+          setLineUp={setLineUp}
+          onPick={armObject}
+          onDragOut={(type) => { armPlaceExclusive(type); setPlaceOpen(false) }}
+        />
       )}
     </div>
   )

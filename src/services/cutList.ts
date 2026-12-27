@@ -61,7 +61,9 @@ const ROLE_ORDER: readonly CutRole[] = [
 const ROLE_LABEL: Readonly<Record<CutRole, string>> = {
   'bottom plate': 'Bottom plate', 'top plate': 'Top plate', 'cap plate': 'Cap plate', track: 'Track',
   stud: 'Stud', backer: 'Backer', 'king stud': 'King stud', 'jack stud': 'Jack stud', header: 'Header',
-  cripple: 'Cripple', sill: 'Sill', 'sill cripple': 'Sill cripple', blocking: 'Blocking', channel: 'Channel', 'squash block': 'Squash block',
+  // Mitchell, 21 Dec 2026: "Use short stud" (the studs over a header and
+  // under a sill; "cripple" stays the internal role name only).
+  cripple: 'Short stud', sill: 'Sill', 'sill cripple': 'Short stud under sill', blocking: 'Blocking', channel: 'Channel', 'squash block': 'Squash block',
 }
 
 export function roleLabel(role: CutRole): string {
@@ -363,4 +365,22 @@ export function cutListCsvRows(walls: readonly WallCuts[], buy: readonly BuyLine
   const bf = orderBoardFeet(buy)
   rows.push(['Total board feet', '', '', '', '', bf.total.toFixed(2)].map(q).join(','))
   return rows
+}
+
+/**
+ * THE BUY LIST AS A MESSAGE — what goes in the body of the text or email to the
+ * yard, so it reads without opening the attached CSV. One line a stick, the
+ * order quantity (waste included), the stock length, then the board-foot total
+ * the yard prices from.
+ */
+export function buyListText(buy: readonly BuyLine[], jobName: string | null): string {
+  if (buy.length === 0) return ''
+  const head = jobName ? `Buy list for ${jobName}` : 'Buy list'
+  const lines = buy.map((b) => `${b.order} x ${b.member} at ${b.stockFt}'`)
+  const bf = orderBoardFeet(buy)
+  const total = bf.total > 0 ? [`Total: ${Math.round(bf.total)} board feet`] : []
+  const byFoot = bf.notCounted.length
+    ? [`Sold by the foot or the piece, not in the total: ${bf.notCounted.join(', ')}`]
+    : []
+  return [head, ...lines, ...total, ...byFoot, 'Quantities include the waste allowance.'].join('\n')
 }

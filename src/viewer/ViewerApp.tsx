@@ -13,7 +13,7 @@ import { useFloorplanLocalStore } from '../store/useFloorplanLocalStore'
 import {
   decodeShareData, openSharedBuilding, readShareHash, ShareLinkError, type ShareTarget,
 } from '../services/shareLink'
-import { JOB_FILE_EXT, PLAY_STORE_URL, jobFromFileText } from '../services/jobFile'
+import { JOB_FILE_EXT, jobFromFileText, playLink } from '../services/jobFile'
 import { deserializeDrawing } from '../services/projectStorage'
 import styles from './Viewer.module.css'
 
@@ -117,7 +117,8 @@ export default function ViewerApp() {
         <span className={styles.name} title={open ? shown.name : undefined}>
           {open ? shown.name : 'ThePrints3D'}
         </span>
-        <a className={styles.get} href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer">
+        {/* Marked, so Play Console counts installs that came from a shared link. */}
+        <a className={styles.get} href={playLink('viewer')} target="_blank" rel="noopener noreferrer">
           Get ThePrints3D
         </a>
       </header>
