@@ -19,6 +19,15 @@ package that runs the live web build from https://app.theprints3d.com. Built fro
   Cloudflare Pages project `theprints3d-app` on every push to main, once the
   CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets exist.
 
+## Access code in a browser
+
+The Store copy runs from the same address a browser can open, so the browser
+asks for an access code (src/access, scripts/access-codes.mjs) and points
+everyone else to the stores. The Store app skips it: Edge marks a launch from
+the Microsoft Store with the referrer `app-info://platform/microsoft-store`
+(same Microsoft guide, "Measure usage of your PWA installed from the Microsoft
+Store"), and the app remembers that on the device.
+
 ## Updates
 
 Code changes reach Windows users on their next launch with no resubmission.

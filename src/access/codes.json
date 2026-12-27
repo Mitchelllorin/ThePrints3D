@@ -1,0 +1,5 @@
+{
+  "about": "Access codes for the browser versions of the 3D Learning Family apps. Fingerprints only: no code and no name is ever stored here. Same file in every app. Manage with: node scripts/access-codes.mjs",
+  "salt": "3dlf-web-access-v1",
+  "codes": []
+}
