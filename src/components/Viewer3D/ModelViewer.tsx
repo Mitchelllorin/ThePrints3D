@@ -320,7 +320,9 @@ function OrbitEnabledGuard({ controlsRef, enabled }: {
  * OrbitControls does the spinning itself (autoRotate), so damping, the tether
  * and the target all keep working exactly as they do under your own hand.
  */
-const IDLE_MS = 4000
+// Six seconds, the same wait as CircuiTry3D's workspace and AutoMotive3D's
+// engine: the three apps are "always one and the same" (Mitchell, 23 Dec).
+const IDLE_MS = 6000
 const IDLE_SPIN_SPEED = 0.35
 
 function IdleSpin({ controlsRef, allowed, force }: {
@@ -328,7 +330,7 @@ function IdleSpin({ controlsRef, allowed, force }: {
   allowed: boolean
   /** Spin NOW, without waiting out the idle timer. The tour's opening line is
    *  spoken over a turning print — the whole point of that first sentence is
-   *  "this is a model, not a picture", and four seconds of stillness first says
+   *  "this is a model, not a picture", and six seconds of stillness first says
    *  the opposite. Any input still stops it dead, exactly as before. */
   force?: boolean
 }) {
@@ -1309,6 +1311,9 @@ export default function ModelViewer() {
             `!planView` group with FloorplanOverlay, for the same reason: the
             print IS the 2D view, so hiding the model must not hide it. */}
         <PlanSheet />
+        {/* The furniture and fixtures on the plan, pickable, in plan view only.
+            See the note in PlacedObjectsLayer. */}
+        {planView && <PlacedObjectsLayer plan />}
         {/* The tour's worked example, drawn ON the print so it orbits with it. */}
         <TourGhost />
         {/* …and the one-shot duck underneath when the real floor lands. */}
