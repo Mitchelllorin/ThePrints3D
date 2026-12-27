@@ -640,7 +640,8 @@
    pinned to the corner, container gone, chips floating on the workspace. */
 .placeBar {
   position: absolute;
-  left: 12px;
+  /* Beside the rail, never on it: at left:12 the storey chips sat on CLEAR. */
+  left: calc(var(--rail-w, 44px) + 8px);
   /* Down on the bottom band: Place lives in the rail now and the explode
      column is hidden while tracing, so the band is free. */
   bottom: calc(14px + env(safe-area-inset-bottom, 0px));
