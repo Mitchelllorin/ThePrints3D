@@ -20,8 +20,9 @@
  * for people already in as well.
  *
  * Who never sees the gate: the Android app, the Microsoft Store app, the
- * dev server, a build made with VITE_ACCESS_GATE=0, and anything served from
- * this computer (localhost), so promo and test scripts keep running.
+ * dev server, a build made with VITE_ACCESS_GATE=0, anything served from
+ * this computer (localhost), so promo and test scripts keep running, and
+ * iPhones and iPads, which have no store copy yet (Mitchell, Dec 27 2026).
  */
 
 /** Where an accepted code is kept on this device. */
@@ -46,6 +47,36 @@ export type GateContext = {
   buildFlag?: string
   host?: string
   storeLaunch?: boolean
+  apple?: boolean
+}
+
+export type DeviceInfo = {
+  userAgent?: string
+  platform?: string
+  maxTouchPoints?: number
+}
+
+/**
+ * Is this an iPhone, iPod or iPad? Every browser on them runs on Safari's
+ * engine, so Chrome or Firefox on an iPhone counts too. An iPad on iPadOS 13
+ * or later says it is a Mac, so a "Mac" with a touch screen is an iPad: real
+ * Macs have no touch screen.
+ */
+export function isAppleTouchDevice({ userAgent = '', platform = '', maxTouchPoints = 0 }: DeviceInfo = {}): boolean {
+  if (/\b(iPhone|iPad|iPod)\b/.test(userAgent)) return true;
+  const saysMac = /Macintosh|Mac OS X/.test(userAgent) || platform === 'MacIntel';
+  return saysMac && maxTouchPoints > 1;
+}
+
+/** The same question about the device this page is running on. */
+export function appleTouchDeviceHere(): boolean {
+  try {
+    const nav = globalThis.navigator;
+    if (!nav) return false;
+    return isAppleTouchDevice({ userAgent: nav.userAgent, platform: nav.platform, maxTouchPoints: nav.maxTouchPoints });
+  } catch {
+    return false;
+  }
 }
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1', '[::1]', 'rainmaker'];
@@ -83,8 +114,9 @@ export function isLocalHost(host: unknown): boolean {
  * Does this copy of the app need a code? A plain function of where it runs,
  * so it can be tested.
  */
-export function gateNeeded({ native = false, dev = false, buildFlag, host = '', storeLaunch = false }: GateContext = {}): boolean {
+export function gateNeeded({ native = false, dev = false, buildFlag, host = '', storeLaunch = false, apple = false }: GateContext = {}): boolean {
   if (native) return false;
+  if (apple) return false;
   if (dev) return false;
   if (buildFlag === '0') return false;
   if (isLocalHost(host)) return false;
