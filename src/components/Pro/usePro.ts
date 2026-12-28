@@ -19,6 +19,8 @@ import { useAppStore } from '../../store/useAppStore'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { readTestUnlock } from '../../services/testUnlock'
 import { readTesterUnlock } from '../../services/testerCodes'
+import { Capacitor } from '@capacitor/core'
+import { appleTouchDeviceHere } from '../../access/accessCore'
 
 /**
  * NO STORE, NO PAYWALL.
@@ -59,9 +61,27 @@ export const PRO_FREE_FOR_EVERYONE: boolean = false
  */
 export const WEB_PRO_LOCK: boolean = import.meta.env?.VITE_WEB_PRO_LOCK === '1'
 
-/** Open because there is nothing to buy yet. Never true on the web copy. */
+/**
+ * AND IN A BROWSER ON AN IPHONE OR IPAD, WHATEVER THE BUILD.
+ *
+ * Mitchell, 27 Dec 2026: iPhones and iPads get the browser version (no App
+ * Store copy yet), free parts only. Play billing does not exist there, so Pro
+ * can never be bought and must never fall open for want of a store. Checked
+ * on the device itself rather than by build flag, so any web copy holds it.
+ */
+export const APPLE_BROWSER: boolean = !isNativeApp() && appleTouchDeviceHere()
+
+function isNativeApp(): boolean {
+  try {
+    return Capacitor.isNativePlatform()
+  } catch {
+    return false
+  }
+}
+
+/** Open because there is nothing to buy yet. Never true on a web copy or an iPhone. */
 function openWithoutStore(billingLive: boolean): boolean {
-  return !billingLive && !WEB_PRO_LOCK
+  return !billingLive && !WEB_PRO_LOCK && !APPLE_BROWSER
 }
 
 /**

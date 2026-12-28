@@ -16,7 +16,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useAppStore } from '../../store/useAppStore'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { billingAvailable, getProPrice, purchasePro, restorePro } from '../../services/billing'
-import { WEB_PRO_LOCK } from './usePro'
+import { APPLE_BROWSER, WEB_PRO_LOCK } from './usePro'
 import styles from './UpgradeSheet.module.css'
 
 /** Where the web copy sends people, since Pro cannot be bought in a browser. */
@@ -153,7 +153,7 @@ export default function UpgradeSheet() {
         ))}
       </ul>
 
-      {WEB_PRO_LOCK ? (
+      {APPLE_BROWSER ? null : WEB_PRO_LOCK ? (
         <div className={styles.actions}>
           <a className={styles.buy} href={PLAY_URL} target="_blank" rel="noopener noreferrer">Get it on Google Play</a>
         </div>
@@ -169,7 +169,9 @@ export default function UpgradeSheet() {
       )}
 
       <p className={styles.terms}>
-        {WEB_PRO_LOCK
+        {APPLE_BROWSER
+          ? 'Pro is only in the Android app for now.'
+          : WEB_PRO_LOCK
           ? 'Pro is sold in the Android app. One payment, no subscription.'
           : billingAvailable()
             ? 'One payment, yours for good. No subscription.'
