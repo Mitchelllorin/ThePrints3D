@@ -45,6 +45,9 @@ jobs:
         env:
           # Locks Pro on the public web copy. Without this anyone with the link gets Pro free.
           VITE_WEB_PRO_LOCK: '1'
+          # The F.U.S.E. collector URL (repo variable FUSE_ENDPOINT). Empty: nothing is
+          # shared and the Everyone leaderboard has nothing to read.
+          VITE_FUSE_ENDPOINT: ${{ vars.FUSE_ENDPOINT }}
         run: npm run build
 
       - name: Check for Cloudflare secrets
