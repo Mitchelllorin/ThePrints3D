@@ -270,14 +270,36 @@ function PieceRing({ type, w, d, k, onTurn, onSize, onGrab }: {
  * this layer went with it, so a tub placed while drawing walls landed nowhere
  * you could see, pick or turn. In plan view a second copy of the layer is drawn
  * outside that group (`plan`): the furniture and fixtures, seen from straight
- * above, each one pickable with its widget. Doors, windows and what hangs from
- * the ceiling stay off it, because PlanSheet already draws those as symbols.
+ * above, each one pickable with its widget. Doors and windows stay off it,
+ * because PlanSheet draws those as symbols.
+ *
+ * EVERY PIECE GETS ITS OUTLINE in plan ink as well. Seen from straight above on
+ * the dark sheet, a dark piece (a TV, a black counter top, a stove) was the
+ * colour of the sheet and read as gone, and the ceiling lights and fans were
+ * left off the plan altogether, so they only turned up once the plan was
+ * framed. The outline is drawn over everything, solid for what stands on the
+ * floor and dashed for what hangs overhead (upper cabinets, a hood, ceiling
+ * fixtures, a bulkhead), as a drafter draws them.
  */
-const PLAN_SKIP = new Set(['door', 'window', 'ceiling-light', 'recessed-light', 'exhaust-fan', 'light-box', 'bulkhead'])
+const PLAN_SKIP = new Set(['door', 'window'])
+/** On the plan, a bulkhead is its dashed outline only: its box would lid the room under it. */
+const PLAN_OUTLINE_ONLY = new Set(['bulkhead'])
+const OVERHEAD = new Set(['upper-cabinet', 'range-hood', 'ceiling-light', 'recessed-light', 'exhaust-fan', 'light-box', 'bulkhead'])
+const PLAN_INK = '#a9c6f0'
+/** A piece's footprint on the plan, in its own axes, over everything. */
+function PlanOutline({ w, d, dashed }: { w: number; d: number; dashed: boolean }) {
+  const x = w / 2, z = d / 2, y = 0.05
+  const pts: [number, number, number][] = [[-x, y, -z], [x, y, -z], [x, y, z], [-x, y, z], [-x, y, -z]]
+  return (
+    <Line points={pts} color={PLAN_INK} lineWidth={1.6} depthTest={false} renderOrder={15}
+      dashed={dashed} dashSize={0.12} gapSize={0.08} transparent opacity={0.95} />
+  )
+}
 
 export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } = {}) {
   const allPlaced = useAppStore((s) => s.placedObjects)
-  const placedObjects = useMemo(() => (plan ? allPlaced.filter((o) => !PLAN_SKIP.has(o.type)) : allPlaced), [plan, allPlaced])
+  const placedObjects = useMemo(() => (plan ? allPlaced.filter((o) => !PLAN_SKIP.has(o.type) && !PLAN_OUTLINE_ONLY.has(o.type)) : allPlaced), [plan, allPlaced])
+  const outlineOnly = useMemo(() => (plan ? allPlaced.filter((o) => PLAN_OUTLINE_ONLY.has(o.type)) : []), [plan, allPlaced])
   const updatePlacedObject = useAppStore((s) => s.updatePlacedObject)
   const wizardInputs = useAppStore((s) => s.wizardInputs)
   // The print plane, so a drag can be re-snapped against the walls on it.
@@ -372,7 +394,7 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
   const isolatedRoom = useFloorplanLocalStore((s) => s.isolatedRoom)
   const setIsolatedRoom = useFloorplanLocalStore((s) => s.setIsolatedRoom)
 
-  if (placedObjects.length === 0) return null
+  if (placedObjects.length === 0 && outlineOnly.length === 0) return null
 
   /**
    * TAP A PART TO SEE IT ON ITS OWN — the detail rung. Once a suite or a room
@@ -638,6 +660,14 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
       {blocks.length > 0 && (
         <FixtureBlocks objs={blocks} storeyHeight={storeyHeight} ceilingM={ceilingM} onPick={(id) => select(id)} />
       )}
+      {outlineOnly.map((o) => {
+        const { w, d } = partSize(o)
+        return (
+          <group key={`outline-${o.id}`} position={[o.x, (o.level ?? 0) * storeyHeight, o.z]} rotation={[0, o.rotationY, 0]}>
+            <PlanOutline w={w} d={d} dashed />
+          </group>
+        )
+      })}
       {detailed.map((obj) => {
         // The dragged group is posed imperatively (see dragPose), so the render
         // never re-poses the whole layer for one finger's travel.
@@ -864,6 +894,8 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
                 </>
               )
             })()}
+
+            {plan && <PlanOutline w={w} d={d} dashed={OVERHEAD.has(obj.type)} />}
 
             {/* THE PIECE WIDGET on the floor round it: the turn ring and the
                 stretch handles. Drawn over everything (no depth test) so the
