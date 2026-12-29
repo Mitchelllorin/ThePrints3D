@@ -105,6 +105,30 @@ export function stepStatus(
   }
 }
 
+/**
+ * WHAT A RUN WAS LAID FROM, AS ONE STRING.
+ *
+ * A run is two fixed points on the print; nothing that moves a wall or a
+ * fixture touches it. So "Run it for me" keeps this key, and the bar compares
+ * it with the plan as it is now: when a wall on that storey, or a part the
+ * trade serves or runs from, has moved, been added or gone, the two differ and
+ * the bar says to run it again. Rounded to the pixel so a no-op write does not
+ * read as a move.
+ */
+export function runInputsKey(
+  trade: Trade,
+  walls: readonly ParsedWall[],
+  objects: readonly PlacedObject[],
+  level: number,
+): string {
+  const spec = TRADE_SPECS[trade]
+  const types = new Set([...spec.serves.types, ...spec.source.types])
+  const r = (v: number | undefined) => (v == null ? '' : Math.round(v))
+  const ws = onLevel(walls, level).map((w) => `${r(w.x1)},${r(w.y1)},${r(w.x2)},${r(w.y2)}`).sort()
+  const os = onLevel(objects, level).filter((o) => types.has(o.type)).map((o) => `${o.type}@${r(o.pxX)},${r(o.pxY)}`).sort()
+  return `${ws.join(';')}|${os.join(';')}`
+}
+
 /** An object to place, in pixel space — the store maps it to the world. */
 export interface PlannedObject {
   type: string

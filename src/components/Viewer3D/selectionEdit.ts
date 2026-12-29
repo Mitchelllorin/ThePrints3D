@@ -30,7 +30,7 @@ import { useMemo } from 'react'
 import { useAppStore } from '../../store/useAppStore'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { worldDeltaToPixel } from './editMath'
-import { followWall, segYawDelta } from '../../services/openingFollow'
+import { wallMoveChanges, wallTurnChanges, wallLengthChanges } from '../../services/wallMove'
 import { getCatalogItem } from '../../data/objectCatalog'
 import type { ParsedWall } from '../../types'
 
@@ -287,41 +287,24 @@ export function useSelectionEdit(): SelectionEdit | null {
           x2: ncx + Math.cos(ang) * len, y2: ncy + Math.sin(ang) * len,
         }
         if (kind === 'wall' && drawing) {
-          // THE OPENINGS COME TOO.
-          //
-          // A door is its own object with its own position, not a child of the
-          // wall, so nothing told it the wall had moved: rotate a wall and it
-          // swung away while every door and window in it stayed behind, hanging
-          // where the wall used to be. Read each opening's position along and
-          // across the OLD wall, write it back against the NEW one, and turn its
-          // facing by however much the wall turned. Done before the wall itself
-          // is written so `seg` is still the old line.
-          const before = { x1: seg.x1, y1: seg.y1, x2: seg.x2, y2: seg.y2 }
-          const yaw = segYawDelta(before, ends)
-          // Same reach the framing and boarding use to decide which wall an
-          // opening belongs to, so it cannot be framed into one and towed by
-          // another.
-          const reachPx = Math.max(((seg as ParsedWall).thickness || 8) * 2.5, 28)
-          // One tap, one Undo: the wall and every opening it tows go back
-          // together, instead of Undo putting the wall back and leaving its
-          // doors where the wall had been moved to.
-          useAppStore.getState().oneUndo(() => {
-            for (const o of placedObjects) {
-              if (o.type !== 'door' && o.type !== 'window') continue
-              if (o.pxX == null || o.pxY == null) continue
-              const moved = followWall(o.pxX, o.pxY, before, ends, reachPx)
-              if (!moved) continue
-              const w = pxToWorld(moved.x, moved.y)
-              updatePlacedObject(o.id, {
-                pxX: moved.x, pxY: moved.y,
-                x: w.x, z: w.z,
-                rotationY: o.rotationY - yaw,   // screen yaw runs opposite plan yaw
-              })
-            }
-            updateUserWall(drawing.id, Number(id), ends)
-          })
+          // THE SAME MOVE AS EVERYWHERE ELSE (services/wallMove). The dock used
+          // to move, turn and stretch this one wall on its own, so its corners
+          // tore open; now the walls joined to it follow, the way they do in
+          // Draw it and on the wall sheet. The store carries the doors, windows
+          // and wall-mounted parts, and the whole tap is one Undo.
+          const users = drawing.parsedWalls.filter((w) => w.source === 'user')
+          const i = Number(id)
+          const square = useFloorplanLocalStore.getState().squareWalls
+          const changed = rot !== 0
+            ? wallTurnChanges(users, i, -rot)          // screen yaw runs opposite plan yaw
+            : factor !== 1
+              ? wallLengthChanges(users, i, halfLen * 2 * (factor - 1))
+              : wallMoveChanges(users, i, [dpx, dpy], square)
+          useAppStore.getState().editUserWalls(drawing.id,
+            [...changed].map(([k, w]) => [k, { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }] as [number, { x1: number; y1: number; x2: number; y2: number }]))
+          return
         }
-        else updateTradeLine(String(id), ends)
+        updateTradeLine(String(id), ends)
       },
     }
   }, [editSelected, traceMode, placeObjectType, placedObjects, floorsAreas, roofAreas,

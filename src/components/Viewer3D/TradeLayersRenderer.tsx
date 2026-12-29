@@ -6,7 +6,7 @@
  * down to the floor — so runs go vertical + horizontal, not just along the base.
  * Runs are placed with the same overlay transform as the walls.
  */
-import { useMemo, useRef } from 'react'
+import { useMemo, useRef, type ReactNode } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useAppStore } from '../../store/useAppStore'
@@ -59,6 +59,50 @@ function PipeRun({ a, b, color, radius, stickM, coupling, glow = 0 }: {
           </mesh>
         )
       })}
+    </group>
+  )
+}
+
+type TradeKey = 'plumbing' | 'electrical' | 'hvac'
+
+/**
+ * A RUN YOU CAN TAP WHERE YOU SEE IT (29 Dec 2026).
+ *
+ * The pipes, wires and ducts in 3D took no taps at all: the only way to pick a
+ * run was a 4px line on the print, in edit mode, while the bar said "drag or
+ * delete any". Each run now carries a fat invisible sleeve, about a finger
+ * wide, and the same pick tag the rest of the model uses, so a tap selects it
+ * (the edit rail then moves, turns or deletes it) and a second tap on the same
+ * spot steps on to what is behind it, like every other part.
+ */
+function RunPick({ trade, id, a, b, hitR, children }: {
+  trade: TradeKey; id: string; a: THREE.Vector3; b: THREE.Vector3; hitR: number; children: ReactNode
+}) {
+  const select = () => useFloorplanLocalStore.getState().selectLineExclusive(trade, id)
+  const dir = new THREE.Vector3().subVectors(b, a)
+  const len = dir.length()
+  const quat = len > 1e-6 ? new THREE.Quaternion().setFromUnitVectors(UP, dir.clone().normalize()) : new THREE.Quaternion()
+  const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5)
+  return (
+    <group
+      userData={{ info: 'Run', pick: { key: `line:${id}`, select } }}
+      onClick={(e) => {
+        // A tap, not the end of an orbit.
+        if (e.delta > 8) return
+        // Drawing or placing, the tap belongs to the pencil or the part.
+        const st = useFloorplanLocalStore.getState()
+        if (st.traceMode || st.placeObjectType) return
+        e.stopPropagation()
+        select()
+      }}
+    >
+      {children}
+      {len > 0.02 && (
+        <mesh position={mid} quaternion={quat}>
+          <cylinderGeometry args={[hitR, hitR, len, 6]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
+        </mesh>
+      )}
     </group>
   )
 }
@@ -241,6 +285,8 @@ export default function TradeLayersRenderer() {
   const hvacLines = useAppStore((s) => s.hvacLines)
   const visibleLayers = useAppStore((s) => s.visibleLayers)
   const activeTraceLayer = useFloorplanLocalStore((s) => s.activeTraceLayer)
+  // The picked run glows, so you can see which one the rail is acting on.
+  const pickedRun = useFloorplanLocalStore((s) => s.selectedLine?.id ?? null)
   const pipeStickLengthFt = useConfigStore((s) => s.pipeStickLengthFt)
   const stickM = pipeStickLengthFt * 0.3048
 
@@ -287,36 +333,49 @@ export default function TradeLayersRenderer() {
   return (
     <group name="trade-layers" ref={groupRef}>
       <SeeThroughFloor on={underFloor} />
-      {showPlumb && plumbingLines.map((l) => (
-        // A supply run carries hot + cold together; drain/vent/etc. is one pipe.
-        l.elementType === 'Supply Line' ? (
-          <BundleRun key={l.id} a={toWorld(l.x1, l.y1, endY(l, 'under-floor', 1))} b={toWorld(l.x2, l.y2, endY(l, 'under-floor', 2))}
-            colors={SUPPLY_PAIR} radius={0.02} stickM={stickM} coupling />
-        ) : (
-          <PipeRun key={l.id} a={toWorld(l.x1, l.y1, endY(l, 'under-floor', 1))} b={toWorld(l.x2, l.y2, endY(l, 'under-floor', 2))}
-            color={plumbingColor(l)} radius={pipeRadiusM(l.size)} stickM={stickM} coupling />
+      {showPlumb && plumbingLines.map((l) => {
+        const a = toWorld(l.x1, l.y1, endY(l, 'under-floor', 1)), b = toWorld(l.x2, l.y2, endY(l, 'under-floor', 2))
+        const glow = pickedRun === l.id ? 0.6 : 0
+        return (
+          <RunPick key={l.id} trade="plumbing" id={l.id} a={a} b={b} hitR={0.08}>
+            {/* A supply run carries hot + cold together; drain/vent/etc. is one pipe. */}
+            {l.elementType === 'Supply Line' ? (
+              <BundleRun a={a} b={b} colors={SUPPLY_PAIR} radius={0.02} stickM={stickM} coupling glow={glow} />
+            ) : (
+              <PipeRun a={a} b={b} color={plumbingColor(l)} radius={pipeRadiusM(l.size)} stickM={stickM} coupling glow={glow} />
+            )}
+          </RunPick>
         )
-      ))}
+      })}
       {showPlumb && plumbRisers.map((r, i) => <RiserMesh key={`pr-${i}`} r={r} radius={pipeRadiusM(`${r.inches}"`)} />)}
       {/* Electrical wires are exaggerated (thicker + a soft glow) so the runs
           stay readable while routing. A standard circuit pulls 3 conductors at
           once (hot/neutral/ground); low-voltage is a single run. */}
-      {showElec && electricalLines.map((l) => (
-        l.elementType === 'Low Voltage' ? (
-          <PipeRun key={l.id} a={toWorld(l.x1, l.y1, endY(l, 'in-wall', 1))} b={toWorld(l.x2, l.y2, endY(l, 'in-wall', 2))}
-            color={electricalColor(l)} radius={0.013} stickM={stickM} coupling={false} glow={0.45} />
-        ) : (
-          <BundleRun key={l.id} a={toWorld(l.x1, l.y1, endY(l, 'in-wall', 1))} b={toWorld(l.x2, l.y2, endY(l, 'in-wall', 2))}
-            colors={ELEC_CONDUCTORS} radius={0.011} stickM={stickM} coupling={false} glow={0.4} />
+      {showElec && electricalLines.map((l) => {
+        const a = toWorld(l.x1, l.y1, endY(l, 'in-wall', 1)), b = toWorld(l.x2, l.y2, endY(l, 'in-wall', 2))
+        const picked = pickedRun === l.id
+        return (
+          <RunPick key={l.id} trade="electrical" id={l.id} a={a} b={b} hitR={0.07}>
+            {l.elementType === 'Low Voltage' ? (
+              <PipeRun a={a} b={b} color={electricalColor(l)} radius={0.013} stickM={stickM} coupling={false} glow={picked ? 0.9 : 0.45} />
+            ) : (
+              <BundleRun a={a} b={b} colors={ELEC_CONDUCTORS} radius={0.011} stickM={stickM} coupling={false} glow={picked ? 0.9 : 0.4} />
+            )}
+          </RunPick>
         )
-      ))}
+      })}
       {showElec && elecRisers.map((r, i) => <RiserMesh key={`er-${i}`} r={r} radius={0.013} glow={0.45} />)}
       {/* HVAC ducts — shiny galvanised metal; rectangular trunks (Supply/Return/
           Exhaust) + round branches (Branch / Flex), hung from strap hangers. */}
-      {showHvac && hvacLines.map((l) => (
-        <DuctRun key={l.id} a={toWorld(l.x1, l.y1, endY(l, 'ceiling', 1))} b={toWorld(l.x2, l.y2, endY(l, 'ceiling', 2))}
-          element={l.elementType} sizeM={(parseFloat(l.size) || 6) * 0.0254} />
-      ))}
+      {showHvac && hvacLines.map((l) => {
+        const a = toWorld(l.x1, l.y1, endY(l, 'ceiling', 1)), b = toWorld(l.x2, l.y2, endY(l, 'ceiling', 2))
+        const sizeM = (parseFloat(l.size) || 6) * 0.0254
+        return (
+          <RunPick key={l.id} trade="hvac" id={l.id} a={a} b={b} hitR={Math.max(0.09, sizeM)}>
+            <DuctRun a={a} b={b} element={l.elementType} sizeM={sizeM} />
+          </RunPick>
+        )
+      })}
       {showHvac && hvacRisers.map((r, i) => <RiserMesh key={`hr-${i}`} r={r} radius={0.09} />)}
     </group>
   )

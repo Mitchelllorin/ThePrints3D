@@ -371,7 +371,7 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
    * works the same way: it turns by how far the finger went round, not to
    * wherever on the ring it was pressed.
    */
-  const pressRef = useRef<{ sx: number; sy: number; px: number | null; pz: number | null; ang: number | null; live: boolean } | null>(null)
+  const pressRef = useRef<{ pid: number; sx: number; sy: number; px: number | null; pz: number | null; ang: number | null; live: boolean } | null>(null)
   // The live readout while turning or stretching, written straight to the DOM
   // like the pose, so the finger's travel re-renders nothing.
   const readoutRef = useRef<HTMLSpanElement | null>(null)
@@ -529,13 +529,48 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
   const startDrag = (d: DragState) => {
     dragRef.current = d
     setDrag(d)
-    const up = () => {
+    // ONE FINGER OWNS THE DRAG. A second finger used to drag the piece too, and
+    // lifting either one ended it. Now only the finger that picked the piece up
+    // moves it or lets it go; a second finger coming down means the user is
+    // reaching for the view, so the drag is called off, the piece goes back
+    // where it was, nothing is written, and the next pinch moves the camera.
+    const pid = pressRef.current?.pid
+    const done = () => {
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)
+      window.removeEventListener('pointerdown', second, true)
+    }
+    const up = (ev: PointerEvent) => {
+      if (pid != null && ev.pointerId !== pid) return
+      done()
       endDrag()
+    }
+    const second = (ev: PointerEvent) => {
+      if (pid == null || ev.pointerId === pid || ev.pointerType !== 'touch') return
+      done()
+      cancelDrag()
     }
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', up)
+    window.addEventListener('pointerdown', second, true)
+  }
+
+  /** Call the drag off: the piece goes back to where it was and nothing is written. */
+  const cancelDrag = () => {
+    const obj = dragTarget.current
+    if (!dragRef.current) return
+    dragRef.current = null
+    if (dragGroup.current && obj) {
+      dragGroup.current.position.set(obj.x, (obj.level ?? 0) * storeyHeight, obj.z)
+      dragGroup.current.rotation.y = obj.rotationY
+      dragGroup.current.scale.set(1, 1, 1)
+    }
+    sizePose.current = null
+    dragPose.current = null
+    dragTarget.current = null
+    pressRef.current = null
+    setDrag(null)
+    setGestureLock(false)
   }
 
   const beginDrag = (e: ThreeEvent<PointerEvent>, obj: PlacedObject, kind: 'move' | 'rotate') => {
@@ -543,7 +578,7 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
     select(obj.id)
     dragTarget.current = obj
     dragPose.current = null
-    pressRef.current = { sx: e.nativeEvent.clientX, sy: e.nativeEvent.clientY, px: null, pz: null, ang: null, live: false }
+    pressRef.current = { pid: e.nativeEvent.pointerId, sx: e.nativeEvent.clientX, sy: e.nativeEvent.clientY, px: null, pz: null, ang: null, live: false }
     startDrag({ id: obj.id, kind, x: obj.x, z: obj.z, rotationY: obj.rotationY, moved: false })
     setGestureLock(true)
   }
@@ -554,7 +589,7 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
     dragTarget.current = obj
     dragPose.current = null
     sizePose.current = null
-    pressRef.current = { sx: e.nativeEvent.clientX, sy: e.nativeEvent.clientY, px: null, pz: null, ang: null, live: false }
+    pressRef.current = { pid: e.nativeEvent.pointerId, sx: e.nativeEvent.clientX, sy: e.nativeEvent.clientY, px: null, pz: null, ang: null, live: false }
     startDrag({ id: obj.id, kind: 'size', axis, sign, x: obj.x, z: obj.z, rotationY: obj.rotationY, moved: false })
     setGestureLock(true)
   }
@@ -565,6 +600,7 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
     const obj = dragTarget.current
     if (!obj) return
     const press = pressRef.current
+    if (press && e.nativeEvent.pointerId !== press.pid) return
     if (press) {
       // Where the finger first met the floor, for the grip and the turn.
       if (press.px == null || press.pz == null) {

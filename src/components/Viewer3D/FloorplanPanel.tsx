@@ -4,6 +4,7 @@
  * Shows exactly one contextual prompt at a time. No panels, no headers,
  * no dense button grids — just the next action the user needs to take.
  */
+import { wallMoveChanges } from '../../services/wallMove'
 import { showCeilingsFramed } from '../Layout/ceilingsWorkflow'
 import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '../../store/useAppStore'
@@ -145,6 +146,7 @@ export default function FloorplanPanel() {
   const processWithSeeds = useAppStore((s) => s.processWithSeeds)
   const deleteUserWall  = useAppStore((s) => s.deleteUserWall)
   const updateUserWall  = useAppStore((s) => s.updateUserWall)
+  const editUserWalls   = useAppStore((s) => s.editUserWalls)
   const setFloorFraming = useAppStore((s) => s.setFloorFraming)
   const setFloorCladding = useAppStore((s) => s.setFloorCladding)
   const carryPointLoads = useAppStore((s) => s.carryPointLoads)
@@ -744,7 +746,11 @@ export default function FloorplanPanel() {
     const pxPerStep = stepMm / (drawing.scaleMmPerPx ?? 8)
     const dx = dxSteps * pxPerStep
     const dy = dySteps * pxPerStep
-    updateUserWall(drawing.id, selectedWallIndex, { x1: w.x1 + dx, y1: w.y1 + dy, x2: w.x2 + dx, y2: w.y2 + dy })
+    // The same move as Draw it and the edit dock (services/wallMove): the walls
+    // joined to it follow instead of its corners tearing open, and the store
+    // carries its doors, windows and wall-mounted parts. One Undo.
+    const changed = wallMoveChanges(userWalls, selectedWallIndex, [dx, dy], squareWalls)
+    editUserWalls(drawing.id, [...changed].map(([k, c]) => [k, { x1: c.x1, y1: c.y1, x2: c.x2, y2: c.y2 }] as [number, { x1: number; y1: number; x2: number; y2: number }]))
   }
 
   const deleteSelectedObject = () => {

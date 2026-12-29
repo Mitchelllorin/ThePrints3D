@@ -48,6 +48,7 @@ import {
 } from '../services/sheetParser'
 import { logError, logEvent } from '../services/logger'
 import type { ParsedWall } from '../types'
+import { followWall, opensInWall, segCoords, segYawDelta } from '../services/openingFollow'
 import { mergeAutoAndUserWalls, inferCorners } from '../services/wallTraceReducer'
 import { suggestFlushEdge } from '../services/flushInference'
 import { suggestAllCornerTrims } from '../services/cornerInference'
@@ -242,7 +243,7 @@ import { planFloorSupports, type LocalWall } from '../services/floorSupports'
 import { FLOOR_SLAB_TYPES, isSkidFloor, FLOOR_ASSEMBLY_H } from '../services/framingGeometry'
 import { deriveWorkspaceSceneConfig } from '../services/workspaceScene'
 import { joistProfile, ocToM } from '../data/traceLayers'
-import { planRegisters, planSource, planRuns, TRADE_LINES, type Trade, type PlannedObject } from '../services/mepWorkflow'
+import { planRegisters, planSource, planRuns, runInputsKey, TRADE_LINES, type Trade, type PlannedObject } from '../services/mepWorkflow'
 import { createPresetDrawing, type PresetDifficulty } from '../services/presetDrawings'
 import { readCachedPro } from '../services/billing'
 import { useConfigStore } from './useConfigStore'
@@ -730,6 +731,11 @@ interface AppState {
   dismissTypicalAsk: () => void
   /** Live-move a user wall's endpoints WITHOUT pushing history (drag use). */
   moveUserWall: (id: string, userIndex: number, coords: Partial<Pick<ParsedWall, 'x1' | 'y1' | 'x2' | 'y2'>>) => void
+  /** Move several user walls at once (a wall and the walls joined to it), and
+   *  carry what is mounted on them. No undo step: the caller checkpoints. */
+  moveUserWalls: (id: string, changes: ReadonlyArray<[number, { x1?: number; y1?: number; x2?: number; y2?: number }]>) => void
+  /** The same, as one undo step: the dock and the wall sheet's arrows. */
+  editUserWalls: (id: string, changes: ReadonlyArray<[number, { x1?: number; y1?: number; x2?: number; y2?: number }]>) => void
   /** Cut a drawn wall in two at (x, y): one undo step. The second piece is appended last. */
   splitUserWall: (id: string, userIndex: number, x: number, y: number) => void
   /** TRIM: remove the PIECE of a wall containing (px, py). Real trim semantics —
@@ -877,6 +883,9 @@ interface AppState {
   mepPlaceSource: (trade: Trade, level: number) => number
   /** variant: which way the main line runs (0 the long way, 1 across) — "Another route". */
   mepRun: (trade: Trade, level: number, variant?: number) => number
+  /** What each storey's runs were last laid from, by `${trade}:${level}`
+   *  (services/mepWorkflow runInputsKey). Not saved with the job. */
+  mepRunKeys: Record<string, string>
   addPlacedObject: (obj: PlacedObject) => void
   removePlacedObject: (id: string) => void
   updatePlacedObject: (id: string, patch: Partial<PlacedObject>) => void
@@ -1295,6 +1304,66 @@ function computeFramingResult(
   })
 }
 
+/**
+ * WHAT HANGS ON A WALL GOES WITH IT (29 Dec 2026).
+ *
+ * Doors, windows, receptacles, switches and the rest of what is mounted on a
+ * wall are their own objects with their own positions. Only the edit dock used
+ * to carry them when a wall moved, and only doors and windows: a drag in Draw
+ * it, a nudge on the wall sheet or a typed angle left them hanging where the
+ * wall had been. Every wall move in the store now runs this, so they come too,
+ * whichever tool moved the wall.
+ *
+ * Each part belongs to the ONE wall it sits closest to on its storey, judged
+ * before the move, so a receptacle by a corner is carried by its own wall and
+ * not dragged off by the wall it happens to be near.
+ */
+function towWithWalls(
+  s: AppState,
+  drawingId: string,
+  moves: ReadonlyArray<{ before: ParsedWall; after: ParsedWall }>,
+): void {
+  if (moves.length === 0) return
+  const d = s.drawings.find((dr) => dr.id === drawingId)
+  if (!d) return
+  const ov = s.floorplanOverlay
+  const shown = s.drawings.find((dr) => dr.id === ov.drawingId) ?? s.drawings[0]
+  if (!shown || shown.id !== drawingId) return
+  const imageWidth = d.rasterWidth ?? 1400, imageHeight = d.rasterHeight ?? 900
+  const [W, D] = ov.scale
+  const rot = (ov.rotationDeg * Math.PI) / 180
+  const c = Math.cos(rot), sn = Math.sin(rot)
+  const toWorld = (px: number, py: number) => {
+    const lx = ((px / imageWidth) - 0.5) * W
+    const lz = ((py / imageHeight) - 0.5) * D
+    return { x: ov.position[0] + lx * c + lz * sn, z: ov.position[1] - lx * sn + lz * c }
+  }
+  const users = d.parsedWalls.filter((w) => w.source === 'user')
+  for (const o of s.placedObjects) {
+    if (o.pxX == null || o.pxY == null || !isWallMountedType(o.type)) continue
+    const level = o.level ?? 0
+    // Its own wall: the nearest one on its storey that it sits in.
+    let owner: ParsedWall | null = null
+    let best = Infinity
+    const candidates = [...users.filter((w) => (w.level ?? 0) === level && !moves.some((m) => m.after === w)), ...moves.map((m) => m.before).filter((w) => (w.level ?? 0) === level)]
+    for (const w of candidates) {
+      const reach = Math.max((w.thickness || 8) * 2.5, 28)
+      if (!opensInWall(o.pxX, o.pxY, w, reach)) continue
+      const cd = segCoords(o.pxX, o.pxY, w)
+      if (cd && Math.abs(cd.perp) < best) { best = Math.abs(cd.perp); owner = w }
+    }
+    const m = owner && moves.find((mv) => mv.before === owner)
+    if (!m) continue
+    const reach = Math.max((m.before.thickness || 8) * 2.5, 28)
+    const moved = followWall(o.pxX, o.pxY, m.before, m.after, reach)
+    if (!moved) continue
+    const wp = toWorld(moved.x, moved.y)
+    o.pxX = moved.x; o.pxY = moved.y
+    o.x = wp.x; o.z = wp.z
+    o.rotationY = o.rotationY - segYawDelta(m.before, m.after)   // screen yaw runs opposite plan yaw
+  }
+}
+
 export const useAppStore = create<AppState>()(
   immer((set, get) => {
     /**
@@ -1384,6 +1453,7 @@ export const useAppStore = create<AppState>()(
     floorplanOverlay: deepCopy(DEFAULT_FLOORPLAN_OVERLAY),
     historyPast: [],
     historyFuture: [],
+    mepRunKeys: {},
 
     // Smart processing defaults
     smartProcessor: defaultSmartProcessingState.processor,
@@ -2046,7 +2116,12 @@ export const useAppStore = create<AppState>()(
         if (!target) return
         const before = wallShared(target)
         const changed = TYPICAL_WALL_FIELDS.some((k) => k in patch && patch[k] !== target[k])
+        const was = { ...target } as ParsedWall
         Object.assign(target, patch)
+        // A wall written to a new line carries what hangs on it (towWithWalls).
+        if (was.x1 !== target.x1 || was.y1 !== target.y1 || was.x2 !== target.x2 || was.y2 !== target.y2) {
+          towWithWalls(s as AppState, id, [{ before: was, after: target }])
+        }
         // TYP.: a wall type changes everywhere it is used.
         const shared = target.typId ? sharedPatch(patch, TYPICAL_WALL_FIELDS) : null
         const key = `${id}:${userIndex}`
@@ -2168,17 +2243,35 @@ export const useAppStore = create<AppState>()(
       })
     },
     moveUserWall: (id, userIndex, coords) => {
+      get().moveUserWalls(id, [[userIndex, coords]])
+    },
+
+    moveUserWalls: (id, changes) => {
       set((s) => {
         const d = s.drawings.find((dr) => dr.id === id)
         if (!d) return
         const userWalls = d.parsedWalls.filter((w) => w.source === 'user')
-        const target = userWalls[userIndex]
-        if (!target) return
-        if (coords.x1 !== undefined) target.x1 = coords.x1
-        if (coords.y1 !== undefined) target.y1 = coords.y1
-        if (coords.x2 !== undefined) target.x2 = coords.x2
-        if (coords.y2 !== undefined) target.y2 = coords.y2
+        const moves: Array<{ before: ParsedWall; after: ParsedWall }> = []
+        for (const [userIndex, coords] of changes) {
+          const target = userWalls[userIndex]
+          if (!target) continue
+          const before = { ...target } as ParsedWall
+          if (coords.x1 !== undefined) target.x1 = coords.x1
+          if (coords.y1 !== undefined) target.y1 = coords.y1
+          if (coords.x2 !== undefined) target.x2 = coords.x2
+          if (coords.y2 !== undefined) target.y2 = coords.y2
+          if (before.x1 !== target.x1 || before.y1 !== target.y1 || before.x2 !== target.x2 || before.y2 !== target.y2) {
+            moves.push({ before, after: target })
+          }
+        }
+        towWithWalls(s as AppState, id, moves)
       })
+    },
+
+    editUserWalls: (id, changes) => {
+      if (changes.length === 0) return
+      pushHistory()
+      get().moveUserWalls(id, changes)
     },
 
     clearUserTracedWalls: (id) => {
@@ -4582,6 +4675,7 @@ export const useAppStore = create<AppState>()(
         // drawn by hand is never touched.
         st[key] = st[key].filter((l) => !(l.auto && (l.level ?? 0) === level))
         for (const l of planned) st[key].push({ ...l, id: genId(), auto: true })
+        st.mepRunKeys[`${trade}:${level}`] = runInputsKey(trade, drawing.parsedWalls, s.placedObjects, level)
       })
       return planned.length
     },
@@ -5131,6 +5225,7 @@ export function resetJob(): void {
     s.detectedWallTypes = []
     s.historyPast = []
     s.historyFuture = []
+    s.mepRunKeys = {}
   })
   saveAnnotations([])
 }
