@@ -24,68 +24,58 @@ const tap = async (x, y) => { await p.mouse.move(x, y); await p.mouse.down(); aw
 
 await click(/^Launch$/i)
 await click(/Draw it/i)
-const P = [[60, 120], [330, 120], [330, 560], [60, 560]]
+const P = [[90, 140], [300, 140], [300, 420], [90, 420]]
 for (const [x, y] of P) await tap(x, y)
 await tap(P[0][0], P[0][1])
 await p.waitForTimeout(1500)
 note('state', await p.evaluate(() => { const f = window.__floorplanLocalStore.getState(); return { planView: f.planView, traceMode: f.traceMode, layer: f.activeTraceLayer } }))
+await snap('room')
 
 const groups = await p.evaluate(async () => (await import('/src/data/placeGroups.ts')).PLACE_GROUPS.map((g) => ({ tab: g.tab, types: g.types })))
-const types = groups.flatMap((g) => g.types)
-// Furniture on a grid inside the room; doors and windows on the walls.
-const wallSpots = [[120, 120], [200, 120], [280, 120], [60, 250], [330, 250]]
-let wi = 0, gi = 0
-for (const t of types) {
-  const opening = groups[0].types.includes(t)
-  let x, y
-  if (opening) { [x, y] = wallSpots[wi++ % wallSpots.length] } else { const c = gi % 5, r = Math.floor(gi / 5); x = 95 + c * 52; y = 165 + r * 50; gi++ }
-  const before = await p.evaluate(() => window.__appStore.getState().placedObjects.length)
-  await p.evaluate((t) => window.__floorplanLocalStore.getState().armPlaceExclusive(t), t)
-  await p.waitForTimeout(300)
-  await tap(x, y)
-  await p.waitForTimeout(500)
-  // A stair or ramp may ask more; let go of anything still armed.
-  await p.evaluate(() => window.__floorplanLocalStore.getState().armPlaceExclusive(null))
-  const after = await p.evaluate(() => window.__appStore.getState().placedObjects.length)
-  if (after === before) note('not placed', t)
-}
-await p.waitForTimeout(2500)
-await snap('all-placed')
-
-// For each placed object: is it in a visible group in the scene, and is it on top at its own centre?
-const report = await p.evaluate(async () => {
+const extra = { tab: 'Ceiling and wall', types: ['ceiling-light', 'recessed-light', 'exhaust-fan', 'duplex-outlet', 'switch', 'supply-register'] }
+const railPlace = () => p.locator('button[title="Place"]').first()
+const wallSpots = [[150, 142], [250, 142], [298, 250], [92, 250], [200, 418]]
+const report = async () => p.evaluate(async () => {
   const url = performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('@react-three_fiber'))
   const fiber = await import(url)
   const canvas = [...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0]
   const st = fiber._roots.get(canvas).store.getState()
-  const THREE = await import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => /\/three\.js|three_build|node_modules\/\.vite\/deps\/three\.js/.test(n)) ?? '/node_modules/.vite/deps/three.js')
+  const V = st.camera.position.constructor
   const objs = window.__appStore.getState().placedObjects
   const visibleChain = (o) => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true }
   const nodes = []
-  st.scene.traverse((n) => { const k = n.userData?.pick?.key; if (k) nodes.push(n) })
-  const rc = new THREE.Raycaster()
-  const out = []
-  for (const o of objs) {
+  st.scene.traverse((n) => { if (n.userData?.pick?.key) nodes.push(n) })
+  return objs.map((o) => {
     const mine = nodes.filter((n) => n.userData.pick.key === `object:${o.id}`)
     const shown = mine.filter(visibleChain)
-    let meshes = 0
-    const box = new THREE.Box3()
-    for (const n of shown) n.traverse((m) => { if (m.isMesh && visibleChain(m)) { meshes++; box.expandByObject(m) } })
-    let top = null, screen = null
-    if (!box.isEmpty()) {
-      const c = box.getCenter(new THREE.Vector3())
-      const v = c.clone().project(st.camera)
-      screen = { x: Math.round((v.x + 1) / 2 * 360), y: Math.round((1 - v.y) / 2 * 640), z: +v.z.toFixed(3) }
-      rc.setFromCamera(new THREE.Vector2(v.x, v.y), st.camera)
-      const hits = rc.intersectObjects(st.scene.children, true).filter((h) => visibleChain(h.object) && h.object.material && (h.object.material.opacity ?? 1) > 0.05 && h.object.material.visible !== false)
-      const h = hits[0]
-      if (h) { let k = null; for (let n = h.object; n; n = n.parent) if (n.userData?.pick?.key) { k = n.userData.pick.key; break } top = { mine: k === `object:${o.id}`, name: h.object.name || h.object.type, key: k, y: +h.point.y.toFixed(3), layer: h.object.userData?.layer } }
-      out.push({ type: o.type, nodes: mine.length, shown: shown.length, meshes, boxY: [+box.min.y.toFixed(2), +box.max.y.toFixed(2)], screen, top })
-    } else out.push({ type: o.type, nodes: mine.length, shown: shown.length, meshes })
-  }
-  return { camera: { type: st.camera.type, y: +st.camera.position.y.toFixed(2), near: st.camera.near, far: st.camera.far }, out }
+    let meshes = 0, maxY = -1e9, minY = 1e9
+    const v = new V()
+    for (const n of shown) n.traverse((m) => { if (m.isMesh && visibleChain(m) && m.geometry) { meshes++; m.geometry.computeBoundingBox?.(); const bb = m.geometry.boundingBox; if (bb) { v.set(0, bb.max.y, 0).applyMatrix4(m.matrixWorld); maxY = Math.max(maxY, v.y); v.set(0, bb.min.y, 0).applyMatrix4(m.matrixWorld); minY = Math.min(minY, v.y) } } })
+    const c = new V(o.x, 0, o.z).project(st.camera)
+    return { type: o.type, level: o.level ?? 0, inScene: mine.length, shown: shown.length, meshes, y: meshes ? [+minY.toFixed(2), +maxY.toFixed(2)] : null, screen: [Math.round((c.x + 1) / 2 * 360), Math.round((1 - c.y) / 2 * 640)] }
+  })
 })
-note('camera', report.camera)
-for (const r of report.out) note('obj', r)
+for (const g of [...groups, extra]) {
+  await p.evaluate(() => window.__appStore.setState({ placedObjects: [] }))
+  let wi = 0, gi = 0
+  for (const t of g.types) {
+    const opening = g.tab === 'Doors'
+    let x, y
+    if (opening) { [x, y] = wallSpots[wi++ % wallSpots.length] } else { const c = gi % 3, r = Math.floor(gi / 3); x = 130 + c * 65; y = 190 + r * 65; gi++ }
+    const before = await p.evaluate(() => window.__appStore.getState().placedObjects.length)
+    await p.evaluate((t) => window.__floorplanLocalStore.getState().armPlaceExclusive(t), t)
+    await p.waitForTimeout(400)
+    await tap(x, y)
+    await p.waitForTimeout(600)
+    await p.evaluate(() => window.__floorplanLocalStore.getState().armPlaceExclusive(null))
+    const after = await p.evaluate(() => window.__appStore.getState().placedObjects.length)
+    if (after === before) note('not placed', t, x, y)
+  }
+  await p.keyboard.press('Escape').catch(() => {})
+  await p.waitForTimeout(1500)
+  note('tab', g.tab, await p.evaluate(() => { const f = window.__floorplanLocalStore.getState(); return { planView: f.planView, traceMode: f.traceMode } }))
+  for (const r of await report()) note('obj', r)
+  await snap(`tab-${g.tab.replace(/\W+/g, '-')}`)
+}
 writeFileSync(join(OUT, `${KIND}-log.txt`), log.join('\n'))
 await b.close()
