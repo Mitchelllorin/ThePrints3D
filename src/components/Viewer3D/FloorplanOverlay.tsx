@@ -12,6 +12,7 @@
 import { outsideSign, rampPose, wallsCentrePx } from '../../services/parkadeEntrance'
 import { codeRampRunM } from '../../services/rampCode'
 import { tapCycle } from './tapCycle'
+import { setRunUndo } from '../../services/runUndo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { Line, Edges } from '@react-three/drei'
@@ -1909,6 +1910,23 @@ export default function FloorplanOverlay() {
     setLeg(null)
     setTraceStart(leg.start, leg.prevDir)
   }
+
+  // The top Undo takes the same step (services/runUndo): the last wall of the
+  // run goes and the run keeps drawing from where that wall started. With no
+  // wall of the run to take back, it says so and the top Undo does its usual.
+  const runUndoRef = useRef<() => boolean>(() => false)
+  runUndoRef.current = () => {
+    const leg = lastLeg.current
+    const st = useFloorplanLocalStore.getState()
+    if (!leg || !st.traceMode || !st.traceStart || st.pendingWalls) return false
+    if (Math.hypot(leg.end[0] - st.traceStart[0], leg.end[1] - st.traceStart[1]) > 1e-6) return false
+    undoLastWall()
+    return true
+  }
+  useEffect(() => {
+    setRunUndo(() => runUndoRef.current())
+    return () => setRunUndo(null)
+  }, [])
 
   /**
    * A TYPED length, laid from the anchor toward where the arrow points. The

@@ -74,3 +74,11 @@
   font-weight: 600;
   text-transform: uppercase;
 }
+
+/* The zoom buttons are wrappers so they can step aside. On a narrow touch
+   screen, once Redo joins the bar there is no room for seven buttons beside
+   the wordmark, and a phone zooms with two fingers anyway. */
+.zoom { display: contents; }
+@media (pointer: coarse) and (max-width: 400px) {
+  .hasRedo .zoom { display: none; }
+}

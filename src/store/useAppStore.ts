@@ -763,6 +763,8 @@ interface AppState {
   checkpointHistory: () => void
   undo: () => void
   redo: () => void
+  /** Run several store edits as ONE undo step (a wall and the doors it tows). */
+  oneUndo: (fn: () => void) => void
   updateWizardData: (partial: Partial<ProjectContextWizardState['data']>) => void
   jumpToWizardGroup: (groupId: ProjectContextWizardState['currentGroup']) => void
   completeWizardGroup: (groupId: ProjectContextWizardState['currentGroup']) => void
@@ -2668,6 +2670,8 @@ export const useAppStore = create<AppState>()(
         }
       })
     },
+
+    oneUndo: (fn) => asOneUndo(fn),
 
     undo: () =>
       set((s) => {

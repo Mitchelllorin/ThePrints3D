@@ -264,12 +264,18 @@ export function useSelectionEdit(): SelectionEdit | null {
           }
         : null,
       remove: () => {
-        if (kind === 'wall' && drawing) { deleteUserWall(drawing.id, Number(id)); return }
+        // THE SELECTION GOES WITH WHAT IT POINTED AT. A wall is selected by its
+        // place in the drawn-wall list, so after a delete the same number named
+        // the NEXT wall: the rail stayed up and a second tap on the bin deleted
+        // that one too. Clear the selection after every delete.
+        const clear = () => useFloorplanLocalStore.getState().setEditSelected(null)
+        if (kind === 'wall' && drawing) { deleteUserWall(drawing.id, Number(id)); clear(); return }
         // A run's id does not say which trade owns it, so ask each list.
         const sid = String(id)
         if (plumbingLines.some((l) => l.id === sid)) removePlumbingLine(sid)
         else if (electricalLines.some((l) => l.id === sid)) removeElectricalLine(sid)
         else removeHvacLine(sid)
+        clear()
       },
       apply: ({ dx = 0, dz = 0, rot = 0, factor = 1 }: EditStep) => {
         const [dpx, dpy] = toPx(dx, dz)
@@ -296,19 +302,24 @@ export function useSelectionEdit(): SelectionEdit | null {
           // opening belongs to, so it cannot be framed into one and towed by
           // another.
           const reachPx = Math.max(((seg as ParsedWall).thickness || 8) * 2.5, 28)
-          for (const o of placedObjects) {
-            if (o.type !== 'door' && o.type !== 'window') continue
-            if (o.pxX == null || o.pxY == null) continue
-            const moved = followWall(o.pxX, o.pxY, before, ends, reachPx)
-            if (!moved) continue
-            const w = pxToWorld(moved.x, moved.y)
-            updatePlacedObject(o.id, {
-              pxX: moved.x, pxY: moved.y,
-              x: w.x, z: w.z,
-              rotationY: o.rotationY - yaw,   // screen yaw runs opposite plan yaw
-            })
-          }
-          updateUserWall(drawing.id, Number(id), ends)
+          // One tap, one Undo: the wall and every opening it tows go back
+          // together, instead of Undo putting the wall back and leaving its
+          // doors where the wall had been moved to.
+          useAppStore.getState().oneUndo(() => {
+            for (const o of placedObjects) {
+              if (o.type !== 'door' && o.type !== 'window') continue
+              if (o.pxX == null || o.pxY == null) continue
+              const moved = followWall(o.pxX, o.pxY, before, ends, reachPx)
+              if (!moved) continue
+              const w = pxToWorld(moved.x, moved.y)
+              updatePlacedObject(o.id, {
+                pxX: moved.x, pxY: moved.y,
+                x: w.x, z: w.z,
+                rotationY: o.rotationY - yaw,   // screen yaw runs opposite plan yaw
+              })
+            }
+            updateUserWall(drawing.id, Number(id), ends)
+          })
         }
         else updateTradeLine(String(id), ends)
       },

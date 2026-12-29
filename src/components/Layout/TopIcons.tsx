@@ -100,6 +100,10 @@ function IconBtn({ label, glyph, showLabel, active, disabled, onClick }: BtnProp
 
 interface Props {
   onUndo: () => void
+  /** Redo is only on the bar once there is something to redo, so a phone keeps
+   *  its room until the moment Undo went one step too far. */
+  onRedo?: () => void
+  canRedo?: boolean
   /** Opens Save & open: a plan (PDF / photo), a saved file, or a saved job. */
   onOpenPlan: () => void
   /** Save & load jobs. On the top bar because a job list you cannot find is a
@@ -118,10 +122,11 @@ export default function TopIcons(p: Props) {
   const traceMode = useFloorplanLocalStore((s) => s.traceMode)
   const canWalk = modelUp && !planView && !traceMode
   return (
-    <div className={styles.bar}>
+    <div className={`${styles.bar} ${p.canRedo ? styles.hasRedo : ''}`}>
       <IconBtn label="Save" glyph={<SaveIcon />} showLabel onClick={p.onOpenJobs} />
       <IconBtn label="Open" glyph={<PlanSheetIcon />} showLabel onClick={p.onOpenPlan} />
       <IconBtn label="Undo" glyph="↩" showLabel disabled={!p.canUndo} onClick={p.onUndo} />
+      {p.canRedo && p.onRedo && <IconBtn label="Redo" glyph="↪" showLabel onClick={p.onRedo} />}
       {(canWalk || walking) && (
         <IconBtn
           label={walking ? 'Exit' : 'Walk'}
@@ -132,8 +137,8 @@ export default function TopIcons(p: Props) {
         />
       )}
       {/* Zoom is the orbit camera's; walking, you zoom by walking closer. */}
-      {!walking && <IconBtn label="Zoom in" glyph="+" onClick={() => zoomCamera(0.83)} />}
-      {!walking && <IconBtn label="Zoom out" glyph="−" onClick={() => zoomCamera(1.2)} />}
+      {!walking && <span className={styles.zoom}><IconBtn label="Zoom in" glyph="+" onClick={() => zoomCamera(0.83)} /></span>}
+      {!walking && <span className={styles.zoom}><IconBtn label="Zoom out" glyph="−" onClick={() => zoomCamera(1.2)} /></span>}
     </div>
   )
 }
