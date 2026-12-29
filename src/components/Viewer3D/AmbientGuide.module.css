@@ -930,10 +930,10 @@
    middle of the screen stays on the model. No plate behind it. */
 .mepHint {
   position: absolute;
-  /* Beside the rail's own column: the rail's second column (when it wraps)
-     stops near the top, so the bottom band is free from 52 px in. */
-  left: 54px;
-  max-width: min(270px, calc(100% - 118px));
+  /* Clear of the rail, both columns when it wraps (its Clear button sits low
+     in the second column). */
+  left: calc(var(--rail-w, 44px) + 10px);
+  max-width: min(270px, calc(100% - var(--rail-w, 44px) - 64px));
   bottom: calc(64px + env(safe-area-inset-bottom, 0px));
   z-index: var(--z-hud);
   display: flex;

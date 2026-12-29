@@ -10,12 +10,13 @@
  * a bar along the bottom edge now, the same one-row bar drawing walls uses
  * (traceBar), and the model stays in view the whole time:
  *
- *   ● Plumbing   1  2  3
- *   Needs the drain stack and water heater.
+ *   ●  ✓  2  3  Stack
+ *   Plumbing. Needs the drain stack and water heater.
  *   Place for me   By hand   …                              ✓ Done
  *
- * The trade and its three step numbers on one line, the step's one line of
- * what it needs (and what the last tap did) under it as plain text on the
+ * The trade's colour, its three step numbers and the step's name on one line,
+ * the trade and the step's one line of what it needs (or what the last tap
+ * did) under it as plain text on the
  * model, and the bar of actions along the bottom edge. All of it kept to the
  * left and the bottom, so the middle of the screen stays on the model. At 360
  * wide the step's action, By hand and Done all show; the rest scrolls. "By hand" opens the Place column on the
@@ -70,7 +71,7 @@ export default function MepSteps({ trade, level, onDrawRun, onPanelBoard, onPick
   const [variant, setVariant] = useState(0)
 
   const go = (n: number, what: string, none: string) => {
-    setNote(n > 0 ? `${what.replace('{n}', String(n))}. Drag or delete any of it, or Undo.` : none)
+    setNote(n > 0 ? `${what.replace('{n}', String(n))}. Drag or delete any, or Undo.` : none)
     setPicked(null)
   }
   const missingNames = status.sourceMissing.map((t) => (getCatalogItem(t)?.label ?? t).toLowerCase()).join(' and ')
@@ -84,7 +85,7 @@ export default function MepSteps({ trade, level, onDrawRun, onPanelBoard, onPick
         ? `Place the ${spec.serves.label.toLowerCase()} first (step 1).`
         : status.sourceMissing.length
           ? `Place the ${missingNames} first (step 2).`
-          : status.runs ? `${status.runs} lengths. ${spec.run.hint}.` : `${spec.run.hint}.`
+          : status.runs ? `${status.runs} lengths in. ${spec.run.hint}.` : `${spec.run.hint}.`
 
   const stepBtn = (i: Step, label: string) => (
     <button
@@ -109,14 +110,14 @@ export default function MepSteps({ trade, level, onDrawRun, onPanelBoard, onPick
     <>
       <div className={styles.mepHint}>
         <div className={styles.mepWhere}>
-          <span className={styles.traceBarDot} style={{ background: LAYER_COLORS[trade] }} />
-          <span>{spec.label}</span>
+          <span className={styles.traceBarDot} style={{ background: LAYER_COLORS[trade] }} title={spec.label} />
           {stepBtn(0, spec.serves.label)}
           {stepBtn(1, spec.source.label)}
           {stepBtn(2, spec.run.label)}
+          <span>{stepName}</span>
         </div>
-        <span aria-live="polite"><b>{stepName}.</b> {hint}</span>
-        {note && <span className={styles.mepNote}>{note}</span>}
+        {/* One line under it: what the last tap did, or what this step needs. */}
+        <span aria-live="polite"><b>{spec.label}.</b> {note ? <span className={styles.mepNote}>{note}</span> : hint}</span>
       </div>
       <div className={`${styles.traceBar} ${styles.mepBar}`} data-trace-bar role="group" aria-label={`${spec.label} steps`}>
         <div className={styles.traceBarScroll}>

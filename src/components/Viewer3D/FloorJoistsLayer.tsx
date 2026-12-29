@@ -200,7 +200,9 @@ function JoistPart({ area, pixelToWorld, imageWidth, imageHeight, overlayW, over
   return (
     <group ref={ref}>
       {/* The floor, and every joist in it, take part in tap-again (tapCycle). */}
-      <group userData={{ pick: pickTag && { ...pickTag, members: true } }}>
+      {/* A slab floor goes see-through while plumbing or HVAC is worked, so the
+          runs under it show (TradeLayersRenderer). Joists stay as they are. */}
+      <group userData={{ pick: pickTag && { ...pickTag, members: true }, seeThroughFloor: FLOOR_SLAB_TYPES.has(area.elementType) }}>
         <primitive object={joistsShown} position={[centre.x + offset[0], 0, centre.z + offset[1]]} rotation={[0, rotRad, 0]} {...(bodyHandlers ?? {})} />
       </group>
     </group>
