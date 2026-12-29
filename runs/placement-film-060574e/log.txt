@@ -1,0 +1,38 @@
+mark start 0.00
+mark draw 1.08
+zoom button 1
+px per m before zoom 25.058066857591314
+px per m after zoom 1 30.19800582447498
+px per m after zoom 2 36.394125186716465
+px per m after zoom 3 43.86430085681865
+room corners in metres [[-2.45,-3.49],[2.26,-3.46],[2.22,3.12],[-2.48,3.09]]
+room {"width":4.74,"depth":6.6}
+mark counter 4.25
+dropped Kitchen Counter {"id":"obj-0-16609","type":"kitchen-counter","x":-0.299,"z":-3.103,"rot":0,"w":2.4,"d":0.6} picked {"sel":null,"edit":null}
+mark fridge 6.83
+dropped Refrigerator {"id":"obj-1-18776","type":"refrigerator","x":-1.957,"z":-3.053,"rot":0,"w":0.9,"d":0.7} picked {"sel":null,"edit":null}
+fridge now {"id":"obj-1-18776","type":"refrigerator","x":-1.957,"z":-3.053,"rot":0,"w":0.9,"d":0.7}
+mark stretch 9.00
+pick kitchen-counter {"sel":"obj-0-16609","edit":{"kind":"object","id":"obj-0-16609"}}
+readout at end of path 2.5654 want 2.910617013420704
+readout before letting go 2.8956
+counter after stretch {"id":"obj-0-16609","type":"kitchen-counter","x":-0.051,"z":-3.103,"rot":0,"w":2.896,"d":0.6} right end 1.397 wanted 1.4116170134207038
+after clear {"sel":null,"edit":null} Frame it visible true
+mark stove 11.67
+dropped Range / Stove {"id":"obj-2-23609","type":"stove","x":1.791,"z":-3.053,"rot":0,"w":0.76,"d":0.7} picked {"sel":null,"edit":null}
+stove now {"id":"obj-2-23609","type":"stove","x":1.791,"z":-3.053,"rot":0,"w":0.76,"d":0.7}
+mark side 13.83
+dropped Kitchen Counter {"id":"obj-3-25776","type":"kitchen-counter","x":1.877,"z":-1.488,"rot":-90,"w":2.4,"d":0.6} picked {"sel":null,"edit":null}
+mark island 16.00
+dropped Kitchen Counter {"id":"obj-4-27943","type":"kitchen-counter","x":-0.214,"z":0.478,"rot":90,"w":2.4,"d":0.6} picked {"sel":null,"edit":null}
+pick kitchen-counter {"sel":"obj-4-27943","edit":{"kind":"object","id":"obj-4-27943"}}
+mark turn 18.58
+island after turn {"id":"obj-4-27943","type":"kitchen-counter","x":-0.214,"z":0.478,"rot":0,"w":2.4,"d":0.6}
+mark pieces-done 20.67
+all pieces [{"id":"obj-0-16609","type":"kitchen-counter","x":-0.051,"z":-3.103,"rot":0,"w":2.896,"d":0.6},{"id":"obj-1-18776","type":"refrigerator","x":-1.957,"z":-3.053,"rot":0,"w":0.9,"d":0.7},{"id":"obj-2-23609","type":"stove","x":1.791,"z":-3.053,"rot":0,"w":0.76,"d":0.7},{"id":"obj-3-25776","type":"kitchen-counter","x":1.877,"z":-1.488,"rot":-90,"w":2.4,"d":0.6},{"id":"obj-4-27943","type":"kitchen-counter","x":-0.214,"z":0.478,"rot":0,"w":2.4,"d":0.6}]
+after clear {"sel":null,"edit":null} Frame it visible true
+mark frame-it 21.42
+mark framed 21.54
+pose after framing {"target":[0,0,0],"dist":31.17475996085113,"az":0.7853981633974483,"el":1.145825221227478}
+mark end 28.46
+page errors 0
