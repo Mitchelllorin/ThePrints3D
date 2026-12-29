@@ -10,7 +10,7 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   check:
@@ -44,3 +44,14 @@ jobs:
         with:
           name: edit-pass-shots
           path: shots/
+      # Artifacts can't be fetched from where the review runs, so the shots
+      # also go to their own branch (edit-pass-shots), never to this one.
+      - name: Shots to their own branch
+        if: always()
+        shell: bash
+        run: |
+          cd shots
+          git init -q -b edit-pass-shots
+          git -c user.name="edit-pass" -c user.email="noreply@github.com" add -A
+          git -c user.name="edit-pass" -c user.email="noreply@github.com" commit -qm "Edit pass shots ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" edit-pass-shots
