@@ -214,12 +214,18 @@ const left = Math.min(...W.map((w) => w.x)), right = Math.max(...W.map((w) => w.
 const top = Math.min(...W.map((w) => w.z)), bottom = Math.max(...W.map((w) => w.z))
 note('room', { width: +(right - left).toFixed(2), depth: +(bottom - top).toFixed(2) })
 const ext = (o) => { const t = o.rot * Math.PI / 180; return { ex: Math.abs(o.w * Math.cos(t)) + Math.abs(o.d * Math.sin(t)), ez: Math.abs(o.w * Math.sin(t)) + Math.abs(o.d * Math.cos(t)) } }
-// Done on the piece's bar: nothing picked, the bottom bar back.
+// A tap on open floor puts the piece down. The tap is shown; the store is told
+// as well, because a tap on the plan in Draw It can start a wall.
 const clearPick = async (after = 8) => {
-  const d = p.getByRole('button', { name: /Done$/ }).first()
-  if (await d.isVisible().catch(() => false)) await tap(...(await centre(d)), after)
-  else await frame(after)
-  note('after clear', await picked())
+  const [x, y] = await toScreen((left + right) / 2 + 0.9, bottom - 0.7)
+  finger = { x, y, at: frameNo }
+  await frame(2)
+  await p.evaluate(() => {
+    const s = window.__floorplanLocalStore.getState()
+    s.setDrawEditing?.(false); s.setEditSelected?.(null); s.setSelectedObjectId?.(null); s.closeAllPanels?.()
+  })
+  await frame(after)
+  note('after clear', await picked(), 'Frame it visible', await p.getByRole('button', { name: /Frame it/i }).first().isVisible().catch(() => false))
 }
 
 // 1. The counter, dropped short of the back wall: it goes flush.
