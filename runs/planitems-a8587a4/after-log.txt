@@ -1,0 +1,62 @@
+state {"planView":true,"traceMode":true,"layer":"framing"}
+snap after-01-room
+tab Doors {"planView":true,"traceMode":false}
+obj {"type":"door","level":0,"inScene":1,"shown":0,"meshes":0,"y":null,"screen":[150,140]}
+obj {"type":"door","level":0,"inScene":1,"shown":0,"meshes":0,"y":null,"screen":[250,140]}
+obj {"type":"door","level":0,"inScene":1,"shown":0,"meshes":0,"y":null,"screen":[300,250]}
+obj {"type":"door","level":0,"inScene":1,"shown":0,"meshes":0,"y":null,"screen":[90,250]}
+obj {"type":"window","level":0,"inScene":1,"shown":0,"meshes":0,"y":null,"screen":[200,420]}
+snap after-02-tab-Doors
+tab Living {"planView":true,"traceMode":false}
+obj {"type":"sofa","level":0,"inScene":2,"shown":1,"meshes":5,"y":[0,0.8],"screen":[130,190]}
+obj {"type":"armchair","level":0,"inScene":2,"shown":1,"meshes":5,"y":[0,0.85],"screen":[195,190]}
+obj {"type":"chair","level":0,"inScene":2,"shown":1,"meshes":6,"y":[0,0.85],"screen":[260,190]}
+obj {"type":"coffee-table","level":0,"inScene":2,"shown":1,"meshes":5,"y":[0,0.4],"screen":[130,255]}
+obj {"type":"tv","level":0,"inScene":2,"shown":1,"meshes":4,"y":[0,0.7],"screen":[195,255]}
+obj {"type":"bookshelf","level":0,"inScene":2,"shown":1,"meshes":8,"y":[0,1.8],"screen":[260,255]}
+obj {"type":"desk","level":0,"inScene":2,"shown":1,"meshes":6,"y":[0,0.75],"screen":[130,320]}
+obj {"type":"dining-table","level":0,"inScene":2,"shown":1,"meshes":5,"y":[0,0.75],"screen":[195,320]}
+snap after-03-tab-Living
+tab Bedroom {"planView":true,"traceMode":false}
+obj {"type":"bed-double","level":0,"inScene":2,"shown":1,"meshes":5,"y":[0,0.41],"screen":[117,190]}
+obj {"type":"bed-single","level":0,"inScene":2,"shown":1,"meshes":4,"y":[0,0.41],"screen":[195,190]}
+obj {"type":"nightstand","level":0,"inScene":2,"shown":1,"meshes":5,"y":[0,0.5],"screen":[260,190]}
+obj {"type":"dresser","level":0,"inScene":2,"shown":1,"meshes":7,"y":[0,0.8],"screen":[130,255]}
+obj {"type":"wardrobe","level":0,"inScene":2,"shown":1,"meshes":5,"y":[0,2],"screen":[195,255]}
+snap after-04-tab-Bedroom
+tab Kitchen {"planView":true,"traceMode":false}
+obj {"type":"kitchen-counter","level":0,"inScene":2,"shown":1,"meshes":2,"y":[0,0.9],"screen":[130,190]}
+obj {"type":"base-cabinet","level":0,"inScene":2,"shown":1,"meshes":4,"y":[0,0.88],"screen":[195,190]}
+obj {"type":"upper-cabinet","level":0,"inScene":2,"shown":1,"meshes":3,"y":[1.37,2.13],"screen":[260,190]}
+obj {"type":"tall-cabinet","level":0,"inScene":2,"shown":1,"meshes":2,"y":[0,2.13],"screen":[130,255]}
+obj {"type":"refrigerator","level":0,"inScene":2,"shown":1,"meshes":5,"y":[0,1.8],"screen":[195,255]}
+obj {"type":"stove","level":0,"inScene":2,"shown":1,"meshes":8,"y":[0,0.86],"screen":[260,255]}
+obj {"type":"range-hood","level":0,"inScene":2,"shown":1,"meshes":2,"y":[1.68,2.08],"screen":[130,320]}
+obj {"type":"dishwasher","level":0,"inScene":2,"shown":1,"meshes":3,"y":[0,0.85],"screen":[195,320]}
+obj {"type":"kitchen-sink","level":0,"inScene":2,"shown":1,"meshes":4,"y":[0.78,1.08],"screen":[260,320]}
+snap after-05-tab-Kitchen
+tab Bath {"planView":true,"traceMode":false}
+obj {"type":"toilet","level":0,"inScene":2,"shown":1,"meshes":3,"y":[0,0.62],"screen":[130,190]}
+obj {"type":"bathtub","level":0,"inScene":2,"shown":1,"meshes":2,"y":[0,0.6],"screen":[195,190]}
+obj {"type":"shower","level":0,"inScene":2,"shown":1,"meshes":5,"y":[0,1.95],"screen":[260,190]}
+obj {"type":"bathroom-sink","level":0,"inScene":2,"shown":1,"meshes":4,"y":[0,0.94],"screen":[130,255]}
+obj {"type":"washer","level":0,"inScene":2,"shown":1,"meshes":4,"y":[0,0.9],"screen":[195,255]}
+obj {"type":"dryer","level":0,"inScene":2,"shown":1,"meshes":4,"y":[0,0.9],"screen":[260,255]}
+obj {"type":"stacked-washer-dryer","level":0,"inScene":2,"shown":1,"meshes":8,"y":[0,1.78],"screen":[130,320]}
+obj {"type":"water-heater","level":0,"inScene":2,"shown":1,"meshes":3,"y":[0,1.65],"screen":[195,320]}
+snap after-06-tab-Bath
+tab Building {"planView":true,"traceMode":false}
+obj {"type":"stairs","level":0,"inScene":2,"shown":1,"meshes":15,"y":[0.15,2.75],"screen":[130,190]}
+obj {"type":"front-entry","level":0,"inScene":2,"shown":1,"meshes":13,"y":[-0.34,2.92],"screen":[195,190]}
+obj {"type":"elevator","level":0,"inScene":2,"shown":1,"meshes":71,"y":[-2.13,5.13],"screen":[260,190]}
+obj {"type":"door","level":0,"inScene":1,"shown":0,"meshes":0,"y":null,"screen":[130,255]}
+obj {"type":"parkade-ramp","level":0,"inScene":2,"shown":1,"meshes":6,"y":[0.95,2.89],"screen":[195,255]}
+snap after-07-tab-Building
+tab Ceiling and wall {"planView":true,"traceMode":false}
+obj {"type":"ceiling-light","level":0,"inScene":1,"shown":0,"meshes":0,"y":null,"screen":[130,190]}
+obj {"type":"recessed-light","level":0,"inScene":1,"shown":0,"meshes":0,"y":null,"screen":[195,190]}
+obj {"type":"exhaust-fan","level":0,"inScene":1,"shown":0,"meshes":0,"y":null,"screen":[260,190]}
+obj {"type":"duplex-outlet","level":0,"inScene":2,"shown":1,"meshes":3,"y":[0.29,0.41],"screen":[130,255]}
+obj {"type":"switch","level":0,"inScene":2,"shown":1,"meshes":2,"y":[1.16,1.28],"screen":[195,255]}
+obj {"type":"supply-register","level":0,"inScene":2,"shown":1,"meshes":1,"y":[0,0.02],"screen":[260,255]}
+snap after-08-tab-Ceiling-and-wall
