@@ -940,6 +940,9 @@
   transition: color 0.12s, opacity 0.12s;
 }
 .grainBtn:hover { opacity: 1; color: var(--bp-text, #f1f5f9); }
+/* Isolate / Show all is the one way back to the whole model: a full finger's
+   worth of target, still just text. */
+.memberRail .grainBtn { min-height: 48px; min-width: 48px; font-size: 12px; }
 .grainBtnOn { color: var(--bp-accent, #38bdf8); opacity: 1; }
 
 /* Edit rail — VERTICAL, right edge, mirroring the Build/Ask/Settings/Place rail

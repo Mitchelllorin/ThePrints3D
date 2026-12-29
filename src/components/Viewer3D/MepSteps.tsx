@@ -26,7 +26,7 @@
  */
 import { useState } from 'react'
 import { useAppStore } from '../../store/useAppStore'
-import { TRADE_SPECS, TRADE_LINES, stepStatus, type Trade } from '../../services/mepWorkflow'
+import { TRADE_SPECS, TRADE_LINES, stepStatus, runInputsKey, type Trade } from '../../services/mepWorkflow'
 import { getCatalogItem } from '../../data/objectCatalog'
 import { LAYER_COLORS } from '../../data/traceLayers'
 import { openPlaceOn, type PlaceGroupId } from '../../data/placeGroups'
@@ -62,7 +62,13 @@ export default function MepSteps({ trade, level, onDrawRun, onPanelBoard, onPick
   const mepPlaceSource = useAppStore((s) => s.mepPlaceSource)
   const mepRun = useAppStore((s) => s.mepRun)
   const status = stepStatus(trade, objects, lines, level)
-  const done = [status.serves > 0, status.sourceMissing.length === 0, status.runs > 0]
+  // RUNS THAT NO LONGER FIT. A run stays where it was laid; when a wall or a
+  // part has moved since "Run it for me", the bar says so instead of leaving
+  // pipes running to where a wall used to be.
+  const walls = useAppStore((s) => (s.drawings.find((d) => d.id === s.floorplanOverlay.drawingId) ?? s.drawings[0])?.parsedWalls)
+  const laidFrom = useAppStore((s) => s.mepRunKeys[`${trade}:${level}`])
+  const stale = status.runs > 0 && !!laidFrom && !!walls && laidFrom !== runInputsKey(trade, walls, objects, level)
+  const done = [status.serves > 0, status.sourceMissing.length === 0, status.runs > 0 && !stale]
   // Open on the first step not yet done; the steps move freely after that.
   const [picked, setPicked] = useState<Step | null>(null)
   const firstOpen = (done.findIndex((d) => !d) === -1 ? 2 : done.findIndex((d) => !d)) as Step
@@ -71,7 +77,7 @@ export default function MepSteps({ trade, level, onDrawRun, onPanelBoard, onPick
   const [variant, setVariant] = useState(0)
 
   const go = (n: number, what: string, none: string) => {
-    setNote(n > 0 ? `${what.replace('{n}', String(n))}. Drag or delete any, or Undo.` : none)
+    setNote(n > 0 ? `${what.replace('{n}', String(n))}. Tap one to move or delete it, or Undo.` : none)
     setPicked(null)
   }
   const missingNames = status.sourceMissing.map((t) => (getCatalogItem(t)?.label ?? t).toLowerCase()).join(' and ')
@@ -85,7 +91,8 @@ export default function MepSteps({ trade, level, onDrawRun, onPanelBoard, onPick
         ? `Place the ${spec.serves.label.toLowerCase()} first (step 1).`
         : status.sourceMissing.length
           ? `Place the ${missingNames} first (step 2).`
-          : status.runs ? `${status.runs} lengths in. ${spec.run.hint}.` : `${spec.run.hint}.`
+          : stale ? 'Walls or parts moved since the last run. Run it again.'
+            : status.runs ? `${status.runs} lengths in. ${spec.run.hint}.` : `${spec.run.hint}.`
 
   const stepBtn = (i: Step, label: string) => (
     <button

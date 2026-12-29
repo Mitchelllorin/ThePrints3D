@@ -147,6 +147,8 @@ const widgetFor = (o: PlacedObject) => !isWallMountedType(o.type) && !WIDGET_SKI
 const ACCENT = '#38bdf8'
 /** How far outside the piece's edge its stretch handles sit, at the least. */
 const HANDLE_GAP = 0.14
+/** Screen travel before a press on a piece counts as a drag (a finger wobbles). */
+const DRAG_SLOP_PX = 8
 /**
  * THE WIDGET'S SIZES, from how many pixels a metre is on screen right now (k).
  * Each part has a floor in metres for close up, and a size in pixels for far
@@ -357,6 +359,19 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
   const dragGroup = useRef<THREE.Group | null>(null)
   const dragPose = useRef<{ x: number; z: number; rotationY: number; moved: boolean } | null>(null)
   const dragTarget = useRef<PlacedObject | null>(null)
+  /**
+   * A TAP IS NOT A MOVE, AND THE PIECE KEEPS ITS GRIP.
+   *
+   * The drag counted as moved on the very first pointer move, and a finger
+   * always wobbles a pixel or two, so tapping a piece to select it dropped it
+   * with its centre under the finger and wrote an undo step. The press point is
+   * kept now: nothing moves until the finger has travelled DRAG_SLOP_PX on the
+   * screen, and then the piece moves by how far the finger went, from wherever
+   * it was grabbed, instead of jumping its centre to the finger. The turn ring
+   * works the same way: it turns by how far the finger went round, not to
+   * wherever on the ring it was pressed.
+   */
+  const pressRef = useRef<{ pid: number; sx: number; sy: number; px: number | null; pz: number | null; ang: number | null; live: boolean } | null>(null)
   // The live readout while turning or stretching, written straight to the DOM
   // like the pose, so the finger's travel re-renders nothing.
   const readoutRef = useRef<HTMLSpanElement | null>(null)
@@ -514,13 +529,48 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
   const startDrag = (d: DragState) => {
     dragRef.current = d
     setDrag(d)
-    const up = () => {
+    // ONE FINGER OWNS THE DRAG. A second finger used to drag the piece too, and
+    // lifting either one ended it. Now only the finger that picked the piece up
+    // moves it or lets it go; a second finger coming down means the user is
+    // reaching for the view, so the drag is called off, the piece goes back
+    // where it was, nothing is written, and the next pinch moves the camera.
+    const pid = pressRef.current?.pid
+    const done = () => {
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)
+      window.removeEventListener('pointerdown', second, true)
+    }
+    const up = (ev: PointerEvent) => {
+      if (pid != null && ev.pointerId !== pid) return
+      done()
       endDrag()
+    }
+    const second = (ev: PointerEvent) => {
+      if (pid == null || ev.pointerId === pid || ev.pointerType !== 'touch') return
+      done()
+      cancelDrag()
     }
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', up)
+    window.addEventListener('pointerdown', second, true)
+  }
+
+  /** Call the drag off: the piece goes back to where it was and nothing is written. */
+  const cancelDrag = () => {
+    const obj = dragTarget.current
+    if (!dragRef.current) return
+    dragRef.current = null
+    if (dragGroup.current && obj) {
+      dragGroup.current.position.set(obj.x, (obj.level ?? 0) * storeyHeight, obj.z)
+      dragGroup.current.rotation.y = obj.rotationY
+      dragGroup.current.scale.set(1, 1, 1)
+    }
+    sizePose.current = null
+    dragPose.current = null
+    dragTarget.current = null
+    pressRef.current = null
+    setDrag(null)
+    setGestureLock(false)
   }
 
   const beginDrag = (e: ThreeEvent<PointerEvent>, obj: PlacedObject, kind: 'move' | 'rotate') => {
@@ -528,6 +578,7 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
     select(obj.id)
     dragTarget.current = obj
     dragPose.current = null
+    pressRef.current = { pid: e.nativeEvent.pointerId, sx: e.nativeEvent.clientX, sy: e.nativeEvent.clientY, px: null, pz: null, ang: null, live: false }
     startDrag({ id: obj.id, kind, x: obj.x, z: obj.z, rotationY: obj.rotationY, moved: false })
     setGestureLock(true)
   }
@@ -538,6 +589,7 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
     dragTarget.current = obj
     dragPose.current = null
     sizePose.current = null
+    pressRef.current = { pid: e.nativeEvent.pointerId, sx: e.nativeEvent.clientX, sy: e.nativeEvent.clientY, px: null, pz: null, ang: null, live: false }
     startDrag({ id: obj.id, kind: 'size', axis, sign, x: obj.x, z: obj.z, rotationY: obj.rotationY, moved: false })
     setGestureLock(true)
   }
@@ -547,6 +599,20 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
     e.stopPropagation()
     const obj = dragTarget.current
     if (!obj) return
+    const press = pressRef.current
+    if (press && e.nativeEvent.pointerId !== press.pid) return
+    if (press) {
+      // Where the finger first met the floor, for the grip and the turn.
+      if (press.px == null || press.pz == null) {
+        press.px = e.point.x; press.pz = e.point.z
+        press.ang = Math.atan2(e.point.x - obj.x, e.point.z - obj.z)
+      }
+      if (!press.live) {
+        const travel = Math.hypot(e.nativeEvent.clientX - press.sx, e.nativeEvent.clientY - press.sy)
+        if (travel < DRAG_SLOP_PX) return
+        press.live = true
+      }
+    }
     if (drag.kind === 'size') {
       const { w: w0, d: d0, h: h0 } = partSize(obj)
       const th = obj.rotationY
@@ -578,11 +644,16 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
       return
     }
     if (drag.kind === 'move') {
-      dragPose.current = { x: e.point.x, z: e.point.z, rotationY: obj.rotationY, moved: true }
-      dragGroup.current?.position.set(e.point.x, (obj.level ?? 0) * storeyHeight, e.point.z)
+      const nx = obj.x + (e.point.x - (press?.px ?? obj.x))
+      const nz = obj.z + (e.point.z - (press?.pz ?? obj.z))
+      dragPose.current = { x: nx, z: nz, rotationY: obj.rotationY, moved: true }
+      dragGroup.current?.position.set(nx, (obj.level ?? 0) * storeyHeight, nz)
     } else {
-      // Snapped: 15 degree steps, or square to a wall within 5 degrees.
-      const yaw = snapTurn(Math.atan2(e.point.x - obj.x, e.point.z - obj.z), wallsNear(obj).map((w) => w.yaw))
+      // Snapped: 15 degree steps, or square to a wall within 5 degrees. Turned
+      // by how far the finger has gone round since the press.
+      const now = Math.atan2(e.point.x - obj.x, e.point.z - obj.z)
+      const raw = press?.ang == null ? now : obj.rotationY + (now - press.ang)
+      const yaw = snapTurn(raw, wallsNear(obj).map((w) => w.yaw))
       dragPose.current = { x: obj.x, z: obj.z, rotationY: yaw, moved: true }
       if (dragGroup.current) dragGroup.current.rotation.y = yaw
       if (readoutRef.current) {
@@ -652,7 +723,10 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
           position={[0, plan ? (placedObjects.find((o) => o.id === drag.id)?.level ?? 0) * storeyHeight + 2.5 : 0.001, 0]}
           onPointerMove={onPlaneMove}
           onPointerUp={endDrag}
-          onPointerLeave={endDrag}
+          // No end on pointer-leave: passing over another piece, a roof or a
+          // joist sends a leave to this catcher mid-gesture, which dropped the
+          // piece wherever it happened to be. The release anywhere on the page
+          // (startDrag) is what ends a drag.
         >
           <planeGeometry args={[2000, 2000]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />

@@ -846,9 +846,16 @@ export default function ModelViewer() {
   const editingSelection = editMode && editSelected !== null
   /** Drawing, setting the scale, placing: one finger works on the plan, two
    *  fingers (and the wheel, the right button) move the view. */
-  const oneFingerWorks = (traceMode && !tracePaused) || overlay.calibrationMode || placing
+  //
+  // TWO FINGERS STILL MOVE THE VIEW (29 Dec 2026). The selection used to switch
+  // the camera off altogether, zoom and pan included, so with a piece picked on
+  // a phone you could not pinch in to see what you were doing, and the only way
+  // back was to drop the selection. Now a selection does what drawing already
+  // does: one finger (and the left button) works on the piece, two fingers,
+  // the wheel and the right button still zoom, pan and twist.
+  const oneFingerWorks = (traceMode && !tracePaused) || overlay.calibrationMode || placing || editingSelection
   const walking = useWalkStore((s) => s.walking)
-  const orbitEnabled = !overlay.orbitLocked && !gestureLock && !editingSelection && !walking
+  const orbitEnabled = !overlay.orbitLocked && !gestureLock && !walking
   /** Walking is a way of looking. Anything that needs the plan, the pencil or
    *  a rebuilt model ends it, and the orbit camera comes back where it was. */
   const walkBlocked = planView || traceMode || calibratingNow || placing || (model.status !== 'ready' && model.status !== 'building')

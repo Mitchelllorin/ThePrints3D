@@ -12,6 +12,8 @@
 import { outsideSign, rampPose, wallsCentrePx } from '../../services/parkadeEntrance'
 import { codeRampRunM } from '../../services/rampCode'
 import { tapCycle } from './tapCycle'
+import { setRunUndo } from '../../services/runUndo'
+import { wallMoveChanges } from '../../services/wallMove'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { Line, Edges } from '@react-three/drei'
@@ -381,7 +383,7 @@ export default function FloorplanOverlay() {
   const setOverlayDrawing = useAppStore((s) => s.setFloorplanOverlayDrawing)
   const updateOverlay = useAppStore((s) => s.updateFloorplanOverlay)
   const checkpointHistory = useAppStore((s) => s.checkpointHistory)
-  const moveUserWall = useAppStore((s) => s.moveUserWall)
+  const moveUserWalls = useAppStore((s) => s.moveUserWalls)
   const splitUserWall = useAppStore((s) => s.splitUserWall)
   const deleteUserWallAt = useAppStore((s) => s.deleteUserWall)
   const drawEditing = useFloorplanLocalStore((s) => s.drawEditing)
@@ -931,10 +933,12 @@ export default function FloorplanOverlay() {
         }).point
         changed = movedCorner(same, at, q, 1)
       }
+      // One write for the lot, so what hangs on these walls is carried once.
+      const batch: Array<[number, { x1: number; y1: number; x2: number; y2: number }]> = []
       for (const [k, w] of changed) {
         const cur = userWalls[idx[k]]
         if (cur && (cur.x1 !== w.x1 || cur.y1 !== w.y1 || cur.x2 !== w.x2 || cur.y2 !== w.y2)) {
-          moveUserWall(drawing.id, idx[k], { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 })
+          batch.push([idx[k], { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }])
         }
       }
       // Walls that moved back to where they started (the drag reversed).
@@ -942,9 +946,10 @@ export default function FloorplanOverlay() {
         if (changed.has(k)) return
         const w = st.walls[ui], cur = userWalls[ui]
         if (cur && (cur.x1 !== w.x1 || cur.y1 !== w.y1 || cur.x2 !== w.x2 || cur.y2 !== w.y2)) {
-          moveUserWall(drawing.id, ui, { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 })
+          batch.push([ui, { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }])
         }
       })
+      moveUserWalls(drawing.id, batch)
     }
   }
 
@@ -1396,19 +1401,6 @@ export default function FloorplanOverlay() {
   }
 
   /** Shift a whole wall by `v`, the walls joined at its ends going with them. */
-  const shiftedWall = (walls: readonly ParsedWall[], i: number, v: [number, number]) => {
-    const out = new Map<number, ParsedWall>()
-    const w = walls[i]
-    if (!w) return out
-    const at = (x: number, y: number, ex: number, ey: number) => Math.hypot(x - ex, y - ey) <= 1
-    walls.forEach((o, j) => {
-      const moveA = j === i || at(o.x1, o.y1, w.x1, w.y1) || at(o.x1, o.y1, w.x2, w.y2)
-      const moveB = j === i || at(o.x2, o.y2, w.x1, w.y1) || at(o.x2, o.y2, w.x2, w.y2)
-      if (moveA || moveB) out.set(j, { ...o, x1: moveA ? o.x1 + v[0] : o.x1, y1: moveA ? o.y1 + v[1] : o.y1, x2: moveB ? o.x2 + v[0] : o.x2, y2: moveB ? o.y2 + v[1] : o.y2 })
-    })
-    return out
-  }
-
   /**
    * MOVE A WHOLE WALL by `v`, from `from` (a drag's snapshot, or the walls
    * now), on its own storey only. Square on and moving across, it slides
@@ -1417,23 +1409,17 @@ export default function FloorplanOverlay() {
    */
   const moveWallBy = (i: number, v: [number, number], from: ParsedWall[]) => {
     if (!drawing || !from[i]) return
-    const level = from[i].level ?? 0
-    const idx = from.map((w, j) => ((w.level ?? 0) === level ? j : -1)).filter((j) => j >= 0)
-    const same = idx.map((j) => from[j])
-    const k = idx.indexOf(i)
-    const w = from[i]
-    const len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1) || 1
-    const along = Math.abs((v[0] * (w.x2 - w.x1) + v[1] * (w.y2 - w.y1)) / len)
-    const across = Math.abs((-v[0] * (w.y2 - w.y1) + v[1] * (w.x2 - w.x1)) / len)
-    const changed = useFloorplanLocalStore.getState().squareWalls && across >= along
-      ? slidWall(same, k, { x: v[0], y: v[1] }, 1)
-      : shiftedWall(same, k, v)
+    // The same mover the wall sheet and the edit dock use (services/wallMove).
+    const changed = wallMoveChanges(from, i, v, useFloorplanLocalStore.getState().squareWalls)
     const cur = useAppStore.getState().drawings.find((d) => d.id === drawing.id)?.parsedWalls.filter((x) => x.source === 'user') ?? []
-    idx.forEach((ui, kk) => {
-      const n = changed.get(kk) ?? from[ui]
+    const batch: Array<[number, { x1: number; y1: number; x2: number; y2: number }]> = []
+    from.forEach((f, ui) => {
+      if ((f.level ?? 0) !== (from[i].level ?? 0)) return
+      const n = changed.get(ui) ?? f
       const c = cur[ui]
-      if (c && (c.x1 !== n.x1 || c.y1 !== n.y1 || c.x2 !== n.x2 || c.y2 !== n.y2)) moveUserWall(drawing.id, ui, { x1: n.x1, y1: n.y1, x2: n.x2, y2: n.y2 })
+      if (c && (c.x1 !== n.x1 || c.y1 !== n.y1 || c.x2 !== n.x2 || c.y2 !== n.y2)) batch.push([ui, { x1: n.x1, y1: n.y1, x2: n.x2, y2: n.y2 }])
     })
+    moveUserWalls(drawing.id, batch)
   }
 
   /** Square on: a move goes straight across the wall or straight along it. */
@@ -1586,13 +1572,15 @@ export default function FloorplanOverlay() {
     }
     const changed = squareEnd ? movedCorner(same, at, q, 1) : pivotedCorner(same, at, q, 1)
     const cur = useAppStore.getState().drawings.find((d) => d.id === drawing.id)?.parsedWalls.filter((w) => w.source === 'user') ?? []
+    const batch: Array<[number, { x1: number; y1: number; x2: number; y2: number }]> = []
     idx.forEach((ui, kk) => {
       const w = changed.get(kk) ?? st[ui]
       const c = cur[ui]
       if (c && (c.x1 !== w.x1 || c.y1 !== w.y1 || c.x2 !== w.x2 || c.y2 !== w.y2)) {
-        moveUserWall(drawing.id, ui, { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 })
+        batch.push([ui, { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }])
       }
     })
+    moveUserWalls(drawing.id, batch)
     // Read it at the finger: length and angle of the piece being swung.
     const mm = drawing.scaleMmPerPx
     const len = Math.hypot(q.x - pr.fixed[0], q.y - pr.fixed[1])
@@ -1639,7 +1627,7 @@ export default function FloorplanOverlay() {
     checkpointHistory()
     const idx = editStorey()
     const changed = pivotedCorner(idx.map((i) => userWalls[i]), { x: moving[0], y: moving[1] }, q, 1)
-    for (const [kk, w] of changed) moveUserWall(drawing.id, idx[kk], { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 })
+    moveUserWalls(drawing.id, [...changed].map(([kk, w]) => [idx[kk], { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }] as [number, { x1: number; y1: number; x2: number; y2: number }]))
     return true
   }
 
@@ -1664,7 +1652,7 @@ export default function FloorplanOverlay() {
     const changed = stretchedWall(idx.map((i) => userWalls[i]), k, end, by, 1, 25.4 / mm)
     if (!changed.size) return false
     checkpointHistory()
-    for (const [kk, w] of changed) moveUserWall(drawing.id, idx[kk], { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 })
+    moveUserWalls(drawing.id, [...changed].map(([kk, w]) => [idx[kk], { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }] as [number, { x1: number; y1: number; x2: number; y2: number }]))
     return true
   }
   /** One nudge step (1″ or 6″, 10 or 100 mm) longer (+1) or shorter (−1) at an end. */
@@ -1909,6 +1897,23 @@ export default function FloorplanOverlay() {
     setLeg(null)
     setTraceStart(leg.start, leg.prevDir)
   }
+
+  // The top Undo takes the same step (services/runUndo): the last wall of the
+  // run goes and the run keeps drawing from where that wall started. With no
+  // wall of the run to take back, it says so and the top Undo does its usual.
+  const runUndoRef = useRef<() => boolean>(() => false)
+  runUndoRef.current = () => {
+    const leg = lastLeg.current
+    const st = useFloorplanLocalStore.getState()
+    if (!leg || !st.traceMode || !st.traceStart || st.pendingWalls) return false
+    if (Math.hypot(leg.end[0] - st.traceStart[0], leg.end[1] - st.traceStart[1]) > 1e-6) return false
+    undoLastWall()
+    return true
+  }
+  useEffect(() => {
+    setRunUndo(() => runUndoRef.current())
+    return () => setRunUndo(null)
+  }, [])
 
   /**
    * A TYPED length, laid from the anchor toward where the arrow points. The

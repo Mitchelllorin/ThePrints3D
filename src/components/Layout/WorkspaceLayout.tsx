@@ -1,4 +1,5 @@
 import { fireSeparationOf } from '../../services/isolateView'
+import { undoLastWallOfRun } from '../../services/runUndo'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import FloorBar from './FloorBar'
 import { ROOF_SNOW_OPTIONS, DEFAULT_ROOF_SNOW_KPA } from '../../services/rafterSizing'
@@ -705,6 +706,7 @@ export default function WorkspaceLayout() {
   const setUI               = useUISettingsStore((s) => s.set)
   const showcaseCladding    = useUISettingsStore((s) => s.cladding)
   const hasHistory = useAppStore((s) => s.historyPast.length > 0)
+  const canRedo = useAppStore((s) => s.historyFuture.length > 0)
   const selectedMemberLabel = useFloorplanLocalStore((s) => s.selectedMemberLabel)
   const isolatedMemberId = useFloorplanLocalStore((s) => s.isolatedMemberId)
   const setIsolatedMember = useFloorplanLocalStore((s) => s.setIsolatedMember)
@@ -722,6 +724,9 @@ export default function WorkspaceLayout() {
     const fp = useFloorplanLocalStore.getState()
     if (fp.traceMode) {
       if (fp.pendingWalls) { fp.setPendingWalls(null); return }
+      // Mid-run: the last wall goes and the run keeps drawing from its start,
+      // the same as the Undo beside the corner.
+      if (undoLastWallOfRun()) return
       if (fp.traceStart) { fp.setTraceStart(null); return }
     }
     useAppStore.getState().undo()
@@ -1548,6 +1553,8 @@ export default function WorkspaceLayout() {
       <TopIcons
         onUndo={smartUndo}
         canUndo={canUndo}
+        onRedo={() => useAppStore.getState().redo()}
+        canRedo={canRedo}
         onOpenPlan={() => setJobsOpen(true)}
         onOpenJobs={() => setJobsOpen(true)}
       />
@@ -1809,6 +1816,17 @@ export default function WorkspaceLayout() {
             rotate a wall — and none of that is what you want from a single stud.
             What you want is to SEE it, so this offers exactly that and says which
             stick you are holding. */}
+        {/* NEVER STRANDED ON ONE STUD. Show all only lived on this rail while
+            the stud was still picked, so a tap anywhere else, Esc, or leaving
+            edit mode left the whole model hidden with no way back. While a
+            member is isolated, the way back stays on screen. */}
+        {isolatedMemberId && !(editMode && editSelected?.kind === 'member' && !traceMode && !calibrationMode) && (
+          <div className={styles.memberRail}>
+            <button className={`${styles.grainBtn} ${styles.grainBtnOn}`} onClick={() => setIsolatedMember(null)}>
+              Show all
+            </button>
+          </div>
+        )}
         {editMode && editSelected?.kind === 'member' && !traceMode && !calibrationMode && (
           <div className={styles.memberRail}>
             <span className={styles.editRailLabel}>{selectedMemberLabel ?? 'Member'}</span>

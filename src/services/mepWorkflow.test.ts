@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { stepStatus, planSource, planRegisters, planRuns, DEVICES_PER_CIRCUIT } from './mepWorkflow'
+import { stepStatus, planSource, planRegisters, planRuns, runInputsKey, DEVICES_PER_CIRCUIT } from './mepWorkflow'
 import type { ParsedWall, PlacedObject } from '../types'
 
 /** A 10 m × 8 m box, 1 px = 10 mm. */
@@ -146,5 +146,28 @@ describe('planRuns — dedicated 240 V circuits', () => {
     expect(ded).toHaveLength(2)
     expect(ded.map((d) => d.material).sort()).toEqual(['10/2 NMD90', '10/3 NMD90'])
     expect(ded.every((d) => d.size === '30A')).toBe(true)
+  })
+})
+
+describe('runInputsKey', () => {
+  const wall = (x1: number, y1: number, x2: number, y2: number, level = 0) =>
+    ({ x1, y1, x2, y2, thickness: 8, source: 'user', level }) as unknown as import('../types').ParsedWall
+  const part = (type: string, pxX: number, pxY: number, level = 0) =>
+    ({ id: type + pxX, type, x: 0, z: 0, rotationY: 0, scaleX: 1, scaleY: 1, scaleZ: 1, label: type, pxX, pxY, level }) as import('../types').PlacedObject
+  const walls = [wall(0, 0, 100, 0), wall(100, 0, 100, 80)]
+  const parts = [part('toilet', 20, 20), part('drain-stack', 90, 10)]
+  it('stays the same when nothing on the storey moved', () => {
+    expect(runInputsKey('plumbing', walls, parts, 0)).toBe(runInputsKey('plumbing', [...walls].reverse(), [...parts].reverse(), 0))
+  })
+  it('changes when a wall on the storey moves', () => {
+    expect(runInputsKey('plumbing', [wall(0, 0, 120, 0), walls[1]], parts, 0)).not.toBe(runInputsKey('plumbing', walls, parts, 0))
+  })
+  it('changes when a fixture the trade serves goes', () => {
+    expect(runInputsKey('plumbing', walls, parts.slice(1), 0)).not.toBe(runInputsKey('plumbing', walls, parts, 0))
+  })
+  it('ignores other storeys and other trades\u2019 parts', () => {
+    const base = runInputsKey('plumbing', walls, parts, 0)
+    expect(runInputsKey('plumbing', [...walls, wall(0, 0, 50, 50, 1)], parts, 0)).toBe(base)
+    expect(runInputsKey('plumbing', walls, [...parts, part('sofa', 40, 40)], 0)).toBe(base)
   })
 })
