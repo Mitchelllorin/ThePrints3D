@@ -1,0 +1,46 @@
+[
+ {
+  "name": "start",
+  "t": 0
+ },
+ {
+  "name": "draw",
+  "t": 0
+ },
+ {
+  "name": "counter",
+  "t": 0
+ },
+ {
+  "name": "fridge",
+  "t": 0
+ },
+ {
+  "name": "stretch",
+  "t": 0
+ },
+ {
+  "name": "stove",
+  "t": 0
+ },
+ {
+  "name": "side",
+  "t": 0
+ },
+ {
+  "name": "island",
+  "t": 0
+ },
+ {
+  "name": "turn",
+  "t": 0
+ },
+ {
+  "name": "pieces-done",
+  "t": 0
+ },
+ {
+  "name": "frame-it",
+  "t": 0
+ }
+]
