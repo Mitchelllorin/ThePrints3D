@@ -369,7 +369,7 @@ export function planRuns(
     // A home run: up out of the panel into the ceiling, across the joists
     // square to the walls, and down the wall to the box. No more wires flying
     // diagonally across the room at waist height.
-    const homeRun = (to: Pt, toM: number, extra: Partial<PlannedLine>) => {
+    const homeRun = (to: Pt, toM: number, extra: Partial<PlannedLine> & { elementType: string }) => {
       const legs = elbow(P, to, a)
       legs.forEach(([p, q], i) => out.push({
         ...base, ...seg(p, q), band: 'ceiling', ...extra,

@@ -130,7 +130,7 @@ export default function MepSteps({ trade, level, onDrawRun, onPanelBoard, onPick
           )}
           {step < 2 && (
             <button className={`${styles.traceBarBtn} ${trade === 'plumbing' && step === 0 ? styles.traceBarBuild : ''}`}
-              onClick={() => openPlaceOn(PLACE_TAB[trade][step])}
+              onClick={() => openPlaceOn(step === 0 ? PLACE_TAB[trade][0] : PLACE_TAB[trade][1])}
               title="Open Place on this trade's parts">
               {trade === 'plumbing' && step === 0 ? 'Add fixtures' : 'By hand'}
             </button>

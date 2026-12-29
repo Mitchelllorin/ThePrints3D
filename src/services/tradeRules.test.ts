@@ -58,8 +58,8 @@ describe('plumbing fixtures', () => {
 })
 
 describe('placement / service rules', () => {
-  it('caps outlet spacing at 12 ft (NEC 210.52)', () => {
-    expect(OUTLET_MAX_SPACING_M).toBeCloseTo(12 * 12 * IN, 4) // 3.6576 m
+  it('caps outlet spacing at 3.6 m (CEC 26-722)', () => {
+    expect(OUTLET_MAX_SPACING_M).toBeCloseTo(3.6, 4)
   })
   it('plumbing + electrical service enter from outside (under-floor)', () => {
     expect(SERVICE_ENTRY.plumbing.band).toBe('under-floor')
