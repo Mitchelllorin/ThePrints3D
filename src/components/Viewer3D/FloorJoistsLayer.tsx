@@ -246,7 +246,9 @@ function DeckPart({ area, pixelToWorld, imageWidth, imageHeight, overlayW, overl
   if (lenX < 0.1 || lenZ < 0.1) return null
   return (
     <group ref={ref}>
-      <group userData={{ pick: pickTag }}>
+      {/* seeThroughFloor: the deck goes see-through while plumbing or HVAC is
+          worked, so the runs in the joists show (TradeLayersRenderer). */}
+      <group userData={{ pick: pickTag, seeThroughFloor: true }}>
         <primitive
           object={deckShown}
           position={[centre.x + offset[0], -SUBFLOOR_T / 2, centre.z + offset[1]]}

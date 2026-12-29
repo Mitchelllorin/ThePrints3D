@@ -10,10 +10,12 @@
  * a bar along the bottom edge now, the same one-row bar drawing walls uses
  * (traceBar), and the model stays in view the whole time:
  *
- *   ● Plumbing   1 Fixtures · 2   2 Stack   3 Pipe   Place for me   By hand   ✓ Done
+ *   ① ② ③   Place for me   By hand   ✓ Done
  *
- * The step's one line of instruction, and what the last tap did, sit over the
- * bar as plain text on the model. "By hand" opens the Place column on the
+ * At 360 wide there is room for the three step numbers, the one thing to do
+ * and Done; the rest scrolls sideways. Which trade and step you are on, the
+ * one line of what it needs, and what the last tap did sit just over the bar
+ * as plain text on the model, at the left edge. "By hand" opens the Place column on the
  * trade's own tab, so a part is placed and turned the same way as everything
  * else in the app. Step 3 adds "Draw a run" and, once there are runs,
  * "Another route", which lays them out the other way across the building.
@@ -70,25 +72,27 @@ export default function MepSteps({ trade, level, onDrawRun, onPanelBoard, onPick
   }
   const missingNames = status.sourceMissing.map((t) => (getCatalogItem(t)?.label ?? t).toLowerCase()).join(' and ')
 
+  const stepName = [spec.serves.label, spec.source.label, spec.run.label][step]
   const hint = step === 0
-    ? `${spec.serves.hint}.`
+    ? (status.serves ? `${status.serves} placed. ${spec.serves.hint}.` : `${spec.serves.hint}.`)
     : step === 1
-      ? (status.sourceMissing.length ? `${spec.source.hint}. Needs the ${missingNames}.` : `${spec.source.hint}. In place: drag it to move it.`)
+      ? (status.sourceMissing.length ? `Needs the ${missingNames}.` : 'In place. Drag it to move it.')
       : status.serves === 0
         ? `Place the ${spec.serves.label.toLowerCase()} first (step 1).`
         : status.sourceMissing.length
           ? `Place the ${missingNames} first (step 2).`
-          : `${spec.run.hint}.`
+          : status.runs ? `${status.runs} lengths. ${spec.run.hint}.` : `${spec.run.hint}.`
 
-  const stepBtn = (i: Step, label: string, count?: number) => (
+  const stepBtn = (i: Step, label: string) => (
     <button
       key={i}
-      className={`${styles.traceBarBtn} ${step === i ? styles.angleOn : ''}`}
+      className={`${styles.traceBarBtn} ${styles.mepStep} ${step === i ? styles.angleOn : ''}`}
       onClick={() => { setPicked(i); setNote(null) }}
       aria-pressed={step === i}
       aria-label={`Step ${i + 1}, ${label}${done[i] ? ', done' : ''}`}
+      title={label}
     >
-      {done[i] ? '✓' : i + 1} {label}{count ? ` · ${count}` : ''}
+      {done[i] ? '✓' : i + 1}
     </button>
   )
 
@@ -101,18 +105,18 @@ export default function MepSteps({ trade, level, onDrawRun, onPanelBoard, onPick
   return (
     <>
       <div className={styles.mepHint} aria-live="polite">
+        <span className={styles.mepWhere}>
+          <span className={styles.traceBarDot} style={{ background: LAYER_COLORS[trade] }} />
+          {spec.label} · {step + 1} {stepName}
+        </span>
         <span>{hint}</span>
         {note && <span className={styles.mepNote}>{note}</span>}
       </div>
       <div className={styles.traceBar} data-trace-bar role="group" aria-label={`${spec.label} steps`}>
         <div className={styles.traceBarScroll}>
-          <button className={styles.traceBarChip} onClick={onPickTrade} title="Pick another trade">
-            <span className={styles.traceBarDot} style={{ background: LAYER_COLORS[trade] }} />
-            {spec.label}
-          </button>
-          {stepBtn(0, spec.serves.label, status.serves)}
+          {stepBtn(0, spec.serves.label)}
           {stepBtn(1, spec.source.label)}
-          {stepBtn(2, spec.run.label, status.runs)}
+          {stepBtn(2, spec.run.label)}
 
           {step === 0 && trade !== 'plumbing' && (
             <button className={`${styles.traceBarBtn} ${styles.traceBarBuild}`} onClick={() => go(
@@ -151,6 +155,7 @@ export default function MepSteps({ trade, level, onDrawRun, onPanelBoard, onPick
           {step === 2 && (
             <button className={styles.traceBarBtn} onClick={onDrawRun}>Draw a run</button>
           )}
+          <button className={styles.traceBarBtn} onClick={onPickTrade} title="Pick another trade">Trades</button>
         </div>
         <button className={styles.traceBarBtn} onClick={onDone} title="Put this trade away">✓ Done</button>
       </div>

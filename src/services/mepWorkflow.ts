@@ -49,7 +49,7 @@ export const TRADE_SPECS: Record<Trade, TradeSpec> = {
       hint: 'Outlets, switches, lights and the 240 V appliances',
     },
     source: { label: 'Panel', types: ['panel-box'], hint: 'Where every circuit starts' },
-    run: { label: 'Wire', hint: 'Circuits from the panel, in the walls' },
+    run: { label: 'Wire', hint: 'Home runs through the ceiling, circuits through the studs' },
   },
   plumbing: {
     label: 'Plumbing',
@@ -59,13 +59,13 @@ export const TRADE_SPECS: Record<Trade, TradeSpec> = {
       hint: 'Toilet, sinks, tub, shower, washer',
     },
     source: { label: 'Stack', types: ['drain-stack', 'water-heater'], hint: 'Where it drains, and where the water comes in and is heated' },
-    run: { label: 'Pipe', hint: 'Drains under the floor, supply in the walls' },
+    run: { label: 'Pipe', hint: 'Drains sloped to the stack, hot and cold to each fixture' },
   },
   hvac: {
     label: 'HVAC',
     serves: { label: 'Registers', types: ['supply-register', 'return-grille'], hint: 'A supply under each window, one return' },
     source: { label: 'Furnace', types: ['furnace'], hint: 'Where the air comes from' },
-    run: { label: 'Ducts', hint: 'A branch to every register, the return back' },
+    run: { label: 'Ducts', hint: 'A trunk in the joists, a branch up to each register' },
   },
 }
 
@@ -166,14 +166,31 @@ export function planSource(
   const out: PlannedObject[] = []
   const put = (type: string, w: ParsedWall, t: number, label: string) =>
     out.push({ type, ...onFace(w, t, mid), label, level })
+  // A clear spot on the wall: the panel, the furnace and the water heater each
+  // want a stretch of wall of their own, and the first try for the panel and
+  // the furnace is often the same middle of the same wall. Steps along it, a
+  // little further each way, until nothing else is within a metre.
+  const taken = onLevel(objects, level).filter((o) => o.pxX != null).map((o) => ({ x: o.pxX as number, y: o.pxY as number }))
+  const clear = (w: ParsedWall, t: number) => {
+    const lenPx = Math.hypot(w.x2 - w.x1, w.y2 - w.y1) || 1
+    const step = (0.6 / mPerPx) / lenPx
+    for (let k = 0; k <= 12; k++) {
+      const tt = t + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * step
+      if (tt < 0.05 || tt > 0.95) continue
+      const p = onFace(w, tt, mid)
+      if ([...taken, ...out.map((o) => ({ x: o.pxX, y: o.pxY }))].every((q) => Math.hypot(q.x - p.pxX, q.y - p.pxY) * mPerPx >= 1)) return tt
+    }
+    return t
+  }
 
   if (trade === 'electrical') {
-    put('panel-box', longest(ws), 0.5, 'Panel')
+    const w = longest(ws)
+    put('panel-box', w, clear(w, 0.5), 'Panel')
     return out
   }
   if (trade === 'hvac') {
     const n = nearestWall(ws, mid.x, mid.y)
-    if (n) put('furnace', n.w, n.t, 'Furnace')
+    if (n) put('furnace', n.w, clear(n.w, n.t), 'Furnace')
     return out
   }
   // Plumbing: the wet wall is where the fixtures are; the middle of the
@@ -212,10 +229,18 @@ export function planRegisters(
     const n = nearestWall(ws, win.pxX as number, win.pxY as number)
     if (n) out.push({ type: 'supply-register', ...onFace(n.w, n.t, mid, 6), label: 'Supply register', level })
   }
-  // No windows yet: one supply per outside-ish (longest four) wall.
+  // No windows yet: one supply per outside-ish (longest four) wall, off to
+  // one side of anything already on that wall (a furnace or a panel at its
+  // middle), not on top of it.
   if (out.length === 0) {
+    const kit = here.filter((o) => o.pxX != null && ['furnace', 'panel-box', 'water-heater', 'drain-stack'].includes(o.type))
     for (const w of [...ws].sort((a, b) => Math.hypot(b.x2 - b.x1, b.y2 - b.y1) - Math.hypot(a.x2 - a.x1, a.y2 - a.y1)).slice(0, 4)) {
-      out.push({ type: 'supply-register', ...onFace(w, 0.5, mid, 6), label: 'Supply register', level })
+      const lenPx = Math.hypot(w.x2 - w.x1, w.y2 - w.y1) || 1
+      const t = [0.5, 0.3, 0.7, 0.15, 0.85].find((tt) => {
+        const p = onFace(w, tt, mid, 6)
+        return kit.every((o) => Math.hypot((o.pxX as number) - p.pxX, (o.pxY as number) - p.pxY) > lenPx * 0.1)
+      }) ?? 0.5
+      out.push({ type: 'supply-register', ...onFace(w, t, mid, 6), label: 'Supply register', level })
     }
   }
   if (!here.some((o) => o.type === 'return-grille')) {
@@ -300,6 +325,7 @@ function comb(source: Pt, terminals: Pt[], a: Axis, mainAcross: number) {
   const s0 = along(start, a)
   for (let i = 0; i + 1 < stops.length; i++) {
     const lo = stops[i], hi = stops[i + 1]
+    if (hi - lo < 1) continue
     const outward = hi <= s0 ? [hi, lo] : [lo, hi]
     main.push({ from: at(outward[0], mainAcross, a), to: at(outward[1], mainAcross, a), far: Math.abs(outward[1] - s0) })
   }
@@ -419,11 +445,17 @@ export function planRuns(
         const p1 = { x: h.x1, y: h.y1 }, p2 = { x: h.x2, y: h.y2 }
         // Onto the next wall the cable goes round the corner, along the wall
         // it is in first, not straight across the room.
-        const w = h.corner ? nearestWall(ws, p1.x, p1.y)?.w : undefined
-        const legs: [Pt, Pt][] = w ? elbow(p1, p2, Math.abs(w.x2 - w.x1) >= Math.abs(w.y2 - w.y1) ? 'x' : 'y') : [[p1, p2]]
+        const w1 = h.corner ? nearestWall(ws, p1.x, p1.y)?.w : undefined
+        const w2 = h.corner ? nearestWall(ws, p2.x, p2.y)?.w : undefined
+        // Walls that meet at a corner: round the corner in the studs. Walls
+        // that do not (across a room): up into the ceiling and over, the way a
+        // cable crosses a room, never through the middle of the floor.
+        const meet = (u: ParsedWall, v: ParsedWall) => [[u.x1, u.y1], [u.x2, u.y2]].some(([x, y]) => [[v.x1, v.y1], [v.x2, v.y2]].some(([X, Y]) => Math.hypot(X - x, Y - y) < 2))
+        const overhead = !!(w1 && w2 && w1 !== w2 && !meet(w1, w2))
+        const legs: [Pt, Pt][] = w1 ? elbow(p1, p2, Math.abs(w1.x2 - w1.x1) >= Math.abs(w1.y2 - w1.y1) ? 'x' : 'y') : [[p1, p2]]
         legs.forEach(([p, q], k) => out.push({
-          ...wire, ...seg(p, q), elementType: 'Circuit Run', band: 'in-wall',
-          y1OffM: studRunM - RUN_BAND_Y['in-wall'], y2OffM: studRunM - RUN_BAND_Y['in-wall'],
+          ...wire, ...seg(p, q), elementType: 'Circuit Run',
+          ...(overhead ? { band: 'ceiling' as const } : { band: 'in-wall' as const, y1OffM: studRunM - RUN_BAND_Y['in-wall'], y2OffM: studRunM - RUN_BAND_Y['in-wall'] }),
           ...(k === 0 && h1 != null ? { h1M: h1 } : {}), ...(k === legs.length - 1 && h2 != null ? { h2M: h2 } : {}),
         }))
       }

@@ -187,8 +187,8 @@ function computeRisers(lines: TracedLine[], fallback: string, colorOf: (l: Trace
 
 /**
  * SEE THROUGH THE FLOOR while a trade is being worked, so the runs under it
- * show. Only the floor itself (the slab or deck meshes BuildingModel tags
- * seeThroughFloor); walls and framing stay as they are. Put back the moment
+ * show. Only the floor itself (the slab BuildingModel tags seeThroughFloor, and
+ * the subfloor deck FloorJoistsLayer tags); walls and framing stay as they are. Put back the moment
  * the trade is put away.
  */
 function SeeThroughFloor({ on }: { on: boolean }) {
@@ -198,7 +198,12 @@ function SeeThroughFloor({ on }: { on: boolean }) {
     if (++tick.current % 20 !== 0) return
     scene.traverse((o) => {
       const m = o as THREE.Mesh
-      if (!m.isMesh || !m.userData.seeThroughFloor) return
+      if (!m.isMesh) return
+      // Flagged on the mesh (BuildingModel's slab) or on a group above it (the
+      // subfloor deck, whose sheets may be merged into one mesh).
+      let flagged = false
+      for (let a: THREE.Object3D | null = m, i = 0; a && i < 6 && !flagged; a = a.parent, i++) flagged = !!a.userData.seeThroughFloor
+      if (!flagged) return
       for (const mat of (Array.isArray(m.material) ? m.material : [m.material]) as THREE.MeshStandardMaterial[]) {
         if (mat.userData.floorBase === undefined) mat.userData.floorBase = { opacity: mat.opacity, transparent: mat.transparent }
         const want = on ? Math.min(0.3, mat.userData.floorBase.opacity) : mat.userData.floorBase.opacity
