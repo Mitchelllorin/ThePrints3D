@@ -1,0 +1,1335 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.4 [39m[90m/home/runner/work/ThePrints3D/ThePrints3D[39m
+
+ [32m✓[39m src/services/takeoff.test.ts [2m([22m[2m41 tests[22m[2m)[22m[32m 43[2mms[22m[39m
+ [32m✓[39m src/services/framingGeometry.test.ts [2m([22m[2m106 tests[22m[2m)[22m[32m 285[2mms[22m[39m
+ [32m✓[39m src/services/drawSystem.test.ts [2m([22m[2m45 tests[22m[2m)[22m[32m 30[2mms[22m[39m
+ [32m✓[39m src/services/describe/apartmentShapes.test.ts [2m([22m[2m28 tests[22m[2m)[22m[33m 648[2mms[22m[39m
+ [32m✓[39m src/services/cutList.test.ts [2m([22m[2m38 tests[22m[2m)[22m[32m 88[2mms[22m[39m
+ [32m✓[39m src/services/drawnProject.test.ts [2m([22m[2m35 tests[22m[2m)[22m[32m 98[2mms[22m[39m
+ [32m✓[39m src/services/drawItPlan.test.ts [2m([22m[2m35 tests[22m[2m)[22m[32m 35[2mms[22m[39m
+ [32m✓[39m src/services/fuse/fuse.test.ts [2m([22m[2m29 tests[22m[2m)[22m[32m 61[2mms[22m[39m
+ [32m✓[39m src/services/describe/parseDescription.test.ts [2m([22m[2m97 tests[22m[2m)[22m[32m 79[2mms[22m[39m
+ [32m✓[39m src/services/generalContractor.test.ts [2m([22m[2m43 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m src/services/describe/parkadeRamps.test.ts [2m([22m[2m161 tests[22m[2m)[22m[33m 632[2mms[22m[39m
+ [32m✓[39m src/services/drawingProcessor.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 59[2mms[22m[39m
+ [32m✓[39m src/services/buildReview.test.ts [2m([22m[2m33 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m src/store/correctionWiring.test.ts [2m([22m[2m21 tests[22m[2m)[22m[32m 91[2mms[22m[39m
+ [32m✓[39m src/services/describe/housePlan.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 104[2mms[22m[39m
+ [32m✓[39m src/services/constructionEngine.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+ [32m✓[39m src/services/planPlacement.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m src/services/describe/mainEntry.test.ts [2m([22m[2m32 tests[22m[2m)[22m[32m 110[2mms[22m[39m
+ [32m✓[39m src/services/footprintEdit.test.ts [2m([22m[2m29 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m src/services/arena/bench.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 45[2mms[22m[39m
+ [32m✓[39m src/services/describe/houseStyles.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 113[2mms[22m[39m
+ [32m✓[39m src/services/describe/suiteFitOut.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 217[2mms[22m[39m
+ [32m✓[39m src/services/arena/arena.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 22[2mms[22m[39m
+[90mstdout[2m | src/store/layOutSuitesYourself.test.ts[2m > [22m[2mDescribe asks who lays out the suites[2m > [22m[2mI'll lay them out: corridor, stairs and elevator, every floor open, and a note on how
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:18.521Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m8800[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/services/wallFramingPlan.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m src/services/mepWorkflow.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m src/services/modelWalls.test.ts [2m([22m[2m21 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m src/services/trimRun.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 23[2mms[22m[39m
+ [32m✓[39m src/services/roomExtractor.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m src/services/autoPlaceTrades.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 22[2mms[22m[39m
+ [32m✓[39m src/services/correctionLedger.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m src/services/wallTraceReducer.test.ts [2m([22m[2m22 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m src/services/wallsGarageParkade.test.ts [2m([22m[2m20 tests[22m[2m)[22m[32m 68[2mms[22m[39m
+ [32m✓[39m src/services/describe/apartmentPlan.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 113[2mms[22m[39m
+ [32m✓[39m src/services/describe/describePlan.test.ts [2m([22m[2m25 tests[22m[2m)[22m[32m 62[2mms[22m[39m
+ [32m✓[39m src/services/openingDetector.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m src/services/stairs.test.ts [2m([22m[2m21 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+[90mstdout[2m | src/store/layOutSuitesYourself.test.ts[2m > [22m[2mDescribe asks who lays out the suites[2m > [22m[2man L, a U or a T left for you: wings and cores, no suites
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:19.358Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m9628[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:20.199Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m14244[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:21.206Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m11498[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/services/overhangSpec.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 197[2mms[22m[39m
+ [32m✓[39m src/services/doorStyle.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 22[2mms[22m[39m
+ [32m✓[39m src/services/describe/apartmentCentreElevator.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 131[2mms[22m[39m
+ [32m✓[39m src/cinema/moves.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 148[2mms[22m[39m
+ [32m✓[39m src/services/isolateView.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 74[2mms[22m[39m
+[90mstdout[2m | src/store/layOutSuitesYourself.test.ts[2m > [22m[2mDescribe asks who lays out the suites[2m > [22m[2mLay them out for me still lays out every suite
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:22.257Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m18099[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/services/junctionGraph.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 36[2mms[22m[39m
+ [32m✓[39m src/store/doorsBeforeWalls.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 45[2mms[22m[39m
+ [32m✓[39m src/services/footprint.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m src/services/currentJob.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 57[2mms[22m[39m
+[90mstdout[2m | src/store/describeSuites.test.ts[2m > [22m[2mDescribe it lays out suites, whatever the shape[2m > [22m[2m"4 storey building" asks what is on each floor, and suites is the answer it suggests
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:23.847Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m18099[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/services/describe/stairwells.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 55[2mms[22m[39m
+[90mstdout[2m | src/store/layOutSuitesYourself.test.ts[2m > [22m[2mlaying out the suites yourself on a described condo[2m > [22m[2ma two-bed goes in the space you tap, on every floor up, with the wall you drew carried up
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:23.749Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m8800[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/services/joinedRoof.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 171[2mms[22m[39m
+[90mstdout[2m | src/store/describeSuites.test.ts[2m > [22m[2mDescribe it lays out suites, whatever the shape[2m > [22m[2m"open floors" keeps the plain shell, carried up
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:25.049Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m1352[39m,
+    decisionCount: [33m4[39m,
+    suggestionCount: [33m0[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/layOutSuitesYourself.test.ts[2m > [22m[2mlaying out the suites yourself on a described condo[2m > [22m[2mThis floor: the suite goes on the floor you tap and nowhere else
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:24.947Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m8800[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/describeWallSizes.test.ts[2m > [22m[2mthe building[2m > [22m[2mstands 2x8 outside, 2x4 inside and double 2x4 party walls unless told otherwise
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:25.624Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m7912[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/describeSuites.test.ts[2m > [22m[2mDescribe it lays out suites, whatever the shape[2m > [22m[2m"40 units" is suites, spread over the steel ground floor and the 4 wood storeys
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:25.665Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m18099[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/describeWallSizes.test.ts[2m > [22m[2mthe building[2m > [22m[2mstands what was picked
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:26.170Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m7912[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/describeWallSizes.test.ts[2m > [22m[2mthe building[2m > [22m[2mstands a house all in 2x4
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:26.649Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m752[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/describeWallSizes.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 1323[2mms[22m[39m
+   [33m[2m✓[22m[39m the building[2m > [22mstands what was picked [33m 538[2mms[22m[39m
+   [33m[2m✓[22m[39m the building[2m > [22mstands a house all in 2x4 [33m 456[2mms[22m[39m
+[90mstdout[2m | src/store/describeSuites.test.ts[2m > [22m[2mDescribe it lays out suites, whatever the shape[2m > [22m[2mL: suites on every floor, an L-shaped shell, a roof on every wing
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:26.983Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m18716[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/layOutSuitesYourself.test.ts[2m > [22m[2mlaying out the suites yourself on a described condo[2m > [22m[2mtapping it again with another kind lays it out fresh, nothing left over
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:26.001Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m8800[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/layOutSuitesYourself.test.ts[2m > [22m[2mlaying out the suites yourself on a described condo[2m > [22m[2msays which kind fits when the one picked does not
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:27.676Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m8800[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/services/shareLink.test.ts[2m > [22m[2ma building in a link[2m > [22m[2ma described apartment over a parkade goes whole and comes back the same, settings too
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:27.666Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m9815[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/services/shareLink.test.ts[2m > [22m[2ma building in a link[2m > [22m[2man edited building goes as the building itself, and comes back the same
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:28.587Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m9815[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/describeSuites.test.ts[2m > [22m[2mDescribe it lays out suites, whatever the shape[2m > [22m[2mU: suites on every floor, an U-shaped shell, a roof on every wing
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:28.628Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m22997[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/services/shareLink.test.ts[2m > [22m[2ma building in a link[2m > [22m[2mopens on a suite when the link names one
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:29.307Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m182[39m,
+    decisionCount: [33m4[39m,
+    suggestionCount: [33m0[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/services/shareLink.test.ts[2m > [22m[2ma building in a link[2m > [22m[2msays plainly when a link did not come through whole
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:29.330Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m182[39m,
+    decisionCount: [33m4[39m,
+    suggestionCount: [33m0[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/services/shareLink.test.ts[2m > [22m[2ma building in a link[2m > [22m[2mcarries the building and its settings, nothing else
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:29.362Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m182[39m,
+    decisionCount: [33m4[39m,
+    suggestionCount: [33m0[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/services/shareLink.test.ts[2m > [22m[2ma building in a link[2m > [22m[2mrefuses a building from a newer version, plainly
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:29.385Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m182[39m,
+    decisionCount: [33m4[39m,
+    suggestionCount: [33m0[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/services/shareLink.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 2069[2mms[22m[39m
+   [33m[2m✓[22m[39m a building in a link[2m > [22ma described apartment over a parkade goes whole and comes back the same, settings too [33m 1035[2mms[22m[39m
+   [33m[2m✓[22m[39m a building in a link[2m > [22man edited building goes as the building itself, and comes back the same [33m 933[2mms[22m[39m
+[90mstdout[2m | src/store/layOutSuitesYourself.test.ts[2m > [22m[2mchanging a suite the planner laid out[2m > [22m[2ma one-bed laid out for you becomes a studio when you tap it with Studio
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:28.395Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m18099[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/layOutSuitesYourself.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 11200[2mms[22m[39m
+   [33m[2m✓[22m[39m Describe asks who lays out the suites[2m > [22man L, a U or a T left for you: wings and cores, no suites [33m 2659[2mms[22m[39m
+   [33m[2m✓[22m[39m Describe asks who lays out the suites[2m > [22mLay them out for me still lays out every suite [33m 1133[2mms[22m[39m
+   [33m[2m✓[22m[39m laying out the suites yourself on a described condo[2m > [22ma two-bed goes in the space you tap, on every floor up, with the wall you drew carried up [33m 2008[2mms[22m[39m
+   [33m[2m✓[22m[39m laying out the suites yourself on a described condo[2m > [22mThis floor: the suite goes on the floor you tap and nowhere else [33m 1012[2mms[22m[39m
+   [33m[2m✓[22m[39m laying out the suites yourself on a described condo[2m > [22mtapping it again with another kind lays it out fresh, nothing left over [33m 1749[2mms[22m[39m
+   [33m[2m✓[22m[39m laying out the suites yourself on a described condo[2m > [22msays which kind fits when the one picked does not [33m 566[2mms[22m[39m
+   [33m[2m✓[22m[39m changing a suite the planner laid out[2m > [22ma one-bed laid out for you becomes a studio when you tap it with Studio [33m 1721[2mms[22m[39m
+ [32m✓[39m src/services/pilotMetrics.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/services/wallTrim.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 39[2mms[22m[39m
+ [32m✓[39m src/services/wallsFromRooms.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m src/store/useUISettingsStore.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 65[2mms[22m[39m
+ [32m✓[39m src/services/manufacturer/model.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 54[2mms[22m[39m
+ [32m✓[39m src/services/spatialNormalize.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 541[2mms[22m[39m
+[90mstdout[2m | src/store/describeSuites.test.ts[2m > [22m[2mDescribe it lays out suites, whatever the shape[2m > [22m[2mT: suites on every floor, an T-shaped shell, a roof on every wing
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:31.236Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m44618[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/layOutSuite.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 689[2mms[22m[39m
+[90mstdout[2m | src/store/describeDeadEnds.test.ts[2m > [22m[2mDescribe it: storeys are kept[2m > [22m[2mstands a described rectangle up four storeys with the roof on the top one
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:31.847Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m2312[39m,
+    decisionCount: [33m4[39m,
+    suggestionCount: [33m0[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/describeDeadEnds.test.ts[2m > [22m[2mDescribe it: a drawn shape is not a dead end[2m > [22m[2mFrame it on the drawn outline carries it up the storeys and puts the roof on
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:32.063Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m1028[39m,
+    decisionCount: [33m4[39m,
+    suggestionCount: [33m0[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/describeDeadEnds.test.ts[2m > [22m[2mDescribe it: a drawn shape is not a dead end[2m > [22m[2ma held description never lands on a different sheet
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:32.139Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m0[39m,
+    decisionCount: [33m0[39m,
+    suggestionCount: [33m0[39m,
+    framed: [33mfalse[39m
+  }
+}
+
+ [32m✓[39m src/store/describeDeadEnds.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 409[2mms[22m[39m
+ [32m✓[39m src/components/Viewer3D/walk/walkCollision.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 64[2mms[22m[39m
+[90mstdout[2m | src/services/exteriorFinishes.test.ts[2m > [22m[2mthe outside finish per wall and per floor[2m > [22m[2ma whole floor takes brick in one press, and one undo puts it back
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:33.572Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m8800[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/services/exteriorFinishes.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 1680[2mms[22m[39m
+   [33m[2m✓[22m[39m the outside finish per wall and per floor[2m > [22ma whole floor takes brick in one press, and one undo puts it back [33m 1630[2mms[22m[39m
+[90mstdout[2m | src/services/pointLoads.test.ts[2m > [22m[2ma described lo-rise[2m > [22m[2mcomes with its loads carried down, and running it again changes nothing
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:32.568Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m8800[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/services/pointLoads.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 2753[2mms[22m[39m
+   [33m[2m✓[22m[39m a described lo-rise[2m > [22mcomes with its loads carried down, and running it again changes nothing [33m 2734[2mms[22m[39m
+ [32m✓[39m src/services/rafterSizing.test.ts [2m([22m[2m14 tests[22m[2m)[22m[33m 309[2mms[22m[39m
+ [32m✓[39m src/services/excavation.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m src/services/doorSwing.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 76[2mms[22m[39m
+[90mstdout[2m | src/store/describeBuildingExtras.test.ts[2m > [22m[2mthe rooms and services that go in with a building[2m > [22m[2mbuilds without what was left out
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:36.424Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m16170[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/describeBuildingExtras.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 1046[2mms[22m[39m
+   [33m[2m✓[22m[39m the rooms and services that go in with a building[2m > [22mbuilds without what was left out [33m 580[2mms[22m[39m
+[90mstdout[2m | src/store/describeSuites.test.ts[2m > [22m[2mevery Describe starts from a clean sheet[2m > [22m[2ma second building carries nothing over from the first
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:34.399Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m18099[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:36.034Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m18099[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:37.174Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m897[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/describeDrawnCondo.test.ts[2m > [22m[2ma condo drawn by hand[2m > [22m[2mFrame it stands the podium, the parkade and the wood storeys on what was drawn
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:37.310Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m2600[39m,
+    decisionCount: [33m4[39m,
+    suggestionCount: [33m0[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/services/describe/parkade.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 453[2mms[22m[39m
+   [33m[2m✓[22m[39m parkade levels below grade[2m > [22mfinds a room on each parkade level to isolate [33m 344[2mms[22m[39m
+ [32m✓[39m src/services/wetWalls.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+[90mstdout[2m | src/store/describeDrawnCondo.test.ts[2m > [22m[2ma condo drawn by hand[2m > [22m[2msuites laid out before Frame it go up every floor with their doors and kitchens
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:37.609Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m2311[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/describeDrawnCondo.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 626[2mms[22m[39m
+   [33m[2m✓[22m[39m a condo drawn by hand[2m > [22msuites laid out before Frame it go up every floor with their doors and kitchens [33m 485[2mms[22m[39m
+ [32m✓[39m src/services/nameplateLayout.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+[90mstdout[2m | src/store/describedParkade.test.ts[2m > [22m[2ma described parkade is drawn as a parkade[2m > [22m[2m"with a parkade" builds one level below grade, under a steel stud ground floor of suites
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:38.748Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m8800[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/describeSuites.test.ts[2m > [22m[2mevery Describe starts from a clean sheet[2m > [22m[2ma drawn outline after a built one starts bare
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:37.666Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m18099[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/describeSuites.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 15573[2mms[22m[39m
+   [33m[2m✓[22m[39m Describe it lays out suites, whatever the shape[2m > [22m"4 storey building" asks what is on each floor, and suites is the answer it suggests [33m 819[2mms[22m[39m
+   [33m[2m✓[22m[39m Describe it lays out suites, whatever the shape[2m > [22m"open floors" keeps the plain shell, carried up [33m 1017[2mms[22m[39m
+   [33m[2m✓[22m[39m Describe it lays out suites, whatever the shape[2m > [22m"40 units" is suites, spread over the steel ground floor and the 4 wood storeys [33m 723[2mms[22m[39m
+   [33m[2m✓[22m[39m Describe it lays out suites, whatever the shape[2m > [22mL: suites on every floor, an L-shaped shell, a roof on every wing [33m 1292[2mms[22m[39m
+   [33m[2m✓[22m[39m Describe it lays out suites, whatever the shape[2m > [22mU: suites on every floor, an U-shaped shell, a roof on every wing [33m 1660[2mms[22m[39m
+   [33m[2m✓[22m[39m Describe it lays out suites, whatever the shape[2m > [22mT: suites on every floor, an T-shaped shell, a roof on every wing [33m 2895[2mms[22m[39m
+   [33m[2m✓[22m[39m Describe it lays out suites, whatever the shape[2m > [22mthe shape can be changed from the summary: straight, L, U or T [33m 2341[2mms[22m[39m
+   [33m[2m✓[22m[39m every Describe starts from a clean sheet[2m > [22ma second building carries nothing over from the first [33m 3204[2mms[22m[39m
+   [33m[2m✓[22m[39m every Describe starts from a clean sheet[2m > [22ma drawn outline after a built one starts bare [33m 1611[2mms[22m[39m
+ [32m✓[39m src/store/typical.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 64[2mms[22m[39m
+ [32m✓[39m src/access/accessGate.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/services/roomNames.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+[90mstdout[2m | src/store/describedParkade.test.ts[2m > [22m[2ma described parkade is drawn as a parkade[2m > [22m[2mover a concrete podium, the podium storey is parkade too
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:39.539Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m8890[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/services/ceilingPlan.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 22[2mms[22m[39m
+[90mstdout[2m | src/store/describeStairwells.test.ts[2m > [22m[2mDescribe it: exit stairwells[2m > [22m[2mstands each stair as two flights a storey, turned to climb toward the end wall
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:40.039Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m16170[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/describedParkade.test.ts[2m > [22m[2ma described parkade is drawn as a parkade[2m > [22m[2mevery parkade level has columns, stalls and, below grade, a ramp up
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:40.253Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m9810[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/steelGroundFloor.test.ts[2m > [22m[2ma steel stud ground floor under the wood[2m > [22m[2mframes the ground floor in steel stud and the storeys above in wood
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:40.909Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m18099[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/describedParkade.test.ts[2m > [22m[2ma described parkade is drawn as a parkade[2m > [22m[2mmoving the placed ramp off a level gives the level its own ramp back
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:41.017Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m9810[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/describedParkade.test.ts[2m > [22m[2ma described parkade is drawn as a parkade[2m > [22m[2man L over a parkade fills both wings, with one ramp a level
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:42.113Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m10642[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/describedParkade.test.ts[2m > [22m[2ma described parkade is drawn as a parkade[2m > [22m[2ma house never gets a parkade
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:42.631Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m961[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/describedParkade.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 4174[2mms[22m[39m
+   [33m[2m✓[22m[39m a described parkade is drawn as a parkade[2m > [22m"with a parkade" builds one level below grade, under a steel stud ground floor of suites [33m 328[2mms[22m[39m
+   [33m[2m✓[22m[39m a described parkade is drawn as a parkade[2m > [22mover a concrete podium, the podium storey is parkade too [33m 790[2mms[22m[39m
+   [33m[2m✓[22m[39m a described parkade is drawn as a parkade[2m > [22mevery parkade level has columns, stalls and, below grade, a ramp up [33m 672[2mms[22m[39m
+   [33m[2m✓[22m[39m a described parkade is drawn as a parkade[2m > [22mmoving the placed ramp off a level gives the level its own ramp back [33m 1212[2mms[22m[39m
+   [33m[2m✓[22m[39m a described parkade is drawn as a parkade[2m > [22man L over a parkade fills both wings, with one ramp a level [33m 649[2mms[22m[39m
+   [33m[2m✓[22m[39m a described parkade is drawn as a parkade[2m > [22ma house never gets a parkade [33m 498[2mms[22m[39m
+[90mstdout[2m | src/store/describeStairwells.test.ts[2m > [22m[2mDescribe it: exit stairwells[2m > [22m[2mis concrete in the parkade, steel on a steel ground floor and wood above
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:41.726Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m19109[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/services/wallFacing.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m src/services/scaleInference.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m src/services/detectionGuard.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 215[2mms[22m[39m
+[90mstdout[2m | src/store/describeStairwells.test.ts[2m > [22m[2mDescribe it: exit stairwells[2m > [22m[2mstands a standpipe at the mid landing of each stair on every level
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:44.267Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m16170[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/describeStairwells.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 4844[2mms[22m[39m
+   [33m[2m✓[22m[39m Describe it: exit stairwells[2m > [22mstands each stair as two flights a storey, turned to climb toward the end wall [33m 742[2mms[22m[39m
+   [33m[2m✓[22m[39m Describe it: exit stairwells[2m > [22mis concrete in the parkade, steel on a steel ground floor and wood above [33m 2551[2mms[22m[39m
+   [33m[2m✓[22m[39m Describe it: exit stairwells[2m > [22mopens the floor over the whole of a stair that doubles back [33m 1115[2mms[22m[39m
+   [33m[2m✓[22m[39m Describe it: exit stairwells[2m > [22mstands a standpipe at the mid landing of each stair on every level [33m 430[2mms[22m[39m
+ [32m✓[39m src/services/describe/parkadeDoors.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 152[2mms[22m[39m
+ [32m✓[39m src/services/symbolMatcher.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 222[2mms[22m[39m
+ [32m✓[39m src/services/drawnRingOrder.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 281[2mms[22m[39m
+ [32m✓[39m src/services/planSheet.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 117[2mms[22m[39m
+ [32m✓[39m src/services/detectionReview.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m src/services/tutorial.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/services/parkadeLayout.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m src/store/adoptWall.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 48[2mms[22m[39m
+ [32m✓[39m src/services/memberColours.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 33[2mms[22m[39m
+ [32m✓[39m src/services/rejoinOpenings.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+[90mstdout[2m | src/store/steelGroundFloor.test.ts[2m > [22m[2ma steel stud ground floor under the wood[2m > [22m[2ma whole floor turns wood or steel in one press, and one undo puts it back
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:42.718Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m18099[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/data/memberSizes.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 29[2mms[22m[39m
+ [32m✓[39m src/services/wallReturns.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m src/services/memberColours.floors.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m src/services/aiWallDetector.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+[90mstdout[2m | src/store/describeParity.test.ts[2m > [22m[2ma steel stud ground floor, drawn by hand[2m > [22m[2mFrame it makes the drawn ground storey steel stud, not a concrete podium
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:47.649Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m3080[39m,
+    decisionCount: [33m4[39m,
+    suggestionCount: [33m0[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/describeParity.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 162[2mms[22m[39m
+ [32m✓[39m src/services/rasterNormalize.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 34[2mms[22m[39m
+ [32m✓[39m src/services/typical.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/services/reviewFocus.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m src/services/planTags.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+[90mstdout[2m | src/store/steelGroundFloor.test.ts[2m > [22m[2mthe parkade ramp is a placed object[2m > [22m[2mno stall or column sits on it
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:48.346Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m19109[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/services/buildIntake.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m src/services/openingLayout.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/services/sheetTitle.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m src/services/concreteStairs.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m src/services/floorSupports.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 28[2mms[22m[39m
+ [32m✓[39m src/services/contribute.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m src/services/autoBuildAreas.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m src/services/wallSpan.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+[90mstdout[2m | src/store/steelGroundFloor.test.ts[2m > [22m[2mparty walls in a described building[2m > [22m[2mare double stud with an air gap, suite to suite and along the corridor; wood above, steel on the ground floor
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:50.086Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m18099[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [31m❯[39m src/store/steelGroundFloor.test.ts [2m([22m[2m4 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 9756[2mms[22m[39m
+   [33m[2m✓[22m[39m a steel stud ground floor under the wood[2m > [22mframes the ground floor in steel stud and the storeys above in wood [33m 636[2mms[22m[39m
+[31m   [31m×[31m a steel stud ground floor under the wood[2m > [22ma whole floor turns wood or steel in one press, and one undo puts it back[39m[33m 5735[2mms[22m[39m
+[31m     → Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".[39m
+   [33m[2m✓[22m[39m the parkade ramp is a placed object[2m > [22mno stall or column sits on it [33m 1683[2mms[22m[39m
+   [33m[2m✓[22m[39m party walls in a described building[2m > [22mare double stud with an air gap, suite to suite and along the corridor; wood above, steel on the ground floor [33m 1699[2mms[22m[39m
+ [32m✓[39m src/services/describe/apartmentCore.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 34[2mms[22m[39m
+ [32m✓[39m src/services/corpus.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m src/services/nameplate.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m src/services/penetrations.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m src/components/Pro/usePro.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m src/services/roomRegions.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 122[2mms[22m[39m
+ [32m✓[39m src/services/noisyPrintFilter.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/services/mergeForDisplay.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 88[2mms[22m[39m
+ [32m✓[39m src/services/scaleParser.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m src/services/pocketWall.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/services/viewedFloor.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m src/onboarding/inference.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m src/lib/fuseBoard.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/services/elevatorShaft.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 34[2mms[22m[39m
+ [32m✓[39m src/services/detectorTuning.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+[90mstdout[2m | src/store/describeStairWindows.test.ts[2m > [22m[2mstairwell windows[2m > [22m[2mbuilds them on the floors picked, and one can be deleted on its own
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:51.899Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m16134[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/describeStairWindows.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 1818[2mms[22m[39m
+   [33m[2m✓[22m[39m stairwell windows[2m > [22mbuilds them on the floors picked, and one can be deleted on its own [33m 1632[2mms[22m[39m
+ [32m✓[39m src/services/framingBend.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32m✓[39m src/services/partyWalls.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 435[2mms[22m[39m
+[90mstdout[2m | src/store/describeFitOut.test.ts[2m > [22m[2mDescribe it fits out the suites[2m > [22m[2mhangs every suite's fixtures, the patio doors and the balconies
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:53.496Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m16170[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/useFloorplanLocalStore.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m src/services/workspaceScene.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m src/services/setHeights.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+[90mstdout[2m | src/store/describeFitOut.test.ts[2m > [22m[2mDescribe it fits out the suites[2m > [22m[2mfaces the toilet away from its wall, into the bath
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:54.795Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m9251[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/describeFitOut.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 1914[2mms[22m[39m
+   [33m[2m✓[22m[39m Describe it fits out the suites[2m > [22mhangs every suite's fixtures, the patio doors and the balconies [33m 695[2mms[22m[39m
+   [33m[2m✓[22m[39m Describe it fits out the suites[2m > [22mfaces the toilet away from its wall, into the bath [33m 1218[2mms[22m[39m
+[90mstdout[2m | src/store/describeParkade.test.ts[2m > [22m[2mDescribe it: a parkade below grade[2m > [22m[2mstands P1 and P2 under the podium
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:54.739Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m19109[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/services/shearWallEnds.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m src/services/corpusTruth.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/services/lessonExport.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/data/members.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m src/services/stairwellClear.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 55[2mms[22m[39m
+ [32m✓[39m src/services/wallTypeClassifier.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/services/openingSeat.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m tests/flatTop.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 72[2mms[22m[39m
+ [32m✓[39m src/services/partyWall.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 23[2mms[22m[39m
+[90mstdout[2m | src/store/describeParkade.test.ts[2m > [22m[2mDescribe it: a parkade below grade[2m > [22m[2mleaves the parkade slab soffit bare, with a ceiling over every floor of suites
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:56.581Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m19109[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/describeParkade.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 2598[2mms[22m[39m
+   [33m[2m✓[22m[39m Describe it: a parkade below grade[2m > [22mstands P1 and P2 under the podium [33m 809[2mms[22m[39m
+   [33m[2m✓[22m[39m Describe it: a parkade below grade[2m > [22mleaves the parkade slab soffit bare, with a ceiling over every floor of suites [33m 1786[2mms[22m[39m
+ [32m✓[39m src/store/wallStorey.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m src/services/frontEntry.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m src/services/incomingJob.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/services/suiteLayers.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/lib/idle/printIdle.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 526[2mms[22m[39m
+ [32m✓[39m src/services/builtScene.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m src/services/tradeRules.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m src/services/wallDetector.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/services/foundationWaterproofing.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 53[2mms[22m[39m
+ [32m✓[39m src/services/manufacturer/reading.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 59[2mms[22m[39m
+ [32m✓[39m src/services/openingFollow.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/services/scaleFromArea.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m scripts/bench-sweep-core.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 141[2mms[22m[39m
+[90mstdout[2m | src/store/buildFromDescription.test.ts[2m > [22m[2mbuildFromDescription[2m > [22m[2mbuilds the brief example after the General asks for the floor
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:59.106Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m170[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/buildFromDescription.test.ts[2m > [22m[2mbuildFromDescription[2m > [22m[2mreports an opening that will not fit instead of stacking it
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:59.148Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m84[39m,
+    decisionCount: [33m4[39m,
+    suggestionCount: [33m0[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/buildFromDescription.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 103[2mms[22m[39m
+ [32m✓[39m src/services/describe/gradeRooms.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 62[2mms[22m[39m
+ [32m✓[39m src/services/drawRepeats.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m src/services/autoRouteTrades.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+[90mstdout[2m | src/store/describedBuildingDraws.test.ts[2m > [22m[2mdescribed buildings are drawn so a phone can hold them[2m > [22m[2ma four-storey L apartment is drawn a wall at a time, not a stick at a time
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:42:59.142Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m9628[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/services/steelDeckRoof.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 138[2mms[22m[39m
+[90mstdout[2m | src/store/describeCeilingsAndLifts.test.ts[2m > [22m[2mDescribe it: elevators and suite ceilings[2m > [22m[2mgives every suite two bulkheads and its sprinkler heads, each one its own object
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:00.403Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m16170[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/components/Viewer3D/tapCycle.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+[90mstdout[2m | src/store/describedBuildingDraws.test.ts[2m > [22m[2mdescribed buildings are drawn so a phone can hold them[2m > [22m[2ma plain "4 storey building" is big too
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:00.972Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m8800[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/services/describe/describeMemory.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/services/describe/serviceRooms.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 23[2mms[22m[39m
+[90mstdout[2m | src/store/describedBuildingDraws.test.ts[2m > [22m[2mdescribed buildings are drawn so a phone can hold them[2m > [22m[2ma two-storey house keeps every stud
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:01.652Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m897[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/describedBuildingDraws.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 2851[2mms[22m[39m
+   [33m[2m✓[22m[39m described buildings are drawn so a phone can hold them[2m > [22ma four-storey L apartment is drawn a wall at a time, not a stick at a time [33m 1381[2mms[22m[39m
+   [33m[2m✓[22m[39m described buildings are drawn so a phone can hold them[2m > [22ma plain "4 storey building" is big too [33m 823[2mms[22m[39m
+   [33m[2m✓[22m[39m described buildings are drawn so a phone can hold them[2m > [22ma two-storey house keeps every stud [33m 644[2mms[22m[39m
+ [32m✓[39m src/services/shearWallEnds.geometry.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+[90mstdout[2m | src/store/describeCeilingsAndLifts.test.ts[2m > [22m[2mDescribe it: elevators and suite ceilings[2m > [22m[2mstands the elevator at the hoistway's size, its door to the hall, on every floor
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:01.831Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m16170[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/describeCeilingsAndLifts.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 2092[2mms[22m[39m
+   [33m[2m✓[22m[39m Describe it: elevators and suite ceilings[2m > [22mgives every suite two bulkheads and its sprinkler heads, each one its own object [33m 688[2mms[22m[39m
+   [33m[2m✓[22m[39m Describe it: elevators and suite ceilings[2m > [22mstands the elevator at the hoistway's size, its door to the hall, on every floor [33m 1402[2mms[22m[39m
+ [32m✓[39m src/services/bearingPacks.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m src/data/manufacturerParts.test.ts [2m([22m[2m22 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m src/services/describe/suiteCeiling.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/services/joinDetectedWalls.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/services/flushInference.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/services/cornerInference.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/services/sheetDiscipline.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/services/thicknessCap.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/services/gradeSurface.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m tests/haptics.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32m✓[39m src/store/isolateRoom.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m src/services/partDetail.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/services/wallEnclosure.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 138[2mms[22m[39m
+ [32m✓[39m src/services/roughOpening.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m tests/family.test.ts [2m([22m[2m6 tests[22m[2m | [22m[33m2 skipped[39m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/services/sheetParser.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m src/services/resumeAfterShare.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+[90mstdout[2m | src/store/describeHouseHoldowns.test.ts[2m > [22m[2mDescribe it: holdowns on a house[2m > [22m[2ma Part 9 house has none
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:04.460Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m749[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/services/screenshotDetection.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 285[2mms[22m[39m
+[90mstdout[2m | src/store/describeHouseHoldowns.test.ts[2m > [22m[2mDescribe it: holdowns on a house[2m > [22m[2man engineered house puts a 2-ply holdown post at each end of its outside walls
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:04.561Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m749[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/describeHouseHoldowns.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 234[2mms[22m[39m
+[90mstdout[2m | src/store/describeHouseStyles.test.ts[2m > [22m[2mDescribe it: a house style builds its frame[2m > [22m[2mVancouver Special
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:04.685Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m1058[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/describeHouseStyles.test.ts[2m > [22m[2mDescribe it: a house style builds its frame[2m > [22m[2mDutch Colonial
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:04.829Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m749[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/services/presetDrawings.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 23[2mms[22m[39m
+[90mstdout[2m | src/store/describeHouseStyles.test.ts[2m > [22m[2mDescribe it: a house style builds its frame[2m > [22m[2mCape Cod
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:04.902Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m749[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/services/symbolDetection.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+[90mstdout[2m | src/store/describeHouseStyles.test.ts[2m > [22m[2mDescribe it: a house style builds its frame[2m > [22m[2mCraftsman
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:04.963Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m749[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/describeHouseStyles.test.ts[2m > [22m[2mDescribe it: a house style builds its frame[2m > [22m[2mBungalow
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:05.050Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m749[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/describeHouseStyles.test.ts[2m > [22m[2mDescribe it: a house style builds its frame[2m > [22m[2mRancher
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:05.128Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m749[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/describeHouseStyles.test.ts[2m > [22m[2mDescribe it: a house style builds its frame[2m > [22m[2mColonial
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:05.199Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m897[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/data/placeGroups.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+[90mstdout[2m | src/store/describeHouseStyles.test.ts[2m > [22m[2mDescribe it: a house style builds its frame[2m > [22m[2mFarmhouse
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:05.268Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m897[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/describeHouseStyles.test.ts[2m > [22m[2mDescribe it: a house style builds its frame[2m > [22m[2mTudor
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:05.346Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m897[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/describeHouseStyles.test.ts[2m > [22m[2mDescribe it: a house style builds its frame[2m > [22m[2mPrairie
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:05.427Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m897[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/calibrationResizesPrint.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 23[2mms[22m[39m
+[90mstdout[2m | src/store/describeHouseStyles.test.ts[2m > [22m[2mDescribe it: a house style builds its frame[2m > [22m[2mSaltbox
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:05.502Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m897[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/services/jobFile.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+[90mstdout[2m | src/store/describeHouseStyles.test.ts[2m > [22m[2mDescribe it: a house style builds its frame[2m > [22m[2mBrownstone
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:05.550Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m992[39m,
+    decisionCount: [33m4[39m,
+    suggestionCount: [33m0[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/describeHouseStyles.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 976[2mms[22m[39m
+ [32m✓[39m src/services/testerCodes.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m src/services/sharePicture.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m src/services/wallTees.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+[90mstdout[2m | src/store/frameShed.test.ts[2m > [22m[2mframeShed[2m > [22m[2mbuilds the shed with its door and roof, as one undo step
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:06.258Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m84[39m,
+    decisionCount: [33m5[39m,
+    suggestionCount: [33m1[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/frameShed.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 57[2mms[22m[39m
+ [32m✓[39m src/store/useBenchStore.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m src/components/Pro/appleProLock.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/services/detectedOpenings.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/services/roofPlanes.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/services/framingNameplates.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 21[2mms[22m[39m
+ [32m✓[39m src/services/lineSnapInference.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/services/materialEstimator.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/services/bcbc/multiFamily.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/services/describe/apartmentElevator.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 110[2mms[22m[39m
+ [32m✓[39m src/services/wallTees.drawn.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/services/backToWall.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+[90mstdout[2m | src/store/standWalls.test.ts[2m > [22m[2mstandWalls[2m > [22m[2mrecords one undo step, and one Undo puts it all back
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:07.799Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m226[39m,
+    decisionCount: [33m4[39m,
+    suggestionCount: [33m0[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+[90mstdout[2m | src/store/standWalls.test.ts[2m > [22m[2mstandWalls[2m > [22m[2mleaves other actions recording their own undo afterwards
+[22m[39m[ThePrints3D] {
+  ts: [32m'2026-12-29T04:43:07.889Z'[39m,
+  level: [32m'info'[39m,
+  event: [32m'construction.build_for_me'[39m,
+  context: {
+    componentCount: [33m226[39m,
+    decisionCount: [33m4[39m,
+    suggestionCount: [33m0[39m,
+    framed: [33mtrue[39m
+  }
+}
+
+ [32m✓[39m src/store/standWalls.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 161[2mms[22m[39m
+ [32m✓[39m src/services/balconies.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/store/roomBulkheadSize.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 24[2mms[22m[39m
+ [32m✓[39m src/services/bulkheadParts.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m src/services/calibrationCheck.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m src/services/symbolSeed.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m src/services/lineClassifier.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m src/services/suspendedCeiling.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m src/services/framingSwap.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m src/services/mepKnowledge.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m src/components/Pro/webProLock.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m src/store/useConfigStore.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/services/unitConverter.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m src/services/arena/runEnd.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m src/services/sillSeal.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m src/components/Viewer3D/hudPlace.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/services/describe/apartmentParse.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 26[2mms[22m[39m
+ [32m✓[39m src/services/ocrOffThread.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/data/levels.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m src/services/jobFile.playLink.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m src/data/stockSizes.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m src/services/appVersion.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m src/store/steelGroundFloor.test.ts[2m > [22ma steel stud ground floor under the wood[2m > [22ma whole floor turns wood or steel in one press, and one undo puts it back
+[31m[1mError[22m: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".[39m
+[36m [2m❯[22m src/store/steelGroundFloor.test.ts:[2m39:3[22m[39m
+    [90m 37| [39m  })
+    [90m 38| [39m
+    [90m 39| [39m  it('a whole floor turns wood or steel in one press, and one undo put…
+    [90m   | [39m  [31m^[39m
+    [90m 40| [39m    [34mdescribeAndBuild[39m([32m'4 storey apartment building'[39m)
+    [90m 41| [39m    [35mconst[39m id [33m=[39m [34ms[39m()[33m.[39mdrawings[[34m0[39m][33m.[39mid
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m224 passed[39m[22m[90m (225)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m2578 passed[39m[22m[2m | [22m[33m2 skipped[39m[90m (2581)[39m
+[2m   Start at [22m 04:42:12
+[2m   Duration [22m 57.37s[2m (transform 5.54s, setup 0ms, collect 26.89s, tests 79.78s, environment 67ms, prepare 22.32s)[22m
+
+
+::error file=/home/runner/work/ThePrints3D/ThePrints3D/src/store/steelGroundFloor.test.ts,title=src/store/steelGroundFloor.test.ts > a steel stud ground floor under the wood > a whole floor turns wood or steel in one press%2C and one undo puts it back,line=39,column=3::Error: Test timed out in 5000ms.%0AIf this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".%0A ❯ src/store/steelGroundFloor.test.ts:39:3%0A%0A
