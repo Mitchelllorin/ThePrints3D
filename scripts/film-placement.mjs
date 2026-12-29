@@ -10,6 +10,7 @@ import { join } from 'node:path'
 const MODE = process.argv[2] || 'probe'
 const OUT = process.argv[3] || 'film'
 const FILM = MODE === 'film'
+const ZOOMS = Number(process.argv[4] ?? 3)
 const URL = 'http://127.0.0.1:5173/'
 mkdirSync(OUT, { recursive: true })
 const log = []
@@ -191,6 +192,16 @@ await frame(10)
 await tap(...(await centre(p.getByRole('button', { name: /Draw it/i }).first())), 14)
 await snap('draw-it')
 mark('draw')
+// Closer in first, so a kitchen-sized room fills the screen.
+const zoomIn = p.locator('button[aria-label="Zoom in"], button[title="Zoom in"]').first()
+note('zoom button', await zoomIn.count())
+note('px per m before zoom', await pxPerM(0, 0))
+for (let i = 0; i < ZOOMS; i++) {
+  if (await zoomIn.count()) await tap(...(await centre(zoomIn)), 6)
+  else { const plus = p.getByRole('button', { name: /^\+$|zoom in/i }).first(); if (await plus.count()) await tap(...(await centre(plus)), 6) }
+  note('px per m after zoom', i + 1, await pxPerM(0, 0))
+}
+await snap('zoomed')
 // One room, drawn by its corners.
 const C = [[96, 168], [302, 168], [302, 456], [96, 456]]
 for (const [x, y] of C) await tap(x, y, 7)
@@ -202,45 +213,51 @@ note('room corners in metres', W.map((w) => [+w.x.toFixed(2), +w.z.toFixed(2)]))
 const left = Math.min(...W.map((w) => w.x)), right = Math.max(...W.map((w) => w.x))
 const top = Math.min(...W.map((w) => w.z)), bottom = Math.max(...W.map((w) => w.z))
 note('room', { width: +(right - left).toFixed(2), depth: +(bottom - top).toFixed(2) })
+const ext = (o) => { const t = o.rot * Math.PI / 180; return { ex: Math.abs(o.w * Math.cos(t)) + Math.abs(o.d * Math.sin(t)), ez: Math.abs(o.w * Math.sin(t)) + Math.abs(o.d * Math.cos(t)) } }
+// Tap the open floor: nothing picked, the bottom bar back.
+const clearPick = async (after = 8) => { await tap(...(await toScreen((left + right) / 2 + 0.9, bottom - 0.6)), after); note('after clear', await picked()) }
 
-// 1. The counter, dropped short of the back wall: it goes flush.
-mark('counter')
-const counter = await dragIn('Kitchen', 'Kitchen Counter', ...(await toScreen((left + right) / 2 - 0.2, top + 0.55)))
-await snap('counter-dropped')
-// 2. The fridge, into the corner.
+// 1. The fridge, into the back corner.
 mark('fridge')
-const fridge = await dragIn('Kitchen', 'Refrigerator', ...(await toScreen(left + 0.5, top + 0.6)))
+const fridge = await dragIn('Kitchen', 'Refrigerator', ...(await toScreen(left + 0.75, top + 0.3)))
 await snap('fridge-dropped')
-// 3. Stretch the counter along the run, to the fridge.
+// 2. The counter, dropped short of the back wall: it goes flush.
+mark('counter')
+const counter = await dragIn('Kitchen', 'Kitchen Counter', ...(await toScreen((left + right) / 2 + 0.3, top + 0.7)))
+await snap('counter-dropped')
+// 3. Stretch the counter along the run, over to the fridge.
 mark('stretch')
 let c1 = (await objs()).find((o) => o.id === counter.id)
 await pick(c1, 8)
 await snap('counter-picked')
 let g = await geom(c1)
 const fridgeNow = (await objs()).find((o) => o.id === fridge.id)
-const leftGap = (c1.x - c1.w / 2) - (fridgeNow.x + fridgeNow.w / 2)
-note('gap counter to fridge', leftGap)
-const hL = await toScreen(...g.at(-g.hx, 0)), hLto = await toScreen(...g.at(-g.hx - leftGap + 0.02, 0))
+const leftGap = (c1.x - c1.w / 2) - (fridgeNow.x + ext(fridgeNow).ex / 2)
+note('fridge now', fridgeNow, 'gap counter to fridge', leftGap)
+const hL = await toScreen(...g.at(-g.hx, 0)), hLto = await toScreen(...g.at(-g.hx - leftGap, 0))
 await drag([hL, hLto], [18], 4, 8, () => snap('counter-stretching-left'))
 c1 = (await objs()).find((o) => o.id === counter.id)
 note('counter after left stretch', c1)
 g = await geom(c1)
-const hR = await toScreen(...g.at(g.hx, 0)), hRto = await toScreen(...g.at(g.hx + 0.9, 0))
-await drag([hR, hRto], [18], 4, 10)
+const rightGap = (right - 0.075 - 0.76 - 0.02) - (c1.x + c1.w / 2)
+const hR = await toScreen(...g.at(g.hx, 0)), hRto = await toScreen(...g.at(g.hx + rightGap, 0))
+await drag([hR, hRto], [14], 4, 10)
 c1 = (await objs()).find((o) => o.id === counter.id)
 note('counter after right stretch', c1)
 await snap('counter-stretched')
+await clearPick()
+await snap('cleared')
 // 4. The range, at the end of the run.
 mark('stove')
-const stove = await dragIn('Kitchen', 'Range / Stove', ...(await toScreen(c1.x + c1.w / 2 + 0.42, top + 0.6)))
+const stove = await dragIn('Kitchen', 'Range / Stove', ...(await toScreen(c1.x + c1.w / 2 + 0.42, top + 0.65)))
 await snap('stove-dropped')
 // 5. A counter near the side wall: it turns its back to the wall by itself.
 mark('side')
-const side = await dragIn('Kitchen', 'Kitchen Counter', ...(await toScreen(right - 0.6, (top + bottom) / 2 + 0.2)))
+const side = await dragIn('Kitchen', 'Kitchen Counter', ...(await toScreen(right - 0.65, top + 0.9 + 1.2 + 0.25)))
 await snap('side-dropped')
 // 6. The island, in the open floor, then turned by its ring.
 mark('island')
-const island = await dragIn('Kitchen', 'Kitchen Counter', ...(await toScreen((left + right) / 2 - 0.25, (top + bottom) / 2 + 0.5)))
+const island = await dragIn('Kitchen', 'Kitchen Counter', ...(await toScreen((left + right) / 2 - 0.3, top + (bottom - top) * 0.58)))
 await snap('island-dropped')
 let is = (await objs()).find((o) => o.id === island.id)
 await pick(is, 8)
@@ -254,8 +271,8 @@ note('island after turn', is)
 await snap('island-turned')
 mark('pieces-done')
 note('all pieces', await objs())
-await p.keyboard.press('Escape').catch(() => {})
-await frame(16)
+await clearPick(16)
+await snap('before-frame-it')
 // 7. Frame it, and look at the kitchen in 3D.
 mark('frame-it')
 const fi = p.getByRole('button', { name: /Frame it/i }).first()
