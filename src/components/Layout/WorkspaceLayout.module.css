@@ -1520,11 +1520,6 @@
   text-shadow: var(--ink-on-model);
   cursor: pointer;
 }
-.drawItNote {
-  color: rgba(4, 18, 31, 0.72);
-  font-size: 13px;
-  font-weight: 600;
-}
 
 /* The fold that holds the tour and the sample plans. A line of text, not a
    chip: it must not compete with the three doors above it. */
