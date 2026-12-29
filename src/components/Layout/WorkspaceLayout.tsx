@@ -1645,7 +1645,6 @@ export default function WorkspaceLayout() {
               who goes looking. */}
           <button className={styles.drawItChip} onClick={drawIt}>
             ✏ Draw it
-            <span className={styles.drawItNote}>tap the corners</span>
           </button>
           {/* Say or type the job; the General asks for whatever it left out. */}
           <button className={styles.describeLink} onClick={() => setDescribeOpen(true)}>Describe it</button>
