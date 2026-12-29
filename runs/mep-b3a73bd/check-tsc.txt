@@ -1,0 +1,7 @@
+src/components/Viewer3D/MepSteps.tsx(133,42): error TS2345: Argument of type 'PlaceGroupId | undefined' is not assignable to parameter of type 'PlaceGroupId'.
+  Type 'undefined' is not assignable to type 'PlaceGroupId'.
+src/components/Viewer3D/MepSteps.tsx(133,59): error TS2493: Tuple type '[PlaceGroupId, PlaceGroupId]' of length '2' has no element at index '2'.
+src/services/mepWorkflow.ts(374,44): error TS2345: Argument of type '{ h2M?: number; h1M?: number; x1: number; x2: number; y1: number; y2: number; level: number; transparent?: boolean | undefined; material: string; auto?: boolean | undefined; shape?: Array<[number, number]> | undefined; parapet?: import("./parapet").Parapet | undefined; ... 8 more ...; slope?: string | undefined; }' is not assignable to parameter of type 'PlannedLine'.
+  Types of property 'elementType' are incompatible.
+    Type 'string | undefined' is not assignable to type 'string'.
+      Type 'undefined' is not assignable to type 'string'.
