@@ -286,6 +286,18 @@ export interface TracedLine {
   /** Height band the run lives in — drives its 3D elevation; risers connect
    *  bands and drop open ends to the floor. */
   band?: 'under-floor' | 'in-wall' | 'ceiling'
+  /** Metres added to the band's height at the (x1,y1) / (x2,y2) end: a drain's
+   *  fall toward the stack, a cable run through the studs below mid-wall. */
+  y1OffM?: number
+  y2OffM?: number
+  /** Height (m above the floor) of the part this end connects to: the box, the
+   *  fixture's drain, the register. The riser at that end goes to it instead of
+   *  the floor. A run with both ends on one spot and an h2M is a straight riser,
+   *  like a vent stack up through the roof. */
+  h1M?: number
+  h2M?: number
+  /** The fall it was laid at, said in trade terms ("1/4\" per ft"). */
+  slope?: string
   /** Laid by "Run it for me" (services/mepWorkflow). Running it again replaces
    *  these and never touches a run drawn by hand. */
   auto?: boolean

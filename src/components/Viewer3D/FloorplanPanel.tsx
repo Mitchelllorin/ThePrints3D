@@ -1189,6 +1189,20 @@ export default function FloorplanPanel() {
           </div>
         </div>
       )}
+      {/* THE MEP BAR — plumbing, electrical and HVAC, the same three steps on
+          the same one-row bar as drawing walls (MepSteps). Out of the drawer,
+          so the model stays in view while each step runs. */}
+      {isMepTrade && !traceMode && showSteps && drawing.status === 'ready' && !overlay.calibrationMode && !buildDrawerOpen && !panelBoardOpen && (
+        <MepSteps
+          key={activeTraceLayer}
+          trade={activeTraceLayer as Trade}
+          level={activeLevel}
+          onDrawRun={confirmWallType}
+          onPanelBoard={activeTraceLayer === 'electrical' ? openPanelBoard : undefined}
+          onPickTrade={() => setDrawerOpen('build', true)}
+          onDone={() => setActiveTraceLayer('framing')}
+        />
+      )}
       {tracingActive && showSteps && !wallNudge && !drawStubs && !drawRooms && !drawSuites && (
         <div className={styles.traceBar} data-trace-bar>
           {/* ONE ROW. At 360 wide these used to wrap into four rows and cover the
@@ -1569,9 +1583,11 @@ export default function FloorplanPanel() {
                 // The SAME gate as the Layers panel — this is the other way to
                 // arm a trade layer, and a paywall with a second door is not a
                 // paywall. Structure stays free here too.
+                // A trade goes to the bar along the bottom, so Build shuts and
+                // the model is in view for every step (the MEP bar, MepSteps).
                 onClick={() => (
                   PRO_TRACE_LAYERS.has(l.key)
-                    ? requirePro(`${l.label} layers`, () => { setActiveTraceLayer(l.key); closeAllPanels() })
+                    ? requirePro(`${l.label} layers`, () => { setActiveTraceLayer(l.key); closeAllPanels(); setDrawerOpen('build', false) })
                     : (() => { setActiveTraceLayer(l.key); closeAllPanels() })()
                 )}
               >
@@ -1646,18 +1662,15 @@ export default function FloorplanPanel() {
             </div>
             )
           ) : isMepTrade ? (
-            // The MEP standard: the same three steps for every trade.
-            <MepSteps
-              // A fresh card per trade: its step and its last message are its own.
-              key={activeTraceLayer}
-              trade={activeTraceLayer as Trade}
-              level={activeLevel}
-              armedType={placeObjectType}
-              // Clear the plan for the tap that places it.
-              onPlace={(t) => { armPlace(t); if (placeObjectType !== t) setDrawerOpen('build', false) }}
-              onDrawRun={confirmWallType}
-              onPanelBoard={activeTraceLayer === 'electrical' ? openPanelBoard : undefined}
-            />
+            // The MEP standard: the same three steps for every trade, on the
+            // bar along the bottom (MepSteps), not in here over the model.
+            <div className={styles.step}>
+              <span className={styles.stepLabel}>{layerLabel}</span>
+              <span className={styles.stepHint}>The steps are on the bar along the bottom, with the model in view.</span>
+              <div className={styles.btnRow}>
+                <button className={styles.action} onClick={() => setDrawerOpen('build', false)}>Show the steps</button>
+              </div>
+            </div>
           ) : (
             <div className={styles.step}>
               <span className={styles.stepLabel}>{layerLabel}</span>

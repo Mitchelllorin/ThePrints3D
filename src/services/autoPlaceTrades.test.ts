@@ -132,7 +132,7 @@ describe('autoPlaceOutlets', () => {
 
   it('says why each device is there', () => {
     const devices = autoPlaceOutlets({ walls: room(), scaleMmPerPx: MM_PER_PX })
-    expect(devices[0].reason).toMatch(/210\.52/)
+    expect(devices[0].reason).toMatch(/CEC 26-722/)
   })
 })
 

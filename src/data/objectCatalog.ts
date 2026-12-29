@@ -93,7 +93,7 @@ export const OBJECT_CATALOG: ObjectCatalogItem[] = [
   // condos are usually stackers").
   { type: 'stacked-washer-dryer', label: 'Stacked Washer/Dryer', short: 'Stacker', icon: '🌀', defaultW: 0.6, defaultD: 0.66, defaultH: 1.8, color: '#e2e8f0' },
   { type: 'dryer',          label: 'Dryer',           short: 'Dryer',    icon: '♨️', defaultW: 0.6,  defaultD: 0.6,  defaultH: 0.9,  color: '#e2e8f0' },
-  { type: 'water-heater',   label: 'Water Heater',    short: 'Wtr Htr',  icon: '🛢️', defaultW: 0.6,  defaultD: 0.6,  defaultH: 1.5,  color: '#d6d3d1' },
+  { type: 'water-heater',   label: 'Water Heater',    short: 'Water heater',  icon: '🛢️', defaultW: 0.6,  defaultD: 0.6,  defaultH: 1.5,  color: '#d6d3d1' },
   // ── Vertical circulation — H defaults to one storey rise; scale to fit. ──
   { type: 'stairs',         label: 'Stairs',          short: 'Stairs',   icon: '🪜', defaultW: 1.0,  defaultD: 3.6,  defaultH: 2.9,  color: '#a16207' },
   // A parkade's drive ramp: W is the drive width, D its run, H the storey it
@@ -131,9 +131,9 @@ export const OBJECT_CATALOG: ObjectCatalogItem[] = [
   // from the wall (+Z the street side), H to the top of the canopy.
   { type: 'entry-canopy', label: 'Entry Canopy and Walk', short: 'Canopy', icon: '⛱', defaultW: 4.2672, defaultD: 8.3, defaultH: 3.3, color: '#6b7280' },
   // ── Electrical rough-in boxes (installed first, then wired) ──
-  { type: 'device-box',     label: 'Device Box (1-gang)', short: 'Dev Box',  icon: '⬛', defaultW: 0.07, defaultD: 0.06, defaultH: 0.11, color: '#64748b' },
-  { type: 'junction-box',   label: 'Junction Box',        short: 'J-Box',    icon: '⬛', defaultW: 0.10, defaultD: 0.06, defaultH: 0.10, color: '#64748b' },
-  { type: 'light-box',      label: 'Ceiling Box',         short: 'Lt Box',   icon: '⬛', defaultW: 0.10, defaultD: 0.05, defaultH: 0.10, color: '#64748b' },
+  { type: 'device-box',     label: 'Device Box (1-gang)', short: 'Device box',  icon: '⬛', defaultW: 0.07, defaultD: 0.06, defaultH: 0.11, color: '#64748b' },
+  { type: 'junction-box',   label: 'Junction Box',        short: 'Junction box',    icon: '⬛', defaultW: 0.10, defaultD: 0.06, defaultH: 0.10, color: '#64748b' },
+  { type: 'light-box',      label: 'Ceiling Box',         short: 'Ceiling box',   icon: '⬛', defaultW: 0.10, defaultD: 0.05, defaultH: 0.10, color: '#64748b' },
   // ── Electrical fixtures (shown when the Electrical layer is active) ──
   { type: 'duplex-outlet',  label: 'Duplex Outlet (15A)', short: 'Outlet',   icon: '🔌', defaultW: 0.08, defaultD: 0.04, defaultH: 0.12, color: '#facc15' },
   { type: 'gfci-outlet',    label: 'GFCI Outlet (20A)',   short: 'GFCI',     icon: '⚡', defaultW: 0.08, defaultD: 0.04, defaultH: 0.12, color: '#f59e0b' },

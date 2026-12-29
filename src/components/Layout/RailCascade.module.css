@@ -254,7 +254,9 @@
 .placeCol {
   align-self: flex-start;
   max-height: 100%;
-  width: 150px;
+  /* 186, not 150: three tabs to a row now (nine tabs with the trades), and
+     "Electrical" has to fit a third of it. */
+  width: 192px;
   padding: 2px 6px 4px;
   gap: 0;
   overflow: hidden;
@@ -262,20 +264,21 @@
 .placeTabs {
   flex: 0 0 auto;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   column-gap: 2px;
   border-bottom: 1px solid rgba(226, 232, 240, 0.12);
 }
 .placeTab {
   min-height: 44px;
-  padding: 0 4px;
+  padding: 0 2px;
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
   color: #cbd5e1;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0;
+  white-space: nowrap;
   text-align: left;
   text-shadow: var(--ink-on-model);
   cursor: pointer;

@@ -62,8 +62,9 @@ export interface AutoPlaceInput {
  *  typical unit is 3–8ft long; half of a mid-size one, either side of centre. */
 const EMITTER_KEEPOUT_M = 1.2
 
-/** A wall too short to be a "wall space" under NEC 210.52 — 2ft. */
-const MIN_WALL_SPACE_M = 2 * 0.3048
+/** A wall narrower than this needs no receptacle: any wall space 900 mm or
+ *  wider gets one (CEC Rule 26-722, per the City of Calgary wiring guide). */
+const MIN_WALL_SPACE_M = 0.9
 
 function lengthPx(w: ParsedWall): number {
   return Math.hypot(w.x2 - w.x1, w.y2 - w.y1)
@@ -109,7 +110,7 @@ export function facingInward(w: ParsedWall, mid: { x: number; y: number }): numb
 }
 
 /**
- * Receptacles along one wall, per NEC 210.52(A).
+ * Receptacles along one wall, per CEC Rule 26-722.
  *
  * The rule is not "one every 12 feet" — it is that no point along the floor
  * line may be more than 6ft from a receptacle, which is a stricter thing at the
@@ -182,8 +183,8 @@ export function autoPlaceOutlets({
         mountM,
         level,
         reason: placedM === alongM
-          ? `NEC 210.52 — no point on this wall is more than ${(OUTLET_MAX_SPACING_M / 2).toFixed(1)}m from a receptacle`
-          : `NEC 210.52, shifted clear of the ${HEATING_SYSTEMS[heating].label.toLowerCase()} under the window`,
+          ? `CEC 26-722: no point on this wall is more than ${(OUTLET_MAX_SPACING_M / 2).toFixed(1)} m from a receptacle`
+          : `CEC 26-722, shifted clear of the ${HEATING_SYSTEMS[heating].label.toLowerCase()} under the window`,
       })
     }
   }

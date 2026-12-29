@@ -2782,7 +2782,7 @@ export default function FloorplanOverlay() {
     // Electrical fixtures auto-connect to the nearest circuit line within 3 ft.
     let circuitId: string | undefined
     if (ELECTRICAL_TRAY_ORDER.includes(placeObjectType) && electricalLines.length > 0) {
-      const [px, py] = worldToPixel(new THREE.Vector3(pose.x, 0, pose.z))
+      const [px, py] = worldToPixelRaw(new THREE.Vector3(pose.x, 0, pose.z))
       const maxPx = (3 * 304.8) / (drawing.scaleMmPerPx ?? 8)
       let best = maxPx
       let nearestLineId: string | undefined
@@ -2793,7 +2793,10 @@ export default function FloorplanOverlay() {
       if (nearestLineId) circuitId = circuits.find((c) => c.lineIds.includes(nearestLineId!))?.id
     }
 
-    const [opx, opy] = worldToPixel(new THREE.Vector3(pose.x, 0, pose.z))
+    // Unclamped: a Draw It sheet runs past the raster's edges into negative
+    // pixels, and a clamped position put a tub dropped by the top wall at
+    // y = 0, so the pipe ran to the middle of the room (28 Dec 2026).
+    const [opx, opy] = worldToPixelRaw(new THREE.Vector3(pose.x, 0, pose.z))
     // A preset (Patio Door, Closet Door) lands as the type it stands for, Type
     // already set, sized against THAT type's catalog width.
     const as = item?.placesAs
@@ -2835,7 +2838,7 @@ export default function FloorplanOverlay() {
       const defaultD = ramp?.defaultD ?? 20.1
       const runM = Math.max(defaultD, codeRampRunM(ramp?.defaultH ?? 2.9))
       const r = rampPose(pose, sign, runM)
-      const [rpx, rpy] = worldToPixel(new THREE.Vector3(r.x, 0, r.z))
+      const [rpx, rpy] = worldToPixelRaw(new THREE.Vector3(r.x, 0, r.z))
       addPlacedObject({
         id: genObjectId(), type: 'parkade-ramp', label: 'Parkade entry ramp',
         x: r.x, z: r.z, rotationY: r.rotationY, scaleX: 1, scaleY: 1, scaleZ: runM / defaultD,
@@ -2924,7 +2927,7 @@ export default function FloorplanOverlay() {
         userWalls: userWalls,
         outlets: placedObjects
           .filter((o) => OUTLET_TYPES.has(o.type))
-          .map((o) => { const [px, py] = worldToPixel(new THREE.Vector3(o.x, 0, o.z)); return { x: px, y: py, type: o.type, circuitId: o.circuitId } }),
+          .map((o) => { const [px, py] = worldToPixelRaw(new THREE.Vector3(o.x, 0, o.z)); return { x: px, y: py, type: o.type, circuitId: o.circuitId } }),
         circuits,
         electricalLines,
         mmPerPx: drawing.scaleMmPerPx,
