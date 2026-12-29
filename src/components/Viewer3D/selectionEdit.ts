@@ -163,18 +163,6 @@ export function useSelectionEdit(): SelectionEdit | null {
     const toPx = (dx: number, dz: number) =>
       worldDeltaToPixel(dx, dz, rotRad, overlayW, overlayD, imageWidth, imageHeight)
 
-    /** Print pixels → world position. Same transform every render layer uses, so
-     *  an object rewritten here lands exactly where its print position says. */
-    const pxToWorld = (px: number, py: number) => {
-      const localX = ((px / imageWidth) - 0.5) * overlayW
-      const localZ = ((py / imageHeight) - 0.5) * overlayD
-      const c = Math.cos(rotRad), s = Math.sin(rotRad)
-      return {
-        x: overlayX + localX * c + localZ * s,
-        z: overlayZ - localX * s + localZ * c,
-      }
-    }
-
     if (kind === 'object') {
       const o = placedObjects.find((x) => x.id === id)
       if (!o) return null

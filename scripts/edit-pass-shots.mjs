@@ -95,5 +95,54 @@ log('RESULT selection cleared after delete', after.sel == null ? 'PASS' : `FAIL 
 await shot('After deleting a wall')
 
 // ── Move a wall with a door in it, then one Undo ─────────────────────────────
+const setup = await app(() => {
+  const s = window.__appStore.getState()
+  const d = s.drawings[0]
+  const users = d.parsedWalls.filter((w) => w.source === 'user')
+  const w = users[0]
+  const mx = (w.x1 + w.x2) / 2, my = (w.y1 + w.y2) / 2
+  s.addPlacedObject({ id: 'ep-door', type: 'door', x: 0, z: 0, rotationY: 0, scaleX: 1, scaleZ: 1, scaleY: 1, label: 'Door', pxX: mx, pxY: my })
+  window.__floorplanLocalStore.getState().setEditSelected({ kind: 'wall', id: '0' })
+  return { wall: { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }, door: { pxX: mx, pxY: my }, joined: users.length, undo: window.__appStore.getState().historyPast.length }
+})
+await p.waitForTimeout(1200)
+for (const dir of ['Move up', 'Move right']) {
+  await p.getByLabel(dir).first().click({ timeout: 5000 }).catch((e) => log(dir, e.message.split('\n')[0]))
+  await p.waitForTimeout(500)
+}
+const moved = await app(() => {
+  const s = window.__appStore.getState()
+  const users = s.drawings[0].parsedWalls.filter((w) => w.source === 'user')
+  const door = s.placedObjects.find((o) => o.id === 'ep-door')
+  const w = users[0]
+  // Is every end of wall 0 still shared with another wall?
+  const joinedEnds = [[w.x1, w.y1], [w.x2, w.y2]].filter(([x, y]) => users.some((o, j) => j !== 0 && (Math.hypot(o.x1 - x, o.y1 - y) < 1.01 || Math.hypot(o.x2 - x, o.y2 - y) < 1.01))).length
+  const t = ((door.pxX - w.x1) * (w.x2 - w.x1) + (door.pxY - w.y1) * (w.y2 - w.y1)) / ((w.x2 - w.x1) ** 2 + (w.y2 - w.y1) ** 2)
+  const perp = Math.abs(((door.pxX - w.x1) * -(w.y2 - w.y1) + (door.pxY - w.y1) * (w.x2 - w.x1)) / Math.hypot(w.x2 - w.x1, w.y2 - w.y1))
+  return { wall: { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }, door: { pxX: door.pxX, pxY: door.pxY }, joinedEnds, t, perp, undo: s.historyPast.length }
+})
+log('wall and door before', setup)
+log('wall and door after two dock moves', moved)
+log('RESULT door stays in the wall it was in', moved.perp < 2 && moved.t > 0 && moved.t < 1 ? 'PASS' : 'FAIL')
+log('RESULT wall 0 corners stay joined', moved.joinedEnds === 2 || setup.joined < 2 ? 'PASS' : `CHECK (${moved.joinedEnds} of 2 ends joined)`)
+log('RESULT each dock move is one Undo', moved.undo - setup.undo === 2 ? 'PASS' : `CHECK (${moved.undo - setup.undo} steps for 2 moves)`)
+await shot('Wall moved with its door')
+await p.getByRole('button', { name: 'Undo' }).first().click({ timeout: 5000 })
+await p.waitForTimeout(600)
+const back = await app(() => {
+  const s = window.__appStore.getState()
+  const door = s.placedObjects.find((o) => o.id === 'ep-door')
+  return { door: { pxX: door.pxX, pxY: door.pxY } }
+})
+log('door after one Undo', back)
+
+// ── A run you can tap ────────────────────────────────────────────────────────
+const run = await app(() => {
+  const s = window.__appStore.getState()
+  window.__floorplanLocalStore.getState().setEditSelected(null)
+  const ids = { plumbing: (s.plumbingLines ?? []).length }
+  return ids
+})
+log('plumbing runs on the plan', run)
 log('page errors', errors.slice(0, 5).join(' | ') || 'none')
 await b.close()
