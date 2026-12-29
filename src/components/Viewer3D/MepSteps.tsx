@@ -10,12 +10,15 @@
  * a bar along the bottom edge now, the same one-row bar drawing walls uses
  * (traceBar), and the model stays in view the whole time:
  *
- *   ① ② ③   Place for me   By hand   ✓ Done
+ *   ● Plumbing   1  2  3
+ *   Needs the drain stack and water heater.
+ *   Place for me   By hand   …                              ✓ Done
  *
- * At 360 wide there is room for the three step numbers, the one thing to do
- * and Done; the rest scrolls sideways. Which trade and step you are on, the
- * one line of what it needs, and what the last tap did sit just over the bar
- * as plain text on the model, at the left edge. "By hand" opens the Place column on the
+ * The trade and its three step numbers on one line, the step's one line of
+ * what it needs (and what the last tap did) under it as plain text on the
+ * model, and the bar of actions along the bottom edge. All of it kept to the
+ * left and the bottom, so the middle of the screen stays on the model. At 360
+ * wide the step's action, By hand and Done all show; the rest scrolls. "By hand" opens the Place column on the
  * trade's own tab, so a part is placed and turned the same way as everything
  * else in the app. Step 3 adds "Draw a run" and, once there are runs,
  * "Another route", which lays them out the other way across the building.
@@ -104,19 +107,19 @@ export default function MepSteps({ trade, level, onDrawRun, onPanelBoard, onPick
 
   return (
     <>
-      <div className={styles.mepHint} aria-live="polite">
-        <span className={styles.mepWhere}>
+      <div className={styles.mepHint}>
+        <div className={styles.mepWhere}>
           <span className={styles.traceBarDot} style={{ background: LAYER_COLORS[trade] }} />
-          {spec.label} · {step + 1} {stepName}
-        </span>
-        <span>{hint}</span>
-        {note && <span className={styles.mepNote}>{note}</span>}
-      </div>
-      <div className={styles.traceBar} data-trace-bar role="group" aria-label={`${spec.label} steps`}>
-        <div className={styles.traceBarScroll}>
+          <span>{spec.label}</span>
           {stepBtn(0, spec.serves.label)}
           {stepBtn(1, spec.source.label)}
           {stepBtn(2, spec.run.label)}
+        </div>
+        <span aria-live="polite"><b>{stepName}.</b> {hint}</span>
+        {note && <span className={styles.mepNote}>{note}</span>}
+      </div>
+      <div className={`${styles.traceBar} ${styles.mepBar}`} data-trace-bar role="group" aria-label={`${spec.label} steps`}>
+        <div className={styles.traceBarScroll}>
 
           {step === 0 && trade !== 'plumbing' && (
             <button className={`${styles.traceBarBtn} ${styles.traceBarBuild}`} onClick={() => go(
