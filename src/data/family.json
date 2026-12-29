@@ -7,19 +7,22 @@
       "name": "CircuiTry3D",
       "site": "https://circuitry3d.app",
       "line": "Build circuits in 3D and see why parts fail.",
-      "live": true
+      "live": true,
+      "msStore": "9N5DVCL435D7"
     },
     {
       "name": "ThePrints3D",
       "site": "https://theprints3d.com",
       "line": "2D CAD to 3D model.",
-      "live": true
+      "live": true,
+      "msStore": null
     },
     {
       "name": "AutoMotive3D",
       "site": "https://automotive3d.ca",
       "line": "Build an engine, run it on the dyno, tear it down.",
-      "live": true
+      "live": true,
+      "msStore": null
     },
     {
       "name": "ElectriMotive3D",
