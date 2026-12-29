@@ -151,19 +151,33 @@ function DuctRun({ a, b, element, sizeM }: { a: THREE.Vector3; b: THREE.Vector3;
   )
 }
 
-interface Riser { px: number; py: number; lo: number; hi: number; color: string }
+interface Riser { px: number; py: number; lo: number; hi: number; color: string; inches: number }
+
+/** A run's size in inches from its label ('3"', '1-1/2"', '3/4"'); 0 if none. */
+function sizeInches(size: string | undefined): number {
+  const m = /^\s*(\d+)?(?:[-\s]?(\d+)\/(\d+))?\s*"/.exec(size ?? '')
+  if (!m) return 0
+  return (m[1] ? +m[1] : 0) + (m[2] && m[3] ? +m[2] / +m[3] : 0)
+}
+
+/** Drawn pipe radius: a little over the real outside size so a 3" drain reads
+ *  as clearly fatter than a 1-1/2" one, never thinner than the old 2 cm. */
+function pipeRadiusM(size: string | undefined): number {
+  return Math.max(0.02, sizeInches(size) * 0.0254 * 0.6)
+}
 
 /** Vertical connectors: where runs of different bands meet, and where an open
  *  end sits above the floor (a drop/stub). Keyed by shared pixel endpoint. */
 function computeRisers(lines: TracedLine[], fallback: string, colorOf: (l: TracedLine) => string): Riser[] {
-  const nodes = new Map<string, { px: number; py: number; ys: Set<number>; deg: number; fixed: boolean; color: string }>()
+  const nodes = new Map<string, { px: number; py: number; ys: Set<number>; deg: number; fixed: boolean; color: string; inches: number }>()
   for (const l of lines) {
     const ends = [[l.x1, l.y1, endY(l, fallback, 1), l.h1M], [l.x2, l.y2, endY(l, fallback, 2), l.h2M]] as const
     for (const [px, py, y, h] of ends) {
       const key = `${Math.round(px)},${Math.round(py)}`
       let n = nodes.get(key)
-      if (!n) { n = { px, py, ys: new Set(), deg: 0, fixed: false, color: colorOf(l) }; nodes.set(key, n) }
+      if (!n) { n = { px, py, ys: new Set(), deg: 0, fixed: false, color: colorOf(l), inches: 0 }; nodes.set(key, n) }
       n.ys.add(y); n.deg++
+      n.inches = Math.max(n.inches, sizeInches(l.size))
       // The part at this end (a box, a fixture's drain, a register, the top of
       // a vent through the roof): the riser goes to it.
       if (h != null) { n.ys.add(h); n.fixed = true }
@@ -180,7 +194,7 @@ function computeRisers(lines: TracedLine[], fallback: string, colorOf: (l: Trace
       if (lo > FLOOR_Y + 0.02) lo = FLOOR_Y
       if (hi < FLOOR_Y - 0.02) hi = FLOOR_Y
     }
-    if (hi - lo > 0.06) risers.push({ px: n.px, py: n.py, lo, hi, color: n.color })
+    if (hi - lo > 0.06) risers.push({ px: n.px, py: n.py, lo, hi, color: n.color, inches: n.inches })
   }
   return risers
 }
@@ -280,10 +294,10 @@ export default function TradeLayersRenderer() {
             colors={SUPPLY_PAIR} radius={0.02} stickM={stickM} coupling />
         ) : (
           <PipeRun key={l.id} a={toWorld(l.x1, l.y1, endY(l, 'under-floor', 1))} b={toWorld(l.x2, l.y2, endY(l, 'under-floor', 2))}
-            color={plumbingColor(l)} radius={0.02} stickM={stickM} coupling />
+            color={plumbingColor(l)} radius={pipeRadiusM(l.size)} stickM={stickM} coupling />
         )
       ))}
-      {showPlumb && plumbRisers.map((r, i) => <RiserMesh key={`pr-${i}`} r={r} radius={0.02} />)}
+      {showPlumb && plumbRisers.map((r, i) => <RiserMesh key={`pr-${i}`} r={r} radius={pipeRadiusM(`${r.inches}"`)} />)}
       {/* Electrical wires are exaggerated (thicker + a soft glow) so the runs
           stay readable while routing. A standard circuit pulls 3 conductors at
           once (hot/neutral/ground); low-voltage is a single run. */}
