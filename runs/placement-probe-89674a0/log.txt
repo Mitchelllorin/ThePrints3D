@@ -1,0 +1,40 @@
+mark start 0.00
+snap 01-draw-it
+mark draw 0.00
+snap 02-room-drawn
+room corners in metres [[-4.31,-6.08],[3.93,-6.07],[3.91,5.44],[-4.32,5.43]]
+room {"width":8.25,"depth":11.52}
+mark counter 0.00
+dropped Kitchen Counter {"id":"obj-0-29829","type":"kitchen-counter","x":-0.4,"z":-5.698,"rot":0,"w":2.4,"d":0.6} picked {"sel":null,"edit":null}
+snap 03-counter-dropped
+mark fridge 0.00
+dropped Refrigerator {"id":"obj-1-38324","type":"refrigerator","x":-3.875,"z":-5.487,"rot":90,"w":0.9,"d":0.7} picked {"sel":null,"edit":null}
+snap 04-fridge-dropped
+mark stretch 0.00
+pick kitchen-counter {"sel":"obj-0-29829","edit":{"kind":"object","id":"obj-0-29829"}}
+snap 05-counter-picked
+gap counter to fridge 1.8249999999999997
+snap 06-counter-stretching-left
+counter after left stretch {"id":"obj-0-29829","type":"kitchen-counter","x":-1.079,"z":-5.698,"rot":0,"w":3.759,"d":0.6}
+counter after right stretch {"id":"obj-0-29829","type":"kitchen-counter","x":-0.762,"z":-5.698,"rot":0,"w":4.394,"d":0.6}
+snap 07-counter-stretched
+mark stove 0.00
+dropped Range / Stove {"id":"obj-2-63315","type":"stove","x":1.857,"z":-5.648,"rot":0,"w":0.76,"d":0.7} picked {"sel":null,"edit":null}
+snap 08-stove-dropped
+mark side 0.00
+dropped Kitchen Counter {"id":"obj-3-72360","type":"kitchen-counter","x":3.546,"z":-0.12,"rot":-90,"w":2.4,"d":0.6} picked {"sel":null,"edit":null}
+snap 09-side-dropped
+mark island 0.00
+dropped Kitchen Counter {"id":"obj-4-81462","type":"kitchen-counter","x":-0.45,"z":0.18,"rot":0,"w":2.4,"d":0.6} picked {"sel":null,"edit":null}
+snap 10-island-dropped
+pick kitchen-counter {"sel":"obj-4-81462","edit":{"kind":"object","id":"obj-4-81462"}}
+mark turn 0.00
+snap 11-island-turning
+island after turn {"id":"obj-4-81462","type":"kitchen-counter","x":-0.45,"z":0.18,"rot":-90,"w":2.4,"d":0.6}
+snap 12-island-turned
+mark pieces-done 0.00
+all pieces [{"id":"obj-0-29829","type":"kitchen-counter","x":-0.762,"z":-5.698,"rot":0,"w":4.394,"d":0.6},{"id":"obj-1-38324","type":"refrigerator","x":-3.875,"z":-5.487,"rot":90,"w":0.9,"d":0.7},{"id":"obj-2-63315","type":"stove","x":1.857,"z":-5.648,"rot":0,"w":0.76,"d":0.7},{"id":"obj-3-72360","type":"kitchen-counter","x":3.546,"z":-0.12,"rot":-90,"w":2.4,"d":0.6},{"id":"obj-4-81462","type":"kitchen-counter","x":-0.45,"z":0.18,"rot":-90,"w":2.4,"d":0.6}]
+mark frame-it 0.00
+Frame it not visible
+snap 13-no-frame-it
+page errors 0
