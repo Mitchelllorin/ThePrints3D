@@ -28,6 +28,7 @@
  */
 /// <reference types="cordova-plugin-purchase" />
 import { Capacitor } from '@capacitor/core'
+import { msBuy, msItem, msOwns, msPrice, msService } from './msStoreBilling'
 
 /** Play Console product ID. Must match the console exactly. */
 export const PRO_PRODUCT_ID = 'theprints3d_pro_unlock'
@@ -92,7 +93,45 @@ function notify(owned: boolean | null): void {
 }
 
 export function billingAvailable(): boolean {
-  return Capacitor.getPlatform() === 'android' && productLive
+  return (Capacitor.getPlatform() === 'android' || provider === 'microsoft') && productLive
+}
+
+/**
+ * Which store this copy sells through: Google Play in the Android app, the
+ * Microsoft Store in the Windows app, none in a browser tab. Null until the
+ * first check at launch has answered.
+ */
+export type BillingProvider = 'play' | 'microsoft' | 'none'
+let provider: BillingProvider | null = null
+
+export function billingProvider(): BillingProvider | null {
+  return provider
+}
+
+/** The Microsoft Store price, kept from the last answer. */
+let msPriceText: string | null = null
+
+/**
+ * The Windows app. Asks the Store what it sells and what this account owns.
+ * Null when it could not ask, so a failed call never locks out a paying user.
+ */
+async function msRefresh(): Promise<boolean | null> {
+  const svc = await msService()
+  if (!svc) { provider = 'none'; return null }
+  provider = 'microsoft'
+  try {
+    const item = await msItem(svc, PRO_PRODUCT_ID)
+    productLive = !!item
+    msPriceText = msPrice(item)
+    if (!item) { notify(null); return null }
+    const owned = await msOwns(svc, PRO_PRODUCT_ID)
+    writeCachedPro(owned)
+    notify(owned)
+    return owned
+  } catch {
+    notify(null)
+    return null
+  }
 }
 
 /** The last answer Play gave us. Survives relaunch, and outlives signal. */
@@ -181,6 +220,8 @@ function syncOwnership(): boolean | null {
  * bought, which is the worst thing this file could do.
  */
 export async function refreshEntitlement(): Promise<boolean | null> {
+  if (Capacitor.getPlatform() !== 'android') return msRefresh()
+  provider = 'play'
   if (!(await ensureReady())) return null
   try {
     return syncOwnership()
@@ -195,6 +236,10 @@ export async function refreshEntitlement(): Promise<boolean | null> {
  * price is a lie the moment it is read outside the country it was written in.
  */
 export async function getProPrice(): Promise<Price> {
+  if (Capacitor.getPlatform() !== 'android') {
+    if (provider === null) await msRefresh()
+    return provider === 'microsoft' ? msPriceText : null
+  }
   if (!(await ensureReady())) return null
   const CP = cdv()
   if (!CP) return null
@@ -208,6 +253,7 @@ export async function getProPrice(): Promise<Price> {
 
 /** Buy it. A cancel is a normal outcome, not an error — close quietly. */
 export async function purchasePro(): Promise<PurchaseOutcome> {
+  if (Capacitor.getPlatform() !== 'android') return msPurchase()
   if (!(await ensureReady())) return { status: 'unavailable' }
   const CP = cdv()
   if (!CP) return { status: 'unavailable' }
@@ -240,6 +286,13 @@ export async function purchasePro(): Promise<PurchaseOutcome> {
  * has the purchase on the account, so this is a lookup rather than a sale.
  */
 export async function restorePro(): Promise<RestoreOutcome> {
+  if (Capacitor.getPlatform() !== 'android') {
+    const owned = await msRefresh()
+    if (provider !== 'microsoft') return { status: 'unavailable' }
+    return owned === null
+      ? { status: 'error', message: 'The Microsoft Store did not answer. Try again in a moment.' }
+      : { status: 'restored', isPro: owned }
+  }
   if (!(await ensureReady())) return { status: 'unavailable' }
   const CP = cdv()
   if (!CP) return { status: 'unavailable' }
@@ -251,6 +304,20 @@ export async function restorePro(): Promise<RestoreOutcome> {
   } catch (e) {
     return { status: 'error', message: describeError(e) }
   }
+}
+
+/** The Windows app's purchase: the Store's own window, then a fresh ownership check. */
+async function msPurchase(): Promise<PurchaseOutcome> {
+  if (provider === null) await msRefresh()
+  if (provider !== 'microsoft') return { status: 'unavailable' }
+  if (!productLive) return { status: 'error', message: 'That upgrade is not available right now.' }
+  const result = await msBuy(PRO_PRODUCT_ID)
+  if (result === 'cancelled') return { status: 'cancelled' }
+  if (result !== 'paid') return { status: 'error', message: result.error }
+  const owned = await msRefresh()
+  return owned
+    ? { status: 'purchased', isPro: true }
+    : { status: 'error', message: 'The purchase went through but the unlock has not arrived yet. Use Restore purchase in a moment.' }
 }
 
 /** Play reports a user-cancelled flow as an ordinary error; it is not one. */

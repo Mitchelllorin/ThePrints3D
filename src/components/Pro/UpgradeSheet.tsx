@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAppStore } from '../../store/useAppStore'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
-import { billingAvailable, getProPrice, purchasePro, restorePro } from '../../services/billing'
+import { billingAvailable, billingProvider, getProPrice, purchasePro, restorePro } from '../../services/billing'
 import { APPLE_BROWSER, WEB_PRO_LOCK } from './usePro'
 import styles from './UpgradeSheet.module.css'
 
@@ -81,6 +81,12 @@ export default function UpgradeSheet() {
 
   if (!open) return null
 
+  // The Windows app from the Microsoft Store sells Pro through the Store. It
+  // runs the web build, so this has to be told apart from a browser tab.
+  const windowsStore = billingProvider() === 'microsoft'
+  const storeName = windowsStore ? 'the Microsoft Store' : 'the Play Store'
+  const accountName = windowsStore ? 'Microsoft account' : 'Google account'
+
   const buy = async () => {
     setBusy('buying')
     setNote(null)
@@ -93,7 +99,7 @@ export default function UpgradeSheet() {
       // Their decision, not a failure. Close quietly rather than apologise.
       closeUpgrade()
     } else if (result.status === 'unavailable') {
-      setNote('The Play Store is not reachable from this build.')
+      setNote(`${storeName[0].toUpperCase()}${storeName.slice(1)} is not reachable from this build.`)
     } else {
       setNote(result.message)
     }
@@ -108,9 +114,9 @@ export default function UpgradeSheet() {
       setPro(true)
       setUnlocked(true)
     } else if (result.status === 'restored') {
-      setNote('No previous purchase found on this Google account.')
+      setNote(`No previous purchase found on this ${accountName}.`)
     } else if (result.status === 'unavailable') {
-      setNote('The Play Store is not reachable from this build.')
+      setNote(`${storeName[0].toUpperCase()}${storeName.slice(1)} is not reachable from this build.`)
     } else {
       setNote(result.message)
     }
@@ -131,7 +137,7 @@ export default function UpgradeSheet() {
         <div className={styles.actions}>
           <button className={styles.buy} onClick={closeUpgrade}>Back to the job</button>
         </div>
-        <p className={styles.terms}>It's tied to your Google account. On a new phone, use Restore purchase.</p>
+        <p className={styles.terms}>{windowsStore ? "It's tied to your Microsoft account. On a new PC, use Restore purchase." : "It's tied to your Google account. On a new phone, use Restore purchase."}</p>
       </div>
     )
   }
@@ -153,14 +159,14 @@ export default function UpgradeSheet() {
         ))}
       </ul>
 
-      {APPLE_BROWSER ? null : WEB_PRO_LOCK ? (
+      {APPLE_BROWSER ? null : windowsStore && !billingAvailable() ? null : WEB_PRO_LOCK && !windowsStore ? (
         <div className={styles.actions}>
           <a className={styles.buy} href={PLAY_URL} target="_blank" rel="noopener noreferrer">Get it on Google Play</a>
         </div>
       ) : (
         <div className={styles.actions}>
           <button className={styles.buy} onClick={buy} disabled={busy !== null || !billingAvailable()}>
-            {busy === 'buying' ? 'Opening Play…' : price ? `Unlock Pro — ${price}` : 'Unlock Pro'}
+            {busy === 'buying' ? (windowsStore ? 'Opening the Store…' : 'Opening Play…') : price ? `Unlock Pro — ${price}` : 'Unlock Pro'}
           </button>
           <button className={styles.restore} onClick={restore} disabled={busy !== null || !billingAvailable()}>
             {busy === 'restoring' ? 'Checking…' : 'Restore purchase'}
@@ -171,6 +177,10 @@ export default function UpgradeSheet() {
       <p className={styles.terms}>
         {APPLE_BROWSER
           ? 'Pro is only in the Android app for now.'
+          : windowsStore
+          ? billingAvailable()
+            ? 'One payment, yours for good. No subscription.'
+            : 'Pro is not for sale in the Windows app yet.'
           : WEB_PRO_LOCK
           ? 'Pro is sold in the Android app. One payment, no subscription.'
           : billingAvailable()
