@@ -13,7 +13,9 @@ const shot = async (name) => { await p.screenshot({ path: `${OUT}/${String(n++).
 const app = (fn, arg) => p.evaluate(fn, arg)
 
 await p.goto('http://127.0.0.1:5173/', { waitUntil: 'domcontentloaded', timeout: 90000 })
-await p.waitForTimeout(5000)
+// A cold dev server compiles on the first visit, which can take a minute.
+await p.waitForFunction(() => !!window.__appStore, null, { timeout: 180000 })
+await p.waitForTimeout(3000)
 const launch = p.locator('button', { hasText: /^Launch$/ }).first()
 if (await launch.count()) { await launch.click(); await p.waitForTimeout(4000) }
 await app(() => {
