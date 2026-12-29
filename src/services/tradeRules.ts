@@ -3,9 +3,12 @@
 // the right heights, AUTO-ROUTE service from outside, and SIZE pipe/wire without
 // the user hand-drawing everything (see the ai-auto-places-mep memory).
 //
-// Values are common U.S. RESIDENTIAL practice per NEC (electrical) and IPC/UPC
-// (plumbing). They are sensible defaults for auto-placement, NOT a substitute for
-// the local code / Authority Having Jurisdiction — always verify against the AHJ.
+// Canadian first. Receptacle spacing, circuit size, cable and the drain rules
+// the run planner uses (services/mepWorkflow) are from the Canadian Electrical
+// Code and the National Plumbing Code of Canada that the BC codes adopt. The
+// mounting heights are common residential practice. None of it replaces the
+// local code or the inspector: always verify with the authority having
+// jurisdiction.
 // Free/open-source reference values only (no paid data, on-device).
 //
 // Units: heights in METRES (AFF = above finished floor), pipe/conduit in INCHES
@@ -68,7 +71,7 @@ export const STACK_SIZE_IN = 4      // main building drain / soil stack
 export const BRANCH_SIZE_IN = 3     // branch serving a WC
 export const WATER_MAIN_IN = 0.75   // 3/4" water service into the building
 
-// ─── Electrical wire sizing (copper, 60/75°C NM-B "Romex", residential) ───────
+// ─── Electrical wire sizing (copper NMD90, residential) ───────
 
 const WIRE_TABLE: Array<{ maxAmps: number; awg: string }> = [
   { maxAmps: 15, awg: '14 AWG' },
@@ -88,9 +91,10 @@ export function wireGaugeForAmps(amps: number): string {
 
 // ─── Spacing / placement rules ────────────────────────────────────────────────
 
-/** NEC 210.52: no point along a wall line may be >6 ft from a receptacle → outlets
- *  no more than 12 ft (3.66 m) apart. Used to auto-space outlets along a wall. */
-export const OUTLET_MAX_SPACING_M = 12 * 12 * IN // 12 ft
+/** Canadian Electrical Code, Rule 26-722: receptacles along a wall no more
+ *  than 3.6 m apart, so no point on the floor line is more than 1.8 m from one
+ *  (City of Calgary homeowner wiring guide, read 28 Dec 2026). */
+export const OUTLET_MAX_SPACING_M = 3.6
 
 /** Studs/joists on-centre (also in framingGeometry); here for placement math. */
 export const STUD_OC_M = 16 * IN
@@ -203,9 +207,9 @@ export function dedicatedCircuit240(elementType: string): DedicatedCircuit | nul
   return DEDICATED_240V[norm(elementType)] ?? null
 }
 
-/** The cable a circuit is pulled in, e.g. '8/3 Romex' — what the yard cuts. */
+/** The cable a circuit is pulled in, e.g. '8/3 NMD90' — what the yard cuts. NMD90 is the Canadian name for the non-metallic sheathed cable a house is wired in. */
 export function cableFor(amps: number, conductors: 2 | 3): string {
-  return `${wireGaugeForAmps(amps).replace(' AWG', '')}/${conductors} Romex`
+  return `${wireGaugeForAmps(amps).replace(' AWG', '')}/${conductors} NMD90`
 }
 
 // ─── Heating: the type decides which trade even owns the work ─────────────────

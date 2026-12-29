@@ -873,7 +873,8 @@ interface AppState {
    *  Each is one undo and returns how many things it placed or ran. */
   mepPlaceServes: (trade: Trade, level: number) => number
   mepPlaceSource: (trade: Trade, level: number) => number
-  mepRun: (trade: Trade, level: number) => number
+  /** variant: which way the main line runs (0 the long way, 1 across) — "Another route". */
+  mepRun: (trade: Trade, level: number, variant?: number) => number
   addPlacedObject: (obj: PlacedObject) => void
   removePlacedObject: (id: string) => void
   updatePlacedObject: (id: string, patch: Partial<PlacedObject>) => void
@@ -4562,11 +4563,13 @@ export const useAppStore = create<AppState>()(
       return placePlanned(planSource(trade, drawing.parsedWalls, s.placedObjects, level, mPerPx))
     },
 
-    mepRun: (trade, level) => {
+    mepRun: (trade, level, variant = 0) => {
       const s = get()
       const drawing = s.drawings.find((d) => d.id === s.floorplanOverlay.drawingId) ?? s.drawings[0]
       if (!drawing) return 0
-      const planned = planRuns(trade, drawing.parsedWalls, s.placedObjects, level)
+      // Same fallback scale the model builds with (BuildingModel) when none is set.
+      const mPerPx = (drawing.scaleMmPerPx ?? 23.5) / 1000
+      const planned = planRuns(trade, drawing.parsedWalls, s.placedObjects, level, { mPerPx, variant })
       if (planned.length === 0) return 0
       const key = TRADE_LINES[trade]
       pushHistory()

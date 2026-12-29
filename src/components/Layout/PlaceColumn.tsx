@@ -6,8 +6,10 @@
  * rows in one list, emoji for icons, running the full height of the screen over
  * the plan. What it is now:
  *
- *  • SIX TABS, ONE GROUP. Doors, Living, Bedroom, Kitchen, Bath, Building as
- *    short words across the top; under them only that group's items. Doors and
+ *  • NINE TABS, ONE GROUP. Doors, Living, Bedroom, Kitchen, Bath, Building,
+ *    and the three trades (Plumbing, Electrical, HVAC, added 28 Dec 2026 so every
+ *    part is placed the same way) as short words across the top, three to a
+ *    row; under them only that group's items. Doors and
  *    windows are open first, because that is what you place while drawing. The
  *    column is as tall as the group, not the whole screen.
  *  • DRAWN. Every item is its plan symbol (PlaceIcon), thin and monochrome like
@@ -21,12 +23,12 @@
  * with walls stays here at the foot. Remembers the tab you last had open.
  */
 import { useRef, useState } from 'react'
-import { groupOf, placeGroups, type PlaceGroupId } from '../../data/placeGroups'
+import { groupOf, placeGroups, placeTabMemory, TRADE_GROUPS, type PlaceGroupId } from '../../data/placeGroups'
+import { requirePro, useIsPro } from '../Pro/usePro'
 import PlaceIcon from './PlaceIcon'
 import styles from './RailCascade.module.css'
 
-/** The tab last open, for the next time the column opens. */
-const memory: { group: PlaceGroupId } = { group: 'openings' }
+const memory = placeTabMemory
 function remember(group: PlaceGroupId) { memory.group = group }
 
 /** How far a finger has to pull sideways before it is a drag, not a tap. */
@@ -53,8 +55,15 @@ function Check({ on }: { on: boolean }) {
 }
 
 export default function PlaceColumn({ armedType, lineUp, setLineUp, onPick, onDragOut }: Props) {
+  const isPro = useIsPro()
+  // The trade tabs are Pro, like the trade layers: shown to everyone, opened
+  // through the same upgrade gate. A trade tab remembered from a Pro session
+  // does not open on its own without Pro.
   const groups = placeGroups()
-  const [open, setOpen] = useState<PlaceGroupId>(() => groupOf(armedType) ?? memory.group)
+  const [open, setOpen] = useState<PlaceGroupId>(() => {
+    const g = groupOf(armedType) ?? memory.group
+    return TRADE_GROUPS.has(g) && !isPro ? 'openings' : g
+  })
   const group = groups.find((g) => g.id === open) ?? groups[0]
 
   // The press that might become a drag. Capture is let go at once, so when the
@@ -71,7 +80,11 @@ export default function PlaceColumn({ armedType, lineUp, setLineUp, onPick, onDr
             aria-selected={g.id === group.id}
             className={`${styles.placeTab} ${g.id === group.id ? styles.placeTabOn : ''}`}
             title={g.label}
-            onClick={() => { remember(g.id); setOpen(g.id) }}
+            onClick={() => {
+              const show = () => { remember(g.id); setOpen(g.id) }
+              if (TRADE_GROUPS.has(g.id) && !isPro) requirePro(`${g.label} parts`, show)
+              else show()
+            }}
           >
             {g.tab}
           </button>

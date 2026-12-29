@@ -924,3 +924,24 @@
 .placeHint { font-size: 14px; color: #f8fafc; padding: 0 2px; flex-basis: 100%; white-space: normal; }
 .measureHudLabel { color: rgba(255, 255, 255, 0.72); }
 
+
+/* THE MEP BAR's one line of instruction, and what the last tap did: plain text
+   on the model, just over the bar, kept to the left edge beside the rail so the
+   middle of the screen stays on the model. No plate behind it. */
+.mepHint {
+  position: absolute;
+  left: calc(var(--rail-w, 44px) + 18px);
+  right: 64px;
+  bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  z-index: var(--z-hud);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: #f1f5f9;
+  text-shadow: var(--ink-on-model);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  pointer-events: none;
+}
+.mepNote { color: #a7f3d0; font-weight: 500; }

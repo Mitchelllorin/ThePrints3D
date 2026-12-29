@@ -7,9 +7,11 @@
  * Runs are placed with the same overlay transform as the walls.
  */
 import { useMemo, useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useAppStore } from '../../store/useAppStore'
 import { useConfigStore } from '../../store/useConfigStore'
+import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { plumbingColor, electricalColor, hvacColor } from '../../data/traceLayers'
 import { useExplodeChildren } from './explodeRuntime'
 import type { TracedLine } from '../../types'
@@ -17,16 +19,18 @@ import type { TracedLine } from '../../types'
 const UP = new THREE.Vector3(0, 1, 0)
 const FLOOR_Y = 0.06
 const BAND_Y: Record<string, number> = {
-  // Was -0.25 (in the joist space BELOW the floor) — which meant plumbing was
-  // hidden under the deck/print and read as "not rendering". Lift it just above
-  // the print plane so the run is visible while you work (electrical/HVAC are
-  // already up at in-wall/ceiling). Realistic depth can return via the explode
-  // peel later; for now visibility wins ("so long as it renders and can be seen").
-  'under-floor': 0.12,
+  // UNDER THE FLOOR, WHERE IT GOES (Mitchell, 27 Dec 2026: "they need to actually
+  // work"). This was lifted to 0.12 m ABOVE the floor so drains could be seen,
+  // and drains and ducts then lay across the rooms on top of the floor. They sit
+  // in the joist space now, and the floor goes see-through while a trade is
+  // being worked (SeeThroughFloor below), so they are still in view.
+  'under-floor': -0.15,
   'in-wall': 1.2,        // mid-wall
   'ceiling': 2.5,        // near the top plate
 }
 const bandY = (l: TracedLine, fallback: string) => BAND_Y[l.band ?? fallback] ?? BAND_Y['in-wall']
+/** A run's height at each end: its band, plus the fall or offset it was laid with. */
+const endY = (l: TracedLine, fallback: string, end: 1 | 2) => bandY(l, fallback) + ((end === 1 ? l.y1OffM : l.y2OffM) ?? 0)
 
 /** A straight run as a single pipe with couplings at each stock joint. */
 function PipeRun({ a, b, color, radius, stickM, coupling, glow = 0 }: {
@@ -152,26 +156,62 @@ interface Riser { px: number; py: number; lo: number; hi: number; color: string 
 /** Vertical connectors: where runs of different bands meet, and where an open
  *  end sits above the floor (a drop/stub). Keyed by shared pixel endpoint. */
 function computeRisers(lines: TracedLine[], fallback: string, colorOf: (l: TracedLine) => string): Riser[] {
-  const nodes = new Map<string, { px: number; py: number; ys: Set<number>; deg: number; color: string }>()
+  const nodes = new Map<string, { px: number; py: number; ys: Set<number>; deg: number; fixed: boolean; color: string }>()
   for (const l of lines) {
-    const y = bandY(l, fallback)
-    for (const [px, py] of [[l.x1, l.y1], [l.x2, l.y2]] as const) {
+    const ends = [[l.x1, l.y1, endY(l, fallback, 1), l.h1M], [l.x2, l.y2, endY(l, fallback, 2), l.h2M]] as const
+    for (const [px, py, y, h] of ends) {
       const key = `${Math.round(px)},${Math.round(py)}`
       let n = nodes.get(key)
-      if (!n) { n = { px, py, ys: new Set(), deg: 0, color: colorOf(l) }; nodes.set(key, n) }
+      if (!n) { n = { px, py, ys: new Set(), deg: 0, fixed: false, color: colorOf(l) }; nodes.set(key, n) }
       n.ys.add(y); n.deg++
+      // The part at this end (a box, a fixture's drain, a register, the top of
+      // a vent through the roof): the riser goes to it.
+      if (h != null) { n.ys.add(h); n.fixed = true }
     }
   }
   const risers: Riser[] = []
   for (const n of nodes.values()) {
     const ys = [...n.ys]
     let lo = Math.min(...ys)
-    const hi = Math.max(...ys)
-    // Open end above the floor → drop a riser to the floor.
-    if (n.deg === 1 && lo > FLOOR_Y + 0.02) lo = FLOOR_Y
+    let hi = Math.max(...ys)
+    // An open end with nothing named at it comes to the floor: down from the
+    // wall or ceiling, up from under it.
+    if (n.deg === 1 && !n.fixed) {
+      if (lo > FLOOR_Y + 0.02) lo = FLOOR_Y
+      if (hi < FLOOR_Y - 0.02) hi = FLOOR_Y
+    }
     if (hi - lo > 0.06) risers.push({ px: n.px, py: n.py, lo, hi, color: n.color })
   }
   return risers
+}
+
+/**
+ * SEE THROUGH THE FLOOR while a trade is being worked, so the runs under it
+ * show. Only the floor itself (the slab or deck meshes BuildingModel tags
+ * seeThroughFloor); walls and framing stay as they are. Put back the moment
+ * the trade is put away.
+ */
+function SeeThroughFloor({ on }: { on: boolean }) {
+  const scene = useThree((st) => st.scene)
+  const tick = useRef(0)
+  useFrame(() => {
+    if (++tick.current % 20 !== 0) return
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh || !m.userData.seeThroughFloor) return
+      for (const mat of (Array.isArray(m.material) ? m.material : [m.material]) as THREE.MeshStandardMaterial[]) {
+        if (mat.userData.floorBase === undefined) mat.userData.floorBase = { opacity: mat.opacity, transparent: mat.transparent }
+        const want = on ? Math.min(0.3, mat.userData.floorBase.opacity) : mat.userData.floorBase.opacity
+        if (mat.opacity !== want) {
+          mat.opacity = want
+          mat.transparent = on ? true : mat.userData.floorBase.transparent
+          mat.depthWrite = !on
+          mat.needsUpdate = true
+        }
+      }
+    })
+  })
+  return null
 }
 
 export default function TradeLayersRenderer() {
@@ -181,6 +221,7 @@ export default function TradeLayersRenderer() {
   const electricalLines = useAppStore((s) => s.electricalLines)
   const hvacLines = useAppStore((s) => s.hvacLines)
   const visibleLayers = useAppStore((s) => s.visibleLayers)
+  const activeTraceLayer = useFloorplanLocalStore((s) => s.activeTraceLayer)
   const pipeStickLengthFt = useConfigStore((s) => s.pipeStickLengthFt)
   const stickM = pipeStickLengthFt * 0.3048
 
@@ -207,8 +248,12 @@ export default function TradeLayersRenderer() {
   const showPlumb = visibleLayers.has('plumbing')
   const showElec = visibleLayers.has('electrical')
   const showHvac = visibleLayers.has('hvac')
-  if (!drawing || (!showPlumb && !showElec && !showHvac)) return null
-  if (plumbingLines.length === 0 && electricalLines.length === 0 && hvacLines.length === 0) return null
+  // The floor goes see-through while plumbing or HVAC (the trades under it) is
+  // being worked and has runs to show.
+  const underFloor = (activeTraceLayer === 'plumbing' && showPlumb && plumbingLines.length > 0)
+    || (activeTraceLayer === 'hvac' && showHvac && hvacLines.length > 0)
+  if (!drawing || (!showPlumb && !showElec && !showHvac)) return <SeeThroughFloor on={false} />
+  if (plumbingLines.length === 0 && electricalLines.length === 0 && hvacLines.length === 0) return <SeeThroughFloor on={false} />
 
   const RiserMesh = ({ r, radius, glow = 0 }: { r: Riser; radius: number; glow?: number }) => {
     const c = toWorld(r.px, r.py, (r.lo + r.hi) / 2)
@@ -222,13 +267,14 @@ export default function TradeLayersRenderer() {
 
   return (
     <group name="trade-layers" ref={groupRef}>
+      <SeeThroughFloor on={underFloor} />
       {showPlumb && plumbingLines.map((l) => (
         // A supply run carries hot + cold together; drain/vent/etc. is one pipe.
         l.elementType === 'Supply Line' ? (
-          <BundleRun key={l.id} a={toWorld(l.x1, l.y1, bandY(l, 'under-floor'))} b={toWorld(l.x2, l.y2, bandY(l, 'under-floor'))}
+          <BundleRun key={l.id} a={toWorld(l.x1, l.y1, endY(l, 'under-floor', 1))} b={toWorld(l.x2, l.y2, endY(l, 'under-floor', 2))}
             colors={SUPPLY_PAIR} radius={0.02} stickM={stickM} coupling />
         ) : (
-          <PipeRun key={l.id} a={toWorld(l.x1, l.y1, bandY(l, 'under-floor'))} b={toWorld(l.x2, l.y2, bandY(l, 'under-floor'))}
+          <PipeRun key={l.id} a={toWorld(l.x1, l.y1, endY(l, 'under-floor', 1))} b={toWorld(l.x2, l.y2, endY(l, 'under-floor', 2))}
             color={plumbingColor(l)} radius={0.02} stickM={stickM} coupling />
         )
       ))}
@@ -238,10 +284,10 @@ export default function TradeLayersRenderer() {
           once (hot/neutral/ground); low-voltage is a single run. */}
       {showElec && electricalLines.map((l) => (
         l.elementType === 'Low Voltage' ? (
-          <PipeRun key={l.id} a={toWorld(l.x1, l.y1, bandY(l, 'in-wall'))} b={toWorld(l.x2, l.y2, bandY(l, 'in-wall'))}
+          <PipeRun key={l.id} a={toWorld(l.x1, l.y1, endY(l, 'in-wall', 1))} b={toWorld(l.x2, l.y2, endY(l, 'in-wall', 2))}
             color={electricalColor(l)} radius={0.013} stickM={stickM} coupling={false} glow={0.45} />
         ) : (
-          <BundleRun key={l.id} a={toWorld(l.x1, l.y1, bandY(l, 'in-wall'))} b={toWorld(l.x2, l.y2, bandY(l, 'in-wall'))}
+          <BundleRun key={l.id} a={toWorld(l.x1, l.y1, endY(l, 'in-wall', 1))} b={toWorld(l.x2, l.y2, endY(l, 'in-wall', 2))}
             colors={ELEC_CONDUCTORS} radius={0.011} stickM={stickM} coupling={false} glow={0.4} />
         )
       ))}
@@ -249,7 +295,7 @@ export default function TradeLayersRenderer() {
       {/* HVAC ducts — shiny galvanised metal; rectangular trunks (Supply/Return/
           Exhaust) + round branches (Branch / Flex), hung from strap hangers. */}
       {showHvac && hvacLines.map((l) => (
-        <DuctRun key={l.id} a={toWorld(l.x1, l.y1, bandY(l, 'ceiling'))} b={toWorld(l.x2, l.y2, bandY(l, 'ceiling'))}
+        <DuctRun key={l.id} a={toWorld(l.x1, l.y1, endY(l, 'ceiling', 1))} b={toWorld(l.x2, l.y2, endY(l, 'ceiling', 2))}
           element={l.elementType} sizeM={(parseFloat(l.size) || 6) * 0.0254} />
       ))}
       {showHvac && hvacRisers.map((r, i) => <RiserMesh key={`hr-${i}`} r={r} radius={0.09} />)}
