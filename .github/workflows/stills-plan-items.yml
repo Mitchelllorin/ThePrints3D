@@ -1,0 +1,47 @@
+name: Plan items stills
+on:
+  push:
+    branches: [plan-items-stills]
+  workflow_dispatch:
+jobs:
+  stills:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Main, for the before stills
+        run: |
+          git worktree add /tmp/main origin/main
+          cd /tmp/main && npm ci
+      - name: Dev servers
+        run: |
+          npx vite --host 127.0.0.1 --port 5173 > vite-after.log 2>&1 &
+          (cd /tmp/main && npx vite --host 127.0.0.1 --port 5174 > /tmp/vite-before.log 2>&1 &)
+          for i in $(seq 1 90); do curl -sf http://127.0.0.1:5173/ >/dev/null && curl -sf http://127.0.0.1:5174/ >/dev/null && break; sleep 2; done
+      - name: Before
+        run: node scripts/stills-plan-items.mjs http://127.0.0.1:5174/ stills before || true
+      - name: After
+        run: node scripts/stills-plan-items.mjs http://127.0.0.1:5173/ stills after || true
+      - name: Keep the stills on the side branch
+        if: always()
+        run: |
+          set -e
+          dest=runs/planitems-${GITHUB_SHA::7}
+          git config user.name "stills-planitems"
+          git config user.email "stills-planitems@users.noreply.github.com"
+          mkdir -p /tmp/out && cp stills/* /tmp/out/ 2>/dev/null || true
+          git fetch origin idle-stills-out
+          git checkout -q -f -B idle-stills-out origin/idle-stills-out
+          mkdir -p "$dest" && cp /tmp/out/* "$dest"/ 2>/dev/null || true
+          git add "$dest" && git commit -qm "Plan items stills ${GITHUB_SHA::7} [skip ci]"
+          for i in 1 2 3 4; do git push -q origin idle-stills-out && break; sleep 5; git pull -q --rebase origin idle-stills-out; done
