@@ -20,7 +20,8 @@ const fakeService = {
   listPurchases: vi.fn(async () => store.owned),
 }
 class FakePaymentRequest {
-  constructor(public methods: unknown) {}
+  methods: unknown
+  constructor(methods: unknown) { this.methods = methods }
   async show() {
     if (store.showResult === 'cancel') throw Object.assign(new Error('User closed it'), { name: 'AbortError' })
     if (store.showResult === 'fail') throw new Error('Card declined')
