@@ -286,9 +286,10 @@ const PLAN_SKIP = new Set(['door', 'window'])
 const PLAN_OUTLINE_ONLY = new Set(['bulkhead'])
 const OVERHEAD = new Set(['upper-cabinet', 'range-hood', 'ceiling-light', 'recessed-light', 'exhaust-fan', 'light-box', 'bulkhead'])
 const PLAN_INK = '#a9c6f0'
-/** A piece's footprint on the plan, in its own axes, over everything. */
-function PlanOutline({ w, d, dashed }: { w: number; d: number; dashed: boolean }) {
-  const x = w / 2, z = d / 2, y = 0.05
+/** A piece's footprint on the plan, in its own axes, over everything. Drawn at
+ *  the piece's top, so the plan camera's perspective puts it on the edges you see. */
+function PlanOutline({ w, d, top, dashed }: { w: number; d: number; top: number; dashed: boolean }) {
+  const x = w / 2, z = d / 2, y = top + 0.01
   const pts: [number, number, number][] = [[-x, y, -z], [x, y, -z], [x, y, z], [-x, y, z], [-x, y, -z]]
   return (
     <Line points={pts} color={PLAN_INK} lineWidth={1.6} depthTest={false} renderOrder={15}
@@ -661,10 +662,10 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
         <FixtureBlocks objs={blocks} storeyHeight={storeyHeight} ceilingM={ceilingM} onPick={(id) => select(id)} />
       )}
       {outlineOnly.map((o) => {
-        const { w, d } = partSize(o)
+        const { w, d, h } = partSize(o)
         return (
           <group key={`outline-${o.id}`} position={[o.x, (o.level ?? 0) * storeyHeight, o.z]} rotation={[0, o.rotationY, 0]}>
-            <PlanOutline w={w} d={d} dashed />
+            <PlanOutline w={w} d={d} top={partCentreY(o, h, ceilingM) + h / 2} dashed />
           </group>
         )
       })}
@@ -895,7 +896,7 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
               )
             })()}
 
-            {plan && <PlanOutline w={w} d={d} dashed={OVERHEAD.has(obj.type)} />}
+            {plan && <PlanOutline w={w} d={d} top={mountY + h / 2} dashed={OVERHEAD.has(obj.type)} />}
 
             {/* THE PIECE WIDGET on the floor round it: the turn ring and the
                 stretch handles. Drawn over everything (no depth test) so the
