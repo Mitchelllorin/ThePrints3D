@@ -1,0 +1,52 @@
+name: MEP stills
+on:
+  push:
+    branches: [mep-look-stills, mep-standard-stills]
+  workflow_dispatch:
+jobs:
+  stills:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Type check and tests
+        run: |
+          mkdir -p stills
+          (npx tsc -b && echo TSC OK) > stills/check-tsc.txt 2>&1 || true
+          npx vitest run > stills/check-tests.txt 2>&1 || true
+          tail -25 stills/check-tests.txt
+          tail -30 stills/check-tsc.txt
+      - run: npx playwright install --with-deps chromium
+      - name: Dev server
+        run: |
+          npx vite --host 127.0.0.1 --port 5173 > vite.log 2>&1 &
+          for i in $(seq 1 90); do curl -sf http://127.0.0.1:5173/ >/dev/null && break; sleep 2; done
+      - name: Stills
+        run: node scripts/stills-mep.mjs http://127.0.0.1:5173/ stills now || true
+      - name: Keep the stills on the side branch
+        if: always()
+        run: |
+          dest=runs/mep-${GITHUB_SHA::7}
+          git fetch origin idle-stills-out
+          git worktree add /tmp/so origin/idle-stills-out
+          mkdir -p "/tmp/so/$dest" && cp stills/* "/tmp/so/$dest"/
+          cd /tmp/so
+          git config user.name "stills-mep"
+          git config user.email "stills-mep@users.noreply.github.com"
+          git add "$dest"
+          git commit -m "MEP stills ${GITHUB_SHA::7} [skip ci]"
+          for i in 1 2 3 4; do git push origin HEAD:idle-stills-out && break; sleep 5; git pull --rebase origin idle-stills-out; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mep-stills
+          path: stills/
