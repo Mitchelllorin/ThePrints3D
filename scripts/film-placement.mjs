@@ -216,16 +216,12 @@ note('room', { width: +(right - left).toFixed(2), depth: +(bottom - top).toFixed
 const ext = (o) => { const t = o.rot * Math.PI / 180; return { ex: Math.abs(o.w * Math.cos(t)) + Math.abs(o.d * Math.sin(t)), ez: Math.abs(o.w * Math.sin(t)) + Math.abs(o.d * Math.cos(t)) } }
 // Done on the piece's bar: nothing picked, the bottom bar back.
 const clearPick = async (after = 8) => {
-  const d = p.getByRole('button', { name: /^Done$/ }).first()
+  const d = p.getByRole('button', { name: /Done$/ }).first()
   if (await d.isVisible().catch(() => false)) await tap(...(await centre(d)), after)
   else await frame(after)
   note('after clear', await picked())
 }
 
-// One more step in, now the room is up.
-await tap(...(await centre(zoomIn)), 8)
-note('px per m now', await pxPerM(0, 0))
-await snap('room-closer')
 // 1. The counter, dropped short of the back wall: it goes flush.
 mark('counter')
 const counter = await dragIn('Kitchen', 'Kitchen Counter', ...(await toScreen(left + 0.985 + 1.2, top + 0.7)))
@@ -243,7 +239,29 @@ await snap('counter-picked')
 let g = await geom(c1)
 const want = right - 0.075 - 0.76 - 0.01
 const hR = await toScreen(...g.at(g.hx, 0)), hRto = await toScreen(...g.at(g.hx + (want - (c1.x + c1.w / 2)), 0))
-await drag([hR, hRto], [18], 4, 10, () => snap('counter-stretching'))
+const wantW = want - (c1.x - c1.w / 2)
+// The bar's live readout ("9' 5" × 2' 0""), so the finger keeps going until the run is filled.
+const readW = () => p.evaluate(() => {
+  const el = [...document.querySelectorAll('*')].find((n) => n.childElementCount === 0 && /^\s*\d+' ?\d*"?\s*×/.test(n.textContent || ''))
+  if (!el) return null
+  const m = el.textContent.match(/(\d+)'\s*(\d+)?/)
+  return m ? (Number(m[1]) * 12 + Number(m[2] || 0)) * 0.0254 : null
+})
+await drag([hR, hRto], [18], 4, 10, async () => {
+  const dx = hRto[0] - hR[0], dy = hRto[1] - hR[1], L = Math.hypot(dx, dy) || 1
+  let at = [...hRto]
+  for (let i = 0; i < 40; i++) {
+    const w = await readW()
+    if (i === 0) note('readout at end of path', w, 'want', wantW)
+    if (w != null && w >= wantW - 0.03) break
+    at = [at[0] + 3 * dx / L, at[1] + 3 * dy / L]
+    finger.x = at[0]; finger.y = at[1]
+    await p.mouse.move(...at)
+    await frame(1)
+  }
+  note('readout before letting go', await readW())
+  await snap('counter-stretching')
+})
 c1 = (await objs()).find((o) => o.id === counter.id)
 note('counter after stretch', c1, 'right end', c1.x + c1.w / 2, 'wanted', want)
 await snap('counter-stretched')
