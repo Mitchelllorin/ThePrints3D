@@ -1,0 +1,43 @@
+state {"planView":true,"traceMode":false,"layer":"framing"}
+not placed closet-door
+not placed window
+not placed nightstand
+not placed dresser
+not placed wardrobe
+not placed kitchen-counter
+not placed base-cabinet
+not placed upper-cabinet
+not placed tall-cabinet
+not placed refrigerator
+not placed stove
+not placed range-hood
+not placed dishwasher
+not placed kitchen-sink
+not placed toilet
+not placed bathtub
+not placed shower
+not placed bathroom-sink
+not placed stairs
+not placed front-entry
+not placed elevator
+not placed parkade-entrance
+not placed parkade-ramp
+snap before-01-all-placed
+camera {"type":"PerspectiveCamera","y":4.39,"near":0.01,"far":400}
+obj {"type":"door","nodes":1,"shown":0,"meshes":0}
+obj {"type":"door","nodes":1,"shown":0,"meshes":0}
+obj {"type":"door","nodes":1,"shown":0,"meshes":0}
+obj {"type":"sofa","nodes":2,"shown":1,"meshes":5,"boxY":[0,0.8],"screen":{"x":80,"y":159,"z":1},"top":{"mine":true,"name":"Mesh","key":"object:obj-3-28785","y":0.456}}
+obj {"type":"armchair","nodes":2,"shown":1,"meshes":5,"boxY":[0,0.85],"screen":{"x":132,"y":159,"z":1},"top":{"mine":true,"name":"Mesh","key":"object:obj-4-30779","y":0.472}}
+obj {"type":"chair","nodes":2,"shown":1,"meshes":6,"boxY":[0,0.85],"screen":{"x":185,"y":159,"z":1},"top":{"mine":true,"name":"Mesh","key":"object:obj-5-32607","y":0.456}}
+obj {"type":"coffee-table","nodes":2,"shown":1,"meshes":5,"boxY":[0,0.4],"screen":{"x":237,"y":162,"z":1},"top":null}
+obj {"type":"tv","nodes":2,"shown":1,"meshes":4,"boxY":[0,0.7],"screen":{"x":289,"y":160,"z":1},"top":{"mine":true,"name":"Mesh","key":"object:obj-7-36447","y":0.353}}
+obj {"type":"bookshelf","nodes":2,"shown":1,"meshes":8,"boxY":[0,1.8],"screen":{"x":82,"y":193,"z":0.999},"top":{"mine":true,"name":"Mesh","key":"object:obj-8-38221","y":0.911}}
+obj {"type":"desk","nodes":2,"shown":1,"meshes":6,"boxY":[0,0.75],"screen":{"x":135,"y":206,"z":0.999},"top":{"mine":true,"name":"Mesh","key":"object:obj-9-40108","y":0.316}}
+obj {"type":"dining-table","nodes":2,"shown":1,"meshes":5,"boxY":[0,0.75],"screen":{"x":188,"y":206,"z":0.999},"top":null}
+obj {"type":"bed-double","nodes":2,"shown":1,"meshes":5,"boxY":[0,0.41],"screen":{"x":240,"y":210,"z":0.999},"top":{"mine":true,"name":"Mesh","key":"object:obj-11-44137","y":0.398}}
+obj {"type":"bed-single","nodes":2,"shown":1,"meshes":4,"boxY":[0,0.41],"screen":{"x":292,"y":209,"z":0.999},"top":{"mine":true,"name":"Mesh","key":"object:obj-12-46037","y":0.381}}
+obj {"type":"washer","nodes":2,"shown":1,"meshes":4,"boxY":[0,0.9],"screen":{"x":145,"y":389,"z":0.998},"top":{"mine":true,"name":"Mesh","key":"object:obj-13-77975","y":0.638}}
+obj {"type":"dryer","nodes":2,"shown":1,"meshes":4,"boxY":[0,0.9],"screen":{"x":199,"y":388,"z":0.998},"top":{"mine":true,"name":"Mesh","key":"object:obj-14-80397","y":0.625}}
+obj {"type":"stacked-washer-dryer","nodes":2,"shown":1,"meshes":8,"boxY":[0,1.78],"screen":{"x":252,"y":359,"z":0.998},"top":{"mine":true,"name":"Mesh","key":"object:obj-15-82292","y":1.051}}
+obj {"type":"water-heater","nodes":2,"shown":1,"meshes":3,"boxY":[0,1.65],"screen":{"x":306,"y":362,"z":0.998},"top":{"mine":false,"name":"Mesh","key":null,"y":1.182}}
