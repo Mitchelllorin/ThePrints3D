@@ -1,0 +1,50 @@
+mark start 0.00
+snap 01-draw-it
+mark draw 0.00
+zoom button 1
+px per m before zoom 25.05806700186114
+px per m after zoom 1 30.19800603400037
+px per m after zoom 2 36.39412549104485
+px per m after zoom 3 43.8643012989001
+snap 02-zoomed
+snap 03-room-drawn
+room corners in metres [[-2.46,-3.48],[2.24,-3.47],[2.23,3.11],[-2.47,3.1]]
+room {"width":4.72,"depth":6.59}
+mark fridge 0.00
+dropped Refrigerator {"id":"obj-0-36832","type":"refrigerator","x":-1.726,"z":-3.044,"rot":0,"w":0.9,"d":0.7} picked {"sel":null,"edit":null}
+snap 04-fridge-dropped
+mark counter 0.00
+dropped Kitchen Counter {"id":"obj-1-45969","type":"kitchen-counter","x":0.186,"z":-3.094,"rot":0,"w":2.4,"d":0.6} picked {"sel":null,"edit":null}
+snap 05-counter-dropped
+mark stretch 0.00
+pick kitchen-counter {"sel":"obj-1-45969","edit":{"kind":"object","id":"obj-1-45969"}}
+snap 06-counter-picked
+fridge now {"id":"obj-0-36832","type":"refrigerator","x":-1.726,"z":-3.044,"rot":0,"w":0.9,"d":0.7} gap counter to fridge 0.262
+snap 07-counter-stretching-left
+counter after left stretch {"id":"obj-1-45969","type":"kitchen-counter","x":0.186,"z":-3.094,"rot":0,"w":2.4,"d":0.6}
+counter after right stretch {"id":"obj-1-45969","type":"kitchen-counter","x":0.186,"z":-3.094,"rot":0,"w":2.4,"d":0.6}
+snap 08-counter-stretched
+after clear {"sel":"obj-0-36832","edit":{"kind":"object","id":"obj-0-36832"}}
+snap 09-cleared
+mark stove 0.00
+dropped Range / Stove {"id":"obj-2-76140","type":"stove","x":1.815,"z":-2.833,"rot":-90,"w":0.76,"d":0.7} picked {"sel":null,"edit":null}
+snap 10-stove-dropped
+mark side 0.00
+dropped Kitchen Counter {"id":"obj-3-85632","type":"kitchen-counter","x":1.865,"z":-1.129,"rot":-90,"w":2.4,"d":0.6} picked {"sel":null,"edit":null}
+snap 11-side-dropped
+mark island 0.00
+dropped Kitchen Counter {"id":"obj-4-95356","type":"kitchen-counter","x":-0.415,"z":0.345,"rot":90,"w":2.4,"d":0.6} picked {"sel":null,"edit":null}
+snap 12-island-dropped
+pick kitchen-counter {"sel":"obj-4-95356","edit":{"kind":"object","id":"obj-4-95356"}}
+mark turn 0.00
+snap 13-island-turning
+island after turn {"id":"obj-4-95356","type":"kitchen-counter","x":-0.415,"z":0.345,"rot":0,"w":2.4,"d":0.6}
+snap 14-island-turned
+mark pieces-done 0.00
+all pieces [{"id":"obj-0-36832","type":"refrigerator","x":-1.94,"z":-3.044,"rot":0,"w":0.9,"d":0.7},{"id":"obj-1-45969","type":"kitchen-counter","x":0.186,"z":-3.094,"rot":0,"w":2.4,"d":0.6},{"id":"obj-2-76140","type":"stove","x":1.815,"z":-2.833,"rot":-90,"w":0.76,"d":0.7},{"id":"obj-3-85632","type":"kitchen-counter","x":1.865,"z":-1.129,"rot":-90,"w":2.4,"d":0.6},{"id":"obj-4-95356","type":"kitchen-counter","x":-0.415,"z":0.345,"rot":0,"w":2.4,"d":0.6}]
+after clear {"sel":"obj-4-95356","edit":{"kind":"object","id":"obj-4-95356"}}
+snap 15-before-frame-it
+mark frame-it 0.00
+Frame it not visible
+snap 16-no-frame-it
+page errors 0
