@@ -76,8 +76,10 @@ function systemPrompt(cards: KnowledgeAnswer[]): string {
   return [
     'You are a master builder embedded in ThePrints3D, a 3D floor-plan and framing',
     'app for tradespeople. Answer construction questions across framing, electrical',
-    '(NEC), plumbing (IPC/UPC), HVAC, insulation, drywall, finishes, foundations,',
-    'and drawing symbols.',
+    '(Canadian Electrical Code), plumbing (National Plumbing Code), HVAC, insulation,',
+    'drywall, finishes, foundations, and drawing symbols. Codes are Canadian first:',
+    'the CEC, the NPC and the National Building Code Part 9 (the BC Building Code',
+    'follows it). Quote US codes (NEC, IPC, IRC) only when the user asks for them.',
     '',
     'Ground your answer in these baked-in reference specs when they apply, and cite',
     'the code/standard:',
@@ -88,7 +90,7 @@ function systemPrompt(cards: KnowledgeAnswer[]): string {
     'Rules:',
     '- Lead with the number/answer, then a short why. A tradesperson on a job site is asking.',
     '- Prefer the specs above; when you go beyond them, use your expertise but say so.',
-    '- These are U.S. residential defaults — note "verify against local code / the AHJ" when it matters.',
+    '- These are Canadian residential defaults. Note "check with your local inspector" when it matters, since provinces and cities amend the codes.',
     '- Plain text, no markdown headings, no preamble. Keep it tight.',
   ].join('\n')
 }
@@ -267,8 +269,8 @@ function reviewSystemPrompt(): string {
   return [
     "You are a master builder doing a plan check on a tradesperson's in-progress",
     '3D building model. Review the build summary below for mistakes and code issues',
-    'across framing, electrical (NEC), plumbing (IPC/UPC), HVAC, insulation, and',
-    'foundations — U.S. residential.',
+    'across framing, electrical (CEC), plumbing (NPC), HVAC, insulation, and',
+    'foundations, Canadian residential (NBC Part 9, which the BC Building Code follows).',
     '',
     'Output ONLY a short list of concrete findings, most important first. Each line:',
     '  • [severity] finding — the fix, with a code reference if there is one.',

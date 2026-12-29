@@ -22,7 +22,7 @@ function room(): ParsedWall[] {
 
 describe('outletPositionsAlong', () => {
   it('never leaves a point further from a receptacle than the code allows', () => {
-    // NEC 210.52(A) is about the worst point on the wall, not the average gap.
+    // CEC 26-722 (like NEC 210.52(A)) is about the worst point on the wall, not the average gap.
     // The ends are the hard case: a wall spaced "every 12ft from one end" can
     // strand its far corner.
     const half = OUTLET_MAX_SPACING_M / 2

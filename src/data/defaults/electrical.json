@@ -1,9 +1,9 @@
 {
   "outletSpacing": {
     "residential": {
-      "maxIntervalM": 3.66,
+      "maxIntervalM": 3.6,
       "heightFromFloorM": 0.35,
-      "label": "Every 12 ft / 3.66 m (NEC 210.52)"
+      "label": "Every 3.6 m / 12 ft along the wall, none more than 1.8 m from a point on the floor line"
     },
     "commercial": {
       "maxIntervalM": 5.5,
@@ -11,14 +11,14 @@
       "label": "Every 18 ft / 5.5 m (commercial standard)"
     },
     "kitchen": {
-      "maxIntervalM": 1.22,
+      "maxIntervalM": 1.8,
       "heightFromFloorM": 1.07,
-      "label": "Every 4 ft / 1.22 m above counter (NEC 210.52C)"
+      "label": "Every 1.8 m / 6 ft along the counter, none more than 900 mm from a sink, range or counter end"
     }
   },
   "switchHeight": {
     "standard": { "heightM": 1.2, "label": "48\" / 1.2 m AFF" },
-    "ada": { "heightM": 1.07, "label": "42\" / 1.07 m AFF (ADA accessible)" }
+    "ada": { "heightM": 1.07, "label": "42\" / 1.07 m AFF (accessible)" }
   },
   "panelDefaults": {
     "residential": { "amps": 200, "circuits": 40, "label": "200A / 40-circuit" },
