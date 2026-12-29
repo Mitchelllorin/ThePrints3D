@@ -330,14 +330,16 @@ else {
   const p0 = await pose()
   note('pose after framing', p0)
   const mid = [(left + right) / 2, 0.5, (top + bottom) / 2]
-  const to = { target: mid, dist: Math.max(right - left, bottom - top) * 1.35, az: p0.az + 0.8, el: 0.7 }
+  const to = { target: mid, dist: Math.max(right - left, bottom - top) * 1.75, az: p0.az + 0.6, el: 1.0 }
   const N = 96
   await frame(N, async (i) => {
     const k = ease((i + 1) / N)
     await setPose({ target: p0.target.map((v, j) => lerp(v, to.target[j], k)), dist: lerp(p0.dist, to.dist, k), az: lerp(p0.az, to.az, k), el: lerp(p0.el, to.el, k) })
   })
   await snap('kitchen-3d')
-  await frame(24)
+  const M = 60
+  await frame(M, async (i) => { await setPose({ ...to, az: to.az + 0.35 * ease((i + 1) / M) }) })
+  await snap('kitchen-3d-end')
   mark('end')
 }
 note('page errors', consoleErrors)
