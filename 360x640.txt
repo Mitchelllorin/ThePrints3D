@@ -1,0 +1,5 @@
+FAIL  solo layout - {"cover":"A._familyLink_14hth_105 in ","share":32,"clipped":0,"off":[],"over":[],"under":["LVL 3000Fb 1.9","Random","Solo","Battle","Slow","Fast","⋯","L/360breaks","−","1.00× · 220 pl","+","Run"]}
+PASS  idle - {"v":0,"text":"1.00× · 220 plf","run":"Run","state":"rs-state--idle","part":"LVL 3000Fb 1.9E","ticks":["L/360","breaks"]}
+FAIL  picker opens whole - (off) Nordic Lam 24F-E/ES1M1 Nordic Structures · 24F-E/ES1M1 · Waiting on the plate: Bending stress (Fb), Shear stress (Fv), Modulus of elasticity (E), Bending depth factor || ✓ LVL 3000Fb 1.9E West Fraser · 3000Fb 1.9E · breaks at 2.85× on 12 ft || Parallam PSL 2.2E Weyerhaeuser · 2.2E · holds to 4× on 12 ft top 333
+PASS  escape closes only the picker - 
+PASS  random changes the part - LVL 3000Fb 1.9E -> Parallam PSL 2.2E

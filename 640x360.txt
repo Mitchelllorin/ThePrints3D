@@ -1,0 +1,20 @@
+PASS  solo layout - {"cover":"BUTTON.rs-run in rs-bottom","share":32,"clipped":0,"off":[],"over":[],"under":[]}
+PASS  idle - {"v":0,"text":"1.00× · 220 plf","run":"Run","state":"rs-state--idle","part":"LVL 3000Fb 1.9E","ticks":["L/360","breaks"]}
+PASS  picker opens whole - (off) Nordic Lam 24F-E/ES1M1 Nordic Structures · 24F-E/ES1M1 · Waiting on the plate: Bending stress (Fb), Shear stress (Fv), Modulus of elasticity (E), Bending depth factor || ✓ LVL 3000Fb 1.9E West Fraser · 3000Fb 1.9E · breaks at 2.85× on 12 ft || Parallam PSL 2.2E Weyerhaeuser · 2.2E · holds to 4× on 12 ft top 187
+PASS  escape closes only the picker - 
+PASS  random changes the part - LVL 3000Fb 1.9E -> Parallam PSL 2.2E
+PASS  plus - 1.05× · 231 plf
+PASS  minus - 
+PASS  run climbs - 1.20× · 264 plf
+PASS  pause holds - 1.20× · 264 plf
+PASS  nudge stays paused - 1.25× · 275 plf
+PASS  resume climbs - 
+PASS  breaks - {"v":0.617,"text":"Broke at 2.85×","run":"Run again","state":"rs-state--failed","part":"LVL 3000Fb 1.9E","ticks":["L/360","breaks"]}
+PASS  fail card clear of the strip - {"cardTop":128,"gap":8}
+PASS  run again - 1.30× · 286 plf
+PASS  reset - 1.00× · 220 plf
+PASS  battle layout - {"cover":"BUTTON.rs-run in rs-bottom","share":32,"clipped":0,"off":[],"over":[],"under":[]}
+PASS  battle - {"v":0,"text":"1.00× · 220 plf","run":"Run","state":"rs-state--idle","part":"Which goes first: LVL, Parallam","ticks":["LVL"]}
+PASS  battle names who went first - LVL first · 2.86×
+PASS  no page errors - 
+19/19 passed
