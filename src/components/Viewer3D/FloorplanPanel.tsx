@@ -21,7 +21,7 @@ import { roughOpening, tubAlcoveM } from '../../services/roughOpening'
 import { getCatalogItem, trayItems, electricalTrayItems, SUBTYPES } from '../../data/objectCatalog'
 import { stockSizes } from '../../data/objectSizes'
 import { pocketConflictsIn } from '../../services/pocketWall'
-import { doorStyle, doorTypeName, isHinged, isSlider, isSuiteEntry, isRollUpGate, isPressedSteel } from '../../services/doorStyle'
+import { doorStyle, doorTypeName, isHinged, isSlider, isSuiteEntry, isRollUpGate, isPressedSteel, isBalconyDoor } from '../../services/doorStyle'
 import { SUITE_ENTRY_DOOR, PRESSED_STEEL_DOOR } from '../../services/bcbc/multiFamily'
 import { isDrawnSheet } from '../../services/drawnProject'
 import { planViewCamera } from '../../services/builtScene'
@@ -2861,7 +2861,7 @@ export default function FloorplanPanel() {
             {objSubtypes ? (
               <select
                 className={styles.select}
-                value={isSuiteEntry(selectedObject) ? 'Suite Entry (20 min)' : isPressedSteel(selectedObject) ? (selectedObject.subtype ?? 'Pressed Steel (1 h)') : isRollUpGate(selectedObject) ? 'Roll-up Gate' : selectedDoorStyle ? doorTypeName(selectedDoorStyle) : (selectedObject.subtype ?? objSubtypes[0])}
+                value={isSuiteEntry(selectedObject) ? 'Suite Entry (20 min)' : isBalconyDoor(selectedObject) ? 'Balcony Door' : isPressedSteel(selectedObject) ? (selectedObject.subtype ?? 'Pressed Steel (1 h)') : isRollUpGate(selectedObject) ? 'Roll-up Gate' : selectedDoorStyle ? doorTypeName(selectedDoorStyle) : (selectedObject.subtype ?? objSubtypes[0])}
                 onChange={(e) => updatePlacedObject(selectedObject.id, { subtype: e.target.value })}
               >
                 {objSubtypes.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -2878,6 +2878,13 @@ export default function FloorplanPanel() {
                 <span key={r.ref} style={{ fontSize: 12, lineHeight: 1.35 }}>{r.text} <span style={{ opacity: 0.7 }}>({r.ref})</span></span>
               ))}
             </div>
+          )}
+          {/* BALCONY DOOR: what it is, so nobody orders an interior slab. */}
+          {isBalconyDoor(selectedObject) && (
+            <p style={{ fontSize: 12, lineHeight: 1.35, margin: '2px 0' }}>
+              Aluminium terrace door: glazed, thermally broken, multi-point lock, made for
+              the way it swings. The size and rough opening come from the maker's shop drawings.
+            </p>
           )}
           {/* PRESSED STEEL: what the door off the parkade is, with the articles. */}
           {isPressedSteel(selectedObject) && (

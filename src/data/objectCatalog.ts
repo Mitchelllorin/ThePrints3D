@@ -48,6 +48,10 @@ export const OBJECT_CATALOG: ObjectCatalogItem[] = [
   // multi-family building. A 3068 hinged door carrying its rating: 20 min,
   // self-closing (BCBC 2024 3.1.8.12, 3.1.8.13).
   { type: 'suite-entry-door', label: 'Suite Entry Door', short: 'Suite', icon: '🚪', defaultW: 0.9144, defaultD: 0.12, defaultH: 2.032, color: '#7a5b42', placesAs: { type: 'door', subtype: 'Suite Entry (20 min)' } },
+  // BALCONY DOOR — the single swing door out to a balcony in a tower, not the
+  // slider: an aluminium terrace door, glazed, thermally broken, multi-point
+  // lock. A 3068 to start; the maker's shop drawings give the real size.
+  { type: 'balcony-door', label: 'Balcony Door', short: 'Balcony', icon: '🚪', defaultW: 0.9144, defaultD: 0.12, defaultH: 2.032, color: '#a9b2b8', placesAs: { type: 'door', subtype: 'Balcony Door' } },
   { type: 'closet-door',    label: 'Closet Door',     short: 'Closet',   icon: '🚪', defaultW: 1.2192, defaultD: 0.12, defaultH: 2.032, color: '#cbbfa9', placesAs: { type: 'door', subtype: 'Bifold' } },
   { type: 'window',        label: 'Window',          short: 'Window',   icon: '🪟', defaultW: 1.2,  defaultD: 0.12, defaultH: 1.2,  color: '#b4bfc5' },
   { type: 'sofa',           label: 'Sofa',            short: 'Sofa',     icon: '🛋️', defaultW: 2.0,  defaultD: 0.9,  defaultH: 0.8,  color: '#6366f1' },
@@ -255,7 +259,7 @@ export function electricalTrayItems(): ObjectCatalogItem[] {
 
 /** Tray display order (curated; one bed entry shown as "Bed"). */
 export const TRAY_ORDER: string[] = [
-  'door', 'suite-entry-door', 'patio-door', 'closet-door', 'window', 'sofa', 'armchair', 'chair', 'coffee-table', 'tv',
+  'door', 'suite-entry-door', 'patio-door', 'balcony-door', 'closet-door', 'window', 'sofa', 'armchair', 'chair', 'coffee-table', 'tv',
   'bed-double', 'bed-single', 'nightstand', 'dresser', 'wardrobe', 'bookshelf',
   'desk', 'dining-table',
   'kitchen-counter', 'base-cabinet', 'upper-cabinet', 'tall-cabinet', 'refrigerator', 'stove', 'range-hood', 'dishwasher', 'kitchen-sink',
@@ -276,7 +280,7 @@ export const SUBTYPES: Record<string, string[]> = {
   // "Sliding" was one entry for two different doors: a 6-ft glass patio slider
   // and a closet's bypass pair. They are drawn, framed and bought differently,
   // so they are two Types now (services/doorStyle reads an old "Sliding").
-  door: ['Hinged Single', 'Hinged Double', 'Suite Entry (20 min)', 'Pressed Steel (1 h)', 'Pressed Steel (45 min)', 'Patio Slider', 'Pocket', 'Bypass', 'Bifold', 'Garage', 'Roll-up Gate'],
+  door: ['Hinged Single', 'Hinged Double', 'Suite Entry (20 min)', 'Pressed Steel (1 h)', 'Pressed Steel (45 min)', 'Balcony Door', 'Patio Slider', 'Pocket', 'Bypass', 'Bifold', 'Garage', 'Roll-up Gate'],
   window: ['Single-hung', 'Double-hung', 'Casement', 'Fixed'],
   stairs: ['Straight', 'L-shaped', 'U-shaped', 'Switchback'],
   'front-entry': ['Covered porch', 'Stoop'],

@@ -36,8 +36,8 @@ import pw from './PieceWidget.module.css'
 import ObjectModel from './ObjectModels'
 import DoorLeaves from './DoorLeaves'
 import WindowUnit from './WindowUnit'
-import { leafColor, OPENING_EDGE } from './openingFinish'
-import { doorStyle } from '../../services/doorStyle'
+import { GLASS, leafColor, OPENING_EDGE } from './openingFinish'
+import { doorStyle, isBalconyDoor } from '../../services/doorStyle'
 import { hingeSide, swingFace } from '../../services/doorSwing'
 import { useSceneConfig } from '../../store/useSceneConfig'
 import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
@@ -888,6 +888,31 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
                     // flat slab looked the same whichever way the door went.
                     <group position={[(hingeSide(obj) * w) / 2, 0, 0]}
                       rotation={[0, selected ? hingeSide(obj) * swingFace(obj) * DOOR_AJAR : 0, 0]}>
+                      {isBalconyDoor(obj) ? (
+                        // A BALCONY DOOR is glass in an aluminium frame: four
+                        // stiles and rails round a pane, not a slab.
+                        <group position={[(-hingeSide(obj) * w) / 2, 0, 0]}>
+                          {(() => {
+                            const st = Math.min(0.09, w * 0.12), rail = Math.min(0.11, h * 0.06)
+                            const parts: Array<[number, number, number, number]> = [
+                              [-(w - st) / 2, 0, st, h], [(w - st) / 2, 0, st, h],
+                              [0, (h - rail) / 2, w - 2 * st, rail], [0, -(h - rail) / 2, w - 2 * st, rail],
+                            ]
+                            return parts.map(([x, y, pw, ph], i) => (
+                              <mesh key={i} position={[x, y, 0]} castShadow={false} receiveShadow={false}>
+                                <boxGeometry args={[pw, ph, boxD]} />
+                                <meshStandardMaterial color={leaf} roughness={0.4} metalness={0.3}
+                                  transparent={!!obj.transparent} opacity={obj.transparent ? 0.18 : 1} depthWrite={!obj.transparent} />
+                                {!obj.transparent && <Edges color={OPENING_EDGE} lineWidth={1} />}
+                              </mesh>
+                            ))
+                          })()}
+                          <mesh castShadow={false} receiveShadow={false}>
+                            <boxGeometry args={[Math.max(0.05, w - 2 * Math.min(0.09, w * 0.12)), Math.max(0.05, h - 2 * Math.min(0.11, h * 0.06)), Math.min(boxD, 0.024)]} />
+                            <meshStandardMaterial color={GLASS} roughness={0.05} metalness={0.1} transparent opacity={obj.transparent ? 0.1 : 0.35} depthWrite={false} />
+                          </mesh>
+                        </group>
+                      ) : (
                       <mesh position={[(-hingeSide(obj) * w) / 2, 0, 0]} castShadow={false} receiveShadow={false}>
                         <boxGeometry args={[w, h, boxD]} />
                         <meshStandardMaterial
@@ -900,6 +925,7 @@ export default function PlacedObjectsLayer({ plan = false }: { plan?: boolean } 
                         />
                         {!obj.transparent && <Edges color={OPENING_EDGE} lineWidth={1} />}
                       </mesh>
+                      )}
                     </group>
                   ) : (
                     <mesh castShadow={!isOpening} receiveShadow={!isOpening}>

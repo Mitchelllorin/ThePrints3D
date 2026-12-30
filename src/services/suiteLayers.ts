@@ -69,12 +69,13 @@ export type SuiteObjectPart = 'entry' | 'passage' | 'patio' | 'kitchen' | 'bath'
 export function objectPart(o: Pick<PlacedObject, 'type' | 'subtype'>): SuiteObjectPart {
   if (o.type === 'door') {
     if (o.subtype === 'Suite Entry (20 min)') return 'entry'
-    if (o.subtype === 'Patio Slider') return 'patio'
+    // The way out to the balcony, slider or single swing, is the patio layer.
+    if (o.subtype === 'Patio Slider' || o.subtype === 'Balcony Door') return 'patio'
     if (o.subtype === 'Garage' || o.subtype === 'Hinged Double') return null
     return 'passage'
   }
   if (o.type === 'suite-entry-door') return 'entry'
-  if (o.type === 'patio-door') return 'patio'
+  if (o.type === 'patio-door' || o.type === 'balcony-door') return 'patio'
   if (o.type === 'closet-door') return 'passage'
   if (o.type === 'bulkhead') return 'bulkhead'
   if (o.type === 'sprinkler-head') return 'sprinkler'

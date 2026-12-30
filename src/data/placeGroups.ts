@@ -31,7 +31,7 @@ export const TRADE_PART_ORDER: string[] = [
 
 /** `tab` is the short word on the column's tab; `label` the full name. */
 export const PLACE_GROUPS: { id: PlaceGroupId; tab: string; label: string; types: string[] }[] = [
-  { id: 'openings', tab: 'Doors', label: 'Doors and windows', types: ['door', 'suite-entry-door', 'patio-door', 'closet-door', 'window'] },
+  { id: 'openings', tab: 'Doors', label: 'Doors and windows', types: ['door', 'suite-entry-door', 'patio-door', 'balcony-door', 'closet-door', 'window'] },
   { id: 'living', tab: 'Living', label: 'Living', types: ['sofa', 'armchair', 'chair', 'coffee-table', 'tv', 'bookshelf', 'desk', 'dining-table'] },
   { id: 'bedroom', tab: 'Bedroom', label: 'Bedroom', types: ['bed-double', 'bed-single', 'nightstand', 'dresser', 'wardrobe'] },
   { id: 'kitchen', tab: 'Kitchen', label: 'Kitchen', types: ['kitchen-counter', 'base-cabinet', 'upper-cabinet', 'tall-cabinet', 'refrigerator', 'stove', 'range-hood', 'dishwasher', 'kitchen-sink'] },

@@ -28,6 +28,9 @@ export const DOOR_TYPES: { name: string; style: DoorStyle }[] = [
   // (Mitchell, 20 Dec 2026). See services/bcbc/multiFamily PRESSED_STEEL_DOOR.
   { name: 'Pressed Steel (1 h)', style: 'single' },
   { name: 'Pressed Steel (45 min)', style: 'single' },
+  // The single swing door out to a balcony in a tower (Mitchell, 30 Dec 2026):
+  // an aluminium terrace door, glazed, thermally broken, multi-point lock.
+  { name: 'Balcony Door', style: 'single' },
   { name: 'Patio Slider', style: 'patio' },
   { name: 'Pocket', style: 'pocket' },
   { name: 'Bypass', style: 'bypass' },
@@ -52,7 +55,7 @@ export function doorWidthM(obj: { type: string; scaleX: number }): number {
 export function styleFromSubtype(subtype: string | undefined, widthM: number): DoorStyle | null {
   const s = (subtype ?? '').toLowerCase()
   if (!s) return null
-  if (s.includes('suite')) return 'single'
+  if (s.includes('suite') || s.includes('balcony')) return 'single'
   if (s.includes('pressed steel')) return s.includes('pair') || s.includes('double') ? 'double' : 'single'
   if (s.includes('garage') || s.includes('roll-up') || s.includes('gate')) return 'garage'
   if (s.includes('pocket')) return 'pocket'
@@ -92,6 +95,11 @@ export function isRollUpGate(obj: { type: string; subtype?: string }): boolean {
  *  (BCBC 2024 3.1.8.12.(1)(a)(i), 3.1.8.13.(1)). */
 export function isSuiteEntry(obj: { type: string; subtype?: string }): boolean {
   return obj.type === 'door' && (obj.subtype ?? '').toLowerCase().includes('suite')
+}
+
+/** The single swing door out to a balcony: an aluminium terrace door. */
+export function isBalconyDoor(obj: { type: string; subtype?: string }): boolean {
+  return obj.type === 'door' && (obj.subtype ?? '').toLowerCase().includes('balcony')
 }
 
 /** A steel door in a 3-piece pressed steel frame, the door off a parkade. */
@@ -138,7 +146,7 @@ export function bifoldLeaves(widthM: number): number {
  * every door as "door" told the yard nothing: a pocket door is a frame kit and
  * a slab, a patio door is a unit, and every one of them is bought by size.
  */
-export function doorOrderName(obj: { type: string; subtype?: string; scaleX: number; swing?: 'left' | 'right' }): string | null {
+export function doorOrderName(obj: { type: string; subtype?: string; scaleX: number; swing?: 'left' | 'right'; swingSide?: 'in' | 'out' }): string | null {
   const style = doorStyle(obj)
   if (!style) return null
   const inches = Math.round(doorWidthM(obj) / 0.0254)
@@ -146,6 +154,8 @@ export function doorOrderName(obj: { type: string; subtype?: string; scaleX: num
   // A prehung single is bought by its hand: a left and a right are two lines.
   const hand = obj.swing === 'right' ? 'RH' : 'LH'
   if (isSuiteEntry(obj)) return `Suite entry door, ${inches}" ${hand}, 20 min rated, self-closing`
+  // A terrace door is made to order for the way it swings, so the line says both.
+  if (isBalconyDoor(obj)) return `Balcony door, ${inches}" ${hand} ${obj.swingSide === 'out' ? 'outswing' : 'inswing'}, aluminium, glazed, thermally broken, multi-point lock`
   if (isPressedSteel(obj)) return `Steel door, ${inches}" ${hand}, ${pressedSteelRating(obj)} rated, in a 3-piece KD pressed steel frame, closer and latch`
   switch (style) {
     case 'pocket': return `Pocket door frame kit + slab, ${inches}"`

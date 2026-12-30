@@ -31,7 +31,7 @@ describe('Place groups', () => {
 
   it('opens on doors and windows, the things placed while drawing', () => {
     expect(placeGroups()[0].id).toBe('openings')
-    expect(placeGroups()[0].items.map((i) => i.type)).toEqual(['door', 'suite-entry-door', 'patio-door', 'closet-door', 'window'])
+    expect(placeGroups()[0].items.map((i) => i.type)).toEqual(['door', 'suite-entry-door', 'patio-door', 'balcony-door', 'closet-door', 'window'])
     expect(groupOf('window')).toBe('openings')
     expect(groupOf('not-a-thing')).toBeNull()
   })

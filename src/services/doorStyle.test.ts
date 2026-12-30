@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import * as THREE from 'three'
-import { doorStyle, doorTypeName, DOOR_TYPES, framedShiftM, doorOrderName, isSuiteEntry, isRollUpGate } from './doorStyle'
+import { doorStyle, doorTypeName, DOOR_TYPES, framedShiftM, doorOrderName, isSuiteEntry, isRollUpGate, isBalconyDoor } from './doorStyle'
 import { roughOpening } from './roughOpening'
 import { lvlHeaderFor, buildWallFraming } from './framingGeometry'
 import { SUBTYPES, getCatalogItem, isWallMountedType } from '../data/objectCatalog'
@@ -36,10 +36,10 @@ describe('doorStyle', () => {
 
   it('offers every Type the card lists, and names each style back', () => {
     expect(SUBTYPES.door).toEqual(DOOR_TYPES.map((t) => t.name))
-    // Suite Entry and Pressed Steel are hinged singles with a rating; a single still names back
+    // Suite Entry, Pressed Steel and Balcony Door are hinged singles with a rating; a single still names back
     // as Hinged Single, and the card reads the rating off the subtype. A
     // roll-up gate is an overhead door the same way.
-    for (const t of DOOR_TYPES) if (t.name !== 'Suite Entry (20 min)' && !t.name.startsWith('Pressed Steel') && t.name !== 'Roll-up Gate') expect(doorTypeName(t.style)).toBe(t.name)
+    for (const t of DOOR_TYPES) if (t.name !== 'Suite Entry (20 min)' && !t.name.startsWith('Pressed Steel') && t.name !== 'Roll-up Gate' && t.name !== 'Balcony Door') expect(doorTypeName(t.style)).toBe(t.name)
   })
 
   it('a suite entry door is a hinged single, rated and self-closing on the order', () => {
@@ -49,6 +49,18 @@ describe('doorStyle', () => {
     expect(doorOrderName(d)).toBe('Suite entry door, 36" LH, 20 min rated, self-closing')
     expect(doorOrderName({ ...d, swing: 'right' })).toBe('Suite entry door, 36" RH, 20 min rated, self-closing')
     expect(getCatalogItem('suite-entry-door')?.placesAs).toEqual({ type: 'door', subtype: 'Suite Entry (20 min)' })
+  })
+})
+
+describe('balcony door', () => {
+  it('is a hinged single, ordered by hand and by swing', () => {
+    const d = { type: 'door', subtype: 'Balcony Door', scaleX: 1 }
+    expect(doorStyle(d)).toBe('single')
+    expect(isBalconyDoor(d)).toBe(true)
+    expect(doorOrderName(d)).toBe('Balcony door, 36" LH inswing, aluminium, glazed, thermally broken, multi-point lock')
+    expect(doorOrderName({ ...d, swing: 'right' as const, swingSide: 'out' as const })).toBe('Balcony door, 36" RH outswing, aluminium, glazed, thermally broken, multi-point lock')
+    expect(getCatalogItem('balcony-door')?.placesAs).toEqual({ type: 'door', subtype: 'Balcony Door' })
+    expect(isWallMountedType('balcony-door')).toBe(true)
   })
 })
 

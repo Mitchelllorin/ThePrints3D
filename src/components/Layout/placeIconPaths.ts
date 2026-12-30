@@ -24,6 +24,8 @@ export const PLACE_ICONS: Record<string, IconShape[]> = {
   // ── doors and windows ──
   door: DOOR_SWING,
   'suite-entry-door': [{ d: 'M2 20h3M20 20h2' }, { rect: [4, 5, 2.2, 15], fill: 0.45 }, { d: 'M6.2 5A13.8 13.8 0 0 1 20 20', dash: '1.6 1.6' }],
+  // A glazed leaf: the frame drawn round the glass, on its swing.
+  'balcony-door': [{ d: 'M2 20h3M20 20h2' }, { d: 'M4 20V5h2.6v15' }, { d: 'M6.6 5A13.4 13.4 0 0 1 20 20', dash: '1.6 1.6' }],
   'patio-door': [{ d: 'M2 12h2.5M19.5 12h2.5' }, { d: 'M4.5 10.2h9' }, { d: 'M10.5 13.8h9' }, { d: 'M4.5 9v2.4M19.5 12.6V15' }],
   'closet-door': [{ d: 'M2 18h2M20 18h2' }, { d: 'M4 18l4-6 4 6 4-6 4 6' }],
   window: [{ d: 'M2 8.5v7M22 8.5v7' }, { d: 'M2 10h20M2 12h20M2 14h20' }],

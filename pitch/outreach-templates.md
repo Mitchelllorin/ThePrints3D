@@ -75,3 +75,20 @@ AutoMotive3D: https://automotive3d.ca
 - nordic-lam-email.md in this folder says "Canadian, based in Ontario", uses
   contractions and asks the maker to correct the figures. It does not match
   these rules and should not go out as written.
+
+## Leads: balcony door makers (added 30 Dec 2026, not contacted)
+
+The app now has a Balcony Door: the single swing aluminium terrace door out to
+a balcony in a tower. Mitchell flagged its makers as outreach contacts. Found
+in a web search; no one has been contacted, and no contact person or address
+has been looked up yet.
+
+- Kawneer: 2000T Terrace Doors, for mid- and high-rise condo balconies, up to
+  10' tall, outswing. https://www.kawneer.com/products/doors-and-entrances/2000t-terrace-doors/
+- Alumicor (Canadian): TerraPorte 7600 in-swing terrace door, thermally broken,
+  multi-point lock, single or pair, high-rise residential; used on BC projects.
+  https://alumicor.com/?p=60283
+- Novatech (Canadian): Studio aluminium patio door, sold for high-rise.
+  https://www.arcat.com/company/novatech-group-51586/product
+- All Weather Architectural Aluminum: Series 7000 swing doors.
+  https://sweets.construction.com/Manufacturer/All-Weather-Architectural-Aluminum-NST153689/Products/Series-7000-Swing-Doors-NST767155-P
