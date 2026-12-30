@@ -40,3 +40,22 @@ describe('one way to move a wall', () => {
     expect(c.get(1)).toMatchObject({ x1: 110, x2: 110 })
   })
 })
+
+describe('partitions stay on the wall they tee into', () => {
+  // The room, and a partition from the middle of the bottom wall up to the top wall.
+  const withPartition = () => [...room(), w(50, 80, 50, 0)]
+  it('stretches a partition to stay on a wall that slides away', () => {
+    const c = wallMoveChanges(withPartition(), 0, [0, -10], true)
+    expect(c.get(4)).toMatchObject({ x1: 50, y1: 80, x2: 50, y2: -10 })
+  })
+  it('shortens it when the wall slides toward it', () => {
+    const c = wallMoveChanges(withPartition(), 0, [0, 10], true)
+    expect(c.get(4)!.y2).toBeCloseTo(10)
+  })
+  it('keeps a partition at its distance from the end that stayed when a wall is lengthened', () => {
+    // Lengthen the top wall at its second end; a partition 30 in from its start stays 30 in.
+    const walls = [...room(), w(30, 80, 30, 0)]
+    const c = wallLengthChanges(walls, 0, 20)
+    expect(c.get(4)?.x2 ?? 30).toBeCloseTo(30)
+  })
+})

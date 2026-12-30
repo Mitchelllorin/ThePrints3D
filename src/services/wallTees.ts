@@ -54,3 +54,31 @@ export function teesForWalls(walls: readonly ParsedWall[], tolPx = 6): number[][
     return out
   })
 }
+
+/**
+ * The same tees as teesForWalls, in the same order, with which wall arrives at
+ * each one and which of its ends lands there: so the host can put its backer
+ * on the face the arriving wall is on, and space its studs for its thickness.
+ */
+export function teeDetailsForWalls(walls: readonly ParsedWall[], tolPx = 6): Array<Array<{ t: number; j: number; end: 0 | 1 }>> {
+  return walls.map((wall) => {
+    const dx = wall.x2 - wall.x1
+    const dy = wall.y2 - wall.y1
+    const len2 = dx * dx + dy * dy
+    if (len2 < 1) return []
+    const tol = Math.max(tolPx, (wall.thickness ?? 0) / 2 + 2)
+    const out: Array<{ t: number; j: number; end: 0 | 1 }> = []
+    walls.forEach((other, j) => {
+      if (other === wall) return
+      if ((other.level ?? 0) !== (wall.level ?? 0)) return
+      const ends: Array<[number, number, 0 | 1]> = [[other.x1, other.y1, 0], [other.x2, other.y2, 1]]
+      for (const [ex, ey, end] of ends) {
+        const t = ((ex - wall.x1) * dx + (ey - wall.y1) * dy) / len2
+        if (t <= 0.02 || t >= 0.98) continue
+        if (Math.hypot(ex - (wall.x1 + t * dx), ey - (wall.y1 + t * dy)) > tol) continue
+        if (!out.some((u) => Math.abs(u.t - t) < 0.01)) out.push({ t, j, end })
+      }
+    })
+    return out
+  })
+}
