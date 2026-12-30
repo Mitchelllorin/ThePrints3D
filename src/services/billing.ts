@@ -1,5 +1,6 @@
 /**
- * BILLING — one purchase, forever, straight through Google Play.
+ * BILLING — one purchase, forever, straight through Google Play (or, in the
+ * Windows app, the Microsoft Store: see msStoreBilling).
  *
  * ThePrints3D sells a single non-consumable unlock, not a subscription. That
  * shapes every decision here: one product to check, no renewal, no expiry, and
@@ -28,6 +29,7 @@
  */
 /// <reference types="cordova-plugin-purchase" />
 import { Capacitor } from '@capacitor/core'
+import { msBuyPro, msOwnsPro, msPriceText, msProDetails } from './msStoreBilling'
 
 /** Play Console product ID. Must match the console exactly. */
 export const PRO_PRODUCT_ID = 'theprints3d_pro_unlock'
@@ -92,7 +94,36 @@ function notify(owned: boolean | null): void {
 }
 
 export function billingAvailable(): boolean {
-  return Capacitor.getPlatform() === 'android' && productLive
+  return (Capacitor.getPlatform() === 'android' || msLive) && productLive
+}
+
+/**
+ * ON WINDOWS, THE MICROSOFT STORE (services/msStoreBilling).
+ *
+ * The Windows app is the web build installed from the Microsoft Store, where
+ * Play does not exist. The same unlock is a Durable add-on there, with the
+ * same product ID. Everything below asks whichever store this copy came from;
+ * the gates, the sheet and the cache work the same either way.
+ */
+let msLive = false
+
+/** Which store this copy buys through, for the words on the sheet. */
+export function storeName(): 'Google Play' | 'Microsoft Store' {
+  return msLive ? 'Microsoft Store' : 'Google Play'
+}
+
+/** Ask the Microsoft Store; null when this is not a Store install. */
+async function msSync(): Promise<boolean | null> {
+  if (Capacitor.getPlatform() === 'android') return null
+  const d = await msProDetails()
+  if (!d) return null
+  msLive = true
+  productLive = true
+  const owned = await msOwnsPro()
+  if (owned === null) { notify(null); return null }
+  writeCachedPro(owned)
+  notify(owned)
+  return owned
 }
 
 /** The last answer Play gave us. Survives relaunch, and outlives signal. */
@@ -181,6 +212,7 @@ function syncOwnership(): boolean | null {
  * bought, which is the worst thing this file could do.
  */
 export async function refreshEntitlement(): Promise<boolean | null> {
+  if (Capacitor.getPlatform() !== 'android') return msSync()
   if (!(await ensureReady())) return null
   try {
     return syncOwnership()
@@ -195,6 +227,10 @@ export async function refreshEntitlement(): Promise<boolean | null> {
  * price is a lie the moment it is read outside the country it was written in.
  */
 export async function getProPrice(): Promise<Price> {
+  if (Capacitor.getPlatform() !== 'android') {
+    const d = await msProDetails()
+    return d ? msPriceText(d) : null
+  }
   if (!(await ensureReady())) return null
   const CP = cdv()
   if (!CP) return null
@@ -208,6 +244,14 @@ export async function getProPrice(): Promise<Price> {
 
 /** Buy it. A cancel is a normal outcome, not an error — close quietly. */
 export async function purchasePro(): Promise<PurchaseOutcome> {
+  if (Capacitor.getPlatform() !== 'android') {
+    const r = await msBuyPro()
+    if (r.status !== 'purchased') return r
+    productLive = true
+    writeCachedPro(true)
+    notify(true)
+    return { status: 'purchased', isPro: true }
+  }
   if (!(await ensureReady())) return { status: 'unavailable' }
   const CP = cdv()
   if (!CP) return { status: 'unavailable' }
@@ -240,6 +284,11 @@ export async function purchasePro(): Promise<PurchaseOutcome> {
  * has the purchase on the account, so this is a lookup rather than a sale.
  */
 export async function restorePro(): Promise<RestoreOutcome> {
+  if (Capacitor.getPlatform() !== 'android') {
+    // A Durable add-on stays on the Microsoft account: the list is the restore.
+    const owned = await msSync()
+    return owned === null ? { status: 'unavailable' } : { status: 'restored', isPro: owned }
+  }
   if (!(await ensureReady())) return { status: 'unavailable' }
   const CP = cdv()
   if (!CP) return { status: 'unavailable' }

@@ -36,8 +36,20 @@ submission in Partner Center.
 
 ## Purchases
 
-The Windows build has no Google Play, so Play purchases do not carry over. On
-Windows, a store-installed web app can sell through Microsoft Store billing with
-the Digital Goods API (service `https://store.microsoft.com/billing`), with the
-products created in Partner Center:
-https://learn.microsoft.com/en-us/microsoft-edge/progressive-web-apps-chromium/how-to/digital-goods-api
+Pro is sold on Windows through Microsoft Store billing (src/services/msStoreBilling.ts),
+built from Microsoft's Digital Goods API guide:
+https://learn.microsoft.com/en-us/microsoft-edge/progressive-web-apps/how-to/digital-goods-api
+
+Set up in Partner Center, once the app is created there:
+
+1. The app's page → Add-ons → Create a new add-on.
+2. Product type: **Durable**. Product ID: **theprints3d_pro_unlock** (exactly; the
+   code looks for this ID). Lifetime: Forever.
+3. Pricing: the same price as on Google Play. Fill in the Store listing (name
+   "ThePrints3D Pro" and a description), then submit the add-on.
+
+Until the add-on is live, the Windows app keeps Pro locked and offers no
+purchase. Once it is live, the Upgrade sheet sells it through the Store's own
+purchase window and Restore purchase reads it back from the Microsoft account.
+A Play purchase does not carry over to Windows, and a Windows purchase does not
+carry over to Android: they are separate stores.

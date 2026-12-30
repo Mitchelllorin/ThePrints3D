@@ -9,7 +9,7 @@
 import { useState } from 'react'
 import { useAppStore } from '../../store/useAppStore'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
-import { billingAvailable, restorePro } from '../../services/billing'
+import { billingAvailable, restorePro, storeName } from '../../services/billing'
 import { readTestUnlock, revokeTestUnlock, testUnlockAvailable, tryTestUnlock } from '../../services/testUnlock'
 import { readTesterUnlock, tryTesterCode } from '../../services/testerCodes'
 import { PRO_REASON_GENERAL } from './UpgradeSheet'
@@ -35,9 +35,9 @@ export default function ProSection() {
     setBusy(false)
     if (result.status === 'restored') {
       setPro(result.isPro)
-      setNote(result.isPro ? 'Restored — Pro is unlocked.' : 'No previous purchase on this Google account.')
+      setNote(result.isPro ? 'Restored — Pro is unlocked.' : `No previous purchase on this ${storeName() === 'Microsoft Store' ? 'Microsoft' : 'Google'} account.`)
     } else if (result.status === 'unavailable') {
-      setNote('Only available in the Play Store build.')
+      setNote('Only available in the Play Store and Microsoft Store apps.')
     } else {
       setNote(result.message)
     }
@@ -204,7 +204,7 @@ export default function ProSection() {
       {note && <p style={{ margin: 0, fontSize: 11, color: '#94a3b8' }}>{note}</p>}
       {!billingAvailable() && (
         <p style={{ margin: 0, fontSize: 10.5, color: '#6b7280' }}>
-          Purchases run through Google Play, so they only work in the Play Store build.
+          Purchases run through Google Play or the Microsoft Store, so they only work in those apps.
         </p>
       )}
     </div>

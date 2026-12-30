@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAppStore } from '../../store/useAppStore'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
-import { billingAvailable, getProPrice, purchasePro, restorePro } from '../../services/billing'
+import { billingAvailable, getProPrice, purchasePro, restorePro, storeName } from '../../services/billing'
 import { APPLE_BROWSER, WEB_PRO_LOCK } from './usePro'
 import styles from './UpgradeSheet.module.css'
 
@@ -81,6 +81,14 @@ export default function UpgradeSheet() {
 
   if (!open) return null
 
+  // Which store this copy buys through: Google Play on Android, the Microsoft
+  // Store in the Windows app (services/msStoreBilling).
+  const store = storeName()
+  const onWindows = store === 'Microsoft Store'
+  const account = onWindows ? 'Microsoft account' : 'Google account'
+  // The web copy points to Play, unless it is the Store's Windows app and can sell.
+  const sendToPlay = WEB_PRO_LOCK && !billingAvailable()
+
   const buy = async () => {
     setBusy('buying')
     setNote(null)
@@ -93,7 +101,7 @@ export default function UpgradeSheet() {
       // Their decision, not a failure. Close quietly rather than apologise.
       closeUpgrade()
     } else if (result.status === 'unavailable') {
-      setNote('The Play Store is not reachable from this build.')
+      setNote(`The ${store} is not reachable from this build.`)
     } else {
       setNote(result.message)
     }
@@ -108,9 +116,9 @@ export default function UpgradeSheet() {
       setPro(true)
       setUnlocked(true)
     } else if (result.status === 'restored') {
-      setNote('No previous purchase found on this Google account.')
+      setNote(`No previous purchase found on this ${account}.`)
     } else if (result.status === 'unavailable') {
-      setNote('The Play Store is not reachable from this build.')
+      setNote(`The ${store} is not reachable from this build.`)
     } else {
       setNote(result.message)
     }
@@ -131,7 +139,7 @@ export default function UpgradeSheet() {
         <div className={styles.actions}>
           <button className={styles.buy} onClick={closeUpgrade}>Back to the job</button>
         </div>
-        <p className={styles.terms}>It's tied to your Google account. On a new phone, use Restore purchase.</p>
+        <p className={styles.terms}>It's tied to your {account}. On a new {onWindows ? 'computer' : 'phone'}, use Restore purchase.</p>
       </div>
     )
   }
@@ -153,14 +161,14 @@ export default function UpgradeSheet() {
         ))}
       </ul>
 
-      {APPLE_BROWSER ? null : WEB_PRO_LOCK ? (
+      {APPLE_BROWSER ? null : sendToPlay ? (
         <div className={styles.actions}>
           <a className={styles.buy} href={PLAY_URL} target="_blank" rel="noopener noreferrer">Get it on Google Play</a>
         </div>
       ) : (
         <div className={styles.actions}>
           <button className={styles.buy} onClick={buy} disabled={busy !== null || !billingAvailable()}>
-            {busy === 'buying' ? 'Opening Play…' : price ? `Unlock Pro — ${price}` : 'Unlock Pro'}
+            {busy === 'buying' ? `Opening the ${onWindows ? 'Microsoft Store' : 'Play Store'}…` : price ? `Unlock Pro — ${price}` : 'Unlock Pro'}
           </button>
           <button className={styles.restore} onClick={restore} disabled={busy !== null || !billingAvailable()}>
             {busy === 'restoring' ? 'Checking…' : 'Restore purchase'}
@@ -171,11 +179,11 @@ export default function UpgradeSheet() {
       <p className={styles.terms}>
         {APPLE_BROWSER
           ? 'Pro is only in the Android app for now.'
-          : WEB_PRO_LOCK
+          : sendToPlay
           ? 'Pro is sold in the Android app. One payment, no subscription.'
           : billingAvailable()
             ? 'One payment, yours for good. No subscription.'
-            : 'Buying is only available in the Play Store build.'}
+            : 'Buying is only available in the Play Store and Microsoft Store apps.'}
       </p>
       {note && <p className={styles.note}>{note}</p>}
     </div>
