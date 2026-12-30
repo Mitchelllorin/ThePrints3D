@@ -32,6 +32,8 @@ jobs:
           mkdir -p shots
           node scripts/_strip-check-ci.mjs 360 640 shots/strip | tee shots/360x640.txt || true
           node scripts/_strip-check-ci.mjs 640 360 shots/strip | tee shots/640x360.txt || true
+          # The results as notes on the run, readable without downloading anything.
+          for f in shots/360x640.txt shots/640x360.txt; do grep -E 'layout|passed|FAIL' "$f" | while read -r l; do echo "::notice title=$(basename "$f")::${l:0:900}"; done; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
