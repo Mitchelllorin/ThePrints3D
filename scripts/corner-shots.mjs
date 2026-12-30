@@ -79,8 +79,11 @@ const top = async (name, at) => {
     const x = ov.position[0] + lx * c + lz * sn, z = ov.position[1] - lx * sn + lz * c
     const ctrl = window.__controls?.current
     const cam = window.__camera
+    // A long lens from high up, so it reads like a plan and not a fisheye.
+    cam.fov = 8
+    cam.updateProjectionMatrix()
     ctrl.target.set(x, 1.0, z)
-    cam.position.set(x + 0.001, 4.0, z + 0.002)
+    cam.position.set(x + 0.001, 14.0, z + 0.002)
     ctrl.update()
     window.__scene.traverse((o) => {
       const info = String(o.userData?.info ?? '')
