@@ -8,6 +8,9 @@ on:
     branches: ['arena-check/**']
   workflow_dispatch: {}
 
+permissions:
+  contents: write
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -28,12 +31,23 @@ jobs:
           # The script reads Playwright from the laptop's CircuiTry3D folder; here it is this repo's own.
           sed -e "s#createRequire('C:/Dev/CircuiTry3D/package.json')#createRequire(process.cwd() + '/package.json')#" \
               -e "s#'--use-angle=d3d11'#'--use-angle=swiftshader'#" scripts/arena-strip-check.mjs > /tmp/strip-check.mjs
+          # Name what sits over a control the check finds covered.
+          sed -i "s#return { share: Math.round#const cover = (() => { const r = s.querySelector('.rs-run')?.getBoundingClientRect(); if (!r) return 'no run'; const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return t ? (t.tagName + '.' + String(t.className).slice(0, 80) + ' in ' + String(t.parentElement?.className).slice(0, 60)) : 'nothing' })(); return { cover, share: Math.round#" /tmp/strip-check.mjs
           cp /tmp/strip-check.mjs scripts/_strip-check-ci.mjs
           mkdir -p shots
           node scripts/_strip-check-ci.mjs 360 640 shots/strip | tee shots/360x640.txt || true
           node scripts/_strip-check-ci.mjs 640 360 shots/strip | tee shots/640x360.txt || true
           # The results as notes on the run, readable without downloading anything.
           for f in shots/360x640.txt shots/640x360.txt; do grep -E 'layout|passed|FAIL' "$f" | while read -r l; do echo "::notice title=$(basename "$f")::${l:0:900}"; done; done
+      - name: Shots to their own branch
+        if: always()
+        shell: bash
+        run: |
+          cd shots
+          git init -q -b arena-check-shots
+          git -c user.name="arena-check" -c user.email="noreply@github.com" add -A
+          git -c user.name="arena-check" -c user.email="noreply@github.com" commit -qm "Arena strip shots ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" arena-check-shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
