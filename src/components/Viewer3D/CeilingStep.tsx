@@ -47,7 +47,7 @@ export default function CeilingStep() {
 
   return (
     <div className={base.step}>
-      <span className={base.stepLabel}>Ceiling</span>
+      <span className={base.stepLabel}>Ceiling joists</span>
       <label className={base.stepHint} htmlFor="ceiling-member">Framed with</label>
       <select
         id="ceiling-member"

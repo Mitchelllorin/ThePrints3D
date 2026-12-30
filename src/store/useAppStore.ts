@@ -724,6 +724,8 @@ interface AppState {
   clearRoom: (roomId: string) => void
   /** Drop and depth (metres) of every bulkhead in a room. Undefined keeps the current value. */
   setRoomBulkheadSize: (roomId: string, size: { dropM?: number; depthM?: number }) => void
+  /** Steel or wood for a room's drop ceiling and bulkheads. */
+  setRoomFraming: (roomId: string, framing: 'steel' | 'wood') => void
   addBalcony: (b: Omit<Balcony, 'id'>) => string
   updateBalcony: (id: string, patch: Partial<Omit<Balcony, 'id'>>) => void
   removeBalcony: (id: string) => void
@@ -1943,6 +1945,10 @@ export const useAppStore = create<AppState>()(
           if (size.depthM !== undefined) bh.depthM = size.depthM
         }
       })
+    },
+    setRoomFraming: (roomId, framing) => {
+      pushHistory()
+      set((s) => { const r = s.roomCeilings.find((c) => c.id === roomId); if (r) r.framing = framing })
     },
     deleteUserWall: (id, userIndex) => {
       pushHistory()

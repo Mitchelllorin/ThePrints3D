@@ -41,6 +41,7 @@ import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
 import { WALL_TYPES, wallTypesOf, masonryWallTypes, isMasonryFraming } from '../../data/members'
 import styles from './AmbientGuide.module.css'
 import CeilingStep from './CeilingStep'
+import { CeilingsSection, BalconiesSection } from '../Layout/BuildSections'
 import BuildingSetup from '../Layout/BuildingSetup'
 import ExcavationSetup from '../Layout/ExcavationSetup'
 import GroundSetup from '../Layout/GroundSetup'
@@ -1894,8 +1895,11 @@ export default function FloorplanPanel() {
           </details>
         )}
 
-        {/* ── Ceiling: what it is framed with, checked against the span ── */}
-        {!traceMode && !pickerOpen && <CeilingStep />}
+        {/* ── Ceilings & bulkheads: the wall height, dropped ceilings and
+            bulkheads (steel or wood), and the ceiling joists under the roof.
+            ── Balconies: their own step, not only a chip on the trace bar. ── */}
+        {!traceMode && !pickerOpen && <CeilingsSection><CeilingStep /></CeilingsSection>}
+        {!traceMode && !pickerOpen && <BalconiesSection />}
 
         {/* ── Active tracing ── */}
         {traceMode && !pickerOpen && (

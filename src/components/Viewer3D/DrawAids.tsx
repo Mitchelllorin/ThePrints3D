@@ -858,7 +858,7 @@ export function WallEditAids({
  */
 export function RoomAids({
   toWorld, picked, labels, bulkLines, heightText, bulkMode, onTypedHeight, onBulkMode, onReset,
-  bulkSize, onBulkSize,
+  bulkSize, onBulkSize, framing, onFraming,
 }: {
   toWorld: (px: PX) => P3
   /** The picked room's floor, as print-px rectangles, and where its chip goes. */
@@ -876,6 +876,10 @@ export function RoomAids({
    *  it has none. Set here, on the room, not in Settings. */
   bulkSize?: { dropIn: number; depthIn: number } | null
   onBulkSize?: (size: { dropIn?: number; depthIn?: number }) => void
+  /** Steel or wood for the drop and its bulkheads; null while the room has
+   *  neither (nothing to frame). */
+  framing?: 'steel' | 'wood' | null
+  onFraming?: () => void
 }) {
   const chip = useChipClear()
   const [typing, setTyping] = useState(false)
@@ -951,6 +955,12 @@ export function RoomAids({
                   <span>Ceiling ↕ {heightText}</span>
                 </Tap>
                 <Tap className={styles.ctxBtn} onTap={() => onBulkMode(true)} aria-label="Add a bulkhead along a wall"><span>+ Bulkhead</span></Tap>
+                {framing && onFraming && (
+                  <Tap className={styles.ctxBtn} onTap={onFraming}
+                    aria-label={`Framed in ${framing}. Tap for ${framing === 'steel' ? 'wood' : 'steel'}`}>
+                    <span>{framing === 'steel' ? 'Steel' : 'Wood'}</span>
+                  </Tap>
+                )}
                 {onReset && <Tap className={styles.ctxBtn} onTap={onReset} aria-label="Back to the building height, no bulkheads"><span>Reset</span></Tap>}
               </>
             )}

@@ -382,6 +382,12 @@ export interface RoomCeiling {
   /** Finished ceiling above this floor, metres. Absent = the building height. */
   heightM?: number
   bulkheads?: RoomBulkhead[]
+  /** What the drop ceiling and its bulkheads are framed with. 'steel': hung
+   *  on wire, 1-1/2" carrying channel and 7/8" hat track, steel stud
+   *  bulkheads. 'wood': a 2x ledger round the walls with joists across, wood
+   *  bulkheads. Absent: a drop is hung steel, a bulkhead is wood (steel on a
+   *  steel job), the way they went before there was a choice. */
+  framing?: 'steel' | 'wood'
 }
 
 /** A balcony off an outside wall (▱ Balcony). See services/balconies.ts. */

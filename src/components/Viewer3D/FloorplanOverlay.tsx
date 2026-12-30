@@ -23,6 +23,7 @@ import WallDimension from './WallDimension'
 import { TraceAids, Loupe, BendHandle, GraphPaper, WallLengths, WallEditAids, RoomAids, BalconyAids } from './DrawAids'
 import { balconyShape, onBalcony, BALCONY_SPEC } from '../../services/balconies'
 import { isSteelJob } from '../../services/suspendedCeiling'
+import { roomFramingNow } from '../../services/dropCeiling'
 import { roomAt, regionHas, bulkheadLayout, roomWalls } from '../../services/roomRegions'
 import { DRAW, arcWalls, bulgeForRadius, arcOf, curveBayMm, endsOf, isDoubleTap, movedCorner, pointAtCornerAngle, segsOf, pivotedCorner, wallNear, arrivingDir, cornerAngleDeg, tapSlopPx, slidWall, stretchedWall, snapDrawPoint, reachNow, notePointer, repeatsOf, type DrawSnap, type Seg } from '../../services/drawSystem'
 import { circleString } from '../../services/drawItPlan'
@@ -3547,6 +3548,7 @@ export default function FloorplanOverlay() {
           }
         }
         const pickedRoom = roomPick?.id ? roomCeilings.find((r) => r.id === roomPick.id) : undefined
+        const roomSteelJob = useConfigStore.getState().framingMaterial === 'steel' || isSteelJob(drawing?.parsedWalls ?? [])
         return (
           <RoomAids
             toWorld={planeLocalToTrace}
@@ -3566,6 +3568,8 @@ export default function FloorplanOverlay() {
               dropM: z.dropIn !== undefined ? z.dropIn * 0.0254 : undefined,
               depthM: z.depthIn !== undefined ? z.depthIn * 0.0254 : undefined,
             }) : undefined}
+            framing={pickedRoom && (pickedRoom.heightM != null || pickedRoom.bulkheads?.length) ? roomFramingNow(pickedRoom, roomSteelJob) : null}
+            onFraming={pickedRoom ? () => useAppStore.getState().setRoomFraming(pickedRoom.id, roomFramingNow(pickedRoom, roomSteelJob) === 'steel' ? 'wood' : 'steel') : undefined}
           />
         )
       })()}

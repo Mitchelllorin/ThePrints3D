@@ -51,3 +51,23 @@ export function showCeilingsFramed() {
   // A picked floor is shown with its ceiling off; these are what you came to see.
   if (hasCeilings) useFloorplanLocalStore.getState().setCutShowsCeiling(true)
 }
+
+/**
+ * BALCONIES, THE SAME WAY: one entry from Build. Plan straight down, drawing
+ * on, balcony mode: tap an outside wall where it starts and where it ends.
+ * It was only a "▱ Balcony" chip on the trace bar, which shows only while
+ * drawing walls (Mitchell, 30 Dec 2026: "I'm having trouble locating the
+ * balconies").
+ */
+export function startBalconyWorkflow(): CeilingsStart {
+  if (!hasWallsForCeilings()) return 'no-walls'
+  const fp = useFloorplanLocalStore.getState()
+  for (const k of ['build', 'settings', 'place', 'ask'] as const) fp.setDrawerOpen(k, false)
+  fp.setActiveTraceLayer('framing')
+  fp.setPlanView(true)
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight)
+  useAppStore.getState().setCameraPreset(planViewCamera(useAppStore.getState().floorplanOverlay, aspect))
+  fp.setTraceMode(true)
+  fp.setDrawBalcony(true)
+  return 'started'
+}

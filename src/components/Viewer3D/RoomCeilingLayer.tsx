@@ -17,6 +17,7 @@ import { roomAt, bulkheadLayout, roomWalls, allRooms, regionHas, type RoomRegion
 import { suspendedCeilingLayout, CEILING_SPEC, isSteelJob } from '../../services/suspendedCeiling'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useConfigStore } from '../../store/useConfigStore'
+import { dropFramingOf, woodDropJoist } from '../../services/dropCeiling'
 import type { ParsedWall, RoomCeiling } from '../../types'
 
 
@@ -128,11 +129,33 @@ export default function RoomCeilingLayer() {
       const dropped = h < wallHeight - 0.01
       const piece = new THREE.Group()
       piece.userData.level = level
-      const hung = (steel || dropped) && !!mmPerPx
+      // Steel or wood, the room's own choice (services/dropCeiling). A steel
+      // job hangs every ceiling, dropped or not, unless the room says wood.
+      const fr = dropFramingOf(room, steel)
+      const woodDrop = dropped && fr.ceiling === 'wood' && !!mmPerPx
+      const hung = ((steel && !dropped) || (dropped && fr.ceiling === 'steel')) && !!mmPerPx
       // A hung ceiling at full height still needs its channel under the
       // structure, so its board comes down by the depth of the channel.
       const S = CEILING_SPEC
       const boardY = hung && !dropped ? base + wallHeight - (S.boardM + S.hatM + S.carryingM) : base + h
+      if (woodDrop) {
+        // A 2x ledger round the walls at the drop, joists across the short
+        // way at 16" on centre hung off it, the board under them.
+        const lay = suspendedCeilingLayout(region, around, mmPerPx!)
+        const span = Math.max(0, ...lay.hats.map((h) => Math.hypot(h[1].x - h[0].x, h[1].y - h[0].y) * mmPerPx!))
+        const { member: j, spans } = woodDropJoist(span)
+        const topOfBoard = boardY + S.boardM
+        const joists = lay.hats.map((h) => member(h[0], h[1], j.width, j.depth, topOfBoard)).filter(Boolean) as THREE.BufferGeometry[]
+        const ledgers = lay.angle.map((a) => member(a[0], a[1], 0.038, 0.089, topOfBoard)).filter(Boolean) as THREE.BufferGeometry[]
+        const ft = (mm: number) => Math.round(mm / 304.8)
+        const ledgerMm = lay.angle.reduce((t, a) => t + Math.hypot(a[1].x - a[0].x, a[1].y - a[0].y) * mmPerPx!, 0)
+        const woodMat = new THREE.MeshStandardMaterial({ color: j.color, roughness: 0.8, metalness: 0 })
+        for (const m of [
+          merged(joists, woodMat, `${j.label} drop ceiling joists, 16" o.c.${spans ? '' : ' — no sawn joist reaches this span: hang it from the structure or ask the engineer'}`),
+          merged(ledgers, woodMat, '2x4 ledger, nailed to the studs at the drop'),
+        ]) if (m) piece.add(m)
+        piece.userData.info = `Wood drop ceiling: ${lay.hats.length} ${j.label} joists at 16" o.c., ${ft(ledgerMm)} ft of 2x4 ledger`
+      }
       if (dropped || hung) {
         const boards: THREE.BufferGeometry[] = []
         for (const [x1, y1, x2, y2] of region.rects) {
@@ -141,7 +164,7 @@ export default function RoomCeilingLayer() {
           g.translate((ax + bx) / 2, boardY + S.boardM / 2, (az + bz) / 2)
           boards.push(g)
         }
-        const m = merged(boards, boardMat, `${dropped ? 'Dropped' : 'Hung'} ceiling, 1/2" board, at ${(boardY - base) / 0.3048 >= 0 ? ((boardY - base) / 0.3048).toFixed(2) : '?'} ft`)
+        const m = merged(boards, boardMat, `${dropped ? 'Drop' : 'Hung'} ceiling, 1/2" board, at ${(boardY - base) / 0.3048 >= 0 ? ((boardY - base) / 0.3048).toFixed(2) : '?'} ft`)
         if (m) piece.add(m)
       }
       if (hung) {
@@ -181,7 +204,7 @@ export default function RoomCeilingLayer() {
         const len = Math.hypot(zx - ax, zz - az)
         const drop = Math.max(0.05, Math.min(h - 1.8, b.dropM ?? dropM))
         const deep = Math.max(0.1, b.depthM ?? depthM)
-        const box = buildBulkhead({ lengthM: len, widthM: deep, dropM: drop, color: steel ? '#d2d6dc' : undefined })
+        const box = buildBulkhead({ lengthM: len, widthM: deep, dropM: drop, color: fr.bulkhead === 'steel' ? '#d2d6dc' : undefined })
         if (box.children.length === 0) continue
         const dx = (zx - ax) / len, dz = (zz - az) / len
         let ox = lay.out[0] * sx, oz = lay.out[1] * sz
