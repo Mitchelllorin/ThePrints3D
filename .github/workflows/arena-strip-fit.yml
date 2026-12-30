@@ -1,0 +1,39 @@
+name: Arena strip fit
+
+# One check, on this branch only: does the Arena strip fit a 360x640 phone and a
+# phone on its side, with Run on screen (scripts/arena-strip-check.mjs)? Nothing
+# is built for release or deployed.
+on:
+  push:
+    branches: ['arena-check/**']
+  workflow_dispatch: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Strip check at phone sizes
+        shell: bash
+        run: |
+          npx playwright install --with-deps chromium
+          (npx vite --host 127.0.0.1 --port 5173 > vite.log 2>&1 &)
+          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:5173/ && break; sleep 2; done
+          # The script reads Playwright from the laptop's CircuiTry3D folder; here it is this repo's own.
+          sed -e "s#createRequire('C:/Dev/CircuiTry3D/package.json')#createRequire(process.cwd() + '/package.json')#" \
+              -e "s#'--use-angle=d3d11'#'--use-angle=swiftshader'#" scripts/arena-strip-check.mjs > /tmp/strip-check.mjs
+          cp /tmp/strip-check.mjs scripts/_strip-check-ci.mjs
+          mkdir -p shots
+          node scripts/_strip-check-ci.mjs 360 640 shots/strip | tee shots/360x640.txt || true
+          node scripts/_strip-check-ci.mjs 640 360 shots/strip | tee shots/640x360.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arena-strip-fit
+          path: shots/
