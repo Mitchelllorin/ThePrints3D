@@ -726,13 +726,49 @@ describe('two walls meeting make ONE framed corner', () => {
     // butting wall arrives with one stud that nails to it. Two independent
     // doubled ends is the bug, however the totals happen to add up.
     const half = base.length / 2
+    // The corner now reaches past the inside corner (the butting wall's
+    // depth), so look that far in.
     const nearCorner = (g: THREE.Object3D) =>
-      studsIn(g).filter((m) => m.position.x < -half + 0.12).length
+      studsIn(g).filter((m) => m.position.x < -half + 0.2).length
     const through = nearCorner(buildWallFraming({ ...base, capLap: { start: 'lap' } }))
     const butting = nearCorner(buildWallFraming({ ...base, capLap: { start: 'back' } }))
     const plain = nearCorner(buildWallFraming({ ...base }))
     expect(through).toBeGreaterThan(plain)   // carries the post
     expect(butting).toBeLessThan(plain)      // butts into it
+  })
+
+  it('puts the nailer on the room side, at the inside corner, without sharing space', () => {
+    const half = base.length / 2
+    for (const side of [1, -1] as const) {
+      for (const other of [0.089, 0.14]) {
+        const g = buildWallFraming({ ...base, capLap: { start: 'lap' }, cornerOther: { start: { depthM: other, side } } })
+        const nailers = withInfo(g, /corner nailer/)
+        expect(nailers).toHaveLength(1)
+        const n = nailers[0] as THREE.Mesh
+        n.geometry.computeBoundingBox()
+        const bb = n.geometry.boundingBox!
+        // On the face the butting wall is on.
+        expect(Math.sign(n.position.z)).toBe(side)
+        // Reaches past the inside corner, which is `other` in from the outside.
+        expect(n.position.x + bb.max.x).toBeGreaterThan(-half + other)
+        // Clear of the end stud (the first 1-1/2").
+        expect(n.position.x + bb.min.x).toBeGreaterThanOrEqual(-half + 0.038 - 1e-6)
+      }
+    }
+  })
+
+  it('trims the butting wall to the through wall\'s real inside face', () => {
+    // A 2x4 butting into a 2x6 stops 5-1/2" short, not 3-1/2".
+    const g = buildWallFraming({ ...base, thickness: 0.089, capLap: { start: 'back' }, cornerOther: { start: { depthM: 0.14, side: 1 } } })
+    const ends: number[] = []
+    g.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh) return
+      m.geometry.computeBoundingBox()
+      const bb = m.geometry.boundingBox!
+      if (bb.max.y - bb.min.y > base.height * 0.6) ends.push(m.position.x + bb.min.x)
+    })
+    expect(Math.min(...ends)).toBeCloseTo(-base.length / 2 + 0.14, 3)
   })
 
   it('leaves a wall with no corner exactly as it was', () => {
@@ -815,6 +851,32 @@ describe('the wall being met carries the tee', () => {
     expect(backers).toHaveLength(1)
     // Turned across the wall, like the corner backer — that is the nailing face.
     expect(Math.abs(backers[0].position.z)).toBeGreaterThan(0)
+  })
+
+  it('puts the tee backer on the face the partition lands on', () => {
+    const back = withInfo(buildWallFraming({ ...base, tees: [2], teeSides: [-1] }), /tee backer/)
+    expect(back).toHaveLength(1)
+    expect(back[0].position.z).toBeLessThan(0)
+  })
+
+  it('stands the tee studs at a 2x6 partition\'s faces', () => {
+    const studXs = (g: THREE.Object3D) => {
+      const xs: number[] = []
+      g.traverse((o) => {
+        const m = o as THREE.Mesh
+        if (!m.isMesh || !/stud/.test(String(m.userData.info ?? ''))) return
+        m.geometry.computeBoundingBox()
+        const bb = m.geometry.boundingBox!
+        if (bb.max.y - bb.min.y > base.height * 0.6 && Math.abs(m.position.z) < 1e-6) xs.push(m.position.x)
+      })
+      return xs
+    }
+    const mid = 2 - base.length / 2
+    const g = buildWallFraming({ ...base, tees: [2], teeWidths: [0.14] })
+    const near = studXs(g).filter((x) => Math.abs(x - mid) < 0.1)
+    // Wood at each drywall edge: 2-3/4" either side of the partition's centre.
+    expect(near.some((x) => x - 0.019 <= mid - 0.07 && x + 0.019 >= mid - 0.07)).toBe(true)
+    expect(near.some((x) => x - 0.019 <= mid + 0.07 && x + 0.019 >= mid + 0.07)).toBe(true)
   })
 
   it('ignores a hit at the very end, which is a corner and already packed', () => {
