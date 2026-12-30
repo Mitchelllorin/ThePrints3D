@@ -61,9 +61,12 @@ const M_PER_IN = 0.0254
 /** The ✎ Edit button on the drawing bar. Off: tapping a wall picks it. */
 const SHOW_EDIT_BUTTON = false as boolean
 function metresToFtIn(m: number): { ft: number; in: number } {
-  const totalIn = m / M_PER_IN
+  // Round to the inch FIRST: 2'-0" is 23.99999 in after the trip through
+  // metres, and flooring that read back as 1 ft 12 in, so a width typed as
+  // 2 ft came back as 1 and the inch typed next went onto the wrong foot.
+  const totalIn = Math.round(m / M_PER_IN)
   const ft = Math.floor(totalIn / 12)
-  return { ft, in: Math.round(totalIn - ft * 12) }
+  return { ft, in: totalIn - ft * 12 }
 }
 function ftInToMetres(ft: number, inch: number): number {
   return (ft * 12 + inch) * M_PER_IN
