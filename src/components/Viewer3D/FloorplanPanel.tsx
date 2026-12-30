@@ -43,6 +43,7 @@ import styles from './AmbientGuide.module.css'
 import CeilingStep from './CeilingStep'
 import BuildingSetup from '../Layout/BuildingSetup'
 import ExcavationSetup from '../Layout/ExcavationSetup'
+import GroundSetup from '../Layout/GroundSetup'
 import EdgeDrawer from '../Layout/EdgeDrawer'
 import FinishesPanel from '../Layout/FinishesPanel'
 import MepSteps from './MepSteps'
@@ -133,7 +134,6 @@ export default function FloorplanPanel() {
   const addUserTracedWalls = useAppStore((s) => s.addUserTracedWalls)
   const carryWallsUp    = useAppStore((s) => s.carryWallsUp)
   const carryFloorUp    = useAppStore((s) => s.carryFloorUp)
-  const autoCarryShellUp = useUISettingsStore((s) => s.autoCarryShellUp)
   const wetWallMethod = useUISettingsStore((s) => s.wetWallMethod)
   const clearFloorLevel = useAppStore((s) => s.clearFloorLevel)
   const setRoofOverhang = useAppStore((s) => s.setRoofOverhang)
@@ -360,13 +360,14 @@ export default function FloorplanPanel() {
   const drawing = drawings.find((d) => d.id === overlay.drawingId) ?? drawings[0] ?? null
   const userWallCount = drawing?.parsedWalls.filter((w) => w.source === 'user').length ?? 0
 
-  // Upper floors default to "Typical": switch to an empty storey above one that
-  // has walls and the floor below stacks straight up (plumb) on its own — a 2nd
-  // floor is the 1st floor over again unless you mark it Custom. Idempotent
-  // (carry* dedupe by footprint) and guarded on the storey being empty, so it
-  // fires once on entry and never loops.
+  // STRAIGHT UP AND FLUSH, always (services/stacking). Switch to an empty
+  // storey above one that has walls and the outside walls below go straight up
+  // on it, flush with the outside face — on site it is assumed, so there is no
+  // switch for it. A build-out is drawn by moving or drawing a wall off the
+  // dotted line, or by marking the storey Custom. Idempotent (carry* dedupe by
+  // footprint) and guarded on the storey being empty, so it fires once on
+  // entry and never loops.
   useEffect(() => {
-    if (!autoCarryShellUp) return
     if (!drawing || activeLevel <= 0 || customLevels.includes(activeLevel)) return
     // COUNT DETECTED WALLS AS WALLS. This looked only at source 'user', so a
     // storey whose shell came from detection — a preset, or "Find the rest" —
@@ -380,7 +381,7 @@ export default function FloorplanPanel() {
     carryWallsUp(drawing.id, activeLevel - 1)
     carryFloorUp(activeLevel - 1)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoCarryShellUp, activeLevel, drawing?.id, customLevels])
+  }, [activeLevel, drawing?.id, customLevels])
   // "Find the rest" can fire as soon as one wall is traced — in either Line
   // (2-point) or Freehand mode. (Was gated on an 8+ point freehand stroke,
   // which never matched line-mode tracing.)
@@ -1867,8 +1868,20 @@ export default function FloorplanPanel() {
           </details>
         )}
 
+        {/* ── Ground: what a multi-family building stands on (wood, a concrete
+            podium, steel stud suites at grade) and its parkade, picked the way
+            Excavation is for a house. ── */}
+        {!traceMode && !pickerOpen && isMultiFamily && (
+          <details className={styles.step}>
+            <summary className={styles.stepLabel} style={{ cursor: 'pointer', minHeight: 48, display: 'flex', alignItems: 'center' }}>
+              Ground
+            </summary>
+            <GroundSetup />
+          </details>
+        )}
+
         {/* ── Excavation: what a house is dug for, and the dig in the model.
-            A multi-family building's ground is its podium's (above). ── */}
+            A multi-family building has its Ground step instead (above). ── */}
         {!traceMode && !pickerOpen && !isMultiFamily && (
           <details className={styles.step}>
             <summary className={styles.stepLabel} style={{ cursor: 'pointer', minHeight: 48, display: 'flex', alignItems: 'center' }}>
