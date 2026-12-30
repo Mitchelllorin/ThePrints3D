@@ -58,9 +58,40 @@ const look = async (name, at, from) => {
   await p.waitForTimeout(2500)
   await p.screenshot({ path: `${OUT}/${name}.png` })
 }
-await look('Corner L, outside', setup.corner, [-1.6, 1.4, -1.6])
-await look('Corner L, inside', setup.corner, [1.8, 1.2, 1.8])
-await look('Corner T', setup.tee, [1.4, 1.3, -1.8])
-await look('Corner angled', setup.angled, [1.2, 1.6, 2.0])
+await look('Corner L, inside', setup.corner, [2.4, 1.0, 2.4])
+// From straight above with the plates, blocking and slab hidden, so each stud
+// and nailer reads as its own piece of wood, the way a plate layout does.
+await p.evaluate(() => {
+  window.__scene.traverse((o) => {
+    const info = String(o.userData?.info ?? '')
+    if (o.isMesh && /plate|track|blocking|sheath|wrap|board|slab|deck|gasket|poly|anchor|grade|floor/i.test(info)) o.visible = false
+  })
+})
+await p.waitForTimeout(800)
+const top = async (name, at) => {
+  await p.evaluate((at) => {
+    const s = window.__appStore.getState()
+    const d = s.drawings[0], ov = s.floorplanOverlay
+    const W = ov.scale[0], D = ov.scale[1]
+    const iw = d.rasterWidth ?? 1400, ih = d.rasterHeight ?? 900
+    const r = (ov.rotationDeg * Math.PI) / 180, c = Math.cos(r), sn = Math.sin(r)
+    const lx = (at[0] / iw - 0.5) * W, lz = (at[1] / ih - 0.5) * D
+    const x = ov.position[0] + lx * c + lz * sn, z = ov.position[1] - lx * sn + lz * c
+    const ctrl = window.__controls?.current
+    const cam = window.__camera
+    ctrl.target.set(x, 1.0, z)
+    cam.position.set(x + 0.001, 4.0, z + 0.002)
+    ctrl.update()
+    window.__scene.traverse((o) => {
+      const info = String(o.userData?.info ?? '')
+      if (o.isMesh && /plate|track|blocking|sheath|wrap|board|slab|deck|gasket|poly|anchor|grade|floor/i.test(info)) o.visible = false
+    })
+  }, at)
+  await p.waitForTimeout(2500)
+  await p.screenshot({ path: `${OUT}/${name}.png` })
+}
+await top('Corner L, from above', setup.corner)
+await top('Corner T, from above', setup.tee)
+await top('Corner angled, from above', setup.angled)
 console.log('corner shots page errors:', errors.slice(0, 5).join(' | ') || 'none')
 await b.close()
