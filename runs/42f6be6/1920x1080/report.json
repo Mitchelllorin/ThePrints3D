@@ -1,0 +1,259 @@
+{
+ "size": "1920x1080",
+ "phone": false,
+ "screens": [
+  {
+   "id": "start",
+   "file": "01-start.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Save",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Open",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Undo",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom in",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom out",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏Build",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "💬Ask",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Fuse",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "⚙Settings",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "3D Family",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "▦Place",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "◫Layers",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Clear workspace",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏ Draw it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Describe it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Open a plan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Scan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Show me a finished one",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <p._tagline_14hth_37>"
+    },
+    {
+     "n": "▸ Other ways to start",
+     "by": "Launch <button._launch_14hth_46>"
+    },
+    {
+     "n": "Open the Arena",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    }
+   ],
+   "middle": [
+    "div._screen_14hth_6 \"ThePrints3D\"",
+    "div._stack_14hth_20 \"Turn 2D prints into interactive, explodable 3D mod\""
+   ]
+  },
+  {
+   "id": "workspace",
+   "file": "02-workspace.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Save",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Open",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Undo",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom in",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom out",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏Build",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "💬Ask",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Fuse",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "⚙Settings",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "3D Family",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "▦Place",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "◫Layers",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Clear workspace",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏ Draw it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Describe it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Open a plan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Scan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Show me a finished one",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <p._tagline_14hth_37>"
+    },
+    {
+     "n": "▸ Other ways to start",
+     "by": "Launch <button._launch_14hth_46>"
+    },
+    {
+     "n": "Open the Arena",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    }
+   ],
+   "middle": [
+    "div._screen_14hth_6 \"ThePrints3D\"",
+    "div._stack_14hth_20 \"Turn 2D prints into interactive, explodable 3D mod\""
+   ]
+  }
+ ],
+ "errors": [
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap Save: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap Open: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap Undo: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap Zoom in: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap Zoom out: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap ✏Build: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap 💬Ask: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap Fuse: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap ⚙Settings: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap 3D Family: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap ▦Place: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap ◫Layers: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap Open a plan: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap ✏ Draw walls: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap Describe a new job: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap Two-Bed Bungalow: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap Three-Bed Ranch: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap Two-Storey with Garage: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap 🎓 Guided tutorial: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap Off: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap Name: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "cta: TimeoutError: locator.click: Timeout 8000ms exceeded.",
+  "tap Name + size: TimeoutError: locator.click: Timeout 8000ms exceeded."
+ ],
+ "chrome": [
+  "Save",
+  "Open",
+  "Undo",
+  "Zoom in",
+  "Zoom out",
+  "✏Build",
+  "💬Ask",
+  "Fuse",
+  "⚙Settings",
+  "3D Family",
+  "▦Place",
+  "◫Layers",
+  "Open a plan",
+  "✏ Draw walls",
+  "Describe a new job",
+  "Two-Bed Bungalow",
+  "Three-Bed Ranch",
+  "Two-Storey with Garage",
+  "🎓 Guided tutorial",
+  "Off",
+  "Name",
+  "Name + size"
+ ]
+}
