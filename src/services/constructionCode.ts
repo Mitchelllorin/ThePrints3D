@@ -564,6 +564,7 @@ export const EXTERIOR_CLADDINGS: Array<{ label: string; key: string }> = [
 
 import type { Circuit, CircuitType, ParsedWall, TracedLine } from '../types'
 import { getWallType } from '../data/members'
+import { OUTLET_MAX_SPACING_M } from './tradeRules'
 
 export interface RequiredCircuitSpec {
   amps: 15 | 20 | 30 | 50
@@ -572,7 +573,7 @@ export interface RequiredCircuitSpec {
   label: string
 }
 
-/** NEC-style required branch circuits by room type (for suggestions). */
+/** Typical required branch circuits by room type (for suggestions). */
 export const REQUIRED_CIRCUITS: Record<string, RequiredCircuitSpec[]> = {
   kitchen: [
     { amps: 20, type: 'gfci', count: 2, label: 'Small appliance' },
@@ -590,7 +591,6 @@ export const REQUIRED_CIRCUITS: Record<string, RequiredCircuitSpec[]> = {
 
 export const ROOM_TYPES = Object.keys(REQUIRED_CIRCUITS)
 
-const MM_PER_FT = 304.8
 
 /** Nominal wattage by electrical fixture/outlet type (for panel load calc). */
 export const FIXTURE_WATTS: Record<string, number> = {
@@ -642,17 +642,18 @@ function distToSegment(px: number, py: number, x1: number, y1: number, x2: numbe
 export function validateElectrical(input: ValidateInput): ElectricalViolation[] {
   const { userWalls, outlets, circuits, electricalLines, mmPerPx } = input
   const out: ElectricalViolation[] = []
-  const pxPerFt = MM_PER_FT / (mmPerPx ?? 8)
 
-  // 1) Outlet spacing — any wall run over 12 ft with no outlet within 6 ft.
+  // 1) Outlet spacing (CEC 26-722): any wall run over 3.6 m with no receptacle
+  //    within 1.8 m.
+  const pxPerM = 1000 / (mmPerPx ?? 8)
   userWalls.forEach((w, i) => {
     const lenPx = Math.hypot(w.x2 - w.x1, w.y2 - w.y1)
-    const lenFt = (lenPx * (mmPerPx ?? 8)) / MM_PER_FT
-    if (lenFt <= 12) return
+    const lenM = (lenPx * (mmPerPx ?? 8)) / 1000
+    if (lenM <= OUTLET_MAX_SPACING_M) return
     const nearest = outlets.reduce((min, o) => Math.min(min, distToSegment(o.x, o.y, w.x1, w.y1, w.x2, w.y2)), Infinity)
-    if (nearest > 6 * pxPerFt) {
+    if (nearest > (OUTLET_MAX_SPACING_M / 2) * pxPerM) {
       // Key by wall index too — two walls can share a start point (corners).
-      out.push({ id: `spacing-${i}-${w.x1}-${w.y1}`, x: (w.x1 + w.x2) / 2, y: (w.y1 + w.y2) / 2, message: `${lenFt.toFixed(0)}ft wall run with no outlet within 6ft` })
+      out.push({ id: `spacing-${i}-${w.x1}-${w.y1}`, x: (w.x1 + w.x2) / 2, y: (w.y1 + w.y2) / 2, message: `${lenM.toFixed(1)} m wall with no receptacle within 1.8 m (CEC 26-722)` })
     }
   })
 
@@ -671,7 +672,7 @@ export function validateElectrical(input: ValidateInput): ElectricalViolation[] 
     if (c.suggested) continue
     if ((c.amperage === 15 || c.amperage === 20) && c.type === 'general') {
       const l = c.lineIds.map((id) => lineById.get(id)).find(Boolean)
-      if (l) out.push({ id: `afci-${c.id}`, x: (l.x1 + l.x2) / 2, y: (l.y1 + l.y2) / 2, message: `${c.label}: general circuit should be AFCI-protected (NEC 210.12)` })
+      if (l) out.push({ id: `afci-${c.id}`, x: (l.x1 + l.x2) / 2, y: (l.y1 + l.y2) / 2, message: `${c.label}: general circuit should be arc-fault (AFCI) protected (CEC Section 26)` })
     }
   }
 

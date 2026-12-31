@@ -4,7 +4,10 @@
 // app already ships (tradeRules + data/defaults/*.json + the symbol glossary)
 // into a searchable body of answers. Ask a plain-language question — "what height
 // for a kitchen outlet?", "header span for a 2x10?", "what's a Type X board?" —
-// and it returns the relevant spec and its citation, offline, no hallucination. A
+// and it returns the relevant spec and its citation, offline, no hallucination.
+// Citations are Canadian first: the Canadian Electrical Code (CEC, which BC
+// adopts), the National Plumbing Code (NPC 2020) and the National Building
+// Code Part 9 (NBC, which the BC Building Code follows). A
 // conversational brain (Claude API) can plug in ON TOP of this later, grounding
 // its replies on these same cards. The facts never depend on it.
 
@@ -73,7 +76,7 @@ function buildCards(): KnowledgeCard[] {
       trade: 'electrical',
       title: `${type.replace(/-/g, ' ')} — mount height`,
       answer: `Mount a ${type.replace(/-/g, ' ')} at ~${inches(rule.heightM)} AFF (to device centre). ${rule.note}`,
-      source: 'NEC 210.52 / common practice',
+      source: 'Common practice (the CEC sets no general height)',
       keywords: [...tokenize(type), 'height', 'mount', 'aff', 'electrical', 'wire', ...tokenize(rule.note)],
     })
   }
@@ -85,7 +88,7 @@ function buildCards(): KnowledgeCard[] {
       trade: 'electrical',
       title: `Outlet spacing — ${room}`,
       answer: `${room[0].toUpperCase()}${room.slice(1)}: ${s.label}. Height ~${Math.round(s.heightFromFloorM * M_TO_IN)}" AFF.`,
-      source: 'NEC 210.52',
+      source: room === 'commercial' ? 'Common practice' : room === 'kitchen' ? 'CEC Section 26 (kitchen counters)' : 'CEC 26-722',
       keywords: [...tokenize(room), 'outlet', 'receptacle', 'spacing', 'apart', 'distance', 'plug'],
     })
   }
@@ -93,8 +96,8 @@ function buildCards(): KnowledgeCard[] {
     id: 'elec-outlet-maxspan',
     trade: 'electrical',
     title: 'Max distance between outlets',
-    answer: `No point along a wall may be more than 6 ft from a receptacle — so outlets sit no more than ${inches(OUTLET_MAX_SPACING_M)} (12 ft) apart.`,
-    source: 'NEC 210.52(A)',
+    answer: `No point along the floor line of a wall may be more than 1.8 m (6 ft) from a receptacle, so receptacles sit no more than ${OUTLET_MAX_SPACING_M} m (12 ft) apart. Any wall 900 mm or wider gets one.`,
+    source: 'CEC 26-722',
     keywords: ['outlet', 'receptacle', 'spacing', 'distance', 'apart', '6', 'foot', 'feet', 'far', 'max'],
   })
 
@@ -105,7 +108,7 @@ function buildCards(): KnowledgeCard[] {
       trade: 'electrical',
       title: `Switch height — ${k}`,
       answer: `Wall switch (${k}): ${v.label}.`,
-      source: k === 'ada' ? 'ADA' : 'Common practice',
+      source: k === 'ada' ? 'Accessible design practice' : 'Common practice',
       keywords: ['switch', 'height', 'aff', k, 'light'],
     })
   }
@@ -115,7 +118,7 @@ function buildCards(): KnowledgeCard[] {
       trade: 'electrical',
       title: `Service panel — ${k}`,
       answer: `${k[0].toUpperCase()}${k.slice(1)} default panel: ${v.label}.`,
-      source: 'NEC',
+      source: 'Common practice',
       keywords: ['panel', 'load', 'centre', 'center', 'service', 'amps', 'breaker', k],
     })
   }
@@ -124,10 +127,10 @@ function buildCards(): KnowledgeCard[] {
   add({
     id: 'elec-wire-table',
     trade: 'electrical',
-    title: 'Wire gauge by amperage (copper NM-B)',
-    answer: '15A→14 AWG, 20A→12 AWG, 30A→10 AWG, 40A→8 AWG, 50A→6 AWG, 60A→4 AWG, 100A→2 AWG (copper Romex, residential).',
-    source: 'NEC 310.16',
-    keywords: ['wire', 'gauge', 'awg', 'amp', 'amps', 'amperage', 'romex', 'nm-b', 'copper', 'breaker', 'conductor', 'size'],
+    title: 'Wire gauge by amperage (copper NMD90)',
+    answer: '15 A→14 AWG, 20 A→12 AWG, 30 A→10 AWG, 40 A→8 AWG, copper NMD90 (the cable called Romex), residential branch circuits. Bigger loads: size from CEC Table 2 and check with the inspector.',
+    source: 'CEC Rule 14-104 / Table 2',
+    keywords: ['wire', 'gauge', 'awg', 'amp', 'amps', 'amperage', 'romex', 'nmd90', 'nm-b', 'copper', 'breaker', 'conductor', 'size'],
   })
 
   // PLUMBING — fixture rough-ins (tradeRules) ----------------------------------
@@ -137,7 +140,7 @@ function buildCards(): KnowledgeCard[] {
       trade: 'plumbing',
       title: `${type.replace(/-/g, ' ')} — rough-in`,
       answer: `${type.replace(/-/g, ' ')}: ${rule.drainIn}" drain${rule.drainM > 0 ? ` at ~${inches(rule.drainM)} AFF` : ' at floor'}, ${rule.supplyIn}" supply${rule.supplyM > 0 ? ` at ~${inches(rule.supplyM)} AFF` : ''}. ${rule.note}`,
-      source: 'IPC / UPC',
+      source: 'Common rough-in practice (NPC 2020 sizes)',
       keywords: [...tokenize(type), 'rough', 'roughin', 'drain', 'supply', 'plumbing', 'pipe', 'fixture', ...tokenize(rule.note)],
     })
   }
@@ -146,7 +149,7 @@ function buildCards(): KnowledgeCard[] {
     trade: 'plumbing',
     title: 'Drain / stack / water-main sizes',
     answer: `Main building drain & soil stack: ${STACK_SIZE_IN}". Branch serving a toilet: ${BRANCH_SIZE_IN}". Water service into the building: ${WATER_MAIN_IN}".`,
-    source: 'IPC / UPC',
+    source: 'NPC 2020 drainage sizing',
     keywords: ['stack', 'soil', 'drain', 'main', 'branch', 'water', 'service', 'sewer', 'size', 'pipe', 'diameter'],
   })
   for (const [k, v] of Object.entries(plumbing.pipeSizes)) {
@@ -155,7 +158,7 @@ function buildCards(): KnowledgeCard[] {
       trade: 'plumbing',
       title: `Pipe size — ${v.label}`,
       answer: `${v.label}: ${mmToIn(v.diameterMm)} nominal (${v.diameterMm} mm).`,
-      source: 'IPC / UPC',
+      source: 'NPC 2020',
       keywords: ['pipe', 'size', 'diameter', 'supply', 'drain', ...tokenize(v.label)],
     })
   }
@@ -177,7 +180,7 @@ function buildCards(): KnowledgeCard[] {
       trade: 'framing',
       title: `On-centre spacing — ${v.inches}"`,
       answer: `${v.label} = ${v.inches}" OC (${v.mm} mm).`,
-      source: 'IRC framing',
+      source: 'NBC Part 9 framing',
       keywords: ['oc', 'on', 'centre', 'center', 'spacing', 'stud', 'joist', 'rafter', String(v.inches), ...tokenize(v.label)],
     })
   }
@@ -189,7 +192,7 @@ function buildCards(): KnowledgeCard[] {
       trade: 'hvac',
       title: `Duct size — ${v.label}`,
       answer: `${v.label}: ${v.widthMm}×${v.heightMm} mm.`,
-      source: 'ACCA Manual D',
+      source: 'Duct design practice (HRAI, ACCA Manual D)',
       keywords: ['duct', 'trunk', 'branch', 'hvac', 'air', 'size', k, ...tokenize(v.label)],
     })
   }
@@ -201,7 +204,7 @@ function buildCards(): KnowledgeCard[] {
       trade: 'insulation',
       title: `Insulation — ${v.label}`,
       answer: `${v.label}: R-${v.rValuePerInch} per inch. ${v.note}`,
-      source: 'IECC',
+      source: 'Material data (NBC 9.36 / BC Energy Step Code set the required RSI)',
       keywords: ['insulation', 'r-value', 'rvalue', 'r', 'value', 'foam', 'batt', 'fiberglass', k, ...tokenize(v.label), ...tokenize(v.note)],
     })
   }
@@ -241,7 +244,7 @@ function buildCards(): KnowledgeCard[] {
       trade: 'excavation',
       title: `Foundation — ${v.label}`,
       answer: `${v.label}: ~${v.depthM} m excavation. ${v.note}`,
-      source: 'IRC foundations',
+      source: 'NBC 9.12 foundations',
       keywords: ['foundation', 'footing', 'excavation', 'slab', 'basement', 'crawl', 'depth', k, ...tokenize(v.label), ...tokenize(v.note)],
     })
   }
@@ -268,64 +271,72 @@ function buildCards(): KnowledgeCard[] {
       trade: 'plumbing',
       title: 'DWV drain slope',
       answer:
-        'Drains 3" and smaller: 1/4" per foot (1:48). Sewer mains 4" and larger: 1/8" per foot is usually permitted. Too steep is a DEFECT, not a bonus — the liquid outruns the solids, which strand and block. Horizontal vents also slope 1/4" per foot back toward the drain so water cannot stand in them.',
-      source: 'IPC / UPC drainage',
+        'Drains 75 mm (3") and smaller: at least 1 in 50, about 1/4" per foot. A building drain or sewer 100 mm (4") and larger may run at 1 in 100, about 1/8" per foot. Steeper is not better: the water outruns the solids and they strand. Horizontal vents also grade back toward the drain so water cannot stand in them.',
+      source: 'NPC 2020, Table 2.4.10.6.-C',
+    },
+    {
+      id: 'plumb-trap-arm',
+      trade: 'plumbing',
+      title: 'Trap arm length: how far a fixture can be from its vent',
+      answer:
+        'Longest trap arm by size: 1 1/4" 1.5 m, 1 1/2" 1.8 m, 2" 2.4 m, 3" 3.6 m. Farther than that and the fixture needs its own vent before the drain carries on. Trap arms slope 1 in 50 like any small drain.',
+      source: 'NPC 2020, Table 2.5.6.3',
     },
     {
       id: 'plumb-dwv-sizes',
       trade: 'plumbing',
       title: 'DWV stack and branch sizes',
       answer:
-        'Main stack 3–4" running straight up and out through the roof. Secondary stacks 2–3" serving a branch. Fixture branch drains 1 1/2–2". Turns use sweeping fittings, never abrupt ones, so waste is carried rather than caught.',
-      source: 'IPC drainage sizing',
+        'Main stack 3 to 4" running straight up and out through the roof. Secondary stacks 2 to 3" serving a branch. Fixture branch drains 1 1/2 to 2". Turns use long sweep fittings so waste is carried rather than caught. Cleanouts on a building drain are at least 4".',
+      source: 'NPC 2020 drainage sizing / trade practice',
     },
     {
       id: 'plumb-vent-height',
       trade: 'plumbing',
       title: 'Vent must rise above the flood rim',
       answer:
-        'A vent has to rise above the flood rim level of the highest fixture it serves BEFORE it runs horizontally. Run it horizontal too low and a blocked drain pushes waste into the vent.',
-      source: 'IPC venting',
+        'A vent has to rise above the flood level rim of every fixture it serves BEFORE it turns horizontal, or a blocked drain pushes waste into the vent. Through the roof it ends at least 150 mm (6") above the roof, or above any water that could pond there.',
+      source: 'NPC 2020 venting',
     },
     {
       id: 'framing-bore-stud',
       trade: 'framing',
-      title: 'Boring a stud — how big, how close',
+      title: 'Boring a stud: how big, how close',
       answer:
-        'Bore up to 60% of the stud width. Over 40% in an exterior wall or bearing partition and the stud must be DOUBLED, with no more than two successive doubled studs bored. Keep the hole edge at least 5/8" from the edge of the stud, and never in the same section as a notch.',
-      source: 'IRC R602.6',
+        'A loadbearing stud must keep at least 2/3 of its depth undamaged, so a 2x4 (89 mm) takes a hole or notch of about 30 mm (1 3/16") at most. A non-loadbearing stud must keep at least 40 mm undamaged. Bigger than that and the stud has to be reinforced.',
+      source: 'NBC 9.23.5.3',
     },
     {
       id: 'framing-notch-stud',
       trade: 'framing',
       title: 'Notching a stud',
       answer:
-        'Exterior wall or bearing partition: notch no deeper than 25% of the stud width. Non-bearing partition: up to 40%. Notching is always the worse option — bore if you can.',
-      source: 'IRC R602.6',
+        'Same limit as a hole: a loadbearing stud keeps 2/3 of its depth, a non-loadbearing stud keeps 40 mm. Top plates keep at least 50 mm (2") of width undamaged. Bore instead of notching where you can.',
+      source: 'NBC 9.23.5.3 / 9.23.5.4',
     },
     {
       id: 'framing-bore-joist',
       trade: 'framing',
       title: 'Boring a joist',
       answer:
-        'Holes up to 1/3 of the joist depth — a 2x10 takes about a 3 1/16" hole — kept at least 2" clear of both the top and bottom edges. Bored holes are allowed ANYWHERE in the span, including the middle third where notches are not.',
-      source: 'IRC R502.8',
+        'Holes up to 1/4 of the joist depth, at least 50 mm (2") clear of the top and bottom edges. A 2x10 (235 mm) takes about a 58 mm (2 5/16") hole. Bigger holes need a deeper joist by the size of the hole.',
+      source: 'NBC 9.23.5.1',
     },
     {
       id: 'framing-notch-joist',
       trade: 'framing',
       title: 'Notching a joist',
       answer:
-        'Notches no deeper than 1/6 of the depth, no longer than 1/3 of the depth, and never in the middle third of the span — that is where the bending stress lives.',
-      source: 'IRC R502.8',
+        'Notch only the top edge, no deeper than 1/3 of the joist depth, and only within half the joist depth of the bearing. Never in the middle of the span. A deeper notch needs a deeper joist by the size of the notch.',
+      source: 'NBC 9.23.5.2',
     },
     {
       id: 'elec-bore-clearance',
       trade: 'electrical',
-      title: 'Cable through a bored hole — 1 1/4" or a nail plate',
+      title: 'Cable through a stud: 32 mm back or a protection plate',
       answer:
-        'The edge of the hole must be at least 1 1/4" from the face of the stud, or the cable gets a steel nail plate at least 1/16" thick. A 2x4 is 3 1/2" actual, so a CENTRED hole leaves exactly 1 1/4" each side — dead on the limit. Anywhere off centre, or any 2x3 or furring, and the plate is not optional.',
-      source: 'NEC 300.4(A)(1) / 300.4(D)',
+        'Keep NMD90 (Romex) at least 32 mm (1 1/4") back from the face of the stud, joist or strapping, or cover it with an approved protection plate where it is closer. A hole centred in a 2x4 (89 mm) keeps that clearance only if it is no wider than about 25 mm (1"). Off centre, in a 2x3 or behind furring, use the plate.',
+      source: 'CEC 12-516',
     },
   ]
   for (const card of MEP_ROUGH_IN) {
@@ -348,7 +359,7 @@ function buildCards(): KnowledgeCard[] {
         trade: 'excavation',
         title: `Frost line — ${v.label}`,
         answer: `${v.label}: footings below ~${v.depthM} m to beat frost heave.`,
-        source: 'Local climate / IRC',
+        source: 'Local climate / NBC 9.12.2.2',
         keywords: ['frost', 'line', 'depth', 'footing', 'freeze', 'heave', k, ...tokenize(v.label)],
       })
     }
@@ -420,8 +431,8 @@ export function askConstruction(query: string, limit = 5): KnowledgeAnswer[] {
       id: 'elec-wire-computed',
       trade: 'electrical',
       title: `Wire for a ${amps}A circuit`,
-      answer: `A ${amps}A circuit needs ${wireGaugeForAmps(amps)} copper (NM-B, residential). Always confirm against derating and the AHJ.`,
-      source: 'NEC 310.16',
+      answer: `A ${amps} A circuit needs ${wireGaugeForAmps(amps)} copper (NMD90, residential). Always confirm against CEC Table 2, derating and the inspector.`,
+      source: 'CEC Rule 14-104 / Table 2',
       keywords: [],
       score: 1000,
     })
