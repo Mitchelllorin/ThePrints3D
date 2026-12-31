@@ -30,7 +30,7 @@ import * as THREE from 'three'
 import { cinema } from '../../cinema/cinemaRuntime'
 import { bendHose, createHoseGeometry, solveJoint } from '../../lib/idle/hose'
 import { BEAT, beginIdle, danceAt, printIdle, type Routine } from '../../lib/idle/printIdle'
-import { createShowBeat, showMusicVolume, unlockShowBeat } from '../../lib/idle/showBeat'
+import { createShowBeat, showMusicVolume, unlockShowBeat, type ShowBeat } from '../../lib/idle/showBeat'
 
 /**
  * How long the workspace has to be untouched first.
@@ -202,24 +202,23 @@ export default function PrintWalkabout({ enabled, width, depth, children }: Prop
    * itself, on the dance's own beat, so the steps land on the kick and snare.
    * Any touch stops it with the dance; so does the app going out of sight.
    */
-  const music = useMemo(
-    () =>
-      createShowBeat({
-        beatNow: () =>
-          startedAt.current === null ? null : ((performance.now() - startedAt.current) / 1000 - SPROUT) / BEAT,
-        volume: showMusicVolume,
-        beatSeconds: BEAT,
-      }),
-    [],
-  )
+  const music = useRef<ShowBeat | null>(null)
   useEffect(() => {
-    const hide = () => { if (document.hidden) music.stop() }
+    const beat = createShowBeat({
+      beatNow: () =>
+        startedAt.current === null ? null : ((performance.now() - startedAt.current) / 1000 - SPROUT) / BEAT,
+      volume: showMusicVolume,
+      beatSeconds: BEAT,
+    })
+    music.current = beat
+    const hide = () => { if (document.hidden) beat.stop() }
     document.addEventListener('visibilitychange', hide)
     return () => {
       document.removeEventListener('visibilitychange', hide)
-      music.stop()
+      beat.stop()
+      music.current = null
     }
-  }, [music])
+  }, [])
 
   const reducedMotion = useMemo(
     () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -282,7 +281,7 @@ export default function PrintWalkabout({ enabled, width, depth, children }: Prop
     if (!may || idleFor < IDLE_BEFORE_WALK_MS) {
       if (startedAt.current !== null) {
         startedAt.current = null
-        music.stop()
+        music.current?.stop()
         o.position.set(0, 0, 0)
         o.rotation.set(0, 0, 0)
         o.scale.setScalar(1)
@@ -297,7 +296,7 @@ export default function PrintWalkabout({ enabled, width, depth, children }: Prop
     if (startedAt.current === null) {
       startedAt.current = performance.now()
       routine.current = beginIdle()
-      if (!document.hidden) music.start()
+      if (!document.hidden) music.current?.start()
     }
 
     const t = (performance.now() - startedAt.current) / 1000
@@ -308,7 +307,7 @@ export default function PrintWalkabout({ enabled, width, depth, children }: Prop
     const dist = walkT * WALK_SPEED_PER_SIZE
     if (dist > GONE_AT) {
       printIdle.show = 0
-      music.stop()
+      music.current?.stop()
       return // gone; stop touching the transform
     }
 
