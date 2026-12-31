@@ -60,7 +60,11 @@ const into = async () => {
   await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
   await page.waitForTimeout(12000);
   const cta = page.locator('button:visible, a:visible', { hasText: /^\s*(🚀\s*)?(Launch|Start|Open|Enter|Begin|Get started|Continue|Build)\b/i }).first();
-  if (await cta.count()) { await cta.click({ timeout: 8000 }).catch((e) => report.errors.push('cta: ' + String(e).split('\n')[0])); await page.waitForTimeout(12000); }
+  if (await cta.count()) {
+    // force: a launch button that pulses never holds still long enough for an ordinary click.
+    await cta.click({ timeout: 8000, force: true }).catch((e) => report.errors.push('cta: ' + String(e).split('\n')[0]));
+    await page.waitForTimeout(12000);
+  }
 };
 await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
 await shot('start', 12000);
@@ -84,7 +88,7 @@ for (const label of chrome) {
   await into();
   const b = page.locator(`button:visible, [role=button]:visible, [role=tab]:visible`).filter({ has: page.locator(':scope') }).filter({ hasText: label }).first();
   let target = (await b.count()) ? b : page.getByRole('button', { name: label, exact: true }).first();
-  try { await target.click({ timeout: 8000 }); await shot('tap-' + label.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30), 4000); }
+  try { await target.click({ timeout: 8000 }).catch(async () => { report.errors.push('needed force: ' + label); await target.click({ timeout: 8000, force: true }); }); await shot('tap-' + label.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30), 4000); }
   catch (e) { report.errors.push('tap ' + label + ': ' + String(e).split('\n')[0]); }
 }
 writeFileSync(join(OUT, 'report.json'), JSON.stringify(report, null, 1));
