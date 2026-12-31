@@ -46,9 +46,9 @@ async function run(view, phone) {
   }
   await build('wood-2x6', true)
   await aim(2.1, 3.4); await shot('wood house')
-  await aim(0.9, 1.4); await shot('wood framing up close')
+  await aim(0.5, 1.4); await shot('wood framing up close')
   await build('steel-3-5-8', false)
-  await aim(0.9, 1.4); await shot('steel studs up close')
+  await aim(0.5, 1.4); await shot('steel studs up close')
   const info = await p.evaluate(() => {
     const gl = window.__scene && document.querySelector('canvas')
     return { canvas: gl ? [gl.width, gl.height] : null, dpr: window.devicePixelRatio }
