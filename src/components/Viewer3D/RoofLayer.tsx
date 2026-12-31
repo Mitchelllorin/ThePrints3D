@@ -19,8 +19,10 @@ import { useRoughIn } from './useRoughIn'
 import { tapCycle, memberKey } from './tapCycle'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import type { ThreeEvent } from '@react-three/fiber'
-import { useExplodeChildren } from './explodeRuntime'
+import { useFrame, type ThreeEvent } from '@react-three/fiber'
+import { useExplodeChildren, explodeRuntime } from './explodeRuntime'
+import { splitRoofAtRidge, poseRoofSplit, roofSplitOf, roofTypeSplits } from './roofSplit'
+import { isSteelDeckRoof } from '../../services/steelDeckRoof'
 import { useCeilingOff } from './useViewedFloor'
 import { useAppStore } from '../../store/useAppStore'
 import { useConfigStore } from '../../store/useConfigStore'
@@ -179,6 +181,12 @@ function RoofAreaMesh({
       mesh.userData.id = `${area.id}-r${n++}`
       mesh.userData.label = mesh.userData.info ?? 'Roof member'
     })
+    // THE ROOF SPLITS AT THE RIDGE when the model is pulled apart, the way the
+    // icon draws it (roofSplit). A roof over joined wings has more than one
+    // ridge, so it still lifts in one piece.
+    if (!joined && roofTypeSplits(area.elementType, isSteelDeckRoof((area.elementType || '').trim().toLowerCase()))) {
+      splitRoofAtRidge(r, { lenX, lenZ, fallbackAxis: ridge.axis ?? (lenX <= lenZ ? 'z' : 'x') })
+    }
     return r
   }, [joined, lenX, lenZ, shaped, snowKPa, plateWidthM, ridge.pitch, ridge.crossFrac, ridge.insetA, ridge.insetB, ridge.axis, area.elementType, area.level, overhangM, overhangSpec, area.id, gableCladding, sheathingVisible, area.parapet])
 
@@ -201,6 +209,13 @@ function RoofAreaMesh({
       }
     })
   }, [roof, area.transparent])
+
+  // Swing the slopes open with the explode. Assembled, they sit at rest.
+  const roofSpread = useConfigStore((s) => s.explodeSystemMultipliers.roof ?? 1)
+  useFrame(() => {
+    const split = roofSplitOf(roof)
+    if (split) poseRoofSplit(split, explodeRuntime.eased * Math.min(1, Math.max(0, roofSpread)))
+  })
 
   useEffect(() => () => {
     roof.traverse((o) => {
