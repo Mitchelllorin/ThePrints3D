@@ -29,7 +29,8 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { cinema } from '../../cinema/cinemaRuntime'
 import { bendHose, createHoseGeometry, solveJoint } from '../../lib/idle/hose'
-import { beginIdle, danceAt, printIdle, type Routine } from '../../lib/idle/printIdle'
+import { BEAT, beginIdle, danceAt, printIdle, type Routine } from '../../lib/idle/printIdle'
+import { createShowBeat, showMusicVolume, unlockShowBeat } from '../../lib/idle/showBeat'
 
 /**
  * How long the workspace has to be untouched first.
@@ -196,6 +197,30 @@ export default function PrintWalkabout({ enabled, width, depth, children }: Prop
   const startedAt = useRef<number | null>(null)
   const routine = useRef<Routine>('walk')
 
+  /**
+   * The music for the dance (lib/idle/showBeat.ts): a beat the app plays
+   * itself, on the dance's own beat, so the steps land on the kick and snare.
+   * Any touch stops it with the dance; so does the app going out of sight.
+   */
+  const music = useMemo(
+    () =>
+      createShowBeat({
+        beatNow: () =>
+          startedAt.current === null ? null : ((performance.now() - startedAt.current) / 1000 - SPROUT) / BEAT,
+        volume: showMusicVolume,
+        beatSeconds: BEAT,
+      }),
+    [],
+  )
+  useEffect(() => {
+    const hide = () => { if (document.hidden) music.stop() }
+    document.addEventListener('visibilitychange', hide)
+    return () => {
+      document.removeEventListener('visibilitychange', hide)
+      music.stop()
+    }
+  }, [music])
+
   const reducedMotion = useMemo(
     () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
     [],
@@ -216,7 +241,11 @@ export default function PrintWalkabout({ enabled, width, depth, children }: Prop
   useEffect(() => {
     const el = gl.domElement
     // Monotonic, and only ever used to measure an elapsed gap.
-    const touch = () => { lastInput.current = performance.now() }
+    const touch = () => {
+      lastInput.current = performance.now()
+      // A browser lets a page make sound only after a touch: let the music in now.
+      unlockShowBeat()
+    }
     touch()
     const opts = { passive: true } as const
     // Every way a person can say "I am here", including simply looking, since a
@@ -253,6 +282,7 @@ export default function PrintWalkabout({ enabled, width, depth, children }: Prop
     if (!may || idleFor < IDLE_BEFORE_WALK_MS) {
       if (startedAt.current !== null) {
         startedAt.current = null
+        music.stop()
         o.position.set(0, 0, 0)
         o.rotation.set(0, 0, 0)
         o.scale.setScalar(1)
@@ -267,6 +297,7 @@ export default function PrintWalkabout({ enabled, width, depth, children }: Prop
     if (startedAt.current === null) {
       startedAt.current = performance.now()
       routine.current = beginIdle()
+      if (!document.hidden) music.start()
     }
 
     const t = (performance.now() - startedAt.current) / 1000
@@ -277,6 +308,7 @@ export default function PrintWalkabout({ enabled, width, depth, children }: Prop
     const dist = walkT * WALK_SPEED_PER_SIZE
     if (dist > GONE_AT) {
       printIdle.show = 0
+      music.stop()
       return // gone; stop touching the transform
     }
 
