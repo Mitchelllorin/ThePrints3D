@@ -17,9 +17,9 @@ import { Environment, Lightformer } from '@react-three/drei'
 
 export default function StudioEnvironment() {
   return (
-    <Environment resolution={256} frames={1} environmentIntensity={0.65}>
+    <Environment resolution={256} frames={1} environmentIntensity={0.42}>
       {/* Overhead sky */}
-      <Lightformer form="rect" intensity={2.2} color="#eef4ff" position={[0, 12, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[22, 22, 1]} />
+      <Lightformer form="rect" intensity={1.6} color="#eef4ff" position={[0, 12, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[22, 22, 1]} />
       {/* Warm key, the directional light's side */}
       <Lightformer form="rect" intensity={2.4} color="#fff1dc" position={[10, 6, 8]} rotation={[0, -Math.PI / 4, 0]} scale={[10, 8, 1]} />
       {/* Cool fill opposite */}
