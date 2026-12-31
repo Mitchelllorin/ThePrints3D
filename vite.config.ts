@@ -8,9 +8,37 @@ import { fileURLToPath } from 'node:url'
 const rootFolder = (name: string) =>
   fileURLToPath(new URL(name, import.meta.url)).replace(/\\/g, '/')
 
+/**
+ * The published web copy only (the build that sets VITE_WEB_PRO_LOCK=1).
+ *
+ * Cloudflare Pages refuses any file over 25 MiB, and the full onnxruntime engine
+ * behind the AI wall reader is just past that. The CPU-only engine is 13 MB and
+ * runs the same model; a request for WebGPU drops back to the CPU by itself.
+ * Android and the dev server never set the flag, so they keep the full engine.
+ */
+const webCopy = process.env.VITE_WEB_PRO_LOCK === '1'
+
 // https://vite.dev/config/
 export default defineConfig({
   base: process.env.VITE_BASE_PATH ?? '/',
+  resolve: {
+    alias: webCopy
+      ? [{ find: /^onnxruntime-web$/, replacement: 'onnxruntime-web/wasm' }]
+      : [],
+  },
+  /**
+   * The engine starts its worker from its own built file. Left alone, that file
+   * imports Vite's preload helper from the page's entry script, which touches
+   * `document`, so the worker dies and the wall reader never runs. Giving the
+   * helper its own file keeps the entry script out of the worker.
+   */
+  build: webCopy
+    ? {
+        rolldownOptions: {
+          output: { codeSplitting: { groups: [{ name: 'preload-helper', test: /vite[\\/]preload-helper/ }] } },
+        },
+      }
+    : {},
   server: {
     // Bind all interfaces so the dev server is reachable on the local network.
     host: '0.0.0.0',
