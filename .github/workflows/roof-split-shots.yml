@@ -1,0 +1,51 @@
+name: Roof split shots
+
+# Film-only branch (roof-split-check): never for main. Shoots the roof before
+# (main) and after (this branch) at phone and PC size, and pushes the stills to
+# their own branch, roof-split-shots.
+
+on:
+  push:
+    branches: ['roof-split-check']
+
+permissions:
+  contents: write
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Roof split tests and type check
+        shell: bash
+        run: |
+          npx tsc -b 2>&1 | tail -20
+          npx vitest run src/components/Viewer3D/roofSplit.test.ts --reporter=dot 2>&1 | tail -20
+      - name: Shots
+        shell: bash
+        run: |
+          npx playwright install --with-deps chromium
+          mkdir -p shots
+          git worktree add ../before origin/main
+          (cd ../before && ln -s "$GITHUB_WORKSPACE/node_modules" node_modules && (npx vite --host 127.0.0.1 --port 5174 > ../vite-before.log 2>&1 &))
+          (npx vite --host 127.0.0.1 --port 5173 > vite.log 2>&1 &)
+          for i in $(seq 1 90); do curl -s -o /dev/null http://127.0.0.1:5173/ && curl -s -o /dev/null http://127.0.0.1:5174/ && break; sleep 2; done
+          SHOT_DIR=shots SHOT_TAG=Before SHOT_URL=http://127.0.0.1:5174/ node scripts/roof-split-shots.mjs | tee shots/results.txt
+          SHOT_DIR=shots SHOT_TAG=After SHOT_URL=http://127.0.0.1:5173/ node scripts/roof-split-shots.mjs | tee -a shots/results.txt
+      - name: Shots to their own branch
+        if: always()
+        shell: bash
+        run: |
+          cd shots
+          git init -q -b roof-split-shots
+          git -c user.name="roof-split" -c user.email="noreply@github.com" add -A
+          git -c user.name="roof-split" -c user.email="noreply@github.com" commit -qm "Roof split shots ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" roof-split-shots
