@@ -1,0 +1,1352 @@
+{
+ "size": "1366x768",
+ "phone": false,
+ "screens": [
+  {
+   "id": "start",
+   "file": "01-start.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Save",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Open",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Undo",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom in",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom out",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏Build",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "💬Ask",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Fuse",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "⚙Settings",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "3D Family",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "▦Place",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "◫Layers",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Clear workspace",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏ Draw it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Describe it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Open a plan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Scan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Show me a finished one",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <p._tagline_14hth_37>"
+    },
+    {
+     "n": "▸ Other ways to start",
+     "by": "Launch <button._launch_14hth_46>"
+    },
+    {
+     "n": "Open the Arena",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    }
+   ],
+   "middle": [
+    "div._screen_14hth_6 \"ThePrints3D\"",
+    "div._stack_14hth_20 \"Turn 2D prints into interactive, explodable 3D mod\"",
+    "button._launch_14hth_46 \"Launch\""
+   ]
+  },
+  {
+   "id": "workspace",
+   "file": "02-workspace.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Save",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Open",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Undo",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom in",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom out",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏Build",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "💬Ask",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Fuse",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "⚙Settings",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "3D Family",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "▦Place",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "◫Layers",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Clear workspace",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏ Draw it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Describe it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Open a plan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Scan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Show me a finished one",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <p._tagline_14hth_37>"
+    },
+    {
+     "n": "▸ Other ways to start",
+     "by": "Launch <button._launch_14hth_46>"
+    },
+    {
+     "n": "Open the Arena",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    }
+   ],
+   "middle": [
+    "div._screen_14hth_6 \"ThePrints3D\"",
+    "div._stack_14hth_20 \"Turn 2D prints into interactive, explodable 3D mod\"",
+    "button._launch_14hth_46 \"Launch\""
+   ]
+  },
+  {
+   "id": "tap-save",
+   "file": "03-tap-save.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Save",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Open",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Undo",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom in",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom out",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏Build",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "💬Ask",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Fuse",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "⚙Settings",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "3D Family",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "▦Place",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "◫Layers",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Clear workspace",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏ Draw it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Describe it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Open a plan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Scan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Show me a finished one",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <p._tagline_14hth_37>"
+    },
+    {
+     "n": "▸ Other ways to start",
+     "by": "Launch <button._launch_14hth_46>"
+    },
+    {
+     "n": "Open the Arena",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    }
+   ],
+   "middle": [
+    "div._screen_14hth_6 \"ThePrints3D\"",
+    "div._stack_14hth_20 \"Turn 2D prints into interactive, explodable 3D mod\"",
+    "button._launch_14hth_46 \"Launch\""
+   ]
+  },
+  {
+   "id": "tap-open",
+   "file": "04-tap-open.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Save",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Open",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Undo",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom in",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom out",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏Build",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "💬Ask",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Fuse",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "⚙Settings",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "3D Family",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "▦Place",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "◫Layers",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Clear workspace",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏ Draw it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Describe it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Open a plan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Scan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Show me a finished one",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <p._tagline_14hth_37>"
+    },
+    {
+     "n": "▸ Other ways to start",
+     "by": "Launch <button._launch_14hth_46>"
+    },
+    {
+     "n": "Open the Arena",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    }
+   ],
+   "middle": [
+    "div._screen_14hth_6 \"ThePrints3D\"",
+    "div._stack_14hth_20 \"Turn 2D prints into interactive, explodable 3D mod\"",
+    "button._launch_14hth_46 \"Launch\""
+   ]
+  },
+  {
+   "id": "tap-undo",
+   "file": "05-tap-undo.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Save",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Open",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Undo",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom in",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom out",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏Build",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "💬Ask",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Fuse",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "⚙Settings",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "3D Family",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "▦Place",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "◫Layers",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Clear workspace",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏ Draw it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Describe it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Open a plan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Scan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Show me a finished one",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <p._tagline_14hth_37>"
+    },
+    {
+     "n": "▸ Other ways to start",
+     "by": "Launch <button._launch_14hth_46>"
+    },
+    {
+     "n": "Open the Arena",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    }
+   ],
+   "middle": [
+    "div._screen_14hth_6 \"ThePrints3D\"",
+    "div._stack_14hth_20 \"Turn 2D prints into interactive, explodable 3D mod\"",
+    "button._launch_14hth_46 \"Launch\""
+   ]
+  },
+  {
+   "id": "tap-zoom-in",
+   "file": "06-tap-zoom-in.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Save",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Open",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Undo",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom in",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom out",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏Build",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "💬Ask",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Fuse",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "⚙Settings",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "3D Family",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "▦Place",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "◫Layers",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Clear workspace",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏ Draw it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Describe it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Open a plan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Scan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Show me a finished one",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <p._tagline_14hth_37>"
+    },
+    {
+     "n": "▸ Other ways to start",
+     "by": "Launch <button._launch_14hth_46>"
+    },
+    {
+     "n": "Open the Arena",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    }
+   ],
+   "middle": [
+    "div._screen_14hth_6 \"ThePrints3D\"",
+    "div._stack_14hth_20 \"Turn 2D prints into interactive, explodable 3D mod\"",
+    "button._launch_14hth_46 \"Launch\""
+   ]
+  },
+  {
+   "id": "tap-zoom-out",
+   "file": "07-tap-zoom-out.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Save",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Open",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Undo",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom in",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom out",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏Build",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "💬Ask",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Fuse",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "⚙Settings",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "3D Family",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "▦Place",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "◫Layers",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Clear workspace",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏ Draw it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Describe it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Open a plan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Scan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Show me a finished one",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <p._tagline_14hth_37>"
+    },
+    {
+     "n": "▸ Other ways to start",
+     "by": "Launch <button._launch_14hth_46>"
+    },
+    {
+     "n": "Open the Arena",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    }
+   ],
+   "middle": [
+    "div._screen_14hth_6 \"ThePrints3D\"",
+    "div._stack_14hth_20 \"Turn 2D prints into interactive, explodable 3D mod\"",
+    "button._launch_14hth_46 \"Launch\""
+   ]
+  },
+  {
+   "id": "tap--build",
+   "file": "08-tap--build.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Save",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Open",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Undo",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom in",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom out",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏Build",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "💬Ask",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Fuse",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "⚙Settings",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "3D Family",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "▦Place",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "◫Layers",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Clear workspace",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏ Draw it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Describe it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Open a plan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Scan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Show me a finished one",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <p._tagline_14hth_37>"
+    },
+    {
+     "n": "▸ Other ways to start",
+     "by": "Launch <button._launch_14hth_46>"
+    },
+    {
+     "n": "Open the Arena",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    }
+   ],
+   "middle": [
+    "div._screen_14hth_6 \"ThePrints3D\"",
+    "div._stack_14hth_20 \"Turn 2D prints into interactive, explodable 3D mod\"",
+    "button._launch_14hth_46 \"Launch\""
+   ]
+  },
+  {
+   "id": "tap--ask",
+   "file": "09-tap--ask.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Save",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Open",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Undo",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom in",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom out",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏Build",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "💬Ask",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Fuse",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "⚙Settings",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "3D Family",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "▦Place",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "◫Layers",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Clear workspace",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏ Draw it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Describe it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Open a plan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Scan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Show me a finished one",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <p._tagline_14hth_37>"
+    },
+    {
+     "n": "▸ Other ways to start",
+     "by": "Launch <button._launch_14hth_46>"
+    },
+    {
+     "n": "Open the Arena",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    }
+   ],
+   "middle": [
+    "div._screen_14hth_6 \"ThePrints3D\"",
+    "div._stack_14hth_20 \"Turn 2D prints into interactive, explodable 3D mod\"",
+    "button._launch_14hth_46 \"Launch\""
+   ]
+  },
+  {
+   "id": "tap-fuse",
+   "file": "10-tap-fuse.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Save",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Open",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Undo",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom in",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom out",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏Build",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "💬Ask",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Fuse",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "⚙Settings",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "3D Family",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "▦Place",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "◫Layers",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Clear workspace",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏ Draw it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Describe it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Open a plan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Scan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Show me a finished one",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <p._tagline_14hth_37>"
+    },
+    {
+     "n": "▸ Other ways to start",
+     "by": "Launch <button._launch_14hth_46>"
+    },
+    {
+     "n": "Open the Arena",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    }
+   ],
+   "middle": [
+    "div._screen_14hth_6 \"ThePrints3D\"",
+    "div._stack_14hth_20 \"Turn 2D prints into interactive, explodable 3D mod\"",
+    "button._launch_14hth_46 \"Launch\""
+   ]
+  },
+  {
+   "id": "tap--settings",
+   "file": "11-tap--settings.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Save",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Open",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Undo",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom in",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom out",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏Build",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "💬Ask",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Fuse",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "⚙Settings",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "3D Family",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "▦Place",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "◫Layers",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Clear workspace",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏ Draw it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Describe it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Open a plan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Scan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Show me a finished one",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <p._tagline_14hth_37>"
+    },
+    {
+     "n": "▸ Other ways to start",
+     "by": "Launch <button._launch_14hth_46>"
+    },
+    {
+     "n": "Open the Arena",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    }
+   ],
+   "middle": [
+    "div._screen_14hth_6 \"ThePrints3D\"",
+    "div._stack_14hth_20 \"Turn 2D prints into interactive, explodable 3D mod\"",
+    "button._launch_14hth_46 \"Launch\""
+   ]
+  },
+  {
+   "id": "tap-3d-family",
+   "file": "12-tap-3d-family.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Save",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Open",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Undo",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom in",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom out",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏Build",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "💬Ask",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Fuse",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "⚙Settings",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "3D Family",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "▦Place",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "◫Layers",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Clear workspace",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏ Draw it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Describe it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Open a plan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Scan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Show me a finished one",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <p._tagline_14hth_37>"
+    },
+    {
+     "n": "▸ Other ways to start",
+     "by": "Launch <button._launch_14hth_46>"
+    },
+    {
+     "n": "Open the Arena",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    }
+   ],
+   "middle": [
+    "div._screen_14hth_6 \"ThePrints3D\"",
+    "div._stack_14hth_20 \"Turn 2D prints into interactive, explodable 3D mod\"",
+    "button._launch_14hth_46 \"Launch\""
+   ]
+  },
+  {
+   "id": "tap--place",
+   "file": "13-tap--place.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Save",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Open",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Undo",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom in",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom out",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏Build",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "💬Ask",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Fuse",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "⚙Settings",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "3D Family",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "▦Place",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "◫Layers",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Clear workspace",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏ Draw it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Describe it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Open a plan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Scan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Show me a finished one",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <p._tagline_14hth_37>"
+    },
+    {
+     "n": "▸ Other ways to start",
+     "by": "Launch <button._launch_14hth_46>"
+    },
+    {
+     "n": "Open the Arena",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    }
+   ],
+   "middle": [
+    "div._screen_14hth_6 \"ThePrints3D\"",
+    "div._stack_14hth_20 \"Turn 2D prints into interactive, explodable 3D mod\"",
+    "button._launch_14hth_46 \"Launch\""
+   ]
+  },
+  {
+   "id": "tap--layers",
+   "file": "14-tap--layers.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Save",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Open",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Undo",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom in",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom out",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏Build",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "💬Ask",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Fuse",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "⚙Settings",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "3D Family",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "▦Place",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "◫Layers",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Clear workspace",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏ Draw it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Describe it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Open a plan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Scan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Show me a finished one",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <p._tagline_14hth_37>"
+    },
+    {
+     "n": "▸ Other ways to start",
+     "by": "Launch <button._launch_14hth_46>"
+    },
+    {
+     "n": "Open the Arena",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    }
+   ],
+   "middle": [
+    "div._screen_14hth_6 \"ThePrints3D\"",
+    "div._stack_14hth_20 \"Turn 2D prints into interactive, explodable 3D mod\"",
+    "button._launch_14hth_46 \"Launch\""
+   ]
+  }
+ ],
+ "errors": [
+  "needed force: Save",
+  "needed force: Open",
+  "needed force: Undo",
+  "needed force: Zoom in",
+  "needed force: Zoom out",
+  "needed force: ✏Build",
+  "needed force: 💬Ask",
+  "needed force: Fuse",
+  "needed force: ⚙Settings",
+  "needed force: 3D Family",
+  "needed force: ▦Place",
+  "needed force: ◫Layers",
+  "needed force: Open a plan",
+  "tap Open a plan: Error: locator.click: Element is outside of the viewport",
+  "needed force: ✏ Draw walls",
+  "tap ✏ Draw walls: Error: locator.click: Element is outside of the viewport",
+  "needed force: Describe a new job",
+  "tap Describe a new job: Error: locator.click: Element is outside of the viewport",
+  "needed force: Two-Bed Bungalow",
+  "tap Two-Bed Bungalow: Error: locator.click: Element is outside of the viewport",
+  "needed force: Three-Bed Ranch",
+  "tap Three-Bed Ranch: Error: locator.click: Element is outside of the viewport",
+  "needed force: Two-Storey with Garage",
+  "tap Two-Storey with Garage: Error: locator.click: Element is outside of the viewport",
+  "needed force: 🎓 Guided tutorial",
+  "tap 🎓 Guided tutorial: Error: locator.click: Element is outside of the viewport",
+  "needed force: Off",
+  "tap Off: Error: locator.click: Element is outside of the viewport",
+  "needed force: Name",
+  "tap Name: Error: locator.click: Element is outside of the viewport",
+  "needed force: Name + size",
+  "tap Name + size: Error: locator.click: Element is outside of the viewport"
+ ],
+ "chrome": [
+  "Save",
+  "Open",
+  "Undo",
+  "Zoom in",
+  "Zoom out",
+  "✏Build",
+  "💬Ask",
+  "Fuse",
+  "⚙Settings",
+  "3D Family",
+  "▦Place",
+  "◫Layers",
+  "Open a plan",
+  "✏ Draw walls",
+  "Describe a new job",
+  "Two-Bed Bungalow",
+  "Three-Bed Ranch",
+  "Two-Storey with Garage",
+  "🎓 Guided tutorial",
+  "Off",
+  "Name",
+  "Name + size"
+ ]
+}
