@@ -60,8 +60,9 @@ export default function PrivacyPolicy({ onClose }: Props) {
             they are pooled with records from our other apps to show how real parts behave under
             load. A record holds no name, email, account, device identifier or location, and the
             collector keeps no IP addresses or request logs. Records already sent carry nothing that
-            ties them to you, so they cannot be singled out for deletion. Sharing is on by default;
-            turn it off here:
+            ties them to you, so they cannot be singled out for deletion. The web version, the
+            app opened in a browser, sends the same anonymous records, and the same switch turns them
+            off. Sharing is on by default; turn it off here:
           </p>
           <FuseShareSwitch />
           <p>
