@@ -24,7 +24,7 @@ import { TraceAids, Loupe, BendHandle, GraphPaper, WallLengths, WallEditAids, Ro
 import { balconyShape, onBalcony, BALCONY_SPEC } from '../../services/balconies'
 import { isSteelJob } from '../../services/suspendedCeiling'
 import { roomAt, regionHas, bulkheadLayout, roomWalls } from '../../services/roomRegions'
-import { DRAW, arcWalls, bulgeForRadius, arcOf, curveBayMm, endsOf, isDoubleTap, movedCorner, pointAtCornerAngle, segsOf, pivotedCorner, wallNear, arrivingDir, cornerAngleDeg, tapSlopPx, slidWall, stretchedWall, snapDrawPoint, reachNow, notePointer, repeatsOf, type DrawSnap } from '../../services/drawSystem'
+import { DRAW, arcWalls, bulgeForRadius, arcOf, curveBayMm, endsOf, isDoubleTap, movedCorner, pointAtCornerAngle, segsOf, pivotedCorner, wallNear, arrivingDir, cornerAngleDeg, tapSlopPx, slidWall, stretchedWall, snapDrawPoint, reachNow, notePointer, repeatsOf, type DrawSnap, type Seg } from '../../services/drawSystem'
 import { circleString } from '../../services/drawItPlan'
 import { formatMeasureMm } from '../../services/unitConverter'
 import { useAppStore } from '../../store/useAppStore'
@@ -51,7 +51,8 @@ import { getCatalogItem, ELECTRICAL_TRAY_ORDER, OUTLET_TYPES, isWallMountedType,
 import { roomEdgeWalls, WALL_BACKED, backToWall, faceAwayYaw, nearestSeg, type GroundSeg } from '../../services/planPlacement'
 import { useSceneConfig } from '../../store/useSceneConfig'
 import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
-import { validateElectrical } from '../../services/constructionCode'
+import { validateElectrical, wallThicknessM, renderWallThicknessM } from '../../services/constructionCode'
+import { stackLines, stackedAt, snapToStack } from '../../services/stacking'
 import { LAYER_COLORS, plumbingColorFor, electricalColorFor, hvacColorFor, plumbingColor, electricalColor, hvacColor, CEILING_TYPES } from '../../data/traceLayers'
 
 /** Perpendicular distance from point to segment, in pixels. */
@@ -918,7 +919,9 @@ export default function FloorplanOverlay() {
       const me = idx.indexOf(drag.wallIndex)
       let changed: Map<number, ParsedWall>
       if (drag.kind === 'wall') {
-        changed = withArrivals(same, slidWall(same, me, { x: dpx, y: dpy }, 1))
+        const flush = flushMove(w0, [dpx, dpy], reachNow() / scaleAt([w0.x1, w0.y1]).pxPerPrintPx)
+        setMoveStack(flush.below)
+        changed = withArrivals(same, slidWall(same, me, { x: flush.v[0], y: flush.v[1] }, 1))
       } else {
         const at = drag.end === 'start' ? { x: w0.x1, y: w0.y1 } : { x: w0.x2, y: w0.y2 }
         // The corner lands where the drawing system says: on an end or a wall,
@@ -957,6 +960,7 @@ export default function FloorplanOverlay() {
     if (!drag) return
     event.stopPropagation()
     wallDragGround.current = null
+    setMoveStack(null)
     setDrag(null)
   }
 
@@ -1305,30 +1309,33 @@ export default function FloorplanOverlay() {
 
   /** The walls a wall being drawn can land on: the print's own (detected) and
    *  the ones drawn on this storey; plus, for an exterior wall upstairs, the
-   *  exterior walls below, as lines only, so the shell carries up plumb. */
+   *  lines that put it flush with the outside face of the walls below
+   *  (services/stacking). */
   const traceRefs = () => {
-    if (!drawing) return { refWalls: [] as ParsedWall[], belowWalls: [] as ParsedWall[] }
+    if (!drawing) return { refWalls: [] as ParsedWall[], stack: [] as ReturnType<typeof stackLines> }
     // Snap only against the PRINT lines + walls on the SAME storey, so a
     // 2nd-floor wall snaps to the plan and to its own level — never to the
     // ground-floor wall directly beneath it (same footprint, other level).
     const refWalls = drawing.parsedWalls.filter(
       (w) => (w.source ?? 'auto') !== 'user' || (w.level ?? 0) === activeLevel,
     )
-    // EXTERIOR walls only, and only while tracing an exterior wall: the shell
-    // carries up plumb and inline storey to storey, so the wall below is a
-    // genuine reference line. Interior partitions do NOT — a second floor has
-    // stairs, and that opening alone changes the layout.
-    const belowWalls = activeLevel > 0 && activeWallRole === 'exterior-bearing'
-      ? drawing.parsedWalls.filter((w) => w.source === 'user'
-          && (w.level ?? 0) === activeLevel - 1
-          && w.wallRole === 'exterior-bearing')
+    // STRAIGHT UP AND FLUSH. An exterior wall upstairs is offered the outside
+    // face of the exterior wall below, as firmly as a wall you drew: come near
+    // it and the wall lands flush, carry on past and it lets go (a build-out).
+    // Interior partitions do not stack — a second floor has stairs, and that
+    // opening alone changes the layout. Detected walls count: the shell below
+    // is the shell however it got there.
+    const exteriorNow = (activeWallRole ?? 'exterior-bearing').startsWith('exterior')
+    const framing = wallTypeChosen ? activeWallType : defaultWallTypeForRole('exterior-bearing')
+    const stack = activeLevel > 0 && exteriorNow
+      ? stackLines(drawing.parsedWalls, activeLevel, wallThicknessM(framing), drawing.scaleMmPerPx)
       : []
-    return { refWalls, belowWalls }
+    return { refWalls, stack }
   }
 
   /** THE ONE SNAP. The preview and the tap that commits both call this. */
   const snapTrace = (pixel: [number, number]): DrawSnap => {
-    const { refWalls, belowWalls } = traceRefs()
+    const { refWalls, stack } = traceRefs()
     const st = useFloorplanLocalStore.getState()
     const from = st.traceStart
     const reach = fineAim.current ? Math.min(reachNow(), DRAW.REACH_MOUSE_PX) : reachNow()
@@ -1337,20 +1344,22 @@ export default function FloorplanOverlay() {
     // last walls repeat, and parallel to a direction the run already used.
     const mine = refWalls.filter((w) => w.source === 'user')
     const { repeatLen, runDirs } = repeatsOf(mine, from ? { x: from[0], y: from[1] } : null, tol)
-    return snapDrawPoint({ x: pixel[0], y: pixel[1] }, {
+    const snap = snapDrawPoint({ x: pixel[0], y: pixel[1] }, {
       repeatLen,
       runDirs,
       from: from ? { x: from[0], y: from[1] } : null,
       prevDir: st.tracePrevDir ? { x: st.tracePrevDir[0], y: st.tracePrevDir[1] } : null,
       runStart: st.traceRunStart && from ? { x: st.traceRunStart[0], y: st.traceRunStart[1] } : null,
       // Your own walls pull at full reach; the print's at a shorter one.
-      ends: endsOf(refWalls.filter((w) => w.source === 'user')),
-      lines: segsOf(refWalls.filter((w) => w.source === 'user')),
+      ends: [...endsOf(refWalls.filter((w) => w.source === 'user')), ...stack.flatMap((l) => [l.seg.a, l.seg.b])],
+      lines: [...segsOf(refWalls.filter((w) => w.source === 'user')), ...stack.map((l) => l.seg)],
       printEnds: endsOf(refWalls.filter((w) => w.source !== 'user')),
-      printLines: segsOf([...refWalls.filter((w) => w.source !== 'user'), ...belowWalls]),
+      printLines: segsOf(refWalls.filter((w) => w.source !== 'user')),
       tol,
       square: st.squareWalls,
     })
+    const below = stack.length ? stackedAt(snap.point, stack) : null
+    return below ? { ...snap, stackGuide: below } : snap
   }
 
   /** Finish the run where it is: no wall, the anchor lifts, the band stops. */
@@ -1398,6 +1407,19 @@ export default function FloorplanOverlay() {
     const { camera, size } = getThree()
     const v = new THREE.Vector3(...planeLocalToTrace(p)).project(camera)
     return [(v.x + 1) / 2 * size.width, (1 - v.y) / 2 * size.height]
+  }
+
+  /** The wall below a wall being moved is flush with, for the dotted line. */
+  const [moveStack, setMoveStack] = useState<Seg | null>(null)
+  /** STRAIGHT UP AND FLUSH, for a wall being moved (services/stacking): an
+   *  exterior wall upstairs lands on the outside face of the wall below when it
+   *  comes within reach of it. */
+  const flushMove = (w: ParsedWall, v: [number, number], tol: number): { v: [number, number]; below: Seg | null } => {
+    const lv = w.level ?? 0
+    if (!drawing || lv <= 0 || !(w.wallRole ?? 'exterior-bearing').startsWith('exterior')) return { v, below: null }
+    // The storey below as it is in the drawing: traced and detected walls alike.
+    const lines = stackLines(drawing.parsedWalls, lv, renderWallThicknessM(w, drawing.scaleMmPerPx), drawing.scaleMmPerPx)
+    return snapToStack(w, v, lines, tol)
   }
 
   /** Shift a whole wall by `v`, the walls joined at its ends going with them. */
@@ -1538,9 +1560,14 @@ export default function FloorplanOverlay() {
     const st = pr.start
     if (pr.kind === 'move') {
       // The whole wall follows the finger, from where it was when the drag began.
-      const v: [number, number] = [pixel[0] - pr.at[0], pixel[1] - pr.at[1]]
-      moveWallBy(editPick, v, st)
       const w0 = st[editPick]
+      const raw: [number, number] = [pixel[0] - pr.at[0], pixel[1] - pr.at[1]]
+      // Upstairs, an exterior wall lands flush with the outside face of the
+      // wall below when it comes near it, and lets go past it (a build-out).
+      const flush = flushMove(w0, raw, reachNow() / scaleAt(pixel).pxPerPrintPx)
+      const v = flush.v
+      setMoveStack(flush.below)
+      moveWallBy(editPick, v, st)
       const len = Math.hypot(w0.x2 - w0.x1, w0.y2 - w0.y1) || 1
       const off = Math.abs((-v[0] * (w0.y2 - w0.y1) + v[1] * (w0.x2 - w0.x1)) / len)
       const mm = drawing.scaleMmPerPx
@@ -1596,6 +1623,7 @@ export default function FloorplanOverlay() {
     const pr = editPress.current
     editPress.current = null
     setEditLive(null)
+    setMoveStack(null)
     if (pr?.start) useFloorplanLocalStore.getState().setGestureLock(false)
     // A TAP ON NOTHING: done editing, back to drawing. Not a pinch or a pan.
     const miss = editMiss.current
@@ -3141,6 +3169,14 @@ export default function FloorplanOverlay() {
           )}
         </group>
       )}
+
+      {/* A wall being moved upstairs is flush with the wall below: dotted
+          along the whole of that wall (services/stacking). */}
+      {moveStack && (() => {
+        const k = scaleAt([moveStack.a.x, moveStack.a.y]).worldPerScreenPx
+        const a = planeLocalToTrace([moveStack.a.x, moveStack.a.y]), b = planeLocalToTrace([moveStack.b.x, moveStack.b.y])
+        return <Line points={[[a[0], a[1] + 0.03, a[2]], [b[0], b[1] + 0.03, b[2]]]} color="#fbbf24" lineWidth={1.5} dashed dashSize={4 * k} gapSize={5 * k} />
+      })()}
 
       {traceWorldPoints.length > 1 && (wallTraceStyle === 'dotted' || wallTraceStyle === 'both') && (
         <Line points={traceWorldPoints} color="#38bdf8" lineWidth={4} dashed dashScale={1.5} dashSize={0.3} gapSize={0.18} />

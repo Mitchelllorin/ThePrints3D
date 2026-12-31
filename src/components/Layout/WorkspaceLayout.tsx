@@ -13,7 +13,6 @@ import ProjectLibrary from '../Projects/ProjectLibrary'
 import SaveStatus from './SaveStatus'
 import IncomingJobNote from './IncomingJobNote'
 import { startCeilingsWorkflow } from './ceilingsWorkflow'
-import BuildingSetup from './BuildingSetup'
 import WallSizePicker from '../Framing/WallSizePicker'
 import { wallKindsFor } from '../../data/wallKinds'
 import { listPresetDefinitions, presetStair, type PresetDifficulty } from '../../services/presetDrawings'
@@ -264,12 +263,6 @@ function SettingsContent() {
       />
 
       <p className={styles.settingsGroup}>This job</p>
-      {/* NEW BUILDING: a multi-family job set up in one place, with the BC
-          size check live. See BuildingSetup. */}
-      <CollapsibleSection id="building" title="Multi-family building" openId={openId} setOpenId={setOpenId}>
-        <BuildingSetup />
-      </CollapsibleSection>
-
       <CollapsibleSection id="units" title="Units & calibration" openId={openId} setOpenId={setOpenId}>
         <Select label="Active unit" val={cfg.activeUnit} options={UNIT_OPTIONS} onChange={(v) => setCfg({ activeUnit: v as ActiveUnit })} />
         <Select label="Format" val={cfg.lengthFormat} options={LENGTH_FORMAT_OPTIONS} onChange={(v) => setCfg({ lengthFormat: v as LengthFormat })} />
@@ -377,11 +370,6 @@ function SettingsContent() {
           label="Imports: trace it yourself"
           val={ui.traceOwnWalls}
           onChange={(v) => setUI({ traceOwnWalls: v })}
-        />
-        <Toggle
-          label="Carry exterior up a storey"
-          val={ui.autoCarryShellUp}
-          onChange={(v) => setUI({ autoCarryShellUp: v })}
         />
       </CollapsibleSection>
 

@@ -205,6 +205,8 @@ export function TraceAids({
   const g3 = guide ? [toWorld([guide.a.x, guide.a.y]), toWorld([guide.b.x, guide.b.y])] as [P3, P3] : null
   const al = snap?.alignGuide
   const al3 = al ? [toWorld([al.a.x, al.a.y]), toWorld([al.b.x, al.b.y])] as [P3, P3] : null
+  const st = snap?.stackGuide
+  const st3 = st ? [toWorld([st.a.x, st.a.y]), toWorld([st.b.x, st.b.y])] as [P3, P3] : null
   const lift = (p: P3, dy = 0.03): P3 => [p[0], p[1] + dy, p[2]]
   const mark = 9 * k
 
@@ -212,6 +214,8 @@ export function TraceAids({
     <>
       {g3 && <Line points={[lift(g3[0]), lift(g3[1])]} color="#fbbf24" lineWidth={1.5} dashed dashSize={10 * k} gapSize={7 * k} />}
       {al3 && <Line points={[lift(al3[0]), lift(al3[1])]} color="#fbbf24" lineWidth={1.2} dashed dashSize={4 * k} gapSize={5 * k} />}
+      {/* Flush with the wall below: dotted along the whole of it. */}
+      {st3 && <Line points={[lift(st3[0]), lift(st3[1])]} color="#fbbf24" lineWidth={1.5} dashed dashSize={4 * k} gapSize={5 * k} />}
 
       {/* The marker on the point says what it caught. */}
       {e3 && snap && (snap.kind === 'end' || snap.kind === 'close') && (

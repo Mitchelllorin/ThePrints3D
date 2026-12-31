@@ -153,11 +153,6 @@ export interface UISettings {
    *  Settings persist whole, so a stored copy of the old default would outlive
    *  the change forever otherwise. See `load()`. */
   settingsRev: number
-  /** Carry the exterior shell up automatically when you move to an upper storey,
-   *  so a 2nd floor starts as the 1st floor over again unless you say otherwise.
-   *  Interior partitions never carry — they genuinely differ floor to floor.
-   *  Off means every storey is traced or imported by hand. */
-  autoCarryShellUp: boolean
   finishTiming: 'live' | 'later'
   /** Set by "Apply finishes now" — the switch the 'later' mode waits on. Reset
    *  whenever you go back to framing. */
@@ -264,7 +259,6 @@ export const DEFAULT_UI_SETTINGS: UISettings = {
   traceOwnWalls: false,
   heatingType: DEFAULT_HEATING,
   settingsRev: SETTINGS_REV,
-  autoCarryShellUp: true,
   finishTiming: 'later',
   finishesApplied: false,
   fuseYear: 0,

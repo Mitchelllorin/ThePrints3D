@@ -95,6 +95,13 @@ export interface ParsedWall {
   roleByHand?: boolean
   /** The stud size was picked by hand: it does not follow the role. */
   sizeByHand?: boolean
+  /** What this wall was before the building's Ground made it podium (cast
+   *  concrete or steel stud): picking another ground puts it back, and the
+   *  storey above is stacked from it as the wood it was. */
+  groundWas?: Pick<ParsedWall, 'framingType' | 'wallType' | 'exteriorMaterial' | 'interiorMaterial' | 'fireSeparation' | 'roleByHand' | 'sizeByHand'>
+  /** A parkade wall the building's Ground cast below grade: picking another
+   *  ground takes it away again. */
+  fromGround?: boolean
   /** Stud spacing on centre for THIS wall, in inches (8, 16 or 24). Unset
    *  follows the job's spacing in Settings. Some walls call for 8" o.c. —
    *  a shear wall, a wall under a heavy load — while the rest stay at 16. */
@@ -279,6 +286,9 @@ export interface TracedLine {
   elementType: string
   size: string
   material: string
+  /** A floor the building's Ground made a cast slab: what it was before, so
+   *  picking another ground puts it back. */
+  groundWas?: { elementType: string; size: string; material: string }
   /** Plumbing supply lines: hot vs cold (drives red vs blue). */
   tempType?: 'hot' | 'cold'
   /** Electrical conductor role (Hot (Black)/Hot (Red)/Neutral/Ground). */

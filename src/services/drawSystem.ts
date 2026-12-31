@@ -143,6 +143,9 @@ export interface DrawSnap {
   guide?: Seg
   /** The corner this point lined up with, and the point: draw it dotted. */
   alignGuide?: Seg
+  /** The wall on the storey below this point is flush with (services/stacking):
+   *  draw it dotted, the length of that wall. */
+  stackGuide?: Seg
   /** The corner made with the wall before, 0–180°. */
   cornerDeg?: number
   /** The point is the run's first point: finish the run as a closed shape. */
