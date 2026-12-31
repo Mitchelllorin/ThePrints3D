@@ -29,11 +29,18 @@ jobs:
         shell: bash
         run: |
           mkdir -p shots
-          (npx tsc -b 2>&1 | tail -20; echo tsc exit ${PIPESTATUS[0]}) | tee shots/checks.txt
-          npx vitest run --reporter=dot 2>&1 | tail -15 | tee -a shots/checks.txt
+          set +e +o pipefail
+          npx tsc -b > shots/tsc.txt 2>&1; echo "tsc exit $?" >> shots/checks.txt
+          grep -c "error TS" shots/tsc.txt >> shots/checks.txt
+          grep -E "graphics|AdaptiveSharpness|StudioEnvironment|ModelViewer|WorkspaceLayout" shots/tsc.txt >> shots/checks.txt
+          npx vitest run --reporter=dot > shots/tests.txt 2>&1; echo "tests exit $?" >> shots/checks.txt
+          grep -E "Test Files|Tests |FAIL" shots/tests.txt | head -30 >> shots/checks.txt
+          cat shots/checks.txt
       - name: Shots
+        if: always()
         shell: bash
         run: |
+          set +o pipefail
           npx playwright install --with-deps chromium
           git worktree add ../before origin/main
           (cd ../before && ln -s "$GITHUB_WORKSPACE/node_modules" node_modules && (npx vite --host 127.0.0.1 --port 5174 > ../vite-before.log 2>&1 &))
