@@ -13,7 +13,7 @@ import { outsideSign, rampPose, wallsCentrePx } from '../../services/parkadeEntr
 import { codeRampRunM } from '../../services/rampCode'
 import { tapCycle } from './tapCycle'
 import { setRunUndo } from '../../services/runUndo'
-import { wallMoveChanges } from '../../services/wallMove'
+import { wallMoveChanges, withArrivals } from '../../services/wallMove'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { Line, Edges } from '@react-three/drei'
@@ -921,7 +921,7 @@ export default function FloorplanOverlay() {
       if (drag.kind === 'wall') {
         const flush = flushMove(w0, [dpx, dpy], reachNow() / scaleAt([w0.x1, w0.y1]).pxPerPrintPx)
         setMoveStack(flush.below)
-        changed = slidWall(same, me, { x: flush.v[0], y: flush.v[1] }, 1)
+        changed = withArrivals(same, slidWall(same, me, { x: flush.v[0], y: flush.v[1] }, 1))
       } else {
         const at = drag.end === 'start' ? { x: w0.x1, y: w0.y1 } : { x: w0.x2, y: w0.y2 }
         // The corner lands where the drawing system says: on an end or a wall,
@@ -934,7 +934,7 @@ export default function FloorplanOverlay() {
           tol: reachNow() / scaleAt([at.x, at.y]).pxPerPrintPx,
           square: useFloorplanLocalStore.getState().squareWalls,
         }).point
-        changed = movedCorner(same, at, q, 1)
+        changed = withArrivals(same, movedCorner(same, at, q, 1))
       }
       // One write for the lot, so what hangs on these walls is carried once.
       const batch: Array<[number, { x1: number; y1: number; x2: number; y2: number }]> = []
@@ -1597,7 +1597,7 @@ export default function FloorplanOverlay() {
         q = { x: pr.fixed[0] + (ux / L) * t, y: pr.fixed[1] + (uy / L) * t }
       }
     }
-    const changed = squareEnd ? movedCorner(same, at, q, 1) : pivotedCorner(same, at, q, 1)
+    const changed = withArrivals(same, squareEnd ? movedCorner(same, at, q, 1) : pivotedCorner(same, at, q, 1))
     const cur = useAppStore.getState().drawings.find((d) => d.id === drawing.id)?.parsedWalls.filter((w) => w.source === 'user') ?? []
     const batch: Array<[number, { x1: number; y1: number; x2: number; y2: number }]> = []
     idx.forEach((ui, kk) => {
@@ -1654,7 +1654,8 @@ export default function FloorplanOverlay() {
     }
     checkpointHistory()
     const idx = editStorey()
-    const changed = pivotedCorner(idx.map((i) => userWalls[i]), { x: moving[0], y: moving[1] }, q, 1)
+    const onStorey = idx.map((i) => userWalls[i])
+    const changed = withArrivals(onStorey, pivotedCorner(onStorey, { x: moving[0], y: moving[1] }, q, 1))
     moveUserWalls(drawing.id, [...changed].map(([kk, w]) => [idx[kk], { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }] as [number, { x1: number; y1: number; x2: number; y2: number }]))
     return true
   }
@@ -1677,7 +1678,8 @@ export default function FloorplanOverlay() {
     const idx = editStorey()
     const k = idx.indexOf(editPick)
     if (k < 0) return false
-    const changed = stretchedWall(idx.map((i) => userWalls[i]), k, end, by, 1, 25.4 / mm)
+    const onStorey = idx.map((i) => userWalls[i])
+    const changed = withArrivals(onStorey, stretchedWall(onStorey, k, end, by, 1, 25.4 / mm))
     if (!changed.size) return false
     checkpointHistory()
     moveUserWalls(drawing.id, [...changed].map(([kk, w]) => [idx[kk], { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }] as [number, { x1: number; y1: number; x2: number; y2: number }]))

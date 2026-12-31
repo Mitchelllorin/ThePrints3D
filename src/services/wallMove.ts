@@ -35,6 +35,53 @@ function onStorey(walls: readonly ParsedWall[], i: number, fn: (same: ParsedWall
   const changed = fn(idx.map((j) => walls[j]), idx.indexOf(i))
   const out: Changes = new Map()
   for (const [k, w] of changed) out.set(idx[k], w)
+  return withArrivals(walls, out)
+}
+
+/**
+ * PARTITIONS STAY ON THE WALL THEY TEE INTO (30 Dec 2026).
+ *
+ * A wall that ends on the FACE of another (a tee) is not joined at an end, so
+ * sliding the wall it lands on left it behind: short of the wall, or poking
+ * through it. Each such end now moves with the wall it lands on, keeping its
+ * distance from the end of that wall that stayed put, so a partition slides
+ * along with the wall it meets and stays square to it on a slide.
+ */
+export function withArrivals(walls: readonly ParsedWall[], changed: Changes): Changes {
+  const out: Changes = new Map(changed)
+  for (const [h, after] of changed) {
+    const before = walls[h]
+    if (!before) continue
+    const dx = before.x2 - before.x1, dy = before.y2 - before.y1
+    const L = Math.hypot(dx, dy)
+    if (L < 1e-6) continue
+    const L2 = Math.hypot(after.x2 - after.x1, after.y2 - after.y1)
+    if (L2 < 1e-6) continue
+    // Measure from the end that stayed put, if one did.
+    const startStayed = Math.hypot(after.x1 - before.x1, after.y1 - before.y1) < 1e-6
+    const endStayed = Math.hypot(after.x2 - before.x2, after.y2 - before.y2) < 1e-6
+    const fromEnd = endStayed && !startStayed
+    const reach = Math.max(6, (before.thickness ?? 0) / 2 + 2)
+    walls.forEach((o, j) => {
+      if (j === h || changed.has(j) || (o.level ?? 0) !== (before.level ?? 0)) return
+      let n = out.get(j) ?? o
+      for (const e of [0, 1] as const) {
+        const ex = e === 0 ? o.x1 : o.x2, ey = e === 0 ? o.y1 : o.y2
+        const t = ((ex - before.x1) * dx + (ey - before.y1) * dy) / (L * L)
+        if (t <= 0.02 || t >= 0.98) continue
+        const perp = ((ex - before.x1) * -dy + (ey - before.y1) * dx) / L
+        if (Math.abs(perp) > reach) continue
+        // Distance along the wall from its held end, and the same offset off it.
+        const s = fromEnd ? (1 - t) * L : t * L
+        const ux = (after.x2 - after.x1) / L2, uy = (after.y2 - after.y1) / L2
+        const ox = fromEnd ? after.x2 - ux * s : after.x1 + ux * s
+        const oy = fromEnd ? after.y2 - uy * s : after.y1 + uy * s
+        const nx = ox + -uy * perp, ny = oy + ux * perp
+        n = e === 0 ? { ...n, x1: nx, y1: ny } : { ...n, x2: nx, y2: ny }
+      }
+      if (n !== o) out.set(j, n)
+    })
+  }
   return out
 }
 

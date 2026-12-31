@@ -39,6 +39,7 @@ jobs:
           for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:5173/ && break; sleep 2; done
           mkdir -p shots
           SHOT_DIR=shots node scripts/edit-pass-shots.mjs | tee shots/results.txt
+          SHOT_DIR=shots node scripts/corner-shots.mjs | tee -a shots/results.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
