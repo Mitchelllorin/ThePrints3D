@@ -28,11 +28,11 @@ async function run(view, phone) {
     const ov = window.__appStore.getState().floorplanOverlay
     const W = ov.scale[0], D = ov.scale[1]
     const x = ov.position[0], z = ov.position[1]
-    const dist = Math.max(W, D) * 1.55
+    const dist = Math.max(W, D) * 2.1
     const ctrl = window.__controls?.current
     const cam = window.__camera
     ctrl.target.set(x, 3.4, z)
-    cam.position.set(x + dist * 0.75, 3.4 + dist * 0.7, z + dist * 0.95)
+    cam.position.set(x + dist * 0.85, 3.4 + dist * 0.8, z + dist * 0.6)
     ctrl.update()
   })
   const shot = async (amount, name) => {

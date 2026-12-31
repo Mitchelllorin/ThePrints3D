@@ -8,8 +8,8 @@
  * rooms below it.
  *
  * Now, as the model is pulled apart (the same Explode the rest of the model
- * answers), each slope swings up on its own eave line, like a lid on its
- * hinge, so the ridge opens and you look down between the rafters into the
+ * answers), each slope slides out from the ridge and swings up on its own
+ * eave line, like a lid on its hinge, so the ridge opens and you look down between the rafters into the
  * house. Both halves keep their rafters, deck, shingles and trim. What runs
  * across the ridge (the ridge board, the ridge cap, ceiling and collar ties)
  * and the gable ends (gable studs, gable sheathing and siding, which are wall
@@ -26,8 +26,10 @@
  */
 import * as THREE from 'three'
 
-/** How far each slope swings up at full explode, radians (about 30 degrees). */
-export const ROOF_SPLIT_MAX_RAD = THREE.MathUtils.degToRad(30)
+/** How far each slope swings up at full explode, radians (about 22 degrees). */
+export const ROOF_SPLIT_MAX_RAD = THREE.MathUtils.degToRad(22)
+/** How far each slope also slides out from the ridge at full explode, metres. */
+export const ROOF_SPLIT_SLIDE_M = 0.9
 
 /** Roof types with no ridge to part: they lift in one piece, as before. */
 const NO_RIDGE = new Set(['flat', 'shed', 'lean-to', 'mono', 'mono-pitch'])
@@ -45,6 +47,8 @@ export function roofSplitOf(root: THREE.Object3D): RoofSplit | undefined {
 }
 
 export interface RoofSplit {
+  /** The eave line each slope hinges on, metres from the roof's middle. */
+  hingeAt: number
   /** The slope on the + side of the ridge (the side with the larger cross coordinate). */
   plus: THREE.Group
   /** The slope on the - side. */
@@ -141,7 +145,7 @@ export function splitRoofAtRidge(
     }
     return null
   }
-  const split: RoofSplit = { plus, minus, ridgeAxis, angle: 0 }
+  const split: RoofSplit = { plus, minus, ridgeAxis, angle: 0, hingeAt: halfWall }
   splits.set(root, split)
   return split
 }
@@ -151,15 +155,23 @@ export function splitRoofAtRidge(
  * slope turns about its eave so its ridge edge rises and moves outward.
  */
 export function poseRoofSplit(split: RoofSplit, amount: number): void {
-  const a = ROOF_SPLIT_MAX_RAD * Math.max(0, Math.min(1, amount))
+  const t = Math.max(0, Math.min(1, amount))
+  const a = ROOF_SPLIT_MAX_RAD * t
   if (Math.abs(a - split.angle) < 1e-5) return
   split.angle = a
+  // Each slope slides out from the ridge as it swings, so the ridge opens to
+  // a clear gap you can see down through, the way the icon draws it.
+  const out = split.hingeAt + ROOF_SPLIT_SLIDE_M * t
   if (split.ridgeAxis === 'z') {
     // Ridge along Z, slopes face +X and -X: turn about Z.
+    split.plus.position.x = out
+    split.minus.position.x = -out
     split.plus.rotation.set(0, 0, -a)
     split.minus.rotation.set(0, 0, a)
   } else {
     // Ridge along X, slopes face +Z and -Z: turn about X.
+    split.plus.position.z = out
+    split.minus.position.z = -out
     split.plus.rotation.set(a, 0, 0)
     split.minus.rotation.set(-a, 0, 0)
   }
