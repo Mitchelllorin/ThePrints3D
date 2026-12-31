@@ -1,0 +1,4 @@
+Before phone: canvas {"canvas":[540,960],"dpr":3}, page errors 0
+Before PC: canvas {"canvas":[1366,768],"dpr":1}, page errors 0
+After phone: canvas {"canvas":[720,1280],"dpr":3}, page errors 0
+After PC: canvas {"canvas":[1366,768],"dpr":1}, page errors 0
