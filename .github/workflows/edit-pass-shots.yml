@@ -1,0 +1,58 @@
+name: Edit pass checks
+
+# Runs only on the edit-pass branches: the type check, every test, the
+# production build, and the phone-size screenshots in scripts/edit-pass-shots.mjs.
+# Nothing is deployed or uploaded anywhere but this run's artifacts.
+
+on:
+  push:
+    branches: ['edit-pass/**']
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tests
+        shell: bash
+        run: npx vitest run --reporter=dot 2>&1 | tail -40
+      - name: Production build
+        if: always()
+        shell: bash
+        run: npm run build 2>&1 | tail -20
+      - name: Phone shots
+        if: always()
+        shell: bash
+        run: |
+          npx playwright install --with-deps chromium
+          (npx vite --host 127.0.0.1 --port 5173 > vite.log 2>&1 &)
+          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:5173/ && break; sleep 2; done
+          mkdir -p shots
+          SHOT_DIR=shots node scripts/edit-pass-shots.mjs | tee shots/results.txt
+          SHOT_DIR=shots node scripts/corner-shots.mjs | tee -a shots/results.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: edit-pass-shots
+          path: shots/
+      # Artifacts can't be fetched from where the review runs, so the shots
+      # also go to their own branch (edit-pass-shots), never to this one.
+      - name: Shots to their own branch
+        if: always()
+        shell: bash
+        run: |
+          cd shots
+          git init -q -b edit-pass-shots
+          git -c user.name="edit-pass" -c user.email="noreply@github.com" add -A
+          git -c user.name="edit-pass" -c user.email="noreply@github.com" commit -qm "Edit pass shots ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" edit-pass-shots

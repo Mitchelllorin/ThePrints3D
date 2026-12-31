@@ -19,7 +19,7 @@ import { excavationScene } from '../../services/excavationScene'
 import styles from './WorkspaceLayout.module.css'
 
 /** The same segmented picker Settings uses: label on top, 48px options under it. */
-function Choice<T extends string>({ label, val, opts, onChange }: {
+export function Choice<T extends string>({ label, val, opts, onChange }: {
   label: string; val: T; opts: { v: T; text: string }[]; onChange: (v: T) => void
 }) {
   return (

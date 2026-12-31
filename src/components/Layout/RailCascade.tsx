@@ -26,6 +26,7 @@ import { PRO_REASON_GENERAL } from '../Pro/UpgradeSheet'
 import { planViewCamera } from '../../services/builtScene'
 import FamilyDrawer, { FamilyGlyph } from './FamilyDrawer'
 import PlaceColumn from './PlaceColumn'
+import { OPEN_PLACE_EVENT, placeTabMemory, type PlaceGroupId } from '../../data/placeGroups'
 import styles from './RailCascade.module.css'
 
 /** Wastebasket, drawn rather than typed — the rail's glyphs are thin monochrome
@@ -327,6 +328,18 @@ export default function RailCascade() {
     window.addEventListener(FAMILY_ARENA_TOGGLE, onToggle)
     return () => window.removeEventListener(FAMILY_ARENA_TOGGLE, onToggle)
   }, [])
+  // The MEP bar's "By hand": open Place on that trade's tab. Opened fresh, so
+  // it lands on the tab asked for even if the column was already out.
+  const [placeKey, setPlaceKey] = useState(0)
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      placeTabMemory.group = (e as CustomEvent<PlaceGroupId>).detail
+      setPlaceKey((k) => k + 1)
+      if (!active.place) selectSectionRef.current('place')
+    }
+    window.addEventListener(OPEN_PLACE_EVENT, onOpen)
+    return () => window.removeEventListener(OPEN_PLACE_EVENT, onOpen)
+  })
 
   const closeDrawers = () => {
     setDrawerOpen('build', false)
@@ -662,6 +675,7 @@ export default function RailCascade() {
 
       {placeOpen && (
         <PlaceColumn
+          key={placeKey}
           armedType={placeObjectType}
           lineUp={lineUp}
           setLineUp={setLineUp}

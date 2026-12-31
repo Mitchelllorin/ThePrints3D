@@ -67,10 +67,10 @@ export const PLUMBING_DEFAULTS = { element: 'Supply Line', size: '1/2"', materia
 export const ELECTRICAL_PICKER = {
   element: ['Circuit Run', 'Home Run', 'Dedicated Circuit', 'Sub-Feed', 'Service Entrance', 'Low Voltage'],
   size: ['15A', '20A', '30A', '40A', '50A', '60A', '100A', '200A'],
-  material: ['14/2 Romex', '14/3 Romex', '12/2 Romex', '12/3 Romex', '10/2 Romex', '10/3 Romex', '8/3 Romex', 'THHN (conduit)'],
+  material: ['14/2 NMD90', '14/3 NMD90', '12/2 NMD90', '12/3 NMD90', '10/2 NMD90', '10/3 NMD90', '8/3 NMD90', 'THHN (conduit)'],
   role: ['Hot (Black)', 'Hot (Red)', 'Neutral', 'Ground'],
 }
-export const ELECTRICAL_DEFAULTS = { element: 'Circuit Run', size: '15A', material: '14/2 Romex', role: 'Hot (Black)' }
+export const ELECTRICAL_DEFAULTS = { element: 'Circuit Run', size: '15A', material: '14/2 NMD90', role: 'Hot (Black)' }
 
 /** Pre-trace picker rows for HVAC (size = round-duct diameter / trunk size). */
 export const HVAC_PICKER = {

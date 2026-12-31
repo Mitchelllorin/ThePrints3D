@@ -62,7 +62,7 @@ const COLOR = Object.fromEntries(MEMBER_KEY.map((m) => [m.kind, m.color])) as Re
 /**
  * What a member is, from whatever the renderer told us. Order matters: "sill
  * cripple" is a cripple, "sill plate" is a sill, "top plate" is a plate, and
- * "corner backer" / "tee backer" belong to the pack they back.
+ * "corner nailer" / "tee backer" belong to the pack they back.
  */
 export function memberKind(tags: { member?: unknown; info?: unknown; componentType?: unknown }): MemberKind | null {
   if (tags.member === 'point') return 'point'
@@ -86,7 +86,7 @@ export function memberKind(tags: { member?: unknown; info?: unknown; componentTy
   if (/king/.test(s)) return 'king'
   if (/jack|trimmer/.test(s)) return 'jack'
   if (/sill/.test(s)) return 'sill'
-  if (/backer|corner-assembly|corner post/.test(s)) return 'pack'
+  if (/backer|nailer|corner-assembly|corner post/.test(s)) return 'pack'
   if (/plate|track/.test(s)) return 'plate'
   if (/stud/.test(s)) return 'stud'
   return null

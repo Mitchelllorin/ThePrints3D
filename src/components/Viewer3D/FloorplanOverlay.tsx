@@ -12,6 +12,8 @@
 import { outsideSign, rampPose, wallsCentrePx } from '../../services/parkadeEntrance'
 import { codeRampRunM } from '../../services/rampCode'
 import { tapCycle } from './tapCycle'
+import { setRunUndo } from '../../services/runUndo'
+import { wallMoveChanges, withArrivals } from '../../services/wallMove'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { Line, Edges } from '@react-three/drei'
@@ -22,7 +24,7 @@ import { TraceAids, Loupe, BendHandle, GraphPaper, WallLengths, WallEditAids, Ro
 import { balconyShape, onBalcony, BALCONY_SPEC } from '../../services/balconies'
 import { isSteelJob } from '../../services/suspendedCeiling'
 import { roomAt, regionHas, bulkheadLayout, roomWalls } from '../../services/roomRegions'
-import { DRAW, arcWalls, bulgeForRadius, arcOf, curveBayMm, endsOf, isDoubleTap, movedCorner, pointAtCornerAngle, segsOf, pivotedCorner, wallNear, arrivingDir, cornerAngleDeg, tapSlopPx, slidWall, stretchedWall, snapDrawPoint, reachNow, notePointer, repeatsOf, type DrawSnap } from '../../services/drawSystem'
+import { DRAW, arcWalls, bulgeForRadius, arcOf, curveBayMm, endsOf, isDoubleTap, movedCorner, pointAtCornerAngle, segsOf, pivotedCorner, wallNear, arrivingDir, cornerAngleDeg, tapSlopPx, slidWall, stretchedWall, snapDrawPoint, reachNow, notePointer, repeatsOf, type DrawSnap, type Seg } from '../../services/drawSystem'
 import { circleString } from '../../services/drawItPlan'
 import { formatMeasureMm } from '../../services/unitConverter'
 import { useAppStore } from '../../store/useAppStore'
@@ -49,7 +51,8 @@ import { getCatalogItem, ELECTRICAL_TRAY_ORDER, OUTLET_TYPES, isWallMountedType,
 import { roomEdgeWalls, WALL_BACKED, backToWall, faceAwayYaw, nearestSeg, type GroundSeg } from '../../services/planPlacement'
 import { useSceneConfig } from '../../store/useSceneConfig'
 import { FLOOR_ASSEMBLY_H } from '../../services/framingGeometry'
-import { validateElectrical } from '../../services/constructionCode'
+import { validateElectrical, wallThicknessM, renderWallThicknessM } from '../../services/constructionCode'
+import { stackLines, stackedAt, snapToStack } from '../../services/stacking'
 import { LAYER_COLORS, plumbingColorFor, electricalColorFor, hvacColorFor, plumbingColor, electricalColor, hvacColor, CEILING_TYPES } from '../../data/traceLayers'
 
 /** Perpendicular distance from point to segment, in pixels. */
@@ -381,7 +384,7 @@ export default function FloorplanOverlay() {
   const setOverlayDrawing = useAppStore((s) => s.setFloorplanOverlayDrawing)
   const updateOverlay = useAppStore((s) => s.updateFloorplanOverlay)
   const checkpointHistory = useAppStore((s) => s.checkpointHistory)
-  const moveUserWall = useAppStore((s) => s.moveUserWall)
+  const moveUserWalls = useAppStore((s) => s.moveUserWalls)
   const splitUserWall = useAppStore((s) => s.splitUserWall)
   const deleteUserWallAt = useAppStore((s) => s.deleteUserWall)
   const drawEditing = useFloorplanLocalStore((s) => s.drawEditing)
@@ -916,7 +919,9 @@ export default function FloorplanOverlay() {
       const me = idx.indexOf(drag.wallIndex)
       let changed: Map<number, ParsedWall>
       if (drag.kind === 'wall') {
-        changed = slidWall(same, me, { x: dpx, y: dpy }, 1)
+        const flush = flushMove(w0, [dpx, dpy], reachNow() / scaleAt([w0.x1, w0.y1]).pxPerPrintPx)
+        setMoveStack(flush.below)
+        changed = withArrivals(same, slidWall(same, me, { x: flush.v[0], y: flush.v[1] }, 1))
       } else {
         const at = drag.end === 'start' ? { x: w0.x1, y: w0.y1 } : { x: w0.x2, y: w0.y2 }
         // The corner lands where the drawing system says: on an end or a wall,
@@ -929,12 +934,14 @@ export default function FloorplanOverlay() {
           tol: reachNow() / scaleAt([at.x, at.y]).pxPerPrintPx,
           square: useFloorplanLocalStore.getState().squareWalls,
         }).point
-        changed = movedCorner(same, at, q, 1)
+        changed = withArrivals(same, movedCorner(same, at, q, 1))
       }
+      // One write for the lot, so what hangs on these walls is carried once.
+      const batch: Array<[number, { x1: number; y1: number; x2: number; y2: number }]> = []
       for (const [k, w] of changed) {
         const cur = userWalls[idx[k]]
         if (cur && (cur.x1 !== w.x1 || cur.y1 !== w.y1 || cur.x2 !== w.x2 || cur.y2 !== w.y2)) {
-          moveUserWall(drawing.id, idx[k], { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 })
+          batch.push([idx[k], { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }])
         }
       }
       // Walls that moved back to where they started (the drag reversed).
@@ -942,9 +949,10 @@ export default function FloorplanOverlay() {
         if (changed.has(k)) return
         const w = st.walls[ui], cur = userWalls[ui]
         if (cur && (cur.x1 !== w.x1 || cur.y1 !== w.y1 || cur.x2 !== w.x2 || cur.y2 !== w.y2)) {
-          moveUserWall(drawing.id, ui, { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 })
+          batch.push([ui, { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }])
         }
       })
+      moveUserWalls(drawing.id, batch)
     }
   }
 
@@ -952,6 +960,7 @@ export default function FloorplanOverlay() {
     if (!drag) return
     event.stopPropagation()
     wallDragGround.current = null
+    setMoveStack(null)
     setDrag(null)
   }
 
@@ -1300,30 +1309,33 @@ export default function FloorplanOverlay() {
 
   /** The walls a wall being drawn can land on: the print's own (detected) and
    *  the ones drawn on this storey; plus, for an exterior wall upstairs, the
-   *  exterior walls below, as lines only, so the shell carries up plumb. */
+   *  lines that put it flush with the outside face of the walls below
+   *  (services/stacking). */
   const traceRefs = () => {
-    if (!drawing) return { refWalls: [] as ParsedWall[], belowWalls: [] as ParsedWall[] }
+    if (!drawing) return { refWalls: [] as ParsedWall[], stack: [] as ReturnType<typeof stackLines> }
     // Snap only against the PRINT lines + walls on the SAME storey, so a
     // 2nd-floor wall snaps to the plan and to its own level — never to the
     // ground-floor wall directly beneath it (same footprint, other level).
     const refWalls = drawing.parsedWalls.filter(
       (w) => (w.source ?? 'auto') !== 'user' || (w.level ?? 0) === activeLevel,
     )
-    // EXTERIOR walls only, and only while tracing an exterior wall: the shell
-    // carries up plumb and inline storey to storey, so the wall below is a
-    // genuine reference line. Interior partitions do NOT — a second floor has
-    // stairs, and that opening alone changes the layout.
-    const belowWalls = activeLevel > 0 && activeWallRole === 'exterior-bearing'
-      ? drawing.parsedWalls.filter((w) => w.source === 'user'
-          && (w.level ?? 0) === activeLevel - 1
-          && w.wallRole === 'exterior-bearing')
+    // STRAIGHT UP AND FLUSH. An exterior wall upstairs is offered the outside
+    // face of the exterior wall below, as firmly as a wall you drew: come near
+    // it and the wall lands flush, carry on past and it lets go (a build-out).
+    // Interior partitions do not stack — a second floor has stairs, and that
+    // opening alone changes the layout. Detected walls count: the shell below
+    // is the shell however it got there.
+    const exteriorNow = (activeWallRole ?? 'exterior-bearing').startsWith('exterior')
+    const framing = wallTypeChosen ? activeWallType : defaultWallTypeForRole('exterior-bearing')
+    const stack = activeLevel > 0 && exteriorNow
+      ? stackLines(drawing.parsedWalls, activeLevel, wallThicknessM(framing), drawing.scaleMmPerPx)
       : []
-    return { refWalls, belowWalls }
+    return { refWalls, stack }
   }
 
   /** THE ONE SNAP. The preview and the tap that commits both call this. */
   const snapTrace = (pixel: [number, number]): DrawSnap => {
-    const { refWalls, belowWalls } = traceRefs()
+    const { refWalls, stack } = traceRefs()
     const st = useFloorplanLocalStore.getState()
     const from = st.traceStart
     const reach = fineAim.current ? Math.min(reachNow(), DRAW.REACH_MOUSE_PX) : reachNow()
@@ -1332,20 +1344,22 @@ export default function FloorplanOverlay() {
     // last walls repeat, and parallel to a direction the run already used.
     const mine = refWalls.filter((w) => w.source === 'user')
     const { repeatLen, runDirs } = repeatsOf(mine, from ? { x: from[0], y: from[1] } : null, tol)
-    return snapDrawPoint({ x: pixel[0], y: pixel[1] }, {
+    const snap = snapDrawPoint({ x: pixel[0], y: pixel[1] }, {
       repeatLen,
       runDirs,
       from: from ? { x: from[0], y: from[1] } : null,
       prevDir: st.tracePrevDir ? { x: st.tracePrevDir[0], y: st.tracePrevDir[1] } : null,
       runStart: st.traceRunStart && from ? { x: st.traceRunStart[0], y: st.traceRunStart[1] } : null,
       // Your own walls pull at full reach; the print's at a shorter one.
-      ends: endsOf(refWalls.filter((w) => w.source === 'user')),
-      lines: segsOf(refWalls.filter((w) => w.source === 'user')),
+      ends: [...endsOf(refWalls.filter((w) => w.source === 'user')), ...stack.flatMap((l) => [l.seg.a, l.seg.b])],
+      lines: [...segsOf(refWalls.filter((w) => w.source === 'user')), ...stack.map((l) => l.seg)],
       printEnds: endsOf(refWalls.filter((w) => w.source !== 'user')),
-      printLines: segsOf([...refWalls.filter((w) => w.source !== 'user'), ...belowWalls]),
+      printLines: segsOf(refWalls.filter((w) => w.source !== 'user')),
       tol,
       square: st.squareWalls,
     })
+    const below = stack.length ? stackedAt(snap.point, stack) : null
+    return below ? { ...snap, stackGuide: below } : snap
   }
 
   /** Finish the run where it is: no wall, the anchor lifts, the band stops. */
@@ -1395,20 +1409,20 @@ export default function FloorplanOverlay() {
     return [(v.x + 1) / 2 * size.width, (1 - v.y) / 2 * size.height]
   }
 
-  /** Shift a whole wall by `v`, the walls joined at its ends going with them. */
-  const shiftedWall = (walls: readonly ParsedWall[], i: number, v: [number, number]) => {
-    const out = new Map<number, ParsedWall>()
-    const w = walls[i]
-    if (!w) return out
-    const at = (x: number, y: number, ex: number, ey: number) => Math.hypot(x - ex, y - ey) <= 1
-    walls.forEach((o, j) => {
-      const moveA = j === i || at(o.x1, o.y1, w.x1, w.y1) || at(o.x1, o.y1, w.x2, w.y2)
-      const moveB = j === i || at(o.x2, o.y2, w.x1, w.y1) || at(o.x2, o.y2, w.x2, w.y2)
-      if (moveA || moveB) out.set(j, { ...o, x1: moveA ? o.x1 + v[0] : o.x1, y1: moveA ? o.y1 + v[1] : o.y1, x2: moveB ? o.x2 + v[0] : o.x2, y2: moveB ? o.y2 + v[1] : o.y2 })
-    })
-    return out
+  /** The wall below a wall being moved is flush with, for the dotted line. */
+  const [moveStack, setMoveStack] = useState<Seg | null>(null)
+  /** STRAIGHT UP AND FLUSH, for a wall being moved (services/stacking): an
+   *  exterior wall upstairs lands on the outside face of the wall below when it
+   *  comes within reach of it. */
+  const flushMove = (w: ParsedWall, v: [number, number], tol: number): { v: [number, number]; below: Seg | null } => {
+    const lv = w.level ?? 0
+    if (!drawing || lv <= 0 || !(w.wallRole ?? 'exterior-bearing').startsWith('exterior')) return { v, below: null }
+    // The storey below as it is in the drawing: traced and detected walls alike.
+    const lines = stackLines(drawing.parsedWalls, lv, renderWallThicknessM(w, drawing.scaleMmPerPx), drawing.scaleMmPerPx)
+    return snapToStack(w, v, lines, tol)
   }
 
+  /** Shift a whole wall by `v`, the walls joined at its ends going with them. */
   /**
    * MOVE A WHOLE WALL by `v`, from `from` (a drag's snapshot, or the walls
    * now), on its own storey only. Square on and moving across, it slides
@@ -1417,23 +1431,17 @@ export default function FloorplanOverlay() {
    */
   const moveWallBy = (i: number, v: [number, number], from: ParsedWall[]) => {
     if (!drawing || !from[i]) return
-    const level = from[i].level ?? 0
-    const idx = from.map((w, j) => ((w.level ?? 0) === level ? j : -1)).filter((j) => j >= 0)
-    const same = idx.map((j) => from[j])
-    const k = idx.indexOf(i)
-    const w = from[i]
-    const len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1) || 1
-    const along = Math.abs((v[0] * (w.x2 - w.x1) + v[1] * (w.y2 - w.y1)) / len)
-    const across = Math.abs((-v[0] * (w.y2 - w.y1) + v[1] * (w.x2 - w.x1)) / len)
-    const changed = useFloorplanLocalStore.getState().squareWalls && across >= along
-      ? slidWall(same, k, { x: v[0], y: v[1] }, 1)
-      : shiftedWall(same, k, v)
+    // The same mover the wall sheet and the edit dock use (services/wallMove).
+    const changed = wallMoveChanges(from, i, v, useFloorplanLocalStore.getState().squareWalls)
     const cur = useAppStore.getState().drawings.find((d) => d.id === drawing.id)?.parsedWalls.filter((x) => x.source === 'user') ?? []
-    idx.forEach((ui, kk) => {
-      const n = changed.get(kk) ?? from[ui]
+    const batch: Array<[number, { x1: number; y1: number; x2: number; y2: number }]> = []
+    from.forEach((f, ui) => {
+      if ((f.level ?? 0) !== (from[i].level ?? 0)) return
+      const n = changed.get(ui) ?? f
       const c = cur[ui]
-      if (c && (c.x1 !== n.x1 || c.y1 !== n.y1 || c.x2 !== n.x2 || c.y2 !== n.y2)) moveUserWall(drawing.id, ui, { x1: n.x1, y1: n.y1, x2: n.x2, y2: n.y2 })
+      if (c && (c.x1 !== n.x1 || c.y1 !== n.y1 || c.x2 !== n.x2 || c.y2 !== n.y2)) batch.push([ui, { x1: n.x1, y1: n.y1, x2: n.x2, y2: n.y2 }])
     })
+    moveUserWalls(drawing.id, batch)
   }
 
   /** Square on: a move goes straight across the wall or straight along it. */
@@ -1552,9 +1560,14 @@ export default function FloorplanOverlay() {
     const st = pr.start
     if (pr.kind === 'move') {
       // The whole wall follows the finger, from where it was when the drag began.
-      const v: [number, number] = [pixel[0] - pr.at[0], pixel[1] - pr.at[1]]
-      moveWallBy(editPick, v, st)
       const w0 = st[editPick]
+      const raw: [number, number] = [pixel[0] - pr.at[0], pixel[1] - pr.at[1]]
+      // Upstairs, an exterior wall lands flush with the outside face of the
+      // wall below when it comes near it, and lets go past it (a build-out).
+      const flush = flushMove(w0, raw, reachNow() / scaleAt(pixel).pxPerPrintPx)
+      const v = flush.v
+      setMoveStack(flush.below)
+      moveWallBy(editPick, v, st)
       const len = Math.hypot(w0.x2 - w0.x1, w0.y2 - w0.y1) || 1
       const off = Math.abs((-v[0] * (w0.y2 - w0.y1) + v[1] * (w0.x2 - w0.x1)) / len)
       const mm = drawing.scaleMmPerPx
@@ -1584,15 +1597,17 @@ export default function FloorplanOverlay() {
         q = { x: pr.fixed[0] + (ux / L) * t, y: pr.fixed[1] + (uy / L) * t }
       }
     }
-    const changed = squareEnd ? movedCorner(same, at, q, 1) : pivotedCorner(same, at, q, 1)
+    const changed = withArrivals(same, squareEnd ? movedCorner(same, at, q, 1) : pivotedCorner(same, at, q, 1))
     const cur = useAppStore.getState().drawings.find((d) => d.id === drawing.id)?.parsedWalls.filter((w) => w.source === 'user') ?? []
+    const batch: Array<[number, { x1: number; y1: number; x2: number; y2: number }]> = []
     idx.forEach((ui, kk) => {
       const w = changed.get(kk) ?? st[ui]
       const c = cur[ui]
       if (c && (c.x1 !== w.x1 || c.y1 !== w.y1 || c.x2 !== w.x2 || c.y2 !== w.y2)) {
-        moveUserWall(drawing.id, ui, { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 })
+        batch.push([ui, { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }])
       }
     })
+    moveUserWalls(drawing.id, batch)
     // Read it at the finger: length and angle of the piece being swung.
     const mm = drawing.scaleMmPerPx
     const len = Math.hypot(q.x - pr.fixed[0], q.y - pr.fixed[1])
@@ -1608,6 +1623,7 @@ export default function FloorplanOverlay() {
     const pr = editPress.current
     editPress.current = null
     setEditLive(null)
+    setMoveStack(null)
     if (pr?.start) useFloorplanLocalStore.getState().setGestureLock(false)
     // A TAP ON NOTHING: done editing, back to drawing. Not a pinch or a pan.
     const miss = editMiss.current
@@ -1638,8 +1654,9 @@ export default function FloorplanOverlay() {
     }
     checkpointHistory()
     const idx = editStorey()
-    const changed = pivotedCorner(idx.map((i) => userWalls[i]), { x: moving[0], y: moving[1] }, q, 1)
-    for (const [kk, w] of changed) moveUserWall(drawing.id, idx[kk], { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 })
+    const onStorey = idx.map((i) => userWalls[i])
+    const changed = withArrivals(onStorey, pivotedCorner(onStorey, { x: moving[0], y: moving[1] }, q, 1))
+    moveUserWalls(drawing.id, [...changed].map(([kk, w]) => [idx[kk], { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }] as [number, { x1: number; y1: number; x2: number; y2: number }]))
     return true
   }
 
@@ -1661,10 +1678,11 @@ export default function FloorplanOverlay() {
     const idx = editStorey()
     const k = idx.indexOf(editPick)
     if (k < 0) return false
-    const changed = stretchedWall(idx.map((i) => userWalls[i]), k, end, by, 1, 25.4 / mm)
+    const onStorey = idx.map((i) => userWalls[i])
+    const changed = withArrivals(onStorey, stretchedWall(onStorey, k, end, by, 1, 25.4 / mm))
     if (!changed.size) return false
     checkpointHistory()
-    for (const [kk, w] of changed) moveUserWall(drawing.id, idx[kk], { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 })
+    moveUserWalls(drawing.id, [...changed].map(([kk, w]) => [idx[kk], { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }] as [number, { x1: number; y1: number; x2: number; y2: number }]))
     return true
   }
   /** One nudge step (1″ or 6″, 10 or 100 mm) longer (+1) or shorter (−1) at an end. */
@@ -1909,6 +1927,23 @@ export default function FloorplanOverlay() {
     setLeg(null)
     setTraceStart(leg.start, leg.prevDir)
   }
+
+  // The top Undo takes the same step (services/runUndo): the last wall of the
+  // run goes and the run keeps drawing from where that wall started. With no
+  // wall of the run to take back, it says so and the top Undo does its usual.
+  const runUndoRef = useRef<() => boolean>(() => false)
+  runUndoRef.current = () => {
+    const leg = lastLeg.current
+    const st = useFloorplanLocalStore.getState()
+    if (!leg || !st.traceMode || !st.traceStart || st.pendingWalls) return false
+    if (Math.hypot(leg.end[0] - st.traceStart[0], leg.end[1] - st.traceStart[1]) > 1e-6) return false
+    undoLastWall()
+    return true
+  }
+  useEffect(() => {
+    setRunUndo(() => runUndoRef.current())
+    return () => setRunUndo(null)
+  }, [])
 
   /**
    * A TYPED length, laid from the anchor toward where the arrow points. The
@@ -2782,7 +2817,7 @@ export default function FloorplanOverlay() {
     // Electrical fixtures auto-connect to the nearest circuit line within 3 ft.
     let circuitId: string | undefined
     if (ELECTRICAL_TRAY_ORDER.includes(placeObjectType) && electricalLines.length > 0) {
-      const [px, py] = worldToPixel(new THREE.Vector3(pose.x, 0, pose.z))
+      const [px, py] = worldToPixelRaw(new THREE.Vector3(pose.x, 0, pose.z))
       const maxPx = (3 * 304.8) / (drawing.scaleMmPerPx ?? 8)
       let best = maxPx
       let nearestLineId: string | undefined
@@ -2793,7 +2828,10 @@ export default function FloorplanOverlay() {
       if (nearestLineId) circuitId = circuits.find((c) => c.lineIds.includes(nearestLineId!))?.id
     }
 
-    const [opx, opy] = worldToPixel(new THREE.Vector3(pose.x, 0, pose.z))
+    // Unclamped: a Draw It sheet runs past the raster's edges into negative
+    // pixels, and a clamped position put a tub dropped by the top wall at
+    // y = 0, so the pipe ran to the middle of the room (28 Dec 2026).
+    const [opx, opy] = worldToPixelRaw(new THREE.Vector3(pose.x, 0, pose.z))
     // A preset (Patio Door, Closet Door) lands as the type it stands for, Type
     // already set, sized against THAT type's catalog width.
     const as = item?.placesAs
@@ -2835,7 +2873,7 @@ export default function FloorplanOverlay() {
       const defaultD = ramp?.defaultD ?? 20.1
       const runM = Math.max(defaultD, codeRampRunM(ramp?.defaultH ?? 2.9))
       const r = rampPose(pose, sign, runM)
-      const [rpx, rpy] = worldToPixel(new THREE.Vector3(r.x, 0, r.z))
+      const [rpx, rpy] = worldToPixelRaw(new THREE.Vector3(r.x, 0, r.z))
       addPlacedObject({
         id: genObjectId(), type: 'parkade-ramp', label: 'Parkade entry ramp',
         x: r.x, z: r.z, rotationY: r.rotationY, scaleX: 1, scaleY: 1, scaleZ: runM / defaultD,
@@ -2924,7 +2962,7 @@ export default function FloorplanOverlay() {
         userWalls: userWalls,
         outlets: placedObjects
           .filter((o) => OUTLET_TYPES.has(o.type))
-          .map((o) => { const [px, py] = worldToPixel(new THREE.Vector3(o.x, 0, o.z)); return { x: px, y: py, type: o.type, circuitId: o.circuitId } }),
+          .map((o) => { const [px, py] = worldToPixelRaw(new THREE.Vector3(o.x, 0, o.z)); return { x: px, y: py, type: o.type, circuitId: o.circuitId } }),
         circuits,
         electricalLines,
         mmPerPx: drawing.scaleMmPerPx,
@@ -3131,6 +3169,14 @@ export default function FloorplanOverlay() {
           )}
         </group>
       )}
+
+      {/* A wall being moved upstairs is flush with the wall below: dotted
+          along the whole of that wall (services/stacking). */}
+      {moveStack && (() => {
+        const k = scaleAt([moveStack.a.x, moveStack.a.y]).worldPerScreenPx
+        const a = planeLocalToTrace([moveStack.a.x, moveStack.a.y]), b = planeLocalToTrace([moveStack.b.x, moveStack.b.y])
+        return <Line points={[[a[0], a[1] + 0.03, a[2]], [b[0], b[1] + 0.03, b[2]]]} color="#fbbf24" lineWidth={1.5} dashed dashSize={4 * k} gapSize={5 * k} />
+      })()}
 
       {traceWorldPoints.length > 1 && (wallTraceStyle === 'dotted' || wallTraceStyle === 'both') && (
         <Line points={traceWorldPoints} color="#38bdf8" lineWidth={4} dashed dashScale={1.5} dashSize={0.3} gapSize={0.18} />

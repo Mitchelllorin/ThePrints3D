@@ -4,6 +4,7 @@
  * Shows exactly one contextual prompt at a time. No panels, no headers,
  * no dense button grids — just the next action the user needs to take.
  */
+import { wallMoveChanges } from '../../services/wallMove'
 import { showCeilingsFramed } from '../Layout/ceilingsWorkflow'
 import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '../../store/useAppStore'
@@ -42,6 +43,7 @@ import styles from './AmbientGuide.module.css'
 import CeilingStep from './CeilingStep'
 import BuildingSetup from '../Layout/BuildingSetup'
 import ExcavationSetup from '../Layout/ExcavationSetup'
+import GroundSetup from '../Layout/GroundSetup'
 import EdgeDrawer from '../Layout/EdgeDrawer'
 import FinishesPanel from '../Layout/FinishesPanel'
 import MepSteps from './MepSteps'
@@ -132,7 +134,6 @@ export default function FloorplanPanel() {
   const addUserTracedWalls = useAppStore((s) => s.addUserTracedWalls)
   const carryWallsUp    = useAppStore((s) => s.carryWallsUp)
   const carryFloorUp    = useAppStore((s) => s.carryFloorUp)
-  const autoCarryShellUp = useUISettingsStore((s) => s.autoCarryShellUp)
   const wetWallMethod = useUISettingsStore((s) => s.wetWallMethod)
   const clearFloorLevel = useAppStore((s) => s.clearFloorLevel)
   const setRoofOverhang = useAppStore((s) => s.setRoofOverhang)
@@ -145,6 +146,7 @@ export default function FloorplanPanel() {
   const processWithSeeds = useAppStore((s) => s.processWithSeeds)
   const deleteUserWall  = useAppStore((s) => s.deleteUserWall)
   const updateUserWall  = useAppStore((s) => s.updateUserWall)
+  const editUserWalls   = useAppStore((s) => s.editUserWalls)
   const setFloorFraming = useAppStore((s) => s.setFloorFraming)
   const setFloorCladding = useAppStore((s) => s.setFloorCladding)
   const carryPointLoads = useAppStore((s) => s.carryPointLoads)
@@ -358,13 +360,14 @@ export default function FloorplanPanel() {
   const drawing = drawings.find((d) => d.id === overlay.drawingId) ?? drawings[0] ?? null
   const userWallCount = drawing?.parsedWalls.filter((w) => w.source === 'user').length ?? 0
 
-  // Upper floors default to "Typical": switch to an empty storey above one that
-  // has walls and the floor below stacks straight up (plumb) on its own — a 2nd
-  // floor is the 1st floor over again unless you mark it Custom. Idempotent
-  // (carry* dedupe by footprint) and guarded on the storey being empty, so it
-  // fires once on entry and never loops.
+  // STRAIGHT UP AND FLUSH, always (services/stacking). Switch to an empty
+  // storey above one that has walls and the outside walls below go straight up
+  // on it, flush with the outside face — on site it is assumed, so there is no
+  // switch for it. A build-out is drawn by moving or drawing a wall off the
+  // dotted line, or by marking the storey Custom. Idempotent (carry* dedupe by
+  // footprint) and guarded on the storey being empty, so it fires once on
+  // entry and never loops.
   useEffect(() => {
-    if (!autoCarryShellUp) return
     if (!drawing || activeLevel <= 0 || customLevels.includes(activeLevel)) return
     // COUNT DETECTED WALLS AS WALLS. This looked only at source 'user', so a
     // storey whose shell came from detection — a preset, or "Find the rest" —
@@ -378,7 +381,7 @@ export default function FloorplanPanel() {
     carryWallsUp(drawing.id, activeLevel - 1)
     carryFloorUp(activeLevel - 1)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoCarryShellUp, activeLevel, drawing?.id, customLevels])
+  }, [activeLevel, drawing?.id, customLevels])
   // "Find the rest" can fire as soon as one wall is traced — in either Line
   // (2-point) or Freehand mode. (Was gated on an 8+ point freehand stroke,
   // which never matched line-mode tracing.)
@@ -744,7 +747,11 @@ export default function FloorplanPanel() {
     const pxPerStep = stepMm / (drawing.scaleMmPerPx ?? 8)
     const dx = dxSteps * pxPerStep
     const dy = dySteps * pxPerStep
-    updateUserWall(drawing.id, selectedWallIndex, { x1: w.x1 + dx, y1: w.y1 + dy, x2: w.x2 + dx, y2: w.y2 + dy })
+    // The same move as Draw it and the edit dock (services/wallMove): the walls
+    // joined to it follow instead of its corners tearing open, and the store
+    // carries its doors, windows and wall-mounted parts. One Undo.
+    const changed = wallMoveChanges(userWalls, selectedWallIndex, [dx, dy], squareWalls)
+    editUserWalls(drawing.id, [...changed].map(([k, c]) => [k, { x1: c.x1, y1: c.y1, x2: c.x2, y2: c.y2 }] as [number, { x1: number; y1: number; x2: number; y2: number }]))
   }
 
   const deleteSelectedObject = () => {
@@ -1189,6 +1196,20 @@ export default function FloorplanPanel() {
           </div>
         </div>
       )}
+      {/* THE MEP BAR — plumbing, electrical and HVAC, the same three steps on
+          the same one-row bar as drawing walls (MepSteps). Out of the drawer,
+          so the model stays in view while each step runs. */}
+      {isMepTrade && !traceMode && showSteps && drawing.status === 'ready' && !overlay.calibrationMode && !buildDrawerOpen && !panelBoardOpen && (
+        <MepSteps
+          key={activeTraceLayer}
+          trade={activeTraceLayer as Trade}
+          level={activeLevel}
+          onDrawRun={confirmWallType}
+          onPanelBoard={activeTraceLayer === 'electrical' ? openPanelBoard : undefined}
+          onPickTrade={() => setDrawerOpen('build', true)}
+          onDone={() => setActiveTraceLayer('framing')}
+        />
+      )}
       {tracingActive && showSteps && !wallNudge && !drawStubs && !drawRooms && !drawSuites && (
         <div className={styles.traceBar} data-trace-bar>
           {/* ONE ROW. At 360 wide these used to wrap into four rows and cover the
@@ -1569,9 +1590,11 @@ export default function FloorplanPanel() {
                 // The SAME gate as the Layers panel — this is the other way to
                 // arm a trade layer, and a paywall with a second door is not a
                 // paywall. Structure stays free here too.
+                // A trade goes to the bar along the bottom, so Build shuts and
+                // the model is in view for every step (the MEP bar, MepSteps).
                 onClick={() => (
                   PRO_TRACE_LAYERS.has(l.key)
-                    ? requirePro(`${l.label} layers`, () => { setActiveTraceLayer(l.key); closeAllPanels() })
+                    ? requirePro(`${l.label} layers`, () => { setActiveTraceLayer(l.key); closeAllPanels(); setDrawerOpen('build', false) })
                     : (() => { setActiveTraceLayer(l.key); closeAllPanels() })()
                 )}
               >
@@ -1646,18 +1669,15 @@ export default function FloorplanPanel() {
             </div>
             )
           ) : isMepTrade ? (
-            // The MEP standard: the same three steps for every trade.
-            <MepSteps
-              // A fresh card per trade: its step and its last message are its own.
-              key={activeTraceLayer}
-              trade={activeTraceLayer as Trade}
-              level={activeLevel}
-              armedType={placeObjectType}
-              // Clear the plan for the tap that places it.
-              onPlace={(t) => { armPlace(t); if (placeObjectType !== t) setDrawerOpen('build', false) }}
-              onDrawRun={confirmWallType}
-              onPanelBoard={activeTraceLayer === 'electrical' ? openPanelBoard : undefined}
-            />
+            // The MEP standard: the same three steps for every trade, on the
+            // bar along the bottom (MepSteps), not in here over the model.
+            <div className={styles.step}>
+              <span className={styles.stepLabel}>{layerLabel}</span>
+              <span className={styles.stepHint}>The steps are on the bar along the bottom, with the model in view.</span>
+              <div className={styles.btnRow}>
+                <button className={styles.action} onClick={() => setDrawerOpen('build', false)}>Show the steps</button>
+              </div>
+            </div>
           ) : (
             <div className={styles.step}>
               <span className={styles.stepLabel}>{layerLabel}</span>
@@ -1848,8 +1868,20 @@ export default function FloorplanPanel() {
           </details>
         )}
 
+        {/* ── Ground: what a multi-family building stands on (wood, a concrete
+            podium, steel stud suites at grade) and its parkade, picked the way
+            Excavation is for a house. ── */}
+        {!traceMode && !pickerOpen && isMultiFamily && (
+          <details className={styles.step}>
+            <summary className={styles.stepLabel} style={{ cursor: 'pointer', minHeight: 48, display: 'flex', alignItems: 'center' }}>
+              Ground
+            </summary>
+            <GroundSetup />
+          </details>
+        )}
+
         {/* ── Excavation: what a house is dug for, and the dig in the model.
-            A multi-family building's ground is its podium's (above). ── */}
+            A multi-family building has its Ground step instead (above). ── */}
         {!traceMode && !pickerOpen && !isMultiFamily && (
           <details className={styles.step}>
             <summary className={styles.stepLabel} style={{ cursor: 'pointer', minHeight: 48, display: 'flex', alignItems: 'center' }}>

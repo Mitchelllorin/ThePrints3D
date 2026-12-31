@@ -19,7 +19,8 @@ const ONE_STUD_M = 1.5 * 0.0254
 import type { WallFramingOpts, WallOpening } from './framingGeometry'
 import { modelWalls } from './modelWalls'
 import { detectedOpeningsToFrame } from './detectedOpenings'
-import { teesForWalls } from './wallTees'
+import { teeDetailsForWalls } from './wallTees'
+import { planJoints } from './wallJoints'
 import { renderWallThicknessM, wallHeightM, wallFramingSpec } from './constructionCode'
 import { getCatalogItem, VERTICAL_CIRCULATION } from '../data/objectCatalog'
 import { framedShiftM, doorWidthM } from './doorStyle'
@@ -134,15 +135,22 @@ export function planWalls(input: WallPlanInput): PlannedWall[] {
   if (userWalls.length === 0) return []
   const walls = userWalls.map((u) => u.wall)
 
-  // Which wall ends meet another wall (shared endpoint, ~4px tolerance) — those
-  // are corners, and get extended so the framing joins instead of gapping.
-  const key = (x: number, y: number) => `${Math.round(x / 4)},${Math.round(y / 4)}`
-  const counts = new Map<string, number>()
-  for (const w of walls) {
-    for (const k of [key(w.x1, w.y1), key(w.x2, w.y2)]) counts.set(k, (counts.get(k) ?? 0) + 1)
-  }
-  const tees = teesForWalls(walls)
-  const arrivals = teeArrivals(walls)
+  // Which wall ends meet, and what each meeting is: a corner (paired: one runs
+  // through, one butts in), a splice, or a wall arriving on a splice. On its
+  // own storey only. See services/wallJoints.
+  const mPerPxJ = (overlay.scale[0] / imageWidth + overlay.scale[1] / imageHeight) / 2
+  const joints = planJoints(walls.map((w, i) => ({
+    a: toWorld(w.x1, w.y1), b: toWorld(w.x2, w.y2), level: w.level ?? 0,
+    thickM: renderWallThicknessM(w, userWalls[i].scaleMmPerPx),
+  })), 4 * mPerPxJ)
+  const teeInfo = teeDetailsForWalls(walls)
+  const tees = teeInfo.map((list) => list.map((d) => d.t))
+  const midArrivals = teeArrivals(walls)
+  // A wall arriving on a splice stops at its face, like any tee arrival.
+  const arrivals = midArrivals.map((a, i) => ({
+    start: a.start >= 0 ? a.start : (joints[i].start.host ?? -1),
+    end: a.end >= 0 ? a.end : (joints[i].end.host ?? -1),
+  }))
 
   // ── Openings: every door and window, assigned to the nearest wall ──
   // Assignment is done in WORLD space from the object's live x/z: that stays
@@ -314,6 +322,17 @@ export function planWalls(input: WallPlanInput): PlannedWall[] {
   })
 
   const spacingM = input.studSpacingIn * 0.0254
+  /** Which face of host `h` the wall `j` arriving at its `end` is on, +1 = local +z. */
+  const teeSide = (h: number, j: number, end: 0 | 1): 1 | -1 => {
+    const hw = walls[h], aw = walls[j]
+    const ha = toWorld(hw.x1, hw.y1), hb = toWorld(hw.x2, hw.y2)
+    const L = Math.hypot(hb.x - ha.x, hb.z - ha.z) || 1
+    const ux = (hb.x - ha.x) / L, uz = (hb.z - ha.z) / L
+    const far = end === 0 ? toWorld(aw.x2, aw.y2) : toWorld(aw.x1, aw.y1)
+    const near = end === 0 ? toWorld(aw.x1, aw.y1) : toWorld(aw.x2, aw.y2)
+    const vx = far.x - near.x, vz = far.z - near.z
+    return vx * -uz + vz * ux >= 0 ? 1 : -1
+  }
   return userWalls.map(({ wall, scaleMmPerPx }, i) => {
     const thicknessM = renderWallThicknessM(wall, scaleMmPerPx)
     // A FACET OF A CURVED WALL IS NOT A CORNER. The next chord carries on round
@@ -321,23 +340,23 @@ export function planWalls(input: WallPlanInput): PlannedWall[] {
     // into, nothing to lap, and no outside face to be extended out to. The chord
     // is framed at its own length, break to break.
     const isBend = !!wall.bend
-    const startCorner = !isBend && (counts.get(key(wall.x1, wall.y1)) ?? 0) > 1
-    const endCorner = !isBend && (counts.get(key(wall.x2, wall.y2)) ?? 0) > 1
+    const js = joints[i].start, je = joints[i].end
+    const startCorner = !isBend && !!js.mode
+    const endCorner = !isBend && !!je.mode
     const a = toWorld(wall.x1, wall.y1)
     const b = toWorld(wall.x2, wall.y2)
-    // Extend any end that meets another wall by half the thickness, so the
-    // through wall reaches the outside face of the building.
+    // Extend a corner end by half the OTHER wall's depth (along this one), so
+    // the through wall reaches the outside face of the wall it meets and the
+    // butting wall's cap reaches across the through wall. The butting wall's
+    // body is then trimmed back to the through wall's inside face (framing).
     const rawLen = Math.hypot(b.x - a.x, b.z - a.z) || 1
     const ux = (b.x - a.x) / rawLen, uz = (b.z - a.z) / rawLen
-    const ext = thicknessM / 2
-    const ax = a.x - (startCorner ? ux * ext : 0), az = a.z - (startCorner ? uz * ext : 0)
-    const bx = b.x + (endCorner ? ux * ext : 0), bz = b.z + (endCorner ? uz * ext : 0)
+    const extA = startCorner ? (js.otherDepthM ?? thicknessM) / 2 : 0
+    const extB = endCorner ? (je.otherDepthM ?? thicknessM) / 2 : 0
+    const ax = a.x - ux * extA, az = a.z - uz * extA
+    const bx = b.x + ux * extB, bz = b.z + uz * extB
     const length = Math.hypot(bx - ax, bz - az)
-    const startOff = startCorner ? ext : 0
-
-    // Cap-plate corner lap: walls on the dominant axis run through, the
-    // perpendicular walls butt into them.
-    const capMode: 'lap' | 'back' = Math.abs(ux) >= Math.abs(uz) ? 'lap' : 'back'
+    const startOff = extA
     // A tee arrival stops at the face of the wall it lands on.
     const hostHalf = (j: number) => (j >= 0 ? renderWallThicknessM(walls[j], userWalls[j].scaleMmPerPx) / 2 : 0)
     const endTrim = {
@@ -378,10 +397,18 @@ export function planWalls(input: WallPlanInput): PlannedWall[] {
         topTrackStyle: input.steelTrackTop === 'double' ? 'deep' : input.steelTrackTop,
         deflectionGapMm: input.steelTrackTop === 'slotted' ? input.steelDeflectionGapMm : 0,
         openings: wallOpenings,
-        capLap: isBend ? undefined : { start: startCorner ? capMode : undefined, end: endCorner ? capMode : undefined },
+        capLap: isBend ? undefined : { start: startCorner ? js.mode : undefined, end: endCorner ? je.mode : undefined },
+        cornerOther: isBend ? undefined : {
+          ...(startCorner ? { start: { depthM: js.otherDepthM ?? thicknessM, side: js.otherSide ?? 1 } } : {}),
+          ...(endCorner ? { end: { depthM: je.otherDepthM ?? thicknessM, side: je.otherSide ?? 1 } } : {}),
+        },
         bend: isBend || undefined,
         sharedStartStud: wall.sharedStartStud || undefined,
         tees: tees[i].map((t) => startOff + t * rawLen),
+        // Each tee's backer goes on the face the arriving wall is on, and its
+        // studs stand at that wall's faces.
+        teeSides: teeInfo[i].map((d) => teeSide(i, d.j, d.end)),
+        teeWidths: teeInfo[i].map((d) => renderWallThicknessM(walls[d.j], userWalls[d.j].scaleMmPerPx)),
         teeLaps: lapsOn[i].map((g) => ({ atM: startOff + g.t * rawLen, widthM: g.widthM })),
         capReach: isBend ? undefined : {
           start: !startCorner && arrivals[i].start >= 0 ? 2 * hostHalf(arrivals[i].start) : 0,

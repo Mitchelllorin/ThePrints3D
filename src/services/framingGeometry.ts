@@ -28,6 +28,10 @@ import {
 } from './constructionCode'
 
 const STUD_WIDTH_M = 0.038    // 1-1/2" nominal stud face
+/** How far a corner nailer runs past the inside corner: 1/2", room to nail the drywall's edge. */
+const NAILER_PAST_M = 0.0127
+/** A tee's arriving wall when nobody says: a 2x4's 3-1/2". */
+const TEE_DEFAULT_W_M = 0.089
 const PLATE_H_M = 0.038       // one plate's thickness
 /** Longest plate stick before a splice: 16'. */
 const PLATE_STOCK_M = 4.8768
@@ -178,6 +182,16 @@ export interface WallFramingOpts {
    *  (lower top plate always runs full length and butts at the corner). */
   capLap?: { start?: 'lap' | 'back'; end?: 'lap' | 'back' }
   /**
+   * THE WALL ON THE OTHER SIDE OF EACH CORNER (30 Dec 2026). Its depth, in
+   * metres along this wall (an angled corner takes more than a square one),
+   * and which face of this wall it sits on: +1 is the local +z face, -1 the
+   * -z face. The butting wall trims to the through wall's real inside face,
+   * the through wall's cap stops short by the butting wall's width, and the
+   * through wall's nailer lands at the inside corner on the room side. Left
+   * out, the corner is taken as square, the same depth as this wall, on +z.
+   */
+  cornerOther?: { start?: { depthM: number; side: 1 | -1 }; end?: { depthM: number; side: 1 | -1 } }
+  /**
    * Where another wall lands on the FACE of this one — a TEE. Measured from the
    * wall START, in metres, same as an opening's centre.
    *
@@ -188,6 +202,10 @@ export interface WallFramingOpts {
    * the tees, and they get bigger as the walls they join get bigger.
    */
   tees?: number[]
+  /** Per tee, the face of this wall the arriving wall is on (+1 = local +z)
+   *  and its thickness in metres. Left out: +z, a 2x4's. */
+  teeSides?: Array<1 | -1>
+  teeWidths?: number[]
   /**
    * STUD PACKS under point loads — studs nailed up solid where a beam, girder
    * or post above bears on the wall. A 3-pack or a 5-pack is what gets built;
@@ -333,7 +351,10 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     openings = [],
     headerMemberId,
     capLap,
+    cornerOther,
     tees = [],
+    teeSides = [],
+    teeWidths = [],
     packs = [],
     endTrim,
     bend = false,
@@ -427,8 +448,11 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
   // A bend takes no lap: there is no corner arriving at right angles for the
   // plates to tie to, so the chord is plated its whole length.
   const lap = bend ? undefined : capLap
-  const trimA = (lap?.start === 'back' ? depth : 0) + (endTrim?.start ?? 0)
-  const trimB = (lap?.end === 'back' ? depth : 0) + (endTrim?.end ?? 0)
+  // The wall across each corner: how deep it is along this one, and its face.
+  const otherA = cornerOther?.start?.depthM ?? depth
+  const otherB = cornerOther?.end?.depthM ?? depth
+  const trimA = (lap?.start === 'back' ? otherA : 0) + (endTrim?.start ?? 0)
+  const trimB = (lap?.end === 'back' ? otherB : 0) + (endTrim?.end ?? 0)
   const bodyL = -half + trimA
   const bodyR = half - trimB
   const bodyLen = Math.max(0.02, bodyR - bodyL)
@@ -526,8 +550,8 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     // so a lapping cap is simply full length and nothing projects past the line.
     let capL = -half + (endTrim?.start ?? 0) - (capReach?.start ?? 0)
     let capR = half - (endTrim?.end ?? 0) + (capReach?.end ?? 0)
-    if (lap?.start === 'lap') capL += depth
-    if (lap?.end === 'lap') capR -= depth
+    if (lap?.start === 'lap') capL += otherA
+    if (lap?.end === 'lap') capR -= otherB
     // TEES ARE LAPPED TOO (BCBC 9.23.11.4(2): top plates "lapped or otherwise
     // tied at corners and intersecting walls"). Where a wall arrives on this
     // one's face, this cap stops either side of it and the arriving wall's cap
@@ -592,37 +616,56 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     if (x < (sharedStartStud ? bodyL + studW : endA + studW) || x > endB - studW) continue
     xs.push(x)
   }
-  // END PACKS — and a real CORNER POST where two walls meet.
+  // END PACKS — and a real CORNER where two walls meet.
   //
-  // Every end used to get the same doubled stud, so a corner came out as two
-  // separate packs sitting beside each other: framed twice, tied together not at
-  // all. A carpenter frames a corner ONCE — the through wall carries a three-stud
-  // post (two in the wall plus a backer turned across it, which is what the
-  // butting wall nails to and what the drywall lands on), and the wall that butts
-  // into it does NOT double up, because the post is already there.
+  // A carpenter frames a corner ONCE. The wall that butts in does NOT double
+  // up: it brings one end stud, which nails to the through wall. The through
+  // wall carries the corner, and the corner has one job besides holding the
+  // wall up: put wood at the INSIDE corner, where both walls' drywall ends and
+  // where the butting wall's end stud lands. That point is the butting wall's
+  // depth in from the outside, so it moves with the wall: 3-1/2" for a 2x4,
+  // 5-1/2" for a 2x6.
   //
-  // capLap already says which wall is which at each end: 'lap' runs through,
-  // 'back' butts into it. Same signal, so the plates and the studs agree.
-  // The doubled stud sits immediately inboard of the flush end stud (which is
-  // centred half a width in), so the pair reads as one pack at the corner.
+  // So the through wall gets its end stud at the outside, a NAILER turned flat
+  // on the room-side face from there to just past the inside corner, and a
+  // stud behind the nailer's far edge that it nails to and the field drywall
+  // starts on. Three members, none of them sharing space (30 Dec 2026: the old
+  // post put its backer inside both studs, always on the same face of the
+  // wall, and stopped short of the inside corner of a 2x6).
+  //
+  // capLap says which wall is which at each end: 'lap' runs through, 'back'
+  // butts into it. Same signal, so the plates and the studs agree.
   const endInset = studW * 1.5
-  const cornerPost = (endX: number, sign: 1 | -1, role?: 'lap' | 'back') => {
-    if (role === 'back') return          // butts into the other wall's post
-    xs.push(endX + sign * endInset)      // the doubled stud
-    packKeys.add(Math.round((endX + sign * endInset) * 1000))
-    if (role === 'lap') {
-      // The backer, turned across the wall behind the post. Off-centre in depth
-      // so it presents a nailing face to the wall arriving at right angles.
-      const bx = endX + sign * (endInset * 0.5)
-      add(
-        new THREE.BoxGeometry(studW, studH, studW),
-        bx, studY, (studDepth - studW) / 2, memberInfo('corner backer'), cut('backer', studH),
-      )
+  // Stretches a corner or a tee has framed: a field stud landing in one is
+  // dropped rather than standing inside the nailer or against a pack stud.
+  const reserved: Array<[number, number]> = []
+  const cornerPost = (endX: number, sign: 1 | -1, role: 'lap' | 'back' | undefined, other: number, side: 1 | -1) => {
+    if (role === 'back') return          // butts into the other wall's corner
+    if (role !== 'lap') {
+      // A free end: the doubled stud of an ordinary end pack.
+      xs.push(endX + sign * endInset)
+      packKeys.add(Math.round((endX + sign * endInset) * 1000))
+      return
     }
+    // The nailer, flat on the room face: from the end stud to past the inside
+    // corner, which is `other` in from the outside face.
+    const nailW = Math.max(other - studW + NAILER_PAST_M, studW)
+    const nailX = endX + sign * (studW + nailW / 2)
+    const nailZ = side * (studDepth - studW) / 2
+    add(
+      new THREE.BoxGeometry(nailW, studH, studW),
+      nailX, studY, nailZ, memberInfo('corner nailer'), cut('backer', studH),
+    )
+    // The stud the nailer's far edge lands on.
+    const behind = endX + sign * (studW + nailW + studW / 2)
+    xs.push(behind)
+    packKeys.add(Math.round(behind * 1000))
+    const far = behind + sign * studW
+    reserved.push(sign > 0 ? [endX, far] : [far, endX])
   }
   if (!bend) {
-    cornerPost(bodyL, 1, lap?.start)
-    cornerPost(bodyR, -1, lap?.end)
+    cornerPost(bodyL, 1, lap?.start, otherA, cornerOther?.start?.side ?? 1)
+    cornerPost(bodyR, -1, lap?.end, otherB, cornerOther?.end?.side ?? 1)
   }
 
   // TEES — where another wall lands on the face of this one.
@@ -631,22 +674,30 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
   // what gets built is a pack: studs either side of where the partition arrives
   // plus a nailer between them. Skipped at the ends (that is a corner, already
   // packed) and inside a rough opening (nothing to nail to there anyway).
-  for (const tm of tees) {
+  tees.forEach((tm, ti) => {
     const x = tm - half
-    if (Math.abs(x - endA) < studW * 2 || Math.abs(x - endB) < studW * 2) continue
+    // The studs either side stand where the arriving wall's faces are, so the
+    // drywall on this wall has wood at each edge of it: a 2x6 partition gets
+    // its studs further apart than a 2x4 (30 Dec 2026).
+    const arriving = teeWidths[ti] ?? TEE_DEFAULT_W_M
+    const off = Math.max(studW, arriving / 2 - 0.00635)
+    const side = teeSides[ti] ?? 1
+    if (Math.abs(x - endA) < studW * 2 || Math.abs(x - endB) < studW * 2) return
     // NOT skipped for landing in an opening. A partition cannot land in a
     // doorway on site, so a tee that reads as "inside an opening" means the
     // opening was assigned loosely, not that the pack is unwanted — and
     // dropping it silently is how this first came back with no pack at all
     // while every unit test passed.
-    if (inClear(x)) continue
-    xs.push(x - studW, x + studW)
-    packKeys.add(Math.round((x - studW) * 1000)); packKeys.add(Math.round((x + studW) * 1000))
+    if (inClear(x)) return
+    xs.push(x - off, x + off)
+    packKeys.add(Math.round((x - off) * 1000)); packKeys.add(Math.round((x + off) * 1000))
+    reserved.push([x - off - studW, x + off + studW])
+    // The backer, on the face the arriving wall lands on.
     add(
       new THREE.BoxGeometry(studW, studH, studW),
-      x, studY, (studDepth - studW) / 2, memberInfo('tee backer'), cut('backer', studH),
+      x, studY, side * (studDepth - studW) / 2, memberInfo('tee backer'), cut('backer', studH),
     )
-  }
+  })
 
   // STUD PACKS — n studs side by side, centred where the load comes down.
   // Clamped inside the wall, never through a rough opening (the opening's own
@@ -721,6 +772,7 @@ export function buildWallFraming(opts: WallFramingOpts): THREE.Group {
     seen.add(key)
     if (inClear(x)) continue   // no studs through a rough opening
     const isPack = packKeys.has(key)
+    if (!isPack && reserved.some(([lo, hi]) => x > lo + 1e-6 && x < hi - 1e-6)) continue
     const stud = add(studGeo, Math.max(-half, Math.min(half, x)), studY, 0, framingInfo, { ...cut('stud', studH), pack: isPack })
     if (isPack) stud.userData.member = endPostKeys.has(key) ? 'endpost' : pointKeys.has(key) ? 'point' : 'pack'
   }

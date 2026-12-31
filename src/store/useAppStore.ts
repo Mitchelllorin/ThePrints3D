@@ -1,11 +1,12 @@
 import { create } from 'zustand'
 import { perimeterTest } from '../services/wallFacing'
+import { holdOutsideFace } from '../services/stacking'
 import { roomAt, roomWalls } from '../services/roomRegions'
 import { layOutSuiteInBox, SUITE_MIN_BY_KIND, SUITE_KIND_LABEL, type SuiteKind, type BoxSide } from '../services/describe/apartmentPlan'
 import { FIT } from '../services/describe/suiteFitOut'
 import { current, enableMapSet } from 'immer'
 import { immer } from 'zustand/middleware/immer'
-import { wallCoversLevel, CLADDING_FACE, type CladdingKind } from '../services/constructionCode'
+import { wallCoversLevel, renderWallThicknessM, CLADDING_FACE, type CladdingKind } from '../services/constructionCode'
 
 // Trade-layer visibility uses a Set in the immer store.
 enableMapSet()
@@ -48,6 +49,7 @@ import {
 } from '../services/sheetParser'
 import { logError, logEvent } from '../services/logger'
 import type { ParsedWall } from '../types'
+import { followWall, opensInWall, segCoords, segYawDelta } from '../services/openingFollow'
 import { mergeAutoAndUserWalls, inferCorners } from '../services/wallTraceReducer'
 import { suggestFlushEdge } from '../services/flushInference'
 import { suggestAllCornerTrims } from '../services/cornerInference'
@@ -242,7 +244,7 @@ import { planFloorSupports, type LocalWall } from '../services/floorSupports'
 import { FLOOR_SLAB_TYPES, isSkidFloor, FLOOR_ASSEMBLY_H } from '../services/framingGeometry'
 import { deriveWorkspaceSceneConfig } from '../services/workspaceScene'
 import { joistProfile, ocToM } from '../data/traceLayers'
-import { planRegisters, planSource, planRuns, TRADE_LINES, type Trade, type PlannedObject } from '../services/mepWorkflow'
+import { planRegisters, planSource, planRuns, runInputsKey, TRADE_LINES, type Trade, type PlannedObject } from '../services/mepWorkflow'
 import { createPresetDrawing, type PresetDifficulty } from '../services/presetDrawings'
 import { readCachedPro } from '../services/billing'
 import { useConfigStore } from './useConfigStore'
@@ -524,13 +526,26 @@ function deepCopy<T>(value: T): T {
  * the rest swapped to their steel size, party walls staying double; wood
  * joists go on over it. Mutates the draft it is given.
  */
-function groundStoreyTo(d: Drawing, floorsAreas: TracedLine[], ground: 'concrete' | 'steel', firstWood: number): void {
+function groundStoreyTo(d: Drawing, floorsAreas: TracedLine[], ground: 'concrete' | 'steel', firstWood: number, s?: AppState): void {
   const walls = d.parsedWalls.filter((w) => w.source === 'user' && (w.level ?? 0) === 0)
   const outside = perimeterTest(walls)
+  // Thickness before, by index into parsedWalls, so the outside face holds.
+  const before = new Map<number, number>()
+  const stash = (w: ParsedWall) => {
+    before.set(d.parsedWalls.indexOf(w), renderWallThicknessM(w, d.scaleMmPerPx))
+    if (!w.groundWas) {
+      w.groundWas = {
+        framingType: w.framingType, wallType: w.wallType, exteriorMaterial: w.exteriorMaterial,
+        interiorMaterial: w.interiorMaterial, fireSeparation: w.fireSeparation,
+        roleByHand: w.roleByHand, sizeByHand: w.sizeByHand,
+      }
+    }
+  }
   for (const w of walls) {
     if (ground === 'steel') {
       const ft = outside(w) ? 'steel-6' : swapFraming(w.framingType, 'steel')
       if (!ft) continue
+      stash(w)
       w.framingType = ft
       w.wallType = FRAMING_TO_WALLTYPE[ft] ?? w.wallType
       w.sizeByHand = true
@@ -538,6 +553,7 @@ function groundStoreyTo(d: Drawing, floorsAreas: TracedLine[], ground: 'concrete
       continue
     }
     if (!outside(w)) continue
+    stash(w)
     w.framingType = 'concrete'
     w.wallType = FRAMING_TO_WALLTYPE.concrete ?? w.wallType
     w.exteriorMaterial = 'castConcrete'
@@ -546,11 +562,59 @@ function groundStoreyTo(d: Drawing, floorsAreas: TracedLine[], ground: 'concrete
     w.sizeByHand = true
     w.fireSeparation = '2 h podium (BCBC 3.2.1.2)'
   }
+  // Straight up and flush: the podium keeps the building's outside face and
+  // takes its extra thickness inside (services/stacking).
+  holdFaces(d, before, s)
   if (ground !== 'concrete') return
   for (const a of floorsAreas) {
     if ((a.level ?? 0) !== firstWood) continue
-    a.elementType = 'Concrete Slab'; a.size = '8in'; a.material = 'Concrete'
+    slabOf(a)
   }
+}
+
+/** A floor made a cast slab, what it was kept so another ground can put it back. */
+function slabOf(a: TracedLine): void {
+  if (!a.groundWas) a.groundWas = { elementType: a.elementType, size: a.size, material: a.material }
+  a.elementType = 'Concrete Slab'; a.size = '8in'; a.material = 'Concrete'
+}
+
+/** Write holdOutsideFace's moves back into the drawing; with the state, the
+ *  doors, windows and parts on those walls go with them (towWithWalls). */
+function holdFaces(d: Drawing, before: ReadonlyMap<number, number>, s?: AppState): void {
+  const moves: Array<{ before: ParsedWall; after: ParsedWall }> = []
+  for (const [i, c] of holdOutsideFace(d.parsedWalls, before, d.scaleMmPerPx)) {
+    const was = { ...d.parsedWalls[i] } as ParsedWall
+    Object.assign(d.parsedWalls[i], c)
+    moves.push({ before: was, after: d.parsedWalls[i] })
+  }
+  if (s) towWithWalls(s, d.id, moves)
+}
+
+/**
+ * Undo what the building's Ground did, so another can be picked: the ground
+ * storey's walls back to what they were (outside face held), the parkade walls
+ * and slabs it cast taken away, and the floors it made slabs put back.
+ */
+function groundStoreyBack(d: Drawing, floorsAreas: TracedLine[], s?: AppState): TracedLine[] {
+  const before = new Map<number, number>()
+  d.parsedWalls.forEach((w, i) => {
+    const was = w.groundWas
+    if (!was) return
+    before.set(i, renderWallThicknessM(w, d.scaleMmPerPx))
+    w.framingType = was.framingType; w.wallType = was.wallType
+    w.exteriorMaterial = was.exteriorMaterial; w.interiorMaterial = was.interiorMaterial
+    w.fireSeparation = was.fireSeparation; w.roleByHand = was.roleByHand; w.sizeByHand = was.sizeByHand
+    delete w.groundWas
+  })
+  holdFaces(d, before, s)
+  d.parsedWalls = d.parsedWalls.filter((w) => !w.fromGround)
+  const kept = floorsAreas.filter((a) => !a.id.startsWith('floor-drawn-parkade-'))
+  for (const a of kept) {
+    if (!a.groundWas) continue
+    a.elementType = a.groundWas.elementType; a.size = a.groundWas.size; a.material = a.groundWas.material
+    delete a.groundWas
+  }
+  return kept
 }
 
 // ─── Store Interface ───────────────────────────────────────────────────────────
@@ -730,6 +794,11 @@ interface AppState {
   dismissTypicalAsk: () => void
   /** Live-move a user wall's endpoints WITHOUT pushing history (drag use). */
   moveUserWall: (id: string, userIndex: number, coords: Partial<Pick<ParsedWall, 'x1' | 'y1' | 'x2' | 'y2'>>) => void
+  /** Move several user walls at once (a wall and the walls joined to it), and
+   *  carry what is mounted on them. No undo step: the caller checkpoints. */
+  moveUserWalls: (id: string, changes: ReadonlyArray<[number, { x1?: number; y1?: number; x2?: number; y2?: number }]>) => void
+  /** The same, as one undo step: the dock and the wall sheet's arrows. */
+  editUserWalls: (id: string, changes: ReadonlyArray<[number, { x1?: number; y1?: number; x2?: number; y2?: number }]>) => void
   /** Cut a drawn wall in two at (x, y): one undo step. The second piece is appended last. */
   splitUserWall: (id: string, userIndex: number, x: number, y: number) => void
   /** TRIM: remove the PIECE of a wall containing (px, py). Real trim semantics —
@@ -763,6 +832,8 @@ interface AppState {
   checkpointHistory: () => void
   undo: () => void
   redo: () => void
+  /** Run several store edits as ONE undo step (a wall and the doors it tows). */
+  oneUndo: (fn: () => void) => void
   updateWizardData: (partial: Partial<ProjectContextWizardState['data']>) => void
   jumpToWizardGroup: (groupId: ProjectContextWizardState['currentGroup']) => void
   completeWizardGroup: (groupId: ProjectContextWizardState['currentGroup']) => void
@@ -866,6 +937,11 @@ interface AppState {
   layOutSuiteAt: (level: number, at: { x: number; y: number }, opts?: { kind?: SuiteKind; everyFloor?: boolean }) => { floors: number; name: string | null; note: string }
   /** Frame it, for a multi-family building drawn by hand: the podium, the parkade below grade and the multi-family settings. One undo. */
   standDrawnMultiFamily: (drawingId: string, mf: { podium: boolean; parkadeLevels: number; woodStoreys: number; ground?: 'concrete' | 'steel' }) => void
+  /** THE BUILDING'S GROUND, picked like Excavation: wood (no podium), a cast
+   *  concrete podium, or a steel stud ground floor with suites, and how many
+   *  parkade levels below grade. Picking again replaces what the last pick
+   *  did, so it can be changed as often as you like. */
+  setBuildingGround: (drawingId: string, g: { ground: 'wood' | 'concrete' | 'steel'; parkadeLevels: number }) => void
   /** Run the General's electrical pass on a storey. Returns how many devices
    *  it placed, so the caller can say so. One undo step. */
   autoPlaceElectrical: (level?: number) => number
@@ -873,7 +949,11 @@ interface AppState {
    *  Each is one undo and returns how many things it placed or ran. */
   mepPlaceServes: (trade: Trade, level: number) => number
   mepPlaceSource: (trade: Trade, level: number) => number
-  mepRun: (trade: Trade, level: number) => number
+  /** variant: which way the main line runs (0 the long way, 1 across) — "Another route". */
+  mepRun: (trade: Trade, level: number, variant?: number) => number
+  /** What each storey's runs were last laid from, by `${trade}:${level}`
+   *  (services/mepWorkflow runInputsKey). Not saved with the job. */
+  mepRunKeys: Record<string, string>
   addPlacedObject: (obj: PlacedObject) => void
   removePlacedObject: (id: string) => void
   updatePlacedObject: (id: string, patch: Partial<PlacedObject>) => void
@@ -1292,6 +1372,66 @@ function computeFramingResult(
   })
 }
 
+/**
+ * WHAT HANGS ON A WALL GOES WITH IT (29 Dec 2026).
+ *
+ * Doors, windows, receptacles, switches and the rest of what is mounted on a
+ * wall are their own objects with their own positions. Only the edit dock used
+ * to carry them when a wall moved, and only doors and windows: a drag in Draw
+ * it, a nudge on the wall sheet or a typed angle left them hanging where the
+ * wall had been. Every wall move in the store now runs this, so they come too,
+ * whichever tool moved the wall.
+ *
+ * Each part belongs to the ONE wall it sits closest to on its storey, judged
+ * before the move, so a receptacle by a corner is carried by its own wall and
+ * not dragged off by the wall it happens to be near.
+ */
+function towWithWalls(
+  s: AppState,
+  drawingId: string,
+  moves: ReadonlyArray<{ before: ParsedWall; after: ParsedWall }>,
+): void {
+  if (moves.length === 0) return
+  const d = s.drawings.find((dr) => dr.id === drawingId)
+  if (!d) return
+  const ov = s.floorplanOverlay
+  const shown = s.drawings.find((dr) => dr.id === ov.drawingId) ?? s.drawings[0]
+  if (!shown || shown.id !== drawingId) return
+  const imageWidth = d.rasterWidth ?? 1400, imageHeight = d.rasterHeight ?? 900
+  const [W, D] = ov.scale
+  const rot = (ov.rotationDeg * Math.PI) / 180
+  const c = Math.cos(rot), sn = Math.sin(rot)
+  const toWorld = (px: number, py: number) => {
+    const lx = ((px / imageWidth) - 0.5) * W
+    const lz = ((py / imageHeight) - 0.5) * D
+    return { x: ov.position[0] + lx * c + lz * sn, z: ov.position[1] - lx * sn + lz * c }
+  }
+  const users = d.parsedWalls.filter((w) => w.source === 'user')
+  for (const o of s.placedObjects) {
+    if (o.pxX == null || o.pxY == null || !isWallMountedType(o.type)) continue
+    const level = o.level ?? 0
+    // Its own wall: the nearest one on its storey that it sits in.
+    let owner: ParsedWall | null = null
+    let best = Infinity
+    const candidates = [...users.filter((w) => (w.level ?? 0) === level && !moves.some((m) => m.after === w)), ...moves.map((m) => m.before).filter((w) => (w.level ?? 0) === level)]
+    for (const w of candidates) {
+      const reach = Math.max((w.thickness || 8) * 2.5, 28)
+      if (!opensInWall(o.pxX, o.pxY, w, reach)) continue
+      const cd = segCoords(o.pxX, o.pxY, w)
+      if (cd && Math.abs(cd.perp) < best) { best = Math.abs(cd.perp); owner = w }
+    }
+    const m = owner && moves.find((mv) => mv.before === owner)
+    if (!m) continue
+    const reach = Math.max((m.before.thickness || 8) * 2.5, 28)
+    const moved = followWall(o.pxX, o.pxY, m.before, m.after, reach)
+    if (!moved) continue
+    const wp = toWorld(moved.x, moved.y)
+    o.pxX = moved.x; o.pxY = moved.y
+    o.x = wp.x; o.z = wp.z
+    o.rotationY = o.rotationY - segYawDelta(m.before, m.after)   // screen yaw runs opposite plan yaw
+  }
+}
+
 export const useAppStore = create<AppState>()(
   immer((set, get) => {
     /**
@@ -1381,6 +1521,7 @@ export const useAppStore = create<AppState>()(
     floorplanOverlay: deepCopy(DEFAULT_FLOORPLAN_OVERLAY),
     historyPast: [],
     historyFuture: [],
+    mepRunKeys: {},
 
     // Smart processing defaults
     smartProcessor: defaultSmartProcessingState.processor,
@@ -1996,13 +2137,17 @@ export const useAppStore = create<AppState>()(
       set((s) => {
         const d = s.drawings.find((dr) => dr.id === id)
         if (!d) return
-        for (const w of d.parsedWalls) {
-          if (w.source !== 'user' || (w.level ?? 0) !== level) continue
+        const thickBefore = new Map<number, number>()
+        d.parsedWalls.forEach((w, i) => {
+          if (w.source !== 'user' || (w.level ?? 0) !== level) return
           const ft = swapFraming(w.framingType, to)
-          if (!ft) continue
+          if (!ft) return
+          thickBefore.set(i, renderWallThicknessM(w, d.scaleMmPerPx))
           w.framingType = ft
           w.wallType = FRAMING_TO_WALLTYPE[ft] ?? w.wallType
-        }
+        })
+        // Wood to steel or back keeps the building's outside face.
+        holdFaces(d, thickBefore, s as AppState)
         // Its stairs are built of what the floor is; a concrete one stays.
         for (const o of s.placedObjects) {
           if (o.type !== 'stairs' || (o.level ?? 0) !== level || stairMaterialOf(o) === 'concrete') continue
@@ -2043,7 +2188,21 @@ export const useAppStore = create<AppState>()(
         if (!target) return
         const before = wallShared(target)
         const changed = TYPICAL_WALL_FIELDS.some((k) => k in patch && patch[k] !== target[k])
+        const was = { ...target } as ParsedWall
+        // A new stud size keeps the outside face (services/stacking), for this
+        // wall and the ones sharing its wall type below.
+        const thickBefore = new Map<number, number>()
+        if ('framingType' in patch && patch.framingType !== target.framingType) {
+          thickBefore.set(d.parsedWalls.indexOf(target), renderWallThicknessM(target, d.scaleMmPerPx))
+          if (target.typId) d.parsedWalls.forEach((w, i) => {
+            if (w !== target && w.source === 'user' && w.typId === target.typId && w.framingType !== patch.framingType) thickBefore.set(i, renderWallThicknessM(w, d.scaleMmPerPx))
+          })
+        }
         Object.assign(target, patch)
+        // A wall written to a new line carries what hangs on it (towWithWalls).
+        if (was.x1 !== target.x1 || was.y1 !== target.y1 || was.x2 !== target.x2 || was.y2 !== target.y2) {
+          towWithWalls(s as AppState, id, [{ before: was, after: target }])
+        }
         // TYP.: a wall type changes everywhere it is used.
         const shared = target.typId ? sharedPatch(patch, TYPICAL_WALL_FIELDS) : null
         const key = `${id}:${userIndex}`
@@ -2056,6 +2215,7 @@ export const useAppStore = create<AppState>()(
             })
           }
         }
+        holdFaces(d, thickBefore, s as AppState)
         if (!changed) return
         const open = s.typicalAsk?.key === key ? s.typicalAsk : null
         if (target.typId) {
@@ -2165,17 +2325,35 @@ export const useAppStore = create<AppState>()(
       })
     },
     moveUserWall: (id, userIndex, coords) => {
+      get().moveUserWalls(id, [[userIndex, coords]])
+    },
+
+    moveUserWalls: (id, changes) => {
       set((s) => {
         const d = s.drawings.find((dr) => dr.id === id)
         if (!d) return
         const userWalls = d.parsedWalls.filter((w) => w.source === 'user')
-        const target = userWalls[userIndex]
-        if (!target) return
-        if (coords.x1 !== undefined) target.x1 = coords.x1
-        if (coords.y1 !== undefined) target.y1 = coords.y1
-        if (coords.x2 !== undefined) target.x2 = coords.x2
-        if (coords.y2 !== undefined) target.y2 = coords.y2
+        const moves: Array<{ before: ParsedWall; after: ParsedWall }> = []
+        for (const [userIndex, coords] of changes) {
+          const target = userWalls[userIndex]
+          if (!target) continue
+          const before = { ...target } as ParsedWall
+          if (coords.x1 !== undefined) target.x1 = coords.x1
+          if (coords.y1 !== undefined) target.y1 = coords.y1
+          if (coords.x2 !== undefined) target.x2 = coords.x2
+          if (coords.y2 !== undefined) target.y2 = coords.y2
+          if (before.x1 !== target.x1 || before.y1 !== target.y1 || before.x2 !== target.x2 || before.y2 !== target.y2) {
+            moves.push({ before, after: target })
+          }
+        }
+        towWithWalls(s as AppState, id, moves)
       })
+    },
+
+    editUserWalls: (id, changes) => {
+      if (changes.length === 0) return
+      pushHistory()
+      get().moveUserWalls(id, changes)
     },
 
     clearUserTracedWalls: (id) => {
@@ -2242,9 +2420,22 @@ export const useAppStore = create<AppState>()(
           // cloning it would bury a second wall inside the first.
           .filter((w) => !wallCoversLevel(w, toLevel))
           .filter((w) => !userWalls.some((u) => wallCoversLevel(u, toLevel) && sameFootprint(u, w)))
-          // SAME footprint coords → plumb (vertical) and flush (faces aligned).
-          .map((w) => ({ ...w, level: toLevel, source: 'user' as const }))
+          // SAME footprint coords → plumb (vertical). A podium wall goes up as
+          // the wood it was before the Ground made it concrete or steel.
+          .map((w) => {
+            const { groundWas, fromGround: _g, ...rest } = w
+            void _g
+            return { ...rest, ...(groundWas ?? {}), level: toLevel, source: 'user' as const }
+          })
         if (clones.length === 0) return
+        // FLUSH ON THE OUTSIDE FACE, not the middle of the wall: a wall of a
+        // different thickness than the one under it keeps the face below
+        // (services/stacking).
+        const src = atLevel.filter((w) => !exteriorOnly || onPerimeter(w))
+          .filter((w) => !wallCoversLevel(w, toLevel))
+          .filter((w) => !userWalls.some((u) => wallCoversLevel(u, toLevel) && sameFootprint(u, w)))
+        const thick = new Map(src.map((w, i) => [i, renderWallThicknessM(w, d.scaleMmPerPx)]))
+        for (const [i, c] of holdOutsideFace(clones, thick, d.scaleMmPerPx)) Object.assign(clones[i], c)
         // Clones inherit corners from already-clean source walls — append as-is.
         d.parsedWalls = mergeAutoAndUserWalls(autoWalls, [...userWalls, ...clones])
       })
@@ -2667,6 +2858,8 @@ export const useAppStore = create<AppState>()(
         }
       })
     },
+
+    oneUndo: (fn) => asOneUndo(fn),
 
     undo: () =>
       set((s) => {
@@ -4355,37 +4548,60 @@ export const useAppStore = create<AppState>()(
       })
     },
 
+    setBuildingGround: (drawingId, g) => {
+      const podium = g.ground !== 'wood'
+      const below = podium ? Math.max(0, Math.min(3, g.parkadeLevels)) : 0
+      pushHistory()
+      set((s) => {
+        const d = s.drawings.find((x) => x.id === drawingId)
+        if (!d) return
+        // What the last pick did, undone first.
+        s.floorsAreas = groundStoreyBack(d, s.floorsAreas, s as AppState)
+        if (!podium) return
+        const ground = d.parsedWalls.filter((w) => w.source === 'user' && (w.level ?? 0) === 0)
+        if (ground.length === 0) return
+        const onEdge = perimeterTest(ground)
+        groundStoreyTo(d, s.floorsAreas, g.ground as 'concrete' | 'steel', 1, s as AppState)
+        // The outline as the ground storey now stands, so the parkade walls
+        // below are flush with its outside face too.
+        const outline = ground.filter(onEdge).map((w) => ({ ...w }))
+        const slabs = s.floorsAreas.filter((a) => (a.level ?? 0) === 0)
+        const castBelow = new Map<number, number>()
+        for (let k = 1; k <= below; k++) {
+          for (const w of outline) {
+            const { groundWas: _was, ...rest } = w
+            void _was
+            castBelow.set(d.parsedWalls.length, renderWallThicknessM(w, d.scaleMmPerPx))
+            d.parsedWalls.push({
+              ...rest, level: -k, framingType: 'concrete', wallType: FRAMING_TO_WALLTYPE.concrete ?? w.wallType,
+              wallRole: 'exterior-bearing', roleByHand: true, sizeByHand: true, fromGround: true,
+              exteriorMaterial: 'castConcrete', interiorMaterial: 'castConcrete', fireSeparation: undefined,
+            })
+          }
+          slabs.forEach((a, i) => s.floorsAreas.push({
+            ...a, groundWas: undefined, id: `floor-drawn-parkade-${k}-${i}-${Date.now()}`, level: -k,
+            elementType: 'Concrete Slab', size: '8in', material: 'Concrete',
+          }))
+        }
+        holdFaces(d, castBelow)
+        if (below > 0) for (const a of s.floorsAreas) if ((a.level ?? 0) === 0 && !a.id.startsWith('floor-drawn-parkade-')) slabOf(a)
+      })
+      useConfigStore.getState().set({
+        mfPodium: podium,
+        ...(podium ? { mfGround: g.ground as 'concrete' | 'steel' } : {}),
+        mfParkadeLevels: below,
+      })
+    },
+
     standDrawnMultiFamily: (drawingId, mf) => {
       // A MULTI-FAMILY BUILDING YOU DREW, FRAMED. The outline is already up the
-      // storeys; over a podium its ground storey is cast concrete (a 2 h
-      // separation under the wood) with a suspended slab over it, and each
-      // parkade level below grade gets the outline again as cast foundation
-      // walls, with a slab. The suites go in space by space (▦ Suite).
-      const firstWood = mf.podium ? 1 : 0
+      // storeys; its ground is set the way the Ground step sets it (a podium
+      // under the wood, or not, and the parkade below), then the suites go in
+      // space by space (▦ Suite).
       const below = mf.podium ? Math.max(0, Math.min(3, mf.parkadeLevels)) : 0
       asOneUndo(() => {
-        pushHistory()
+        get().setBuildingGround(drawingId, { ground: mf.podium ? (mf.ground ?? 'concrete') : 'wood', parkadeLevels: below })
         set((s) => {
-          const d = s.drawings.find((x) => x.id === drawingId)
-          if (!d) return
-          const ground = d.parsedWalls.filter((w) => w.source === 'user' && (w.level ?? 0) === 0)
-          if (mf.podium) groundStoreyTo(d, s.floorsAreas, mf.ground ?? 'concrete', firstWood)
-          const outline = ground.filter(perimeterTest(ground))
-          const slabs = s.floorsAreas.filter((a) => (a.level ?? 0) === 0)
-          for (let k = 1; k <= below; k++) {
-            for (const w of outline) {
-              d.parsedWalls.push({
-                ...w, level: -k, framingType: 'concrete', wallType: FRAMING_TO_WALLTYPE.concrete ?? w.wallType,
-                wallRole: 'exterior-bearing', roleByHand: true, sizeByHand: true,
-                exteriorMaterial: 'castConcrete', interiorMaterial: 'castConcrete', fireSeparation: undefined,
-              })
-            }
-            slabs.forEach((a, i) => s.floorsAreas.push({
-              ...a, id: `floor-drawn-parkade-${k}-${i}-${Date.now()}`, level: -k,
-              elementType: 'Concrete Slab', size: '8in', material: 'Concrete',
-            }))
-          }
-          if (mf.podium && below > 0) for (const a of slabs) { a.elementType = 'Concrete Slab'; a.size = '8in'; a.material = 'Concrete' }
           s.describeNote = 'To lay out the suites: pick a floor, tap Draw walls, draw the corridor and the walls between suites, then tap ▦ Suite, pick Studio, 1 bed or 2 bed, and tap each space.'
         })
         useConfigStore.getState().set({
@@ -4562,11 +4778,13 @@ export const useAppStore = create<AppState>()(
       return placePlanned(planSource(trade, drawing.parsedWalls, s.placedObjects, level, mPerPx))
     },
 
-    mepRun: (trade, level) => {
+    mepRun: (trade, level, variant = 0) => {
       const s = get()
       const drawing = s.drawings.find((d) => d.id === s.floorplanOverlay.drawingId) ?? s.drawings[0]
       if (!drawing) return 0
-      const planned = planRuns(trade, drawing.parsedWalls, s.placedObjects, level)
+      // Same fallback scale the model builds with (BuildingModel) when none is set.
+      const mPerPx = (drawing.scaleMmPerPx ?? 23.5) / 1000
+      const planned = planRuns(trade, drawing.parsedWalls, s.placedObjects, level, { mPerPx, variant })
       if (planned.length === 0) return 0
       const key = TRADE_LINES[trade]
       pushHistory()
@@ -4575,6 +4793,7 @@ export const useAppStore = create<AppState>()(
         // drawn by hand is never touched.
         st[key] = st[key].filter((l) => !(l.auto && (l.level ?? 0) === level))
         for (const l of planned) st[key].push({ ...l, id: genId(), auto: true })
+        st.mepRunKeys[`${trade}:${level}`] = runInputsKey(trade, drawing.parsedWalls, s.placedObjects, level)
       })
       return planned.length
     },
@@ -5124,6 +5343,7 @@ export function resetJob(): void {
     s.detectedWallTypes = []
     s.historyPast = []
     s.historyFuture = []
+    s.mepRunKeys = {}
   })
   saveAnnotations([])
 }

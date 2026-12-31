@@ -345,6 +345,8 @@ function buildFoundation(
   slab.position.set(cx, -depth / 2, cz)
   slab.receiveShadow = true
   slab.userData.layer = 'structure'
+  // The runs under the floor show through it while a trade is worked (TradeLayersRenderer).
+  slab.userData.seeThroughFloor = true
   group.add(slab)
 }
 
@@ -449,6 +451,7 @@ function buildFloorSlab(
   mesh.position.set((fp.minX + fp.maxX) / 2, elevation, (fp.minZ + fp.maxZ) / 2)
   mesh.receiveShadow = true
   mesh.userData.layer = 'floors'
+  mesh.userData.seeThroughFloor = true
   group.add(mesh)
 }
 
