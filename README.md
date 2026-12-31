@@ -213,7 +213,7 @@ ThePrints3D is one of the [3D Learning Family](https://3dlearningfamily.com) of 
 | App | What it does | Links |
 |---|---|---|
 | **ThePrints3D** *(this app)* | Lay out a house or a lo-rise over a parkade and frame it in 3D, stud by stud | [theprints3d.com](https://theprints3d.com) · [Google Play](https://play.google.com/store/apps/details?id=com.theprints3d.app) |
-| **CircuiTry3D** | Build circuits in 3D and see why parts fail | [circuitry3d.app](https://circuitry3d.app) · [Google Play](https://play.google.com/store/apps/details?id=com.circuitry3d.app) |
+| **CircuiTry3D** | Build circuits in 3D and see why parts fail | [circuitry3d.app](https://circuitry3d.app) · [Google Play](https://play.google.com/store/apps/details?id=com.circuitry3d.app) · [Microsoft Store](https://apps.microsoft.com/detail/9N5DVCL435D7?mode=direct) |
 | **AutoMotive3D** | Build an engine, run it on the dyno, tear it down | [automotive3d.ca](https://automotive3d.ca) · [Google Play](https://play.google.com/store/apps/details?id=com.automotive3d.app) |
 
 ---
