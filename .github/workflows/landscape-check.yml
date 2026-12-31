@@ -1,0 +1,62 @@
+name: Landscape check
+
+# Temporary (not for main): pictures of every screen at PC and phone-on-its-side
+# sizes, taken on a GitHub runner. They go to the layout-shots branch.
+
+on:
+  push:
+    branches: [landscape-check]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: landscape-check
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { size: 1366x768, phone: '' }
+          - { size: 1920x1080, phone: '' }
+          - { size: 1280x600, phone: '' }
+          - { size: 740x360, phone: '--phone' }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install
+        run: |
+          npm ci --no-audit --no-fund
+          npm ls playwright >/dev/null 2>&1 || npm i --no-save --no-audit --no-fund playwright@1.57.0
+          npx playwright install --with-deps chromium
+      - name: Build the app
+        run: npm run build
+      - name: Serve the build
+        run: |
+          npx vite preview --port 4173 --strictPort --host 127.0.0.1 > preview.log 2>&1 &
+          for i in $(seq 60); do curl -sf http://127.0.0.1:4173/ > /dev/null && exit 0; sleep 1; done
+          cat preview.log; exit 1
+      - name: Take the pictures
+        run: node scripts/tour-generic.mjs --url http://127.0.0.1:4173/ --size ${{ matrix.size }} ${{ matrix.phone }} --out shots
+      - name: Post to the layout-shots branch
+        if: always()
+        run: |
+          sha=$(git rev-parse --short HEAD)
+          mkdir -p /tmp/post && cp -r shots/. /tmp/post/ 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch origin layout-shots:layout-shots 2>/dev/null && git checkout layout-shots || git checkout --orphan layout-shots
+          git rm -rq --cached . 2>/dev/null || true
+          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name runs -exec rm -rf {} +
+          mkdir -p "runs/$sha/${{ matrix.size }}" && cp -r /tmp/post/. "runs/$sha/${{ matrix.size }}/"
+          git add runs && git commit -qm "Landscape shots $sha ${{ matrix.size }}"
+          for i in 1 2 3 4 5 6; do git push origin layout-shots && exit 0; git pull --rebase -q origin layout-shots; sleep $((i*3)); done; exit 1
