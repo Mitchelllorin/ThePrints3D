@@ -61,6 +61,10 @@ import { useWalkStore } from '../../store/useWalkStore'
 import { TUTORIAL_STEPS, clampStep } from '../../services/tutorial'
 import { requirePro } from '../Pro/usePro'
 import styles from './ModelViewer.module.css'
+import AdaptiveSharpness from './AdaptiveSharpness'
+import StudioEnvironment from './StudioEnvironment'
+import { graphicsProfile } from '../../lib/graphics/levels'
+import { useGraphics } from '../../lib/graphics/store'
 
 /**
  * Dev-only: hand the live scene graph to `window.__scene`.
@@ -727,8 +731,6 @@ function AnnotationForm({ form, onSubmit, onCancel }: AnnotationFormProps) {
  * the wall being drawn shot off to the corner of the screen. Measure from the
  * canvas itself, every time.
  */
-/** A finger, not a mouse: a phone or tablet. */
-const COARSE_POINTER = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
 
 const canvasEvents: typeof r3fEvents = (store) => {
   const base = r3fEvents(store)
@@ -756,6 +758,13 @@ export default function ModelViewer() {
     dir: s.dirIntensity,
     ambient: s.ambientIntensity,
   })))
+  // Settings → Graphics (lib/graphics): resolution ceiling, the studio
+  // reflections, the shadow map. Low is exactly what this drew before 31 Dec.
+  const gfx = graphicsProfile(useGraphics((s) => s.level))
+  // The studio is broad light from every side, so the flat ambient comes down
+  // to meet it, or the shadowed faces go grey instead of shaped. The slider in
+  // Settings keeps its meaning: this is the same fraction of whatever it is.
+  const ambient = gfx.environment ? scene.ambient * 0.5 : scene.ambient
 
   // drei's Grid has no opacity prop — dim the line colour by the grid's OWN
   // opacity (toward black), independent of the background. So the Background
@@ -1199,8 +1208,12 @@ export default function ModelViewer() {
         shadows="percentage"
         /* A phone screen is 2.5–3.5x; drawn at 2x, every frame was four times a
            laptop's pixels and drawing a wall with a finger went choppy. 1.5x on
-           a touch screen is still sharp at arm's length. */
-        dpr={[1, COARSE_POINTER ? 1.5 : 2]}
+           a touch screen is still sharp at arm's length.
+           31 Dec: the ceiling is the Graphics level's now, and AdaptiveSharpness
+           steps it down toward 1x when frames run slow, so a phone that can
+           draw 2x gets 2x and one that cannot settles where it holds. Low keeps
+           the old 1.5x. */
+        dpr={gfx.dprMax}
         /* DEPTH PRECISION — the "flashy glitches", and the reason they change as
            you orbit.
 
@@ -1258,14 +1271,16 @@ export default function ModelViewer() {
         {/* Lighting for FORM, so a stud cage reads as studs (not a flat block):
             a hemisphere gradient + a shadow-casting key + a soft opposite fill.
             Key shadows give the gaps between studs real contrast. */}
-        <ambientLight intensity={scene.ambient} color={scene.lightColor} />
+        <AdaptiveSharpness min={gfx.dprMin} max={gfx.dprMax} />
+        {gfx.environment && <StudioEnvironment />}
+        <ambientLight intensity={ambient} color={scene.lightColor} />
         <hemisphereLight args={['#dbeafe', '#1b2430', 0.45]} />
         <directionalLight
           position={[14, 26, 12]}
           intensity={scene.dir}
           color={scene.lightColor}
           castShadow
-          shadow-mapSize={[2048, 2048]}
+          shadow-mapSize={[gfx.shadowMap, gfx.shadowMap]}
           shadow-bias={-0.0004}
           /* SHADOW ACNE — why the plywood decking renders "spotty".
              The shadow camera covers 90 m at 2048², so one shadow texel is about

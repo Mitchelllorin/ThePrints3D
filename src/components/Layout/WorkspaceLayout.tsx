@@ -52,6 +52,8 @@ import { HEATING_SYSTEMS, type HeatingType } from '../../services/tradeRules'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { useConfigStore, type ActiveUnit, type StudSpacingIn } from '../../store/useConfigStore'
 import styles from './WorkspaceLayout.module.css'
+import { GRAPHICS_LEVELS, resolveLevel, type GraphicsLevel } from '../../lib/graphics/levels'
+import { useGraphics } from '../../lib/graphics/store'
 
 /** Edit rail steps. One tap = one of these, and one undo entry. */
 const ROT_STEP = Math.PI / 12   // 15°
@@ -107,6 +109,28 @@ function Choice<T extends string>({ label, val, opts, onChange }: {
         ))}
       </div>
     </div>
+  )
+}
+
+/**
+ * Settings → Graphics: the same four choices, in the same words, as
+ * CircuiTry3D and AutoMotive3D (lib/graphics/levels). Takes effect at once.
+ */
+function GraphicsChoice() {
+  const level = useGraphics((s) => s.level)
+  const setLevel = useGraphics((s) => s.setLevel)
+  const autoName = GRAPHICS_LEVELS.find((l) => l.id === resolveLevel('auto'))?.label ?? ''
+  const hint = GRAPHICS_LEVELS.find((l) => l.id === level)?.hint ?? ''
+  return (
+    <>
+      <Choice<GraphicsLevel>
+        label="Picture"
+        val={level}
+        opts={GRAPHICS_LEVELS.map((l) => ({ v: l.id, text: l.label }))}
+        onChange={setLevel}
+      />
+      <p className={styles.sectionNote}>{hint}. On this device Auto means {autoName}.</p>
+    </>
   )
 }
 
@@ -412,6 +436,9 @@ function SettingsContent() {
       </CollapsibleSection>
 
       <p className={styles.settingsGroup}>Look</p>
+      <CollapsibleSection id="graphics" title="Graphics" openId={openId} setOpenId={setOpenId}>
+        <GraphicsChoice />
+      </CollapsibleSection>
       <CollapsibleSection id="appearance" title="Panels & text" openId={openId} setOpenId={setOpenId}>
         <Slider label="Panel opacity" val={Math.round(ui.panelOpacity * 100)} min={0} max={100} step={1} unit="%"
           onChange={(v) => setUI({ topbarOpacity: v / 100, sidebarOpacity: v / 100, panelOpacity: v / 100 })} />
