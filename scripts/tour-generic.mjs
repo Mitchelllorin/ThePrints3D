@@ -59,12 +59,20 @@ const into = async () => {
   await page.goto('about:blank');
   await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
   await page.waitForTimeout(12000);
-  const cta = page.locator('button:visible, a:visible', { hasText: /^\s*(🚀\s*)?(Launch|Start|Open|Enter|Begin|Get started|Continue|Build)\b/i }).first();
-  if (await cta.count()) {
-    // force: a launch button that pulses never holds still long enough for an ordinary click.
-    await cta.click({ timeout: 8000, force: true }).catch((e) => report.errors.push('cta: ' + String(e).split('\n')[0]));
-    await page.waitForTimeout(12000);
+  // The launch button: the first of these words on a button nothing covers.
+  for (const word of ['Launch', 'Get started', 'Start', 'Begin', 'Enter', 'Continue']) {
+    const list = page.locator('button:visible, a:visible', { hasText: new RegExp('^\\s*(🚀\\s*)?' + word + '\\b', 'i') });
+    const n = await list.count();
+    for (let i = 0; i < n; i++) {
+      const el = list.nth(i);
+      const free = await el.evaluate((e) => { const r = e.getBoundingClientRect(); const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && (h === e || e.contains(h)); }).catch(() => false);
+      if (!free) continue;
+      await el.click({ timeout: 8000, force: true }).catch((e) => report.errors.push('cta: ' + String(e).split('\n')[0]));
+      await page.waitForTimeout(12000);
+      return;
+    }
   }
+  report.errors.push('cta: none found');
 };
 await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
 await shot('start', 12000);
