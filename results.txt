@@ -1,0 +1,21 @@
+sofa before tap: {"sx":204.00000000000003,"sy":316.61891166098206,"x":0,"z":0,"undo":3}
+on top at the sofa: CANVAS.workspace-canvas
+sofa after a 2px wobble tap: {"sx":203.99999999999983,"sy":316.6189116609825,"x":0,"z":0,"undo":3}
+RESULT tap leaves the sofa where it was: PASS
+picked after drag: {"kind":"object","id":"ep-sofa"}
+sofa after drag: {"sx":203.99999999999991,"sy":316.6189116609824,"x":0,"z":0,"undo":3}
+RESULT centre stays 20px off the finger, not under it: CHECK (centre at 204, finger let go at 284)
+dock Rotate left changed rotationY by degrees: -15
+RESULT Redo shows after an Undo: PASS
+RESULT Redo puts the turn back: PASS
+walls before/after delete: [4,3]
+RESULT selection cleared after delete: PASS
+wall and door before: {"wall":{"x1":1014.935,"y1":128.905,"x2":1014.935,"y2":814.935},"door":{"pxX":1014.935,"pxY":471.91999999999996},"joined":3,"undo":6}
+wall and door after two dock moves: {"wall":{"x1":1045.415,"y1":98.425,"x2":1045.415,"y2":784.4549999999999},"door":{"pxX":1045.415,"pxY":441.44},"joinedEnds":1,"t":0.5,"perp":0,"undo":8}
+RESULT door stays in the wall it was in: PASS
+RESULT wall 0 corners stay joined: CHECK (1 of 2 ends joined)
+RESULT each dock move is one Undo: PASS
+door after one Undo: {"door":{"pxX":1014.935,"pxY":441.44}}
+plumbing runs on the plan: {"plumbing":0}
+page errors: none
+corner shots page errors: none
