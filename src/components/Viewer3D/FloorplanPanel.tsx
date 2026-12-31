@@ -52,6 +52,7 @@ import OpeningPositionRow from './OpeningPositionRow'
 import { SILL_SEAL_OPTIONS } from '../../services/sillSeal'
 import { SHEAR_TIES_OPTIONS } from '../../services/shearWallEnds'
 import { checkCalibration, MAX_SHEET_MM, MIN_SHEET_MM } from '../../services/calibrationCheck'
+import FamilyIcon from '../FamilyIcon'
 
 // ── Discipline layer tabs (Framing/Plumbing/Electrical wired; HVAC placeholder)
 const TRACE_LAYERS = TRACE_LAYER_ORDER.map((key) => ({ key, label: LAYER_LABELS[key], color: LAYER_COLORS[key] }))
@@ -922,7 +923,7 @@ export default function FloorplanPanel() {
           onClick={() => importPlanForLevel(activeLevel)}
           title={`Load a separate floor plan for ${activeLevelLabel} (build-outs, balconies, a different layout)`}
         >
-          📄 Different plan for {activeLevelLabel}
+          <FamilyIcon name="sheet" /> Different plan for {activeLevelLabel}
         </button>
       )}
     </>
@@ -1240,7 +1241,7 @@ export default function FloorplanPanel() {
               you couldn't reach it mid-run). Shows once a framing wall is traced. */}
           {framingActive && hasTrace && !onDrawnSheet && (
             <button data-tour="find-rest" className={`${styles.traceBarBtn} ${styles.traceBarBuild}`} onClick={handleSmartRefine} disabled={seedProcessing} title="Detect the matching walls across the plan">
-              {seedProcessing ? 'Finding…' : '✨ Find the rest'}
+              {seedProcessing ? 'Finding…' : <><FamilyIcon name="sparkle" /> Find the rest</>}
             </button>
           )}
           {/* SQUARE / ANGLE. Square is the default and stays on until you say
@@ -1335,7 +1336,7 @@ export default function FloorplanPanel() {
               title={drawEditing ? 'Back to drawing walls' : 'Pick a wall you drew to angle it, angle part of it, or delete it'}
               aria-pressed={drawEditing}
             >
-              {drawEditing ? '✏ Draw' : '✎ Edit'}
+              {drawEditing ? <><FamilyIcon name="pencil" /> Draw</> : '✎ Edit'}
             </button>
           )}
           {/* ⊢ STUB — a short wall square off one you drew: tap where it goes. */}
@@ -1393,7 +1394,7 @@ export default function FloorplanPanel() {
               title={drawBalcony ? 'Back to drawing walls' : 'Tap an outside wall where a balcony starts, then where it ends'}
               aria-pressed={drawBalcony}
             >
-              {drawBalcony ? '✏ Draw' : '▱ Balcony'}
+              {drawBalcony ? <><FamilyIcon name="pencil" /> Draw</> : '▱ Balcony'}
             </button>
           )}
           </div>
@@ -1406,7 +1407,7 @@ export default function FloorplanPanel() {
               onClick={() => { cancelTracing(); setPlanView(false); standWalls() }}
               title="Stop drawing, stand the walls up and frame them"
             >
-              🔨 Frame it
+              <FamilyIcon name="hammer" /> Frame it
             </button>
           )}
           {/* No "End run" button — double-tapping the workspace ends the current
@@ -1526,7 +1527,7 @@ export default function FloorplanPanel() {
               onClick={() => updateOverlay({ visible: !overlay.visible }, false)}
               title="Show or hide the floor-plan image"
             >
-              {overlay.visible ? '🙈 Hide plan' : '👁 Show plan'}
+              {overlay.visible ? <><FamilyIcon name="eye-off" /> Hide plan</> : <><FamilyIcon name="eye" /> Show plan</>}
             </button>
             {/* Offered whenever the print is actually lifted off the ground —
                 by an upper storey OR by a roof/ceiling trace, which raises it to
@@ -1633,7 +1634,7 @@ export default function FloorplanPanel() {
               <span className={styles.stepHint}>{LAYER_TRACE_HINT[activeTraceLayer]}</span>
               {/* The standard click model, always explained while tracing. */}
               <span className={styles.stepHint} style={{ opacity: 0.85 }}>
-                👆 <b>Tap</b> to place a point · <b>drag</b> to look around · <b>double-tap</b> to finish
+                <FamilyIcon name="tap" /> <b>Tap</b> to place a point · <b>drag</b> to look around · <b>double-tap</b> to finish
               </span>
               {floorsActive && (
                 <>
@@ -1946,7 +1947,7 @@ export default function FloorplanPanel() {
                 </span>
                 {hasTrace && !onDrawnSheet && (
                   <span className={styles.stepHint} style={{ color: LAYER_COLORS[activeTraceLayer] }}>
-                    ✨ Traced one? Tap <strong>Find the rest</strong> and it’ll pick up the matching walls across the print.
+                    <FamilyIcon name="sparkle" /> Traced one? Tap <strong>Find the rest</strong> and it’ll pick up the matching walls across the print.
                   </span>
                 )}
                 <div className={styles.btnRow}>
@@ -1973,7 +1974,7 @@ export default function FloorplanPanel() {
                 <div className={styles.btnRow}>
                   {hasTrace && !onDrawnSheet && (
                     <button className={styles.action} onClick={handleSmartRefine} disabled={seedProcessing}>
-                      {seedProcessing ? 'Finding…' : '✨ Find the rest'}
+                      {seedProcessing ? 'Finding…' : <><FamilyIcon name="sparkle" /> Find the rest</>}
                     </button>
                   )}
                   <button className={styles.secondary} onClick={() => { clearTracingForDrawing(drawing.id); cancelTracing() }}>
@@ -3199,7 +3200,7 @@ export default function FloorplanPanel() {
                   )
                 }}
               >
-                ⚡ Auto-place receptacles
+                <FamilyIcon name="bolt" /> Auto-place receptacles
               </button>
               {generalNote && <p className={styles.stepHint}>{generalNote}</p>}
             </>

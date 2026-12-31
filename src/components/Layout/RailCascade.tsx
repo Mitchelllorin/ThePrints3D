@@ -12,6 +12,7 @@
  */
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import FamilyIcon from '../FamilyIcon'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { useAppStore } from '../../store/useAppStore'
 import { useUISettingsStore, type NameplateTier } from '../../store/useUISettingsStore'
@@ -152,11 +153,32 @@ function BoltIcon() {
   )
 }
 
+
+/** The rail's other marks, drawn in the same thin line as the bolt and the studs
+ *  so no emoji sits in the column. Build is the rail's own; the rest come from
+ *  the family's shared set (FamilyIcon). */
+function RailGlyph({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor"
+      strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden
+    >
+      {children}
+    </svg>
+  )
+}
+const BuildIcon = () => (
+  <RailGlyph>
+    <path d="M3.5 20.5v-9h9" />
+    <path d="M17.6 3.6a1.9 1.9 0 0 1 2.7 2.7l-8.6 8.6-3.6.9.9-3.6Z" />
+  </RailGlyph>
+)
+
 type Section = 'build' | 'ask' | 'fuse' | 'arena' | 'settings' | 'place' | 'layers' | 'framing'
 
 const RAIL: { id: Section; icon: ReactNode; label: string }[] = [
-  { id: 'build', icon: '✏', label: 'Build' },
-  { id: 'ask', icon: '💬', label: 'Ask' },
+  { id: 'build', icon: <BuildIcon />, label: 'Build' },
+  { id: 'ask', icon: <FamilyIcon name="chat" size={19} />, label: 'Ask' },
   // F.U.S.E. — the years. The build review says what is wrong with the drawing
   // today; this says what goes first and when. Both are readings of the same
   // model, so they sit next to each other rather than in Settings.
@@ -164,15 +186,15 @@ const RAIL: { id: Section; icon: ReactNode; label: string }[] = [
   // ARENA is not on this rail any more (Mitchell, 3 Dec 2026): it opens from
   // the top of the RIGHT edge under the family's shield mark, the same place in
   // every app. The cascade below still owns it — see FAMILY_ARENA_TOGGLE.
-  { id: 'settings', icon: '⚙', label: 'Settings' },
-  { id: 'place', icon: '▦', label: 'Place' },
+  { id: 'settings', icon: <FamilyIcon name="settings" size={19} />, label: 'Settings' },
+  { id: 'place', icon: <FamilyIcon name="grid" size={19} />, label: 'Place' },
   // LAYERS — what the model is made of, and what you want to see of it.
   // The list itself already existed and was already registry-shaped (Structure /
   // Envelope / Trades / View, bridging both stores). It was just mounted deep
   // inside FloorplanPanel, so the only way to reach the trade toggles was
   // through another drawer. A thing you reach for constantly does not live two
   // levels down.
-  { id: 'layers', icon: '◫', label: 'Layers' },
+  { id: 'layers', icon: <FamilyIcon name="layers" size={19} />, label: 'Layers' },
   // STUDS — the stud layout and colour-by-member: ways of LOOKING at the
   // framing. They were rows in Layers nobody could find; see FramingPanel.
   // Not labelled "Framing": the Build panel already has a Framing tab, the one

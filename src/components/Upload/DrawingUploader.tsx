@@ -3,6 +3,7 @@ import { useDropzone } from 'react-dropzone'
 import { useAppStore } from '../../store/useAppStore'
 import CameraCapture from './CameraCapture'
 import styles from './DrawingUploader.module.css'
+import FamilyIcon from '../FamilyIcon'
 
 /** Navigate to drawings once files have been queued (for use outside the wizard). */
 function useNavigateAfterDrop() {
@@ -108,7 +109,7 @@ export default function DrawingUploader({ autoNavigate = true }: { autoNavigate?
         className={styles.cameraBtn}
         data-testid="scan-with-camera-btn"
       >
-        <span className={styles.cameraIcon}>📷</span>
+        <span className={styles.cameraIcon}><FamilyIcon name="camera" /></span>
         <span className={styles.cameraLabel}>Scan a print with your camera</span>
         <span className={styles.cameraSub}>Best for on-site work — uses the rear camera on phones</span>
       </button>
@@ -120,7 +121,7 @@ export default function DrawingUploader({ autoNavigate = true }: { autoNavigate?
         className={`${styles.dropzone} ${isDragActive ? styles.active : ''}`}
       >
         <input {...getInputProps()} />
-        <div className={styles.dropIcon}>📄</div>
+        <div className={styles.dropIcon}><FamilyIcon name="sheet" /></div>
         <p className={styles.dropTitle}>
           {isDragActive ? 'Drop your drawings here…' : 'Drop drawing files here'}
         </p>
@@ -137,7 +138,7 @@ export default function DrawingUploader({ autoNavigate = true }: { autoNavigate?
             onClick={openCameraCapture}
             title="Use your phone camera to photograph a printed blueprint"
           >
-            📷 Scan Print
+            <FamilyIcon name="camera" /> Scan Print
           </button>
         </div>
       </div>

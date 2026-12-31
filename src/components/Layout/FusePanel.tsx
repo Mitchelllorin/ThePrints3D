@@ -42,6 +42,7 @@ import {
 } from '../../services/fuse'
 import styles from './FusePanel.module.css'
 import { levelFromRisk4, recordLevelChange } from '../../lib/fuseRecord'
+import FamilyIcon from '../FamilyIcon'
 
 /** A tick on the timeline, at the year a layer goes. */
 function Tick({ year, level }: { year: number; level: AssemblyState['level'] }) {
@@ -169,7 +170,7 @@ export default function FusePanel() {
     return (
       <div className={styles.panel}>
         <div className={styles.head}>
-          <span className={styles.mark}>⚡ F.U.S.E.<sup>™</sup></span>
+          <span className={styles.mark}><FamilyIcon name="bolt" /> F.U.S.E.<sup>™</sup></span>
         </div>
         <p className={styles.empty}>
           Nothing to age yet. Draw a wall or build one and F.U.S.E. starts the clock.
@@ -190,7 +191,7 @@ export default function FusePanel() {
   return (
     <div className={styles.panel}>
       <div className={styles.head}>
-        <span className={styles.mark}>⚡ F.U.S.E.<sup>™</sup></span>
+        <span className={styles.mark}><FamilyIcon name="bolt" /> F.U.S.E.<sup>™</sup></span>
         <span className={styles.sub}>Failure Understanding · {HORIZON_YEARS} years</span>
       </div>
 
