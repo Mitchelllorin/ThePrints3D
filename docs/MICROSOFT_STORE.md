@@ -41,3 +41,15 @@ Windows, a store-installed web app can sell through Microsoft Store billing with
 the Digital Goods API (service `https://store.microsoft.com/billing`), with the
 products created in Partner Center:
 https://learn.microsoft.com/en-us/microsoft-edge/progressive-web-apps-chromium/how-to/digital-goods-api
+
+ThePrints3D does this in `src/services/msStoreBilling.ts`, called from
+`src/services/billing.ts` whenever the app is not the Android app. In Partner
+Center, create one add-on on the ThePrints3D product:
+
+- Type: **Durable**, product lifetime **Forever**.
+- Product ID: `theprints3d_pro_unlock` (the same ID as on Google Play; the app asks the Store for exactly this).
+- Price: the Pro price, set in Partner Center.
+
+Until that add-on is live in the Store, the Windows app shows Pro as not for
+sale yet, with no buy button and no link out to Google Play. A browser tab
+never sees the Store, so it keeps the Google Play link as before.
