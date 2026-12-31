@@ -52,6 +52,7 @@ import { HEATING_SYSTEMS, type HeatingType } from '../../services/tradeRules'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { useConfigStore, type ActiveUnit, type StudSpacingIn } from '../../store/useConfigStore'
 import styles from './WorkspaceLayout.module.css'
+import FamilyIcon from '../FamilyIcon'
 
 /** Edit rail steps. One tap = one of these, and one undo entry. */
 const ROT_STEP = Math.PI / 12   // 15°
@@ -1584,11 +1585,11 @@ export default function WorkspaceLayout() {
         <p className={styles.settingsGroup}>Start</p>
         <button className={styles.specBtn} onClick={() => fileInputRef.current?.click()}>Open a plan</button>
         {/* DRAW IT, WITH A PLAN ALREADY OPEN: the same drawing tool, on the plan. */}
-        <button className={styles.specBtn} onClick={drawIt}>✏ Draw walls</button>
+        <button className={styles.specBtn} onClick={drawIt}><FamilyIcon name="pencil" /> Draw walls</button>
         {/* DESCRIBE IT: a new job from a typed or spoken description. */}
         <button className={styles.specBtn} onClick={() => { setDrawerOpen('settings', false); setDescribeOpen(true) }}>Describe a new job</button>
         <PresetPanel onLoad={handleLoadPreset} />
-        <button className={styles.specBtn} onClick={() => { setDrawerOpen('settings', false); startGuidedTour() }}>🎓 Guided tutorial</button>
+        <button className={styles.specBtn} onClick={() => { setDrawerOpen('settings', false); startGuidedTour() }}><FamilyIcon name="learn" /> Guided tutorial</button>
         <div className={styles.specDivider} />
         <SettingsContent />
         <div className={styles.specDivider} />
@@ -1639,7 +1640,7 @@ export default function WorkspaceLayout() {
               one. Everything else is still here, one line down, for the person
               who goes looking. */}
           <button className={styles.drawItChip} onClick={drawIt}>
-            ✏ Draw it
+            <FamilyIcon name="pencil" /> Draw it
           </button>
           {/* Say or type the job; the General asks for whatever it left out. */}
           <button className={styles.describeLink} onClick={() => setDescribeOpen(true)}>Describe it</button>
@@ -1660,7 +1661,7 @@ export default function WorkspaceLayout() {
           </button>
           {moreWays && (
             <>
-              <button className={styles.uploadHintChip} onClick={startGuidedTour}>🎓 Show me how</button>
+              <button className={styles.uploadHintChip} onClick={startGuidedTour}><FamilyIcon name="learn" /> Show me how</button>
               <PresetPanel onLoad={handleLoadPreset} />
             </>
           )}
@@ -2134,7 +2135,7 @@ export default function WorkspaceLayout() {
                 aria-label={`Delete ${selectionEdit.label.toLowerCase()}`}
                 title={`Delete this ${selectionEdit.label.toLowerCase()}`}
                 onClick={() => selectionEdit.remove()}
-              >🗑</button>
+              ><FamilyIcon name="trash" /></button>
             </div>
 
             {/* STAIR CONFIGURATOR — in the rail, not in a panel.

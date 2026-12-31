@@ -3,6 +3,7 @@ import { useAppStore } from '../../store/useAppStore'
 import { requirePro } from '../Pro/usePro'
 import type { ProductCatalogItem, ProductCategory } from '../../types/products'
 import styles from './ProductPlacementPanel.module.css'
+import FamilyIcon from '../FamilyIcon'
 
 const CATEGORY_LABELS: Record<ProductCategory, string> = {
   doors: 'Doors',
@@ -131,7 +132,7 @@ export default function ProductPlacementPanel() {
         </select>
       </div>
 
-      <button className={styles.btn} onClick={placeSelected} disabled={!selected}>➕ Place in model</button>
+      <button className={styles.btn} onClick={placeSelected} disabled={!selected}><FamilyIcon name="plus" /> Place in model</button>
       {error && <p className={styles.error}>{error}</p>}
 
       <div className={styles.list}>

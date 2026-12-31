@@ -29,3 +29,5 @@ start there.
   "overheated", "reaches its limit"). No "break it", "crack it", "burn it" style slogans.
 - Test at 360x640 first. Touch targets 48px.
 - Never push to main without Mitchell's explicit go.
+- Icons, a default and not a law (Mitchell, 31 Dec 2026): brand things (app icons, wordmarks, store art, site heroes, promos) are real 3D. In-app buttons and labels use the family's flat line marks from FamilyIcon, the same file in all three apps, never emoji. If a job seems to want something else, ask him.
+

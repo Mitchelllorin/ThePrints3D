@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import styles from './FeedbackButton.module.css'
 import { APP_COMMIT, versionLabel } from '../../services/appVersion'
+import FamilyIcon from '../FamilyIcon'
 
 const FEEDBACK_EMAIL = 'info@theprints3d.com'
 
@@ -69,7 +70,7 @@ URL:      ${window.location.href}`,
         aria-label="Send feedback"
         data-testid="feedback-fab"
       >
-        <span className={styles.fabIcon}>💬</span>
+        <span className={styles.fabIcon}><FamilyIcon name="chat" /></span>
       </button>
     </>
   )

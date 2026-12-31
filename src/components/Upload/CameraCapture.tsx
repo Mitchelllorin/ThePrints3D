@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import FamilyIcon from '../FamilyIcon'
 
 /**
  * Live camera capture via getUserMedia — works with a laptop webcam AND phone
@@ -78,7 +79,7 @@ export default function CameraCapture({
               does not load, so ESLint failed on the missing rule instead. */}
           <video ref={videoRef} playsInline muted style={VIDEO} />
           <div style={ROW}>
-            <button style={PRIMARY} onClick={snap} disabled={!ready}>📷 Capture</button>
+            <button style={PRIMARY} onClick={snap} disabled={!ready}><FamilyIcon name="camera" /> Capture</button>
             <button style={SECONDARY} onClick={onClose}>Cancel</button>
           </div>
         </>

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useAppStore } from '../../store/useAppStore'
 import type { Annotation } from '../../types'
 import styles from './AnnotationPanel.module.css'
+import FamilyIcon from '../FamilyIcon'
 
 // ─── Preset colours ────────────────────────────────────────────────────────────
 
@@ -152,7 +153,7 @@ export default function AnnotationPanel() {
         onClick={() => setAnnotateMode(!annotateMode)}
         title={annotateMode ? 'Exit annotation mode' : 'Click the model to add annotations'}
       >
-        📌 {annotateMode ? 'Click model to place…' : 'Add Annotation'}
+        <FamilyIcon name="pin" /> {annotateMode ? 'Click model to place…' : 'Add Annotation'}
       </button>
 
       {/* Annotation list */}
@@ -189,15 +190,15 @@ export default function AnnotationPanel() {
         {annotations.length > 0 && (
           <>
             <button className={styles.footerBtn} onClick={handleExport} title="Download annotations as JSON">
-              📤 Export
+              <FamilyIcon name="export" /> Export
             </button>
             <button className={styles.footerBtn} onClick={clearAnnotations} title="Remove all annotations">
-              🗑 Clear
+              <FamilyIcon name="trash" /> Clear
             </button>
           </>
         )}
         <button className={styles.footerBtn} onClick={() => fileRef.current?.click()} title="Import annotations from JSON file">
-          📥 Import
+          <FamilyIcon name="import" /> Import
         </button>
       </div>
     </div>
