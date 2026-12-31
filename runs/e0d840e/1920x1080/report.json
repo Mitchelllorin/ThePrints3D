@@ -1,0 +1,540 @@
+{
+ "size": "1920x1080",
+ "phone": false,
+ "screens": [
+  {
+   "id": "start",
+   "file": "01-start.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Save",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Open",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Undo",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom in",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Zoom out",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏Build",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "💬Ask",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Fuse",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "⚙Settings",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "3D Family",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "▦Place",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "◫Layers",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "Clear workspace",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    },
+    {
+     "n": "✏ Draw it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Describe it",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Open a plan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Scan",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <div._stack_14hth_20>"
+    },
+    {
+     "n": "Show me a finished one",
+     "by": "Turn 2D prints into interactive, explodable 3D mod <p._tagline_14hth_37>"
+    },
+    {
+     "n": "▸ Other ways to start",
+     "by": "Launch <button._launch_14hth_46>"
+    },
+    {
+     "n": "Open the Arena",
+     "by": "ThePrints3D <div._screen_14hth_6>"
+    }
+   ],
+   "middle": [
+    "div._screen_14hth_6 \"ThePrints3D\"",
+    "div._stack_14hth_20 \"Turn 2D prints into interactive, explodable 3D mod\""
+   ]
+  },
+  {
+   "id": "workspace",
+   "file": "02-workspace.png",
+   "offscreen": [],
+   "covered": [],
+   "middle": [
+    "button._drawItChip_179vr_1495 \"✏ Draw it\"",
+    "button._uploadHintChip_179vr_157 \"Open a plan\"",
+    "button._moreWays_179vr_1529 \"▸ Other ways to start\""
+   ]
+  },
+  {
+   "id": "tap-save",
+   "file": "03-tap-save.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Save",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "Open",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "Undo",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "Zoom in",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "Zoom out",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "✏Build",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "💬Ask",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "Fuse",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "⚙Settings",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "3D Family",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "▦Place",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "◫Layers",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "Clear workspace",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "✏ Draw it",
+     "by": "Save & open× <div._header_b4bxk_25>"
+    },
+    {
+     "n": "Describe it",
+     "by": "Load a saved file <button._fileBtn_b4bxk_259>"
+    },
+    {
+     "n": "Open a plan",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._modal_b4bxk_12>"
+    },
+    {
+     "n": "Scan",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._modal_b4bxk_12>"
+    },
+    {
+     "n": "Show me a finished one",
+     "by": "New job <button._saveBtn_b4bxk_51>"
+    },
+    {
+     "n": "▸ Other ways to start",
+     "by": "Jobs save as you work. Start one and it shows here <p._empty_b4bxk_103>"
+    },
+    {
+     "n": "Open the Arena",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    }
+   ],
+   "middle": [
+    "div._overlay_b4bxk_1 \"Save & open×Open a plan (PDF or photo)Load a saved\"",
+    "div._header_b4bxk_25 \"Save & open×\"",
+    "div._modal_b4bxk_12 \"Save & open×Open a plan (PDF or photo)Load a saved\""
+   ]
+  },
+  {
+   "id": "tap-open",
+   "file": "04-tap-open.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Save",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "Open",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "Undo",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "Zoom in",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "Zoom out",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "✏Build",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "💬Ask",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "Fuse",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "⚙Settings",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "3D Family",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "▦Place",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "◫Layers",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "Clear workspace",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    },
+    {
+     "n": "✏ Draw it",
+     "by": "Save & open× <div._header_b4bxk_25>"
+    },
+    {
+     "n": "Describe it",
+     "by": "Load a saved file <button._fileBtn_b4bxk_259>"
+    },
+    {
+     "n": "Open a plan",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._modal_b4bxk_12>"
+    },
+    {
+     "n": "Scan",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._modal_b4bxk_12>"
+    },
+    {
+     "n": "Show me a finished one",
+     "by": "New job <button._saveBtn_b4bxk_51>"
+    },
+    {
+     "n": "▸ Other ways to start",
+     "by": "Jobs save as you work. Start one and it shows here <p._empty_b4bxk_103>"
+    },
+    {
+     "n": "Open the Arena",
+     "by": "Save & open×Open a plan (PDF or photo)Load a saved <div._overlay_b4bxk_1>"
+    }
+   ],
+   "middle": [
+    "div._overlay_b4bxk_1 \"Save & open×Open a plan (PDF or photo)Load a saved\"",
+    "div._header_b4bxk_25 \"Save & open×\"",
+    "div._modal_b4bxk_12 \"Save & open×Open a plan (PDF or photo)Load a saved\""
+   ]
+  },
+  {
+   "id": "tap-undo",
+   "file": "05-tap-undo.png",
+   "offscreen": [],
+   "covered": [],
+   "middle": [
+    "button._drawItChip_179vr_1495 \"✏ Draw it\"",
+    "button._uploadHintChip_179vr_157 \"Open a plan\"",
+    "button._moreWays_179vr_1529 \"▸ Other ways to start\""
+   ]
+  },
+  {
+   "id": "tap-zoom-in",
+   "file": "06-tap-zoom-in.png",
+   "offscreen": [],
+   "covered": [],
+   "middle": [
+    "button._drawItChip_179vr_1495 \"✏ Draw it\"",
+    "button._uploadHintChip_179vr_157 \"Open a plan\"",
+    "button._moreWays_179vr_1529 \"▸ Other ways to start\""
+   ]
+  },
+  {
+   "id": "tap-zoom-out",
+   "file": "07-tap-zoom-out.png",
+   "offscreen": [],
+   "covered": [],
+   "middle": [
+    "button._drawItChip_179vr_1495 \"✏ Draw it\"",
+    "button._uploadHintChip_179vr_157 \"Open a plan\"",
+    "button._moreWays_179vr_1529 \"▸ Other ways to start\""
+   ]
+  },
+  {
+   "id": "tap--build",
+   "file": "08-tap--build.png",
+   "offscreen": [],
+   "covered": [],
+   "middle": []
+  },
+  {
+   "id": "tap--ask",
+   "file": "09-tap--ask.png",
+   "offscreen": [],
+   "covered": [],
+   "middle": []
+  },
+  {
+   "id": "tap-fuse",
+   "file": "10-tap-fuse.png",
+   "offscreen": [],
+   "covered": [],
+   "middle": [
+    "button._drawItChip_179vr_1495 \"✏ Draw it\"",
+    "button._uploadHintChip_179vr_157 \"Open a plan\"",
+    "button._moreWays_179vr_1529 \"▸ Other ways to start\""
+   ]
+  },
+  {
+   "id": "tap--settings",
+   "file": "11-tap--settings.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "▸Preview",
+     "by": "workspace-canvas <canvas.workspace-canvas>"
+    }
+   ],
+   "middle": []
+  },
+  {
+   "id": "tap-3d-family",
+   "file": "12-tap-3d-family.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Save",
+     "by": "CircuiTry3DBuild circuits in 3D and see why parts  <a.fd-row>"
+    },
+    {
+     "n": "Open",
+     "by": "CircuiTry3DBuild circuits in 3D and see why parts  <a.fd-row>"
+    },
+    {
+     "n": "Undo",
+     "by": "CircuiTry3DBuild circuits in 3D and see why parts  <a.fd-row>"
+    },
+    {
+     "n": "Zoom in",
+     "by": "CircuiTry3DBuild circuits in 3D and see why parts  <a.fd-row>"
+    },
+    {
+     "n": "Zoom out",
+     "by": "CircuiTry3DBuild circuits in 3D and see why parts  <a.fd-row>"
+    },
+    {
+     "n": "✏Build",
+     "by": "fd-catch <div.fd-catch>"
+    },
+    {
+     "n": "💬Ask",
+     "by": "fd-catch <div.fd-catch>"
+    },
+    {
+     "n": "Fuse",
+     "by": "fd-catch <div.fd-catch>"
+    },
+    {
+     "n": "⚙Settings",
+     "by": "fd-catch <div.fd-catch>"
+    },
+    {
+     "n": "3D Family",
+     "by": "fd-catch <div.fd-catch>"
+    },
+    {
+     "n": "▦Place",
+     "by": "fd-catch <div.fd-catch>"
+    },
+    {
+     "n": "◫Layers",
+     "by": "fd-catch <div.fd-catch>"
+    },
+    {
+     "n": "Clear workspace",
+     "by": "fd-catch <div.fd-catch>"
+    },
+    {
+     "n": "✏ Draw it",
+     "by": "fd-catch <div.fd-catch>"
+    },
+    {
+     "n": "Describe it",
+     "by": "fd-catch <div.fd-catch>"
+    },
+    {
+     "n": "Open a plan",
+     "by": "fd-catch <div.fd-catch>"
+    },
+    {
+     "n": "Scan",
+     "by": "fd-catch <div.fd-catch>"
+    },
+    {
+     "n": "Show me a finished one",
+     "by": "fd-catch <div.fd-catch>"
+    },
+    {
+     "n": "▸ Other ways to start",
+     "by": "fd-catch <div.fd-catch>"
+    },
+    {
+     "n": "Open the Arena",
+     "by": "ThePrints3D2D CAD to 3D model.You’re here <div.fd-row>"
+    }
+   ],
+   "middle": []
+  },
+  {
+   "id": "tap--place",
+   "file": "13-tap--place.png",
+   "offscreen": [],
+   "covered": [],
+   "middle": [
+    "button._drawItChip_179vr_1495 \"✏ Draw it\"",
+    "button._uploadHintChip_179vr_157 \"Open a plan\"",
+    "button._moreWays_179vr_1529 \"▸ Other ways to start\""
+   ]
+  },
+  {
+   "id": "tap--layers",
+   "file": "14-tap--layers.png",
+   "offscreen": [],
+   "covered": [
+    {
+     "n": "Show only Shaft steel & rebar",
+     "by": "workspace-canvas <canvas.workspace-canvas>"
+    },
+    {
+     "n": "On",
+     "by": "workspace-canvas <canvas.workspace-canvas>"
+    },
+    {
+     "n": "Show only Shaft framed wall & drywall",
+     "by": "workspace-canvas <canvas.workspace-canvas>"
+    },
+    {
+     "n": "On",
+     "by": "workspace-canvas <canvas.workspace-canvas>"
+    },
+    {
+     "n": "On",
+     "by": "workspace-canvas <canvas.workspace-canvas>"
+    }
+   ],
+   "middle": [
+    "button._drawItChip_179vr_1495 \"✏ Draw it\"",
+    "button._uploadHintChip_179vr_157 \"Open a plan\"",
+    "button._moreWays_179vr_1529 \"▸ Other ways to start\""
+   ]
+  }
+ ],
+ "errors": [
+  "needed force: Undo",
+  "needed force: Open a plan",
+  "tap Open a plan: Error: locator.click: Element is outside of the viewport",
+  "needed force: ✏ Draw walls",
+  "tap ✏ Draw walls: Error: locator.click: Element is outside of the viewport",
+  "needed force: Describe a new job",
+  "tap Describe a new job: Error: locator.click: Element is outside of the viewport",
+  "needed force: Two-Bed Bungalow",
+  "tap Two-Bed Bungalow: Error: locator.click: Element is outside of the viewport",
+  "needed force: Three-Bed Ranch",
+  "tap Three-Bed Ranch: Error: locator.click: Element is outside of the viewport",
+  "needed force: Two-Storey with Garage",
+  "tap Two-Storey with Garage: Error: locator.click: Element is outside of the viewport",
+  "needed force: 🎓 Guided tutorial",
+  "tap 🎓 Guided tutorial: Error: locator.click: Element is outside of the viewport",
+  "needed force: Off",
+  "tap Off: Error: locator.click: Element is outside of the viewport",
+  "needed force: Name",
+  "tap Name: Error: locator.click: Element is outside of the viewport",
+  "needed force: Name + size",
+  "tap Name + size: Error: locator.click: Element is outside of the viewport"
+ ],
+ "chrome": [
+  "Save",
+  "Open",
+  "Undo",
+  "Zoom in",
+  "Zoom out",
+  "✏Build",
+  "💬Ask",
+  "Fuse",
+  "⚙Settings",
+  "3D Family",
+  "▦Place",
+  "◫Layers",
+  "Open a plan",
+  "✏ Draw walls",
+  "Describe a new job",
+  "Two-Bed Bungalow",
+  "Three-Bed Ranch",
+  "Two-Storey with Garage",
+  "🎓 Guided tutorial",
+  "Off",
+  "Name",
+  "Name + size"
+ ]
+}
