@@ -125,7 +125,7 @@ const byText = (re) => p.locator('button').filter({ hasText: re }).first()
 async function clickText(re, timeout = 60000) {
   const l = byText(re)
   await l.waitFor({ state: 'visible', timeout }).catch(() => {})
-  if (await l.isVisible().catch(() => false)) { await l.click(); return true }
+  if (await l.isVisible().catch(() => false)) { await l.evaluate((e) => e.click()); return true }
   note('not found', String(re)); return false
 }
 await clickText(/^Launch$/)
@@ -203,7 +203,8 @@ const spot = await p.evaluate(async () => {
       // Not on a bubble.
       const sx = r.left + fx * r.width, sy = r.top + fy * r.height
       const el = document.elementFromPoint(sx, sy)
-      if (el && el.tagName === 'CANVAS') return [sx, sy]
+      const clear = [...document.querySelectorAll('button')].every((b) => { const q = b.getBoundingClientRect(); return q.width < 1 || sx < q.left - 30 || sx > q.right + 30 || sy < q.top - 30 || sy > q.bottom + 30 })
+      if (el && el.tagName === 'CANVAS' && clear) return [sx, sy]
     }
   }
   return null
