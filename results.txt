@@ -1,0 +1,30 @@
+Phone RESULT Details button on the floor bar: PASS
+Phone bubbles: ["Detail 1 on sheet D1: LVL header over 5 ft, typical at 4","Detail 2 on sheet D1: LVL header over 3 ft, typical at 10","Detail 3 on sheet D1: LVL header over 4 ft, typical at 4","Detail 4 on sheet D1: Sill on the foundation, typical","Detail 5 on sheet D1: Top plate and ceiling, typical","Section A, sheet S1: cut the building here","Section A, sheet S1: cut the building here","Section B, sheet S1: cut the building here","Section B, sheet S1: cut the building here"]
+Phone RESULT header bubble shows: PASS
+Phone RESULT section marks show: PASS
+Phone header detail: {"kind":"header","mark":"1","sheet":"D1","title":"LVL header over 5 ft","count":4,"keynotes":["1 2×4 cap plate","2 2×4 top plate","3 LVL header","4 2×4 king stud","5 2×4 wood stud","6 2×4 jack stud"]}
+Phone RESULT header detail has keynotes: PASS
+Phone sill detail: {"kind":"sill","mark":"4","sheet":"D1","title":"Sill on the foundation","count":1,"keynotes":["1 2×4 wood stud","2 2×6 tee backer","3 2×6 wood stud","4 2×4 bottom plate","5 2×6 bottom plate"]}
+Phone section A: {"kind":"section","mark":"A","sheet":"S1","title":"Section A","count":1,"keynotes":["1 2×4 cap plate","2 2×6 cap plate","3 2×4 top plate","4 2×6 top plate","5 2×4 blocking","6 2×6 blocking","7 2×6 king stud","8 2×6 jack stud","9 2×4 bottom plate","10 2×6 bottom plate"]}
+Phone RESULT section A opens: PASS
+Phone spot detail: {"kind":"spot","mark":"6","sheet":"D1","title":"At the 2×4 king stud","count":1,"keynotes":["1 2×4 jack stud","2 2×4 king stud","3 2×4 wood stud","4 2×4 blocking"]}
+Phone spot taps tried: 4
+Phone RESULT tap any spot opens a detail: PASS
+Phone keynote list: {"list":[104,567,296,626],"hits":[]}
+Phone RESULT keynote list overlaps no control: PASS
+Phone page errors: []
+Computer RESULT Details button on the floor bar: PASS
+Computer bubbles: ["Detail 1 on sheet D1: LVL header over 5 ft, typical at 4","Detail 2 on sheet D1: LVL header over 3 ft, typical at 10","Detail 3 on sheet D1: LVL header over 4 ft, typical at 4","Detail 4 on sheet D1: Sill on the foundation, typical","Detail 5 on sheet D1: Top plate and ceiling, typical","Section A, sheet S1: cut the building here","Section A, sheet S1: cut the building here","Section B, sheet S1: cut the building here","Section B, sheet S1: cut the building here"]
+Computer RESULT header bubble shows: PASS
+Computer RESULT section marks show: PASS
+Computer header detail: {"kind":"header","mark":"1","sheet":"D1","title":"LVL header over 5 ft","count":4,"keynotes":["1 2×4 cap plate","2 2×4 top plate","3 LVL header","4 2×4 king stud","5 2×4 wood stud","6 2×4 jack stud"]}
+Computer RESULT header detail has keynotes: PASS
+Computer sill detail: {"kind":"sill","mark":"4","sheet":"D1","title":"Sill on the foundation","count":1,"keynotes":["1 2×4 wood stud","2 2×6 tee backer","3 2×6 wood stud","4 2×4 bottom plate","5 2×6 bottom plate"]}
+Computer section A: {"kind":"section","mark":"A","sheet":"S1","title":"Section A","count":1,"keynotes":["1 2×4 cap plate","2 2×6 cap plate","3 2×4 top plate","4 2×6 top plate","5 2×4 blocking","6 2×6 blocking","7 2×6 king stud","8 2×6 jack stud","9 2×4 bottom plate","10 2×6 bottom plate"]}
+Computer RESULT section A opens: PASS
+Computer spot detail: {"kind":"spot","mark":"6","sheet":"D1","title":"At the 2×4 wood stud","count":1,"keynotes":["1 2×4 cap plate","2 2×4 top plate","3 2×4 wood stud"]}
+Computer spot taps tried: 1
+Computer RESULT tap any spot opens a detail: PASS
+Computer keynote list: {"list":[1098,307,1274,350],"hits":[]}
+Computer RESULT keynote list overlaps no control: PASS
+Computer page errors: []
