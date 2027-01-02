@@ -401,9 +401,9 @@ if (await up.isVisible().catch(() => false)) {
   await p.screenshot({ path: join(OUT, 'h-upstairs.png') })
   // Turn to the front window, walk up to it, then look up at the roof framing.
   mark('upstairs-walk')
-  await walkTo([[16, 9], [16, 5]], { name: 'upstairs', pace: 0.5 })
+  await walkTo([[16, 10], [16, 8]], { name: 'upstairs', pace: 0.5 })
   mark('roof')
-  await lookUp(0.6, 30, 30, 0)
+  await lookUp(0.78, 34, 34, 0)
   await p.screenshot({ path: join(OUT, 'i-roof.png') })
 }
 mark('end')
