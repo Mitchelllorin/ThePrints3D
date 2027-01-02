@@ -65,8 +65,10 @@ export interface Callout {
     plane: [number, number, number, number]
     /** The other end of the cut line, where its second bubble sits. */
     end: [number, number, number]
-    view: [number, number, number]
-    target: [number, number, number]
+    /** Which way the camera looks from (unit vector toward the camera). */
+    dir: [number, number, number]
+    /** What the camera frames: a slab at the cut face. */
+    frame: WorldBox
   }
 }
 
@@ -89,7 +91,8 @@ export interface PrintDetailView {
   count: number
   box: WorldBox
   planes: SectionCut['planes']
-  camera: { position: [number, number, number]; target: [number, number, number] } | null
+  /** Where a section is looked at from; a detail frames its box the usual way. */
+  view: { dir: [number, number, number]; frame: WorldBox } | null
   keynotes: Keynote[]
 }
 
@@ -192,11 +195,12 @@ export function keynotesIn(box: WorldBox, samples: readonly MemberSample[], max 
 export function keynotesOnSection(
   plane: readonly [number, number, number, number],
   samples: readonly MemberSample[],
-  max = MAX_KEYNOTES + 2,
+  focus: readonly [number, number, number] | null = null,
+  max = MAX_KEYNOTES,
 ): Keynote[] {
   const [nx, ny, nz, k] = plane
   const slab = 0.12
-  const hits = new Map<string, { full: string; at: [number, number, number] }>()
+  const hits = new Map<string, { full: string; at: [number, number, number]; d: number }>()
   for (const s of samples) {
     if (!finite(s.box)) continue
     // The box straddles the plane (or sits within a hand's width of it).
@@ -207,12 +211,19 @@ export function keynotesOnSection(
     }
     if (lo > slab || hi < -slab) continue
     const text = keynoteText(s.info)
-    if (!text || hits.has(text)) continue
+    if (!text) continue
     const c = centre(s.box)
     const off = nx * c[0] + ny * c[1] + nz * c[2] + k
-    hits.set(text, { full: s.info, at: [c[0] - nx * off, c[1] - ny * off, c[2] - nz * off] })
+    const at: [number, number, number] = [c[0] - nx * off, c[1] - ny * off, c[2] - nz * off]
+    // Of each part, the one nearest the middle of the cut, so the numbers sit
+    // across the section instead of piling up on the end wall.
+    const d = focus ? Math.hypot(at[0] - focus[0], at[2] - focus[2]) : 0
+    const had = hits.get(text)
+    if (!had || d < had.d) hits.set(text, { full: s.info, at, d })
   }
   return [...hits.entries()]
+    .sort((a, b) => a[1].d - b[1].d)
+    .slice(0, max)
     .sort((a, b) => b[1].at[1] - a[1].at[1])
     .slice(0, max)
     .map(([text, v], i) => ({ n: i + 1, text, full: v.full, at: v.at }))
@@ -223,7 +234,34 @@ const isRafter = (s: MemberSample) => s.layer === 'roof' && /rafter|truss/i.test
 /** Round to a centimetre for grouping "the same condition". */
 const cm = (m: number) => Math.round(m * 100)
 
-interface Found { kind: DetailKind; title: string; key: string; at: [number, number, number]; box: WorldBox; count: number }
+export interface Found { kind: DetailKind; title: string; key: string; at: [number, number, number]; box: WorldBox; count: number }
+
+/** How many of a condition are counted once (anchor bolts come in pairs). */
+function countOf(kind: DetailKind, n: number): number {
+  return kind === 'sill' ? Math.max(1, Math.round(n / 2)) : kind === 'top' || kind === 'eave' ? 1 : n
+}
+
+/**
+ * ONE BUBBLE PER CONDITION, PUT WHERE IT IS CLEAR OF THE OTHERS: each group
+ * takes the instance furthest from the bubbles already placed (the first group
+ * its first instance), so the same house lays its bubbles out the same way and
+ * they spread over it instead of stacking on one corner.
+ */
+export function spreadOut(groups: Array<Array<Omit<Found, 'count'>>>): Found[] {
+  const placed: Found[] = []
+  for (const g of groups) {
+    if (!g.length) continue
+    let best = g[0], bestD = -1
+    if (placed.length) {
+      for (const f of g) {
+        const d = Math.min(...placed.map((p) => Math.hypot(p.at[0] - f.at[0], p.at[2] - f.at[2])))
+        if (d > bestD + 1e-6) { best = f; bestD = d }
+      }
+    }
+    placed.push({ ...best, count: countOf(best.kind, g.length) })
+  }
+  return placed
+}
 
 /**
  * THE CALLOUTS A SET WOULD HAVE, off the model as drawn.
@@ -234,11 +272,15 @@ interface Found { kind: DetailKind; title: string; key: string; at: [number, num
  * details.
  */
 export function autoCallouts(samples: readonly MemberSample[], partyWallSpots: ReadonlyArray<[number, number, number]> = []): Callout[] {
-  const found: Found[] = []
+  // Every instance of every condition first; which instance gets the bubble
+  // is settled after (spreadOut), so bubbles land apart instead of all on the
+  // first corner the sort reaches.
+  const groups = new Map<string, Array<Omit<Found, 'count'>>>()
+  const order: string[] = []
   const add = (f: Omit<Found, 'count'>) => {
-    const had = found.find((x) => x.key === f.key)
-    if (had) { had.count++; return }
-    found.push({ ...f, count: 1 })
+    const g = groups.get(f.key)
+    if (g) { g.push(f); return }
+    groups.set(f.key, [f]); order.push(f.key)
   }
   // Left to right, front to back, bottom to top: the same model numbers the same way.
   const sorted = [...samples].filter((s) => finite(s.box)).sort((a, b) =>
@@ -256,18 +298,18 @@ export function autoCallouts(samples: readonly MemberSample[], partyWallSpots: R
     const span = Math.max(s.box.max[0] - s.box.min[0], s.box.max[2] - s.box.min[2])
     // The same header over a wide and a narrow opening is still the same detail,
     // but a bigger one reads as its own: group by member and by span to the foot.
-    add({ kind: 'header', title: `Header · ${keynoteText(s.info)} · ${Math.max(1, Math.round(span / 0.3048))} ft`, key: `header:${s.info}:${Math.round(span / 0.3048)}`, at: [c[0], s.box.max[1] + 0.45, c[2]], box })
+    const short = keynoteText(s.info), ft = Math.max(1, Math.round(span / 0.3048))
+    add({ kind: 'header', title: /header/i.test(short) ? `${short} over ${ft} ft` : `Header · ${short} · ${ft} ft`, key: `header:${s.info}:${Math.round(span / 0.3048)}`, at: [c[0], s.box.max[1] + 0.45, c[2]], box })
   }
 
-  // SILL ON THE FOUNDATION: an anchor bolt where there is one, else the
-  // lowest bottom plate.
-  const bolt = sorted.find((s) => /anchor bolt/i.test(s.info))
-  const lowPlate = sorted.find((s) => s.role === 'bottom plate' || s.role === 'track')
-  const sill = bolt ?? lowPlate
-  if (sill) {
-    const c = centre(sill.box)
-    const count = bolt ? sorted.filter((s) => /anchor bolt/i.test(s.info) && s.info === bolt.info).length : 1
-    found.push({ kind: 'sill', title: 'Sill on the foundation', key: 'sill', at: [c[0], c[1] + 0.7, c[2]], box: spotBox(c, 0.5, 0.45, 0.55), count: Math.max(1, Math.round(count / 2)) })
+  // SILL ON THE FOUNDATION: at the anchor bolts where there are some, else
+  // along the lowest bottom plates.
+  const bolts = sorted.filter((s) => /anchor bolt/i.test(s.info))
+  const lowY = Math.min(...sorted.filter((s) => s.role === 'bottom plate' || s.role === 'track').map((s) => s.box.min[1]))
+  const sills = bolts.length ? bolts : sorted.filter((s) => (s.role === 'bottom plate' || s.role === 'track') && s.box.min[1] <= lowY + 0.05)
+  for (const sl of sills) {
+    const c = centre(sl.box)
+    add({ kind: 'sill', title: 'Sill on the foundation', key: 'sill', at: [c[0], c[1] + 0.7, c[2]], box: spotBox(c, 0.5, 0.45, 0.55) })
   }
 
   // FLOOR TO WALL at the rim, one per different rim.
@@ -280,12 +322,11 @@ export function autoCallouts(samples: readonly MemberSample[], partyWallSpots: R
     add({ kind: 'rim', title: `Floor to wall · ${keynoteText(s.info)}`, key: `rim:${s.info}`, at: [at[0], at[1] + 0.8, at[2]], box: spotBox([c[0], c[1], c[2]], 0.5, 0.5, 0.6) })
   }
 
-  // TOP PLATE UNDER THE CEILING: on the lowest storey's outside wall, where the
-  // ceiling or the roof lands on it.
-  const top = sorted.find((s) => s.role === 'top plate' || s.role === 'cap plate')
-  if (top) {
-    const c = centre(top.box)
-    found.push({ kind: 'top', title: 'Top plate and ceiling', key: 'top', at: [c[0], c[1] + 0.7, c[2]], box: spotBox(c, 0.5, 0.5, 0.45), count: 1 })
+  // TOP PLATE UNDER THE CEILING, where the ceiling or the roof lands on it.
+  for (const t of sorted) {
+    if (t.role !== 'top plate' && t.role !== 'cap plate') continue
+    const c = centre(t.box)
+    add({ kind: 'top', title: 'Top plate and ceiling', key: 'top', at: [c[0], c[1] + 0.7, c[2]], box: spotBox(c, 0.5, 0.5, 0.45) })
   }
 
   // THE EAVE: the low end of a rafter or truss, the end further from the
@@ -306,14 +347,15 @@ export function autoCallouts(samples: readonly MemberSample[], partyWallSpots: R
       end[1] + 0.1,
       end[2] + Math.sign(mid[2] - end[2]) * (long ? 0 : 0.35),
     ]
-    found.push({ kind: 'eave', title: 'Eave', key: 'eave', at: [inward[0], inward[1] + 0.9, inward[2]], box: spotBox(inward, 0.6, 0.55, 0.55), count: 1 })
+    add({ kind: 'eave', title: 'Eave', key: 'eave', at: [inward[0], inward[1] + 0.9, inward[2]], box: spotBox(inward, 0.6, 0.55, 0.55) })
   }
 
   // PARTY WALLS, where the rated wall meets the floor.
-  partyWallSpots.forEach((p, i) => {
-    if (i > 0) { const had = found.find((f) => f.key === 'party'); if (had) { had.count++; return } }
-    found.push({ kind: 'party', title: 'Party wall at the floor', key: 'party', at: [p[0], p[1] + 0.9, p[2]], box: spotBox(p, 0.5, 0.55, 0.5), count: 1 })
-  })
+  for (const p of partyWallSpots) {
+    add({ kind: 'party', title: 'Party wall at the floor', key: 'party', at: [p[0], p[1] + 0.9, p[2]], box: spotBox(p, 0.5, 0.55, 0.5) })
+  }
+
+  const found = spreadOut(order.map((k) => groups.get(k)!))
 
   return found.map((f, i) => ({
     id: `detail:${f.key}`,
@@ -340,25 +382,61 @@ export function autoSections(samples: readonly MemberSample[]): Callout[] {
   const [cx, , cz] = centre(b)
   const w = b.max[0] - b.min[0], d = b.max[2] - b.min[2]
   const out = 0.9
-  const h = b.max[1] - b.min[1]
   const y0 = Math.max(b.min[1], 0) + 0.02
-  const dist = Math.max(w, d, h) * 1.35 + 2
-  const eyeY = b.min[1] + h * 0.45
+  // A little above the cut, the way you would stand back from a cut wall.
+  const up = 0.38
+  const norm = (v: [number, number, number]): [number, number, number] => {
+    const l = Math.hypot(...v) || 1
+    return [v[0] / l, v[1] / l, v[2] / l]
+  }
   // Cut at x = cx, keep x <= cx, look from +x.
   const xCut = (mark: string): Callout => ({
     id: `section:${mark}`, kind: 'section', mark, sheet: 'S1', title: `Section ${mark}`, count: 1,
     at: [cx, y0, b.max[2] + out],
     box: { min: [b.min[0], b.min[1], b.min[2]], max: [cx, b.max[1], b.max[2]] },
-    section: { plane: [-1, 0, 0, cx], end: [cx, y0, b.min[2] - out], view: [cx + dist, eyeY, cz], target: [cx, eyeY, cz] },
+    section: {
+      plane: [-1, 0, 0, cx], end: [cx, y0, b.min[2] - out], dir: norm([1, up, 0]),
+      frame: { min: [cx - 0.6, b.min[1], b.min[2]], max: [cx, b.max[1], b.max[2]] },
+    },
   })
   // Cut at z = cz, keep z <= cz, look from +z.
   const zCut = (mark: string): Callout => ({
     id: `section:${mark}`, kind: 'section', mark, sheet: 'S1', title: `Section ${mark}`, count: 1,
     at: [b.max[0] + out, y0, cz],
     box: { min: [b.min[0], b.min[1], b.min[2]], max: [b.max[0], b.max[1], cz] },
-    section: { plane: [0, 0, -1, cz], end: [b.min[0] - out, y0, cz], view: [cx, eyeY, cz + dist], target: [cx, eyeY, cz] },
+    section: {
+      plane: [0, 0, -1, cz], end: [b.min[0] - out, y0, cz], dir: norm([0, up, 1]),
+      frame: { min: [b.min[0], b.min[1], cz - 0.6], max: [b.max[0], b.max[1], cz] },
+    },
   })
   return w >= d ? [xCut('A'), zCut('B')] : [zCut('A'), xCut('B')]
+}
+
+/**
+ * WHERE TO STAND to see a box from one side: far enough back along dir that
+ * the box fills the view across and up, whatever shape the screen is.
+ */
+export function frameFrom(
+  box: WorldBox, dir: readonly [number, number, number], aspect: number, fovDeg: number, fill = 0.9,
+): { position: [number, number, number]; target: [number, number, number] } {
+  const t = centre(box)
+  const [dx, dy, dz] = dir
+  // Right = up × dir (flattened), up' = dir × right.
+  let rx = dz, rz = -dx
+  const rl = Math.hypot(rx, rz) || 1
+  rx /= rl; rz /= rl
+  const ux = dy * rz - dz * 0, uy = dz * rx - dx * rz, uz = dx * 0 - dy * rx
+  let halfW = 0, halfH = 0, halfD = 0
+  for (const x of [box.min[0], box.max[0]]) for (const y of [box.min[1], box.max[1]]) for (const z of [box.min[2], box.max[2]]) {
+    const vx = x - t[0], vy = y - t[1], vz = z - t[2]
+    halfW = Math.max(halfW, Math.abs(vx * rx + vz * rz))
+    halfH = Math.max(halfH, Math.abs(vx * ux + vy * uy + vz * uz))
+    halfD = Math.max(halfD, Math.abs(vx * dx + vy * dy + vz * dz))
+  }
+  const vfov = (fovDeg * Math.PI) / 180
+  const hfov = 2 * Math.atan(Math.tan(vfov / 2) * Math.max(0.0001, aspect))
+  const dist = Math.max(halfW / Math.tan(hfov / 2), halfH / Math.tan(vfov / 2)) / fill + halfD
+  return { position: [t[0] + dx * dist, t[1] + dy * dist, t[2] + dz * dist], target: t }
 }
 
 /** A detail round any spot the user tapped, numbered after the ones already out. */
@@ -384,9 +462,9 @@ export function openCallout(c: Callout, samples: readonly MemberSample[]): Print
     return {
       ...base,
       planes: [c.section.plane],
-      camera: { position: c.section.view, target: c.section.target },
-      keynotes: keynotesOnSection(c.section.plane, samples),
+      view: { dir: c.section.dir, frame: c.section.frame },
+      keynotes: keynotesOnSection(c.section.plane, samples, centre(c.section.frame)),
     }
   }
-  return { ...base, planes: boxPlanes(c.box), camera: null, keynotes: keynotesIn(c.box, samples) }
+  return { ...base, planes: boxPlanes(c.box), view: null, keynotes: keynotesIn(c.box, samples) }
 }

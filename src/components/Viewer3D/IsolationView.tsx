@@ -38,6 +38,7 @@ import {
 import { PARTY_WALL_COLOR } from './partyWallColor'
 import { partBox, partCut } from '../../services/partDetail'
 import PrintDetails from './PrintDetails'
+import { frameFrom } from '../../services/printDetails'
 import styles from './IsolationView.module.css'
 
 /** The walls the model stands up, and the print-to-world transform for them. */
@@ -120,7 +121,10 @@ export default function IsolationView() {
     lastKey.current = key
     if (!size.width || !size.height || traceMode) return
     // A section stands where its view arrow says; a detail frames its box.
-    if (printDetail?.camera && !planView) { setCameraPreset(printDetail.camera); return }
+    if (printDetail?.view && !planView) {
+      setCameraPreset(frameFrom(printDetail.view.frame, printDetail.view.dir, size.width / size.height, 55))
+      return
+    }
     const box = printDetail ? printDetail.box : isolatedRoom
       ? cut?.box ?? null
       : isolatedFloor !== null

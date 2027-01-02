@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   autoCallouts, autoSections, boxPlanes, keynoteText, keynotesIn, keynotesOnSection, openCallout,
-  sheetFor, spotBox, spotCallout, type MemberSample,
+  frameFrom, sheetFor, spotBox, spotCallout, spreadOut, type MemberSample,
 } from './printDetails'
 
 const m = (info: string, min: [number, number, number], max: [number, number, number], extra: Partial<MemberSample> = {}): MemberSample =>
@@ -107,7 +107,7 @@ describe('details like a set of prints', () => {
     const [a] = autoSections(wall())
     const v = openCallout(a, wall())
     expect(v.planes).toHaveLength(1)
-    expect(v.camera).not.toBeNull()
+    expect(v.view).not.toBeNull()
     const texts = v.keynotes.map((x) => x.text)
     expect(texts).toContain('2x6 top plate')
     expect(texts).toContain('2x6 bottom plate')
@@ -120,6 +120,21 @@ describe('details like a set of prints', () => {
     expect(keeps([0, 1, 0])).toBe(true)
     expect(keeps([2, 1, 0])).toBe(false)
     expect(keeps([0, 3, 0])).toBe(false)
+  })
+
+  it('stands the camera back far enough to see the whole box', () => {
+    const box = { min: [0, 0, 0] as [number, number, number], max: [10, 3, 0.5] as [number, number, number] }
+    const pose = frameFrom(box, [0, 0, 1], 0.5625, 55)
+    // A 10 m wide face on a tall phone needs the camera well back.
+    expect(pose.position[2]).toBeGreaterThan(15)
+    expect(pose.target).toEqual([5, 1.5, 0.25])
+  })
+
+  it('spreads the bubbles: a later condition takes its instance furthest from the rest', () => {
+    const f = (x: number, key: string) => ({ kind: 'header' as const, title: key, key, at: [x, 0, 0] as [number, number, number], box: spotBox([x, 0, 0]) })
+    const out = spreadOut([[f(0, 'a')], [f(0.5, 'b'), f(8, 'b'), f(3, 'b')]])
+    expect(out[1].at[0]).toBe(8)
+    expect(out[1].count).toBe(3)
   })
 
   it('finds what a section plane passes through', () => {

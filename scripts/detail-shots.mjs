@@ -54,12 +54,12 @@ async function run(tag, viewport, mobile) {
   await p.waitForTimeout(2500)
   const bubbles = await p.evaluate(() => [...document.querySelectorAll('button[aria-label^="Detail "], button[aria-label^="Section "]')].map((e) => e.getAttribute('aria-label')))
   log(`${tag} bubbles`, bubbles)
-  log(`${tag} RESULT header bubble shows`, bubbles.some((l) => /Header/.test(l)) ? 'PASS' : 'FAIL')
+  log(`${tag} RESULT header bubble shows`, bubbles.some((l) => /header/i.test(l)) ? 'PASS' : 'FAIL')
   log(`${tag} RESULT section marks show`, bubbles.some((l) => /^Section A/.test(l)) ? 'PASS' : 'FAIL')
   await shot('Details on, bubbles and section lines')
 
   // A header detail.
-  if (await click(p, /^Detail \d+ on sheet D\d+: Header/, 'label', 8000)) {
+  if (await click(p, /^Detail \d+ on sheet D\d+: .*header/i, 'label', 8000)) {
     await p.waitForTimeout(3500)
     const s = await state()
     log(`${tag} header detail`, s.detail)

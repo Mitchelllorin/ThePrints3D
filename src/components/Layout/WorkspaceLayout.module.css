@@ -1854,10 +1854,10 @@
 @media (max-width: 600px) {
   .keynoteList {
     position: fixed;
-    left: 80px;
+    left: 104px;
     right: 64px;
     bottom: 14px;
     width: auto;
-    max-height: 28vh;
+    max-height: 26vh;
   }
 }

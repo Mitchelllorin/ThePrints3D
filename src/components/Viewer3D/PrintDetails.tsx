@@ -176,7 +176,7 @@ export default function PrintDetails({ partyWallSpots }: { partyWallSpots: Reado
     return (
       <>
         {spread(printDetail.keynotes, 0.14, 0.16).map((k) => (
-          <Html key={k.n} position={k.shownAt} center zIndexRange={[10, 10]}>
+          <Html key={k.n} position={k.shownAt} center zIndexRange={[10, 10]} style={{ pointerEvents: 'none' }}>
             <span className={styles.keynote} title={k.full} aria-label={`${k.n}: ${k.full}`}>{k.n}</span>
           </Html>
         ))}
