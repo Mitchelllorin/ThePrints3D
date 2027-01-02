@@ -256,7 +256,7 @@ export function autoCallouts(samples: readonly MemberSample[], partyWallSpots: R
     const span = Math.max(s.box.max[0] - s.box.min[0], s.box.max[2] - s.box.min[2])
     // The same header over a wide and a narrow opening is still the same detail,
     // but a bigger one reads as its own: group by member and by span to the foot.
-    add({ kind: 'header', title: `Header · ${keynoteText(s.info)}`, key: `header:${s.info}:${Math.round(span / 0.3048)}`, at: [c[0], s.box.max[1] + 0.45, c[2]], box })
+    add({ kind: 'header', title: `Header · ${keynoteText(s.info)} · ${Math.max(1, Math.round(span / 0.3048))} ft`, key: `header:${s.info}:${Math.round(span / 0.3048)}`, at: [c[0], s.box.max[1] + 0.45, c[2]], box })
   }
 
   // SILL ON THE FOUNDATION: an anchor bolt where there is one, else the

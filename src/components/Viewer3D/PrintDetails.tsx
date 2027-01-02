@@ -73,6 +73,20 @@ function readMembers(scene: THREE.Object3D): MemberSample[] {
   return out
 }
 
+/**
+ * Bubbles that would sit on top of each other are lifted, one above the next,
+ * the way a drafter moves a callout off another and runs its leader down.
+ */
+function spread<T extends { at: [number, number, number] }>(items: T[], near: number, lift: number): Array<T & { shownAt: [number, number, number] }> {
+  const placed: Array<[number, number, number]> = []
+  return items.map((c) => {
+    const at: [number, number, number] = [...c.at]
+    for (let tries = 0; tries < 8 && placed.some((p) => Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) < near); tries++) at[1] += lift
+    placed.push(at)
+    return { ...c, shownAt: at }
+  })
+}
+
 const midOf = (c: Callout): [number, number, number] => [
   (c.box.min[0] + c.box.max[0]) / 2, (c.box.min[1] + c.box.max[1]) / 2, (c.box.min[2] + c.box.max[2]) / 2,
 ]
@@ -161,8 +175,8 @@ export default function PrintDetails({ partyWallSpots }: { partyWallSpots: Reado
   if (printDetail) {
     return (
       <>
-        {printDetail.keynotes.map((k) => (
-          <Html key={k.n} position={k.at} center zIndexRange={[10, 10]}>
+        {spread(printDetail.keynotes, 0.14, 0.16).map((k) => (
+          <Html key={k.n} position={k.shownAt} center zIndexRange={[10, 10]}>
             <span className={styles.keynote} title={k.full} aria-label={`${k.n}: ${k.full}`}>{k.n}</span>
           </Html>
         ))}
@@ -177,8 +191,8 @@ export default function PrintDetails({ partyWallSpots }: { partyWallSpots: Reado
 
   return (
     <>
-      {details.map((c) => (
-        <Html key={c.id} position={c.at} center zIndexRange={[10, 10]}>
+      {spread(details, 1.1, 0.8).map((c) => (
+        <Html key={c.id} position={c.shownAt} center zIndexRange={[10, 10]}>
           <button
             type="button"
             className={styles.bubble}

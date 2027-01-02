@@ -23,7 +23,7 @@ async function click(page, re, by = 'text', timeout = 20000) {
   const end = Date.now() + timeout
   while (Date.now() < end) {
     const el = (await onScreen(page, re.source, by)).asElement()
-    if (el) { await el.click().catch(() => {}); return true }
+    if (el) { await el.evaluate((e) => e.click()); return true }
     await page.waitForTimeout(300)
   }
   return false

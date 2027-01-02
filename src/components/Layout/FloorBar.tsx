@@ -212,7 +212,7 @@ export function DetailsControls() {
     <>
       <button
         type="button"
-        className={`${styles.floorBtn} ${detailsOn ? styles.floorBtnActive : ''}`}
+        className={`${styles.floorBtn} ${styles.detailsBtn} ${detailsOn ? styles.detailsBtnOn : ''}`}
         aria-pressed={detailsOn}
         onClick={() => setDetailsOn(!detailsOn)}
         aria-label={detailsOn ? 'Hide the detail bubbles and section lines' : 'Show detail bubbles and section lines, like a set of prints'}
@@ -225,8 +225,8 @@ export function DetailsControls() {
           <span className={styles.detailMark} aria-hidden="true">
             <span>{printDetail.mark}</span><span>{printDetail.sheet}</span>
           </span>
-          <span className={styles.floorRoomName} title={printDetail.title}>
-            {printDetail.title}{printDetail.count > 1 ? ' · TYP.' : ''}
+          <span className={styles.detailTitle} title={printDetail.title}>
+            {printDetail.title}{printDetail.count > 1 ? ` · TYP. at ${printDetail.count}` : ''}
           </span>
           <button
             type="button"
