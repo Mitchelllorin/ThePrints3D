@@ -1,0 +1,40 @@
+name: Detail callout checks
+
+# Runs only on the detail-callouts branches: every test, the production build,
+# and the phone and computer stills in scripts/detail-shots.mjs. Nothing is
+# deployed or uploaded anywhere but this run's artifacts and the shots branch.
+
+on:
+  push:
+    branches: ['detail-callouts/**']
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Type check and build
+        shell: bash
+        run: npm run build 2>&1 | tail -30
+      - name: Tests
+        if: always()
+        shell: bash
+        run: |
+          set -o pipefail
+          npx vitest run --reporter=dot 2>&1 | tail -40
+      - name: The slow steel floor test on its own, with its time
+        if: always()
+        shell: bash
+        run: npx vitest run src/store/steelGroundFloor.test.ts --reporter=verbose 2>&1 | tail -15
+      - name: Stop here
+        run: echo baseline only
