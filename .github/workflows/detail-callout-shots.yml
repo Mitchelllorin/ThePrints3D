@@ -32,6 +32,10 @@ jobs:
         run: |
           set -o pipefail
           npx vitest run --reporter=dot 2>&1 | tail -40
+      - name: The slow steel floor test on its own, with its time
+        if: always()
+        shell: bash
+        run: npx vitest run src/store/steelGroundFloor.test.ts --reporter=verbose 2>&1 | tail -15
       - name: Lint the new files
         if: always()
         shell: bash

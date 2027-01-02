@@ -113,9 +113,9 @@ export default function PrintDetails({ partyWallSpots }: { partyWallSpots: Reado
   useEffect(() => {
     if (!detailsOn || !assembled) return
     const read = () => setSamples(readMembers(scene))
-    const t1 = window.setTimeout(read, 60)
-    const t2 = window.setTimeout(read, 1500)
-    return () => { window.clearTimeout(t1); window.clearTimeout(t2) }
+    // Some layers finish a few seconds after the rest, so read again then.
+    const timers = [60, 1500, 4000].map((ms) => window.setTimeout(read, ms))
+    return () => timers.forEach((t) => window.clearTimeout(t))
   }, [detailsOn, assembled, scene, drawings, placedObjects])
 
   const callouts = useMemo(() => (samples.length ? autoCallouts(samples, partyWallSpots) : []), [samples, partyWallSpots])
