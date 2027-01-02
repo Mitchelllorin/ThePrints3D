@@ -46,7 +46,7 @@ function shown(o: THREE.Object3D): boolean {
 }
 
 /** Every named member in the scene, with the world box it fills. */
-export function readMembers(scene: THREE.Object3D): MemberSample[] {
+function readMembers(scene: THREE.Object3D): MemberSample[] {
   const out: MemberSample[] = []
   const box = new THREE.Box3()
   scene.updateMatrixWorld(true)

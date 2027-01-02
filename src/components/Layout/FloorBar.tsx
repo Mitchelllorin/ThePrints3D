@@ -52,8 +52,6 @@ export default function FloorBar({ floors }: { floors: number[] }) {
   const toggleGhostedLevel = useFloorplanLocalStore((s) => s.toggleGhostedLevel)
   const showCeiling = useFloorplanLocalStore((s) => s.cutShowsCeiling)
   const setShowCeiling = useFloorplanLocalStore((s) => s.setCutShowsCeiling)
-  const detailsOn = useFloorplanLocalStore((s) => s.detailsOn)
-  const setDetailsOn = useFloorplanLocalStore((s) => s.setDetailsOn)
   const printDetail = useFloorplanLocalStore((s) => s.printDetail)
   const setPrintDetail = useFloorplanLocalStore((s) => s.setPrintDetail)
   const hold = useRef<{ timer: number | null; fired: boolean }>({ timer: null, fired: false })
@@ -154,42 +152,7 @@ export default function FloorBar({ floors }: { floors: number[] }) {
           title={showCeiling ? 'Hide the ceiling' : 'Show the ceiling and its framing'}
         >Ceiling</button>
       )}
-      <button
-        type="button"
-        className={`${styles.floorBtn} ${detailsOn ? styles.floorBtnActive : ''}`}
-        aria-pressed={detailsOn}
-        onClick={() => setDetailsOn(!detailsOn)}
-        aria-label={detailsOn ? 'Hide the detail bubbles and section lines' : 'Show detail bubbles and section lines, like a set of prints'}
-        title={detailsOn ? 'Hide details' : 'Details, like a set of prints'}
-      >Details</button>
-      {printDetail && (
-        // The open detail: its number over its sheet, what it is, the way
-        // back, and what each keynote number on the model is.
-        <div className={styles.floorRoom}>
-          <span className={styles.detailMark} aria-hidden="true">
-            <span>{printDetail.mark}</span><span>{printDetail.sheet}</span>
-          </span>
-          <span className={styles.floorRoomName} title={printDetail.title}>
-            {printDetail.title}{printDetail.count > 1 ? ' · TYP.' : ''}
-          </span>
-          <button
-            type="button"
-            className={styles.floorBtn}
-            onClick={() => setPrintDetail(null)}
-            aria-label={`Close ${printDetail.kind === 'section' ? printDetail.title : `detail ${printDetail.mark}`}`}
-          >Back</button>
-          {printDetail.keynotes.length > 0 && (
-            <ol className={styles.keynoteList} aria-label="Keynotes">
-              {printDetail.keynotes.map((k) => (
-                <li key={k.n} title={k.full}><span className={styles.keynoteNo}>{k.n}</span>{k.text}</li>
-              ))}
-            </ol>
-          )}
-        </div>
-      )}
-      {detailsOn && !printDetail && (
-        <span className={styles.floorKey}>Tap a bubble or any spot</span>
-      )}
+      <DetailsControls />
       {isolatedRoom && !printDetail && (
         // Where you are and the way back up, under the floors. The name is a
         // readout (plain text); Back is the control.
@@ -230,6 +193,68 @@ export default function FloorBar({ floors }: { floors: number[] }) {
           Party walls
         </span>
       )}
+    </div>
+  )
+}
+
+/**
+ * DETAILS, on the floor bar or on their own at the same edge when a building
+ * has no floors to pick (a plan shown built straight off the reader): the
+ * switch, the open detail's number over its sheet, the way back, and what each
+ * keynote number on the model is.
+ */
+export function DetailsControls() {
+  const detailsOn = useFloorplanLocalStore((s) => s.detailsOn)
+  const setDetailsOn = useFloorplanLocalStore((s) => s.setDetailsOn)
+  const printDetail = useFloorplanLocalStore((s) => s.printDetail)
+  const setPrintDetail = useFloorplanLocalStore((s) => s.setPrintDetail)
+  return (
+    <>
+      <button
+        type="button"
+        className={`${styles.floorBtn} ${detailsOn ? styles.floorBtnActive : ''}`}
+        aria-pressed={detailsOn}
+        onClick={() => setDetailsOn(!detailsOn)}
+        aria-label={detailsOn ? 'Hide the detail bubbles and section lines' : 'Show detail bubbles and section lines, like a set of prints'}
+        title={detailsOn ? 'Hide details' : 'Details, like a set of prints'}
+      >Details</button>
+      {printDetail && (
+        // The open detail: its number over its sheet, what it is, the way
+        // back, and what each keynote number on the model is.
+        <div className={styles.floorRoom}>
+          <span className={styles.detailMark} aria-hidden="true">
+            <span>{printDetail.mark}</span><span>{printDetail.sheet}</span>
+          </span>
+          <span className={styles.floorRoomName} title={printDetail.title}>
+            {printDetail.title}{printDetail.count > 1 ? ' · TYP.' : ''}
+          </span>
+          <button
+            type="button"
+            className={styles.floorBtn}
+            onClick={() => setPrintDetail(null)}
+            aria-label={`Close ${printDetail.kind === 'section' ? printDetail.title : `detail ${printDetail.mark}`}`}
+          >Back</button>
+          {printDetail.keynotes.length > 0 && (
+            <ol className={styles.keynoteList} aria-label="Keynotes">
+              {printDetail.keynotes.map((k) => (
+                <li key={k.n} title={k.full}><span className={styles.keynoteNo}>{k.n}</span>{k.text}</li>
+              ))}
+            </ol>
+          )}
+        </div>
+      )}
+      {detailsOn && !printDetail && (
+        <span className={styles.floorKey}>Tap a bubble or any spot</span>
+      )}
+    </>
+  )
+}
+
+/** The details on their own, where the floor bar would be. */
+export function DetailsBar() {
+  return (
+    <div className={styles.floorBar}>
+      <DetailsControls />
     </div>
   )
 }

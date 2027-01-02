@@ -47,7 +47,7 @@ async function run(tag, viewport, mobile) {
   await click(p, /Other ways to start/, 'text', 30000)
   if (!(await click(p, /Three-Bed Ranch/, 'text', 45000))) log(`${tag} RESULT plan offered`, 'FAIL')
   if (!(await click(p, /Show it built/, 'text', 20000))) log(`${tag} RESULT Show it built offered`, 'FAIL')
-  await p.waitForTimeout(14000)
+  await p.waitForTimeout(20000)
   await shot('Before, the house built')
 
   log(`${tag} RESULT Details button on the floor bar`, (await click(p, /Show detail bubbles/, 'label', 15000)) ? 'PASS' : 'FAIL')
