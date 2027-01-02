@@ -152,6 +152,24 @@ await clickText(/Show it built/)
 await p.waitForTimeout(30000)
 await p.screenshot({ path: join(OUT, 'a-built.png') })
 
+// Walk needs a framed model in the 3D view (model ready, not the plan, not tracing).
+const walkState = () => p.evaluate(async () => {
+  const w = (await import('/src/store/useWalkStore.ts')).useWalkStore.getState()
+  const fp = window.__floorplanLocalStore?.getState()
+  const app = window.__appStore.getState()
+  return { status: app.model.status, planView: fp?.planView, traceMode: fp?.traceMode, walking: w.walking, top: [...document.querySelectorAll('button[aria-label]')].map((e) => e.getAttribute('aria-label')).slice(0, 40) }
+})
+note('walk state', await walkState())
+if (!(await p.locator('button[aria-label="Walk"]').count())) {
+  // Frame it, the way a user ends drawing, if the sample is still in draw mode.
+  if (await byText(/Frame it/).isVisible().catch(() => false)) { await byText(/Frame it/).evaluate((e) => e.click()); await p.waitForTimeout(20000); note('pressed Frame it') }
+  note('walk state after', await walkState())
+}
+if (!(await p.locator('button[aria-label="Walk"]').count())) {
+  await p.keyboard.press('Escape'); await p.waitForTimeout(3000)
+  note('walk state after Escape', await walkState())
+}
+
 // Where the plan sits in the world: the wall framing's footprint is the plan's
 // 44' x 28' rectangle (plan x = world x, plan y = world z).
 const FT = 0.3048
@@ -250,6 +268,7 @@ await p.screenshot({ path: join(OUT, 'c-inside.png') })
 mark('walk-on')
 const walkBtn = p.locator('button[aria-label="Walk"]').first()
 note('walk button', await walkBtn.count())
+if (!(await walkBtn.count())) { note('no Walk button, stopping'); done(); await b.close(); process.exit(1) }
 await tap(...(await centre(walkBtn)), 10)
 note('walking', await p.evaluate(async () => (await import('/src/store/useWalkStore.ts')).useWalkStore.getState().walking))
 note('camera in walk', await cam())
