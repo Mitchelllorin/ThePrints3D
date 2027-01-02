@@ -382,10 +382,8 @@ mark('header')
 await lookUp(0.36, 18)
 await p.screenshot({ path: join(OUT, 'e-header.png') })
 mark('great-room')
-await walkTo([[11.8, 4], [15, 8], [16, 15.8]], { name: 'great-room', pace: 0.55, stopAtEnd: false })
-mark('kitchen')
-await walkTo([[16, 19.6], [16, 20.8]], { name: 'kitchen', pace: 0.45 })
-await p.screenshot({ path: join(OUT, 'f-kitchen.png') })
+await walkTo([[11.8, 4], [14.5, 7], [16, 11.5], [16, 12.6]], { name: 'great-room', pace: 0.55 })
+await p.screenshot({ path: join(OUT, 'f-great-room.png') })
 mark('look-up')
 await lookUp(0.7, 22)
 await p.screenshot({ path: join(OUT, 'g-ceiling.png') })
@@ -401,14 +399,11 @@ if (await up.isVisible().catch(() => false)) {
   await frame(14)
   note('upstairs camera', await cam())
   await p.screenshot({ path: join(OUT, 'h-upstairs.png') })
-  // A slow look round and up at the roof framing.
-  await thumbDown('R', ...SR)
-  await frame(2)
-  const LOOK = 0.0037
-  const N = 60
-  await frame(N, async (i) => { const k = ease((i + 1) / N); await thumbMove('R', SR[0] - 0.9 / LOOK * k * 0.2, SR[1] - (0.55 / LOOK) * k) })
-  await frame(12)
-  await thumbsUp()
+  // Turn to the front window, walk up to it, then look up at the roof framing.
+  mark('upstairs-walk')
+  await walkTo([[16, 9], [16, 5]], { name: 'upstairs', pace: 0.5 })
+  mark('roof')
+  await lookUp(0.6, 30, 30, 0)
   await p.screenshot({ path: join(OUT, 'i-roof.png') })
 }
 mark('end')
