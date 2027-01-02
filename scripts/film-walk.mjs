@@ -152,12 +152,13 @@ await p.waitForTimeout(30000)
 // frame is what you walk through (the same switches as Layers).
 await p.evaluate(async () => {
   const ui = (await import('/src/store/useUISettingsStore.ts')).useUISettingsStore
-  ui.getState().set({ claddingVisible: false, wrapVisible: false })
+  ui.getState().set({ claddingVisible: false, wrapVisible: false, entryDoorsVisible: false, passageDoorsVisible: false, patioDoorsVisible: false })
   const app = window.__appStore.getState()
   const l = app.layers.find((x) => x.id === 'doors-windows')
   if (l && l.visible) app.toggleLayer('doors-windows')
 })
 await p.waitForTimeout(8000)
+note('placed', await p.evaluate(() => window.__appStore.getState().placedObjects.map((o) => [o.type, o.subtype || '', +o.x.toFixed(2), +o.z.toFixed(2), o.level ?? 0])))
 note('layers now', await p.evaluate(() => window.__appStore.getState().layers.map((l) => l.id + (l.visible ? '+' : '-'))))
 await p.screenshot({ path: join(OUT, 'a-built.png') })
 
@@ -251,20 +252,30 @@ mark('in-the-door')
 {
   const s = await cam()
   const P0 = [s.x, s.y, s.z]
-  const [ox, oz] = W(5, -7)
-  const P1 = [ox, EYE + 0.7, oz]
-  const [ex, ez] = W(4.0, 2.6)
+  const [mx, mz] = W(5, -12)
+  const Pm = [mx, EYE + 1.4, mz]
+  const [ox, oz] = W(5, -4)
+  const P1 = [ox, EYE, oz]
+  const [ex, ez] = W(5, 2.0)
   const P2 = [ex, EYE, ez]
-  const [ax, az] = W(5.3, 2.6)
+  const [ax, az] = W(5, 3.0)
   const L0 = tgt0
   const [lx, lz] = W(5, 9)
-  const L1 = [lx, EYE - 0.1, lz]
-  const N = 72
-  await frame(N, async (i) => {
-    const k = ease((i + 1) / N)
-    const bz = (j) => (1 - k) * (1 - k) * P0[j] + 2 * (1 - k) * k * P1[j] + k * k * P2[j]
-    const kl = ease(Math.min(1, (i + 1) / (N * 0.6)))
+  const L1 = [lx, EYE - 0.15, lz]
+  // Down to the front step, settling onto the door's line.
+  const N1 = 54
+  await frame(N1, async (i) => {
+    const k = ease((i + 1) / N1)
+    const bz = (j) => (1 - k) * (1 - k) * P0[j] + 2 * (1 - k) * k * Pm[j] + k * k * P1[j]
+    const kl = ease(Math.min(1, (i + 1) / (N1 * 0.8)))
     await setCam([bz(0), bz(1), bz(2)], [lerp(L0[0], L1[0], kl), lerp(L0[1], L1[1], kl), lerp(L0[2], L1[2], kl)])
+  })
+  // Straight in through the doorway.
+  const N2 = 30
+  await frame(N2, async (i) => {
+    const k = (i + 1) / N2
+    const kk = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2
+    await setCam([lerp(P1[0], P2[0], kk), EYE, lerp(P1[2], P2[2], kk)], L1)
   })
   globalThis.__standAt = [P2, [ax, FLOOR + 1.0, az]]
 }
@@ -310,11 +321,22 @@ async function stick(F, Tn) {
   await thumbMove('L', SL[0] + dx, SL[1] + dy)
 }
 let stuck = 0
+const ahead = (label) => p.evaluate(async () => {
+  const { st } = await window.__r3f()
+  const rc = new st.raycaster.constructor(); rc.camera = st.camera
+  const T = st.camera.position.constructor
+  const dir = new T(0, 0, -1).applyQuaternion(st.camera.quaternion)
+  rc.set(st.camera.position.clone(), dir)
+  const meshes = []
+  st.scene.traverse((o) => { if ((o.isMesh || o.isInstancedMesh) && o.visible && !o.isLine2 && !o.isLineSegments2) meshes.push(o) })
+  const info = (o) => { for (let n = o, i = 0; n && i < 6; i++, n = n.parent) { if (n.userData?.info) return n.userData.info; if (n.userData?.layer) return 'layer:' + n.userData.layer } return o.name || o.type }
+  return rc.intersectObjects(meshes, false).slice(0, 4).map((h) => [+h.distance.toFixed(2), info(h.object)])
+}).then((r) => note('ahead', label, r))
 // Walk to each point in turn, steering with the stick like a thumb would.
 async function walkTo(pts, { pace = 0.55, stopAtEnd = true, name = '' } = {}) {
-  let i = 0, last = null, frames = 0
+  let i = 0, last = null, frames = 0, segStuck = 0
   const world = pts.map(([x, y]) => W(x, y))
-  while (i < world.length && frames < 24 * 30) {
+  while (i < world.length && frames < 24 * 14) {
     const c = await cam()
     const [wx, wz] = world[i]
     const dist = Math.hypot(wx - c.x, wz - c.z)
@@ -328,7 +350,9 @@ async function walkTo(pts, { pace = 0.55, stopAtEnd = true, name = '' } = {}) {
     await stick(F, Tn)
     await frame(1)
     frames++
-    if (last && Math.hypot(c.x - last.x, c.z - last.z) < 0.004 && F > 0.2) stuck++
+    if (last && Math.hypot(c.x - last.x, c.z - last.z) < 0.004 && F > 0.2) { stuck++; segStuck++ } else segStuck = 0
+    if (segStuck === 20) { await ahead(name + ' stuck at ' + i); }
+    if (segStuck > 30) { note('skip', name, i); segStuck = 0; i++ }
     if (frames % 12 === 0) note('walk', name, i, 'at', +c.x.toFixed(2), +c.z.toFixed(2), 'yaw', +c.yaw.toFixed(2), 'to', +wx.toFixed(2), +wz.toFixed(2), 'd', +dist.toFixed(2), 'stuck', stuck)
     last = c
   }
@@ -352,6 +376,7 @@ async function lookUp(rad, holdFrames, inFrames = 20, outFrames = 18) {
 
 // The route, in plan feet: the entry, through to the great room, into the kitchen, then upstairs.
 mark('entry')
+await ahead('stand')
 await walkTo([[8.3, 4]], { name: 'entry', pace: 0.5 })
 mark('header')
 await lookUp(0.36, 18)
