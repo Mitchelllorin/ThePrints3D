@@ -95,27 +95,36 @@ function spread<T extends { at: [number, number, number] }>(items: T[], near: nu
  */
 const SCRATCH = new THREE.Vector3()
 
-function useScreenLift(points: ReadonlyArray<readonly [number, number, number]>, minPx: number, stepPx: number): number[] {
+type Lift = readonly [number, number]
+
+/** Half a mark's width: how far in from the canvas edge a mark is kept whole. */
+const EDGE_PX = 16
+
+function useScreenLift(points: ReadonlyArray<readonly [number, number, number]>, minPx: number, stepPx: number): Lift[] {
   const { camera, size } = useThree()
-  const [lifts, setLifts] = useState<number[]>([])
+  const [lifts, setLifts] = useState<Lift[]>([])
   const last = useRef('')
   const tick = useRef(0)
   useFrame(() => {
     if (tick.current++ % 6 !== 0) return
     const placed: Array<[number, number]> = []
-    const out = points.map((p) => {
+    const out = points.map((p): Lift => {
       const v = SCRATCH.set(p[0], p[1], p[2]).project(camera)
-      const x = ((v.x + 1) / 2) * size.width, y = ((1 - v.y) / 2) * size.height
+      const x0 = ((v.x + 1) / 2) * size.width, y = ((1 - v.y) / 2) * size.height
+      // Kept whole on screen: a mark past the side edge is drawn just inside it.
+      const x = Math.min(size.width - EDGE_PX, Math.max(EDGE_PX, x0))
       let dy = 0
       for (let t = 0; t < 6 && placed.some(([px, py]) => Math.hypot(px - x, py - (y - dy)) < minPx); t++) dy += stepPx
       placed.push([x, y - dy])
-      return dy
+      return [Math.round(x - x0), dy]
     })
-    const key = out.join(',')
+    const key = out.map((l) => l.join(':')).join(',')
     if (key !== last.current) { last.current = key; setLifts(out) }
   })
   return lifts
 }
+
+const liftStyle = (l: Lift | undefined) => (l && (l[0] || l[1]) ? { transform: `translate(${l[0]}px, ${-l[1]}px)` } : undefined)
 
 const midOf = (c: Callout): [number, number, number] => [
   (c.box.min[0] + c.box.max[0]) / 2, (c.box.min[1] + c.box.max[1]) / 2, (c.box.min[2] + c.box.max[2]) / 2,
@@ -219,7 +228,7 @@ function Keynotes({ keynotes }: { keynotes: PrintDetailView['keynotes'] }) {
     <>
       {keynotes.map((k, i) => (
         <Html key={k.n} position={k.at} center zIndexRange={[10, 10]} style={{ pointerEvents: 'none' }}>
-          <span className={styles.keynote} style={lifts[i] ? { transform: `translateY(${-lifts[i]}px)` } : undefined} title={k.full} aria-label={`${k.n}: ${k.full}`}>{k.n}</span>
+          <span className={styles.keynote} style={liftStyle(lifts[i])} title={k.full} aria-label={`${k.n}: ${k.full}`}>{k.n}</span>
         </Html>
       ))}
     </>
@@ -237,7 +246,7 @@ function Bubbles({ details, sections, open }: {
   const marks = useMemo(() => sections.flatMap((c) => (c.section ? [{ c, p: c.at }, { c, p: c.section.end }] : [])), [sections])
   const points = useMemo(() => [...marks.map((m) => m.p), ...details.map((d) => d.shownAt)], [marks, details])
   const lifts = useScreenLift(points, 46, 48)
-  const lift = (i: number) => (lifts[i] ? { transform: `translateY(${-lifts[i]}px)` } : undefined)
+  const lift = (i: number) => liftStyle(lifts[i])
   return (
     <>
       {details.map((c, i) => (
