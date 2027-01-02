@@ -1,0 +1,247 @@
+/**
+ * DETAILS ON THE MODEL — the scene half of services/printDetails.
+ *
+ * With Details on (the floor bar), the model carries the bubbles a set of
+ * prints has: a detail number over its sheet at each header, the sill, the rim,
+ * the top plate, the eave and a party wall, and the section lines A and B with
+ * their view arrows. Tap a bubble and that detail opens: the spot is cut out
+ * with what it meets round it, the camera moves in, and every part in it gets
+ * a keynote, a number on the part and the same number in the list on the floor
+ * bar. Tap any other spot on the model and it gets a detail of its own.
+ *
+ * Nothing here is typed in by the user or stored with the job: it is all read
+ * off the model as it stands, so a share link shows the same details.
+ *
+ * Bubbles and keynotes are inked text with no plate (CLAUDE.md: no panel by
+ * default), each its own 48px target. The list of what the numbers are sits on
+ * the floor bar at the edge of the screen, never over the model.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react'
+import * as THREE from 'three'
+import { useThree } from '@react-three/fiber'
+import { Html } from '@react-three/drei'
+import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
+import { useAppStore } from '../../store/useAppStore'
+import { sectionKeeps } from './sectionCut'
+import {
+  autoCallouts, autoSections, openCallout, spotCallout, type Callout, type MemberSample,
+} from '../../services/printDetails'
+import styles from './PrintDetails.module.css'
+
+/** What a mesh says it is, looking a few levels up for the group that was tagged. */
+function infoOf(o: THREE.Object3D): { info: string; node: THREE.Object3D } | null {
+  let node: THREE.Object3D | null = o
+  for (let up = 0; node && up < 4; up++) {
+    const ud = node.userData as Record<string, unknown> | undefined
+    if (ud?.noPick) return null
+    if (typeof ud?.info === 'string' && ud.info.trim()) return { info: ud.info, node }
+    node = node.parent
+  }
+  return null
+}
+
+function shown(o: THREE.Object3D): boolean {
+  for (let n: THREE.Object3D | null = o; n; n = n.parent) if (!n.visible) return false
+  return true
+}
+
+/** Every named member in the scene, with the world box it fills. */
+export function readMembers(scene: THREE.Object3D): MemberSample[] {
+  const out: MemberSample[] = []
+  const box = new THREE.Box3()
+  scene.updateMatrixWorld(true)
+  scene.traverse((o) => {
+    const m = o as THREE.Mesh
+    if (!m.isMesh || (m as unknown as THREE.InstancedMesh).isInstancedMesh || !m.geometry) return
+    const tag = infoOf(m)
+    if (!tag || !shown(m)) return
+    const g = m.geometry
+    if (!g.boundingBox) g.computeBoundingBox()
+    if (!g.boundingBox) return
+    box.copy(g.boundingBox).applyMatrix4(m.matrixWorld)
+    if (box.isEmpty()) return
+    const ud = m.userData as { layer?: unknown; cut?: { role?: unknown } }
+    const tagUd = tag.node.userData as { layer?: unknown }
+    const layer = typeof ud.layer === 'string' ? ud.layer : typeof tagUd.layer === 'string' ? tagUd.layer : undefined
+    out.push({
+      info: tag.info,
+      role: typeof ud.cut?.role === 'string' ? ud.cut.role : undefined,
+      layer,
+      box: { min: [box.min.x, box.min.y, box.min.z], max: [box.max.x, box.max.y, box.max.z] },
+    })
+  })
+  return out
+}
+
+const midOf = (c: Callout): [number, number, number] => [
+  (c.box.min[0] + c.box.max[0]) / 2, (c.box.min[1] + c.box.max[1]) / 2, (c.box.min[2] + c.box.max[2]) / 2,
+]
+
+export default function PrintDetails({ partyWallSpots }: { partyWallSpots: ReadonlyArray<[number, number, number]> }) {
+  const detailsOn = useFloorplanLocalStore((s) => s.detailsOn)
+  const printDetail = useFloorplanLocalStore((s) => s.printDetail)
+  const setPrintDetail = useFloorplanLocalStore((s) => s.setPrintDetail)
+  const spotCallouts = useFloorplanLocalStore((s) => s.spotCallouts)
+  const addSpotCallout = useFloorplanLocalStore((s) => s.addSpotCallout)
+  const editMode = useFloorplanLocalStore((s) => s.editMode)
+  const traceMode = useFloorplanLocalStore((s) => s.traceMode)
+  const isolatedFloor = useFloorplanLocalStore((s) => s.isolatedFloor)
+  const isolatedRoom = useFloorplanLocalStore((s) => s.isolatedRoom)
+  const explodeAmount = useAppStore((s) => s.explodeAmount)
+  const drawings = useAppStore((s) => s.drawings)
+  const placedObjects = useAppStore((s) => s.placedObjects)
+  const { scene, camera, gl, raycaster } = useThree()
+
+  // THE MODEL AS IT STANDS, read when Details comes on and again a beat after
+  // the building changes (the layers rebuild their meshes on their own time).
+  const [samples, setSamples] = useState<MemberSample[]>([])
+  const assembled = explodeAmount < 0.01
+  useEffect(() => {
+    if (!detailsOn || !assembled) return
+    const read = () => setSamples(readMembers(scene))
+    const t1 = window.setTimeout(read, 60)
+    const t2 = window.setTimeout(read, 1500)
+    return () => { window.clearTimeout(t1); window.clearTimeout(t2) }
+  }, [detailsOn, assembled, scene, drawings, placedObjects])
+
+  const callouts = useMemo(() => (samples.length ? autoCallouts(samples, partyWallSpots) : []), [samples, partyWallSpots])
+  const sections = useMemo(() => (samples.length ? autoSections(samples) : []), [samples])
+
+  // ANY SPOT: a tap on the model (not a drag, not a pinch) cuts a detail there.
+  const samplesRef = useRef(samples)
+  const countRef = useRef(0)
+  useEffect(() => {
+    samplesRef.current = samples
+    countRef.current = callouts.length + spotCallouts.length
+  }, [samples, callouts.length, spotCallouts.length])
+  const tapsLive = detailsOn && !printDetail && !editMode && !traceMode && assembled
+  useEffect(() => {
+    if (!tapsLive) return
+    const el = gl.domElement
+    const down = new Map<number, { x: number; y: number; t: number }>()
+    let multi = false
+    const onDown = (e: PointerEvent) => {
+      down.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() })
+      if (down.size > 1) multi = true
+    }
+    const onUp = (e: PointerEvent) => {
+      const d = down.get(e.pointerId)
+      down.delete(e.pointerId)
+      const wasMulti = multi
+      if (down.size === 0) multi = false
+      if (!d || wasMulti) return
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 450) return
+      const r = el.getBoundingClientRect()
+      const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
+      raycaster.setFromCamera(ndc, camera)
+      for (const h of raycaster.intersectObjects(scene.children, true)) {
+        // A ray still hits what the cut has hidden; only what is on screen counts.
+        if (!sectionKeeps(h.point) || !infoOf(h.object)) continue
+        const p: [number, number, number] = [h.point.x, h.point.y, h.point.z]
+        const c = spotCallout(p, countRef.current + 1, samplesRef.current)
+        addSpotCallout(c)
+        setPrintDetail(openCallout(c, samplesRef.current))
+        return
+      }
+    }
+    const onCancel = (e: PointerEvent) => { down.delete(e.pointerId); if (down.size === 0) multi = false }
+    el.addEventListener('pointerdown', onDown)
+    el.addEventListener('pointerup', onUp)
+    el.addEventListener('pointercancel', onCancel)
+    return () => {
+      el.removeEventListener('pointerdown', onDown)
+      el.removeEventListener('pointerup', onUp)
+      el.removeEventListener('pointercancel', onCancel)
+    }
+  }, [tapsLive, gl, camera, scene, raycaster, addSpotCallout, setPrintDetail])
+
+  if (!detailsOn || editMode || traceMode || !assembled) return null
+
+  // AN OPEN DETAIL: its keynotes on the parts, nothing else.
+  if (printDetail) {
+    return (
+      <>
+        {printDetail.keynotes.map((k) => (
+          <Html key={k.n} position={k.at} center zIndexRange={[10, 10]}>
+            <span className={styles.keynote} title={k.full} aria-label={`${k.n}: ${k.full}`}>{k.n}</span>
+          </Html>
+        ))}
+      </>
+    )
+  }
+
+  const open = (c: Callout) => setPrintDetail(openCallout(c, samples))
+  // A floor or room picked: only the bubbles for what is on screen.
+  const cutting = isolatedFloor !== null || isolatedRoom !== null
+  const details = [...callouts, ...spotCallouts].filter((c) => !cutting || sectionKeeps({ x: midOf(c)[0], y: midOf(c)[1], z: midOf(c)[2] }))
+
+  return (
+    <>
+      {details.map((c) => (
+        <Html key={c.id} position={c.at} center zIndexRange={[10, 10]}>
+          <button
+            type="button"
+            className={styles.bubble}
+            onClick={() => open(c)}
+            aria-label={`Detail ${c.mark} on sheet ${c.sheet}: ${c.title}${c.count > 1 ? `, typical at ${c.count}` : ''}`}
+            title={c.title}
+          >
+            <span className={styles.ring}>
+              <span className={styles.mark}>{c.mark}</span>
+              <span className={styles.sheet}>{c.sheet}</span>
+            </span>
+            {c.count > 1 && <span className={styles.typ}>TYP.</span>}
+          </button>
+        </Html>
+      ))}
+      {!cutting && sections.map((c) => c.section && (
+        <group key={c.id}>
+          <SectionLine from={c.at} to={c.section.end} />
+          {[c.at, c.section.end].map((p, i) => (
+            <Html key={i} position={p} center zIndexRange={[10, 10]}>
+              <button
+                type="button"
+                className={styles.bubble}
+                onClick={() => open(c)}
+                aria-label={`${c.title}, sheet ${c.sheet}: cut the building here`}
+                title={c.title}
+              >
+                <span className={`${styles.ring} ${styles.sectionRing}`}>
+                  <span className={styles.mark}>{c.mark}</span>
+                  <span className={styles.sheet}>{c.sheet}</span>
+                  <Arrow plane={c.section!.plane} />
+                </span>
+              </button>
+            </Html>
+          ))}
+        </group>
+      ))}
+    </>
+  )
+}
+
+/** The view arrow on a section bubble: which way you are looking at the cut. */
+function Arrow({ plane }: { plane: readonly [number, number, number, number] }) {
+  // The kept side is where n points; you look from the cut across to it. On
+  // screen, +x is right and +z is toward you, near enough for a marker.
+  const deg = plane[0] !== 0 ? (plane[0] > 0 ? 0 : 180) : (plane[2] > 0 ? 90 : -90)
+  return <span className={styles.arrow} style={{ transform: `rotate(${deg}deg)` }} aria-hidden="true" />
+}
+
+/** The cut line across the plan, dashed, on the ground. It takes no taps. */
+function SectionLine({ from, to }: { from: [number, number, number]; to: [number, number, number] }) {
+  const geo = useMemo(() => {
+    const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...from), new THREE.Vector3(...to)])
+    return g
+  }, [from, to])
+  const line = useMemo(() => {
+    const l = new THREE.Line(geo, new THREE.LineDashedMaterial({ color: '#38bdf8', dashSize: 0.35, gapSize: 0.2, depthTest: false, transparent: true }))
+    l.computeLineDistances()
+    l.renderOrder = 998
+    l.raycast = () => {}
+    l.userData.noPick = true
+    return l
+  }, [geo])
+  useEffect(() => () => { geo.dispose(); (line.material as THREE.Material).dispose() }, [geo, line])
+  return <primitive object={line} />
+}

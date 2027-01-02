@@ -1,0 +1,61 @@
+name: Detail callout checks
+
+# Runs only on the detail-callouts branches: every test, the production build,
+# and the phone and computer stills in scripts/detail-shots.mjs. Nothing is
+# deployed or uploaded anywhere but this run's artifacts and the shots branch.
+
+on:
+  push:
+    branches: ['detail-callouts/**']
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Type check and build
+        shell: bash
+        run: npm run build 2>&1 | tail -30
+      - name: Tests
+        if: always()
+        shell: bash
+        run: |
+          set -o pipefail
+          npx vitest run --reporter=dot 2>&1 | tail -40
+      - name: Lint the new files
+        if: always()
+        shell: bash
+        run: npx eslint src/services/printDetails.ts src/components/Viewer3D/PrintDetails.tsx src/components/Viewer3D/IsolationView.tsx src/components/Layout/FloorBar.tsx 2>&1 | tail -30
+      - name: Stills
+        if: always()
+        shell: bash
+        run: |
+          npx playwright install --with-deps chromium
+          (npx vite --host 127.0.0.1 --port 5173 > vite.log 2>&1 &)
+          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:5173/ && break; sleep 2; done
+          mkdir -p shots
+          SHOT_DIR=shots node scripts/detail-shots.mjs 2>&1 | tee shots/results.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: detail-callout-shots
+          path: shots/
+      - name: Shots to their own branch
+        if: always()
+        shell: bash
+        run: |
+          cd shots
+          git init -q -b detail-callout-shots
+          git -c user.name="detail-shots" -c user.email="noreply@github.com" add -A
+          git -c user.name="detail-shots" -c user.email="noreply@github.com" commit -qm "Detail callout shots ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" detail-callout-shots

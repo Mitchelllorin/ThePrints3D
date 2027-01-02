@@ -37,6 +37,7 @@ import {
 } from '../../services/isolateView'
 import { PARTY_WALL_COLOR } from './partyWallColor'
 import { partBox, partCut } from '../../services/partDetail'
+import PrintDetails from './PrintDetails'
 import styles from './IsolationView.module.css'
 
 /** The walls the model stands up, and the print-to-world transform for them. */
@@ -70,6 +71,7 @@ export default function IsolationView() {
   const explodeAmount = useAppStore((s) => s.explodeAmount)
   const setCameraPreset = useAppStore((s) => s.setCameraPreset)
   const planView = useFloorplanLocalStore((s) => s.planView)
+  const printDetail = useFloorplanLocalStore((s) => s.printDetail)
   const { gl, size } = useThree()
   const { toWorld, walls, storeys } = useIsolationInputs()
   // The part a detail is of, when one is picked (services/partDetail).
@@ -84,6 +86,8 @@ export default function IsolationView() {
       // floors under it and all of the floor being drawn on stay.
       return viewed === null ? null : floorCut(viewed, storeys, FLOOR_ASSEMBLY_H, true, showCeiling)
     }
+    // A DETAIL OR SECTION open (services/printDetails) takes the cut over.
+    if (printDetail) return { planes: printDetail.planes, box: printDetail.box }
     if (part) return partCut(partBox(part, storeys.ceilingM, storeys.storeyM))
     if (isolatedRoom) {
       return roomCut(isolatedRoom.rect, isolatedRoom.level, toWorld, storeys,
@@ -95,7 +99,7 @@ export default function IsolationView() {
       return floorCut(isolatedFloor, storeys, FLOOR_ASSEMBLY_H, lowest, showCeiling)
     }
     return null
-  }, [part, isolatedRoom, isolatedFloor, toWorld, storeys, walls, showCeiling, traceMode, viewed])
+  }, [printDetail, part, isolatedRoom, isolatedFloor, toWorld, storeys, walls, showCeiling, traceMode, viewed])
 
   // THE CUT. Off while exploded (the pieces leave the box); the layers that
   // draw a ceiling or a roof take it off themselves then (useCeilingOff).
@@ -108,13 +112,16 @@ export default function IsolationView() {
   // THE CAMERA. Swings onto the floor or room when you pick it, and back out
   // to the whole building when you go back to All. Edge-triggered on what is
   // isolated, so it never fights you while you orbit round it.
-  const key = isolatedRoom ? `room:${isolatedRoom.id}` : isolatedFloor !== null ? `floor:${isolatedFloor}` : 'all'
+  const key = printDetail ? `detail:${printDetail.id}`
+    : isolatedRoom ? `room:${isolatedRoom.id}` : isolatedFloor !== null ? `floor:${isolatedFloor}` : 'all'
   const lastKey = useRef(key)
   useEffect(() => {
     if (lastKey.current === key) return
     lastKey.current = key
     if (!size.width || !size.height || traceMode) return
-    const box = isolatedRoom
+    // A section stands where its view arrow says; a detail frames its box.
+    if (printDetail?.camera && !planView) { setCameraPreset(printDetail.camera); return }
+    const box = printDetail ? printDetail.box : isolatedRoom
       ? cut?.box ?? null
       : isolatedFloor !== null
         ? floorBox(walls, isolatedFloor, toWorld, storeys)
@@ -131,9 +138,28 @@ export default function IsolationView() {
       return
     }
     setCameraPreset(frameBox(box, aspect, 55, mobile))
-  }, [key, isolatedRoom, isolatedFloor, cut, walls, toWorld, storeys, size.width, size.height, traceMode, planView, setCameraPreset])
+  }, [key, printDetail, isolatedRoom, isolatedFloor, cut, walls, toWorld, storeys, size.width, size.height, traceMode, planView, setCameraPreset])
 
-  return <><PartyWalls /><RoomTags /></>
+  return <><PartyWalls /><RoomTags /><DetailsLayer /></>
+}
+
+/**
+ * DETAILS (services/printDetails): where the party walls meet the floor goes in
+ * from here, where the walls are; the rest comes off the scene.
+ */
+function DetailsLayer() {
+  const { toWorld, walls, storeys } = useIsolationInputs()
+  const spots = useMemo(() => {
+    const out: Array<[number, number, number]> = []
+    for (const w of walls) {
+      if (!isPartyWall(w)) continue
+      const a = toWorld(w.x1, w.y1), b = toWorld(w.x2, w.y2)
+      if (![a.x, a.z, b.x, b.z].every(Number.isFinite)) continue
+      out.push([(a.x + b.x) / 2, (w.level ?? 0) * storeys.storeyM, (a.z + b.z) / 2])
+    }
+    return out
+  }, [walls, toWorld, storeys])
+  return <PrintDetails partyWallSpots={spots} />
 }
 
 /**
@@ -152,6 +178,7 @@ function RoomTags() {
   const setIsolatedRoom = useFloorplanLocalStore((s) => s.setIsolatedRoom)
   const traceMode = useFloorplanLocalStore((s) => s.traceMode)
   const editMode = useFloorplanLocalStore((s) => s.editMode)
+  const printDetailOpen = useFloorplanLocalStore((s) => s.printDetail !== null)
   const explodeAmount = useAppStore((s) => s.explodeAmount)
   const { drawing, toWorld, walls, storeys } = useIsolationInputs()
 
@@ -175,7 +202,7 @@ function RoomTags() {
     return { rooms: roomsOnFloor(walls, isolatedFloor, mmPerPx, named), kind: 'room' }
   }, [isolatedFloor, isolatedRoom, walls, drawing])
 
-  if (isolatedFloor === null || traceMode || editMode || explodeAmount > 0.01) return null
+  if (isolatedFloor === null || traceMode || editMode || explodeAmount > 0.01 || printDetailOpen) return null
   const y = isolatedFloor * storeys.storeyM + 0.1
   const parent = isolatedRoom?.kind === 'suite' ? isolatedRoom : undefined
   return (
