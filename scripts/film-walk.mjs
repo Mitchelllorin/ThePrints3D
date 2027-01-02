@@ -253,11 +253,11 @@ mark('in-the-door')
   const P0 = [s.x, s.y, s.z]
   const [ox, oz] = W(5, -7)
   const P1 = [ox, EYE + 0.7, oz]
-  const [ex, ez] = W(5, 1.4)
+  const [ex, ez] = W(4.0, 2.6)
   const P2 = [ex, EYE, ez]
-  const [ax, az] = W(5, 2.4)
+  const [ax, az] = W(5.3, 2.6)
   const L0 = tgt0
-  const [lx, lz] = W(5, 10)
+  const [lx, lz] = W(5, 9)
   const L1 = [lx, EYE - 0.1, lz]
   const N = 72
   await frame(N, async (i) => {
@@ -293,7 +293,12 @@ await p.screenshot({ path: join(OUT, 'd-walk.png') })
 
 // The stick: left thumb down low on the left; push it by (F, T) = forward and turn.
 const STICK = 56, TH = 1.6, TURN = 1.75
-const SL = [92, 500]
+const onCanvas = (pts) => p.evaluate((pts) => pts.filter(([x, y]) => document.elementFromPoint(x, y)?.tagName === 'CANVAS'), pts)
+const leftSpots = await onCanvas([[140, 590], [150, 560], [130, 610], [160, 520], [120, 600], [170, 600]])
+const rightSpots = await onCanvas([[250, 430], [240, 400], [260, 380], [230, 450], [250, 470], [220, 420]])
+note('stick spots', leftSpots, 'look spots', rightSpots)
+const SL = leftSpots[0] || [140, 590]
+const SR = rightSpots[0] || [250, 430]
 async function stick(F, Tn) {
   const P = Math.hypot(F, Tn)
   let dx = 0, dy = 0
@@ -331,7 +336,7 @@ async function lookUp(rad, holdFrames, inFrames = 20, outFrames = 18) {
   await thumbsUp()
   await frame(6)
   const LOOK = 0.0037
-  const R0 = [262, 470]
+  const R0 = SR
   await thumbDown('R', ...R0)
   await frame(2)
   const dy = -rad / LOOK
@@ -342,20 +347,42 @@ async function lookUp(rad, holdFrames, inFrames = 20, outFrames = 18) {
   await frame(4)
 }
 
-// The route, in plan feet: the entry, through to the great room, into the kitchen.
+// The route, in plan feet: the entry, through to the great room, into the kitchen, then upstairs.
 mark('entry')
-await walkTo([[5, 3.6], [8.2, 4]], { name: 'entry', pace: 0.5 })
+await walkTo([[8.3, 4]], { name: 'entry', pace: 0.5 })
 mark('header')
 await lookUp(0.36, 18)
 await p.screenshot({ path: join(OUT, 'e-header.png') })
 mark('great-room')
-await walkTo([[11.8, 4], [14.5, 7], [16, 15.6]], { name: 'great-room', pace: 0.55 })
+await walkTo([[11.8, 4], [15, 8], [16, 15.8]], { name: 'great-room', pace: 0.55, stopAtEnd: false })
 mark('kitchen')
-await walkTo([[16, 19.8], [16, 21.4]], { name: 'kitchen', pace: 0.45 })
+await walkTo([[16, 19.6], [16, 20.8]], { name: 'kitchen', pace: 0.45 })
 await p.screenshot({ path: join(OUT, 'f-kitchen.png') })
 mark('look-up')
-await lookUp(0.8, 30, 30, 0)
+await lookUp(0.7, 22)
 await p.screenshot({ path: join(OUT, 'g-ceiling.png') })
+mark('up-a-floor')
+const up = p.getByRole('button', { name: /Up a floor/ }).first()
+note('up a floor button', await up.count(), await up.isVisible().catch(() => false))
+if (await up.isVisible().catch(() => false)) {
+  const [ux, uy] = await centre(up)
+  thumbs.T = { x: ux, y: uy, down: true, at: frameNo }
+  await frame(3)
+  await p.mouse.move(ux, uy); await p.mouse.down(); await p.waitForTimeout(40); await p.mouse.up()
+  thumbs.T = { x: ux, y: uy, down: false, at: frameNo }
+  await frame(14)
+  note('upstairs camera', await cam())
+  await p.screenshot({ path: join(OUT, 'h-upstairs.png') })
+  // A slow look round and up at the roof framing.
+  await thumbDown('R', ...SR)
+  await frame(2)
+  const LOOK = 0.0037
+  const N = 60
+  await frame(N, async (i) => { const k = ease((i + 1) / N); await thumbMove('R', SR[0] - 0.9 / LOOK * k * 0.2, SR[1] - (0.55 / LOOK) * k) })
+  await frame(12)
+  await thumbsUp()
+  await p.screenshot({ path: join(OUT, 'i-roof.png') })
+}
 mark('end')
 await frame(16)
 note('stuck frames', stuck, 'page errors', consoleErrors)
