@@ -101,12 +101,19 @@ async function run(tag, viewport, mobile) {
   // Any spot: tap the model a little off the middle.
   const c = await p.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.left + r.width * 0.45, y: r.top + r.height * 0.55 } })
   let spot = null
-  for (const [dx, dy] of [[0, 0], [-30, 20], [30, -20], [0, 40], [-50, -30], [40, 30], [-20, -50], [60, 60], [-60, 60], [0, 90], [-70, -70], [70, -40]]) {
+  // Spots on a grid over the middle of the model, nearest the middle first.
+  const grid = []
+  for (let gx = -4; gx <= 4; gx++) for (let gy = -5; gy <= 5; gy++) grid.push([gx * 25, gy * 25])
+  grid.sort((a, b) => Math.hypot(...a) - Math.hypot(...b))
+  let tried = 0
+  for (const [dx, dy] of grid) {
+    if (tried >= 12) break
     // Only on the model itself, not on a bubble.
     // A phone's tap snaps to a control near the finger, so keep clear of every bubble.
     const clear = await p.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName === 'CANVAS'
       && [...document.querySelectorAll('button')].every((b) => { const r = b.getBoundingClientRect(); return r.width < 1 || x < r.left - 30 || x > r.right + 30 || y < r.top - 30 || y > r.bottom + 30 }), [c.x + dx, c.y + dy])
     if (!clear) continue
+    tried++
     if (mobile) await p.touchscreen.tap(c.x + dx, c.y + dy)
     else await p.mouse.click(c.x + dx, c.y + dy)
     await p.waitForTimeout(3000)
@@ -114,6 +121,7 @@ async function run(tag, viewport, mobile) {
     if (spot) break
   }
   log(`${tag} spot detail`, spot)
+  log(`${tag} spot taps tried`, String(tried))
   log(`${tag} RESULT tap any spot opens a detail`, spot?.kind === 'spot' ? 'PASS' : 'FAIL')
   await shot('Tapped spot, its own detail')
 

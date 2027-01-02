@@ -18,13 +18,13 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { useThree } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { Html, Line } from '@react-three/drei'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { useAppStore } from '../../store/useAppStore'
 import { sectionKeeps } from './sectionCut'
 import {
-  autoCallouts, autoSections, openCallout, spotCallout, type Callout, type MemberSample,
+  autoCallouts, autoSections, openCallout, spotCallout, type Callout, type MemberSample, type PrintDetailView,
 } from '../../services/printDetails'
 import styles from './PrintDetails.module.css'
 
@@ -85,6 +85,36 @@ function spread<T extends { at: [number, number, number] }>(items: T[], near: nu
     placed.push(at)
     return { ...c, shownAt: at }
   })
+}
+
+/**
+ * ON SCREEN, NOTHING ON TOP OF ANYTHING: a bubble or keynote that would land on
+ * one already placed is lifted by a step until it is clear (CLAUDE.md: nothing
+ * overlaps). Measured as the camera turns, a few times a second, and only
+ * re-rendered when a lift changes.
+ */
+const SCRATCH = new THREE.Vector3()
+
+function useScreenLift(points: ReadonlyArray<readonly [number, number, number]>, minPx: number, stepPx: number): number[] {
+  const { camera, size } = useThree()
+  const [lifts, setLifts] = useState<number[]>([])
+  const last = useRef('')
+  const tick = useRef(0)
+  useFrame(() => {
+    if (tick.current++ % 6 !== 0) return
+    const placed: Array<[number, number]> = []
+    const out = points.map((p) => {
+      const v = SCRATCH.set(p[0], p[1], p[2]).project(camera)
+      const x = ((v.x + 1) / 2) * size.width, y = ((1 - v.y) / 2) * size.height
+      let dy = 0
+      for (let t = 0; t < 6 && placed.some(([px, py]) => Math.hypot(px - x, py - (y - dy)) < minPx); t++) dy += stepPx
+      placed.push([x, y - dy])
+      return dy
+    })
+    const key = out.join(',')
+    if (key !== last.current) { last.current = key; setLifts(out) }
+  })
+  return lifts
 }
 
 const midOf = (c: Callout): [number, number, number] => [
@@ -172,30 +202,50 @@ export default function PrintDetails({ partyWallSpots }: { partyWallSpots: Reado
   if (!detailsOn || editMode || traceMode || !assembled) return null
 
   // AN OPEN DETAIL: its keynotes on the parts, nothing else.
-  if (printDetail) {
-    return (
-      <>
-        {spread(printDetail.keynotes, 0.14, 0.16).map((k) => (
-          <Html key={k.n} position={k.shownAt} center zIndexRange={[10, 10]} style={{ pointerEvents: 'none' }}>
-            <span className={styles.keynote} title={k.full} aria-label={`${k.n}: ${k.full}`}>{k.n}</span>
-          </Html>
-        ))}
-      </>
-    )
-  }
+  if (printDetail) return <Keynotes keynotes={printDetail.keynotes} />
 
   const open = (c: Callout) => setPrintDetail(openCallout(c, samples))
   // A floor or room picked: only the bubbles for what is on screen.
   const cutting = isolatedFloor !== null || isolatedRoom !== null
   const details = [...callouts, ...spotCallouts].filter((c) => !cutting || sectionKeeps({ x: midOf(c)[0], y: midOf(c)[1], z: midOf(c)[2] }))
+  return <Bubbles details={spread(details, 1.1, 0.8)} sections={cutting ? [] : sections} open={open} />
+}
 
+/** The keynote numbers on the parts of an open detail, lifted clear of each other. */
+function Keynotes({ keynotes }: { keynotes: PrintDetailView['keynotes'] }) {
+  const points = useMemo(() => keynotes.map((k) => k.at), [keynotes])
+  const lifts = useScreenLift(points, 22, 22)
   return (
     <>
-      {spread(details, 1.1, 0.8).map((c) => (
+      {keynotes.map((k, i) => (
+        <Html key={k.n} position={k.at} center zIndexRange={[10, 10]} style={{ pointerEvents: 'none' }}>
+          <span className={styles.keynote} style={lifts[i] ? { transform: `translateY(${-lifts[i]}px)` } : undefined} title={k.full} aria-label={`${k.n}: ${k.full}`}>{k.n}</span>
+        </Html>
+      ))}
+    </>
+  )
+}
+
+/** The bubbles and the section marks, lifted clear of each other on screen. */
+function Bubbles({ details, sections, open }: {
+  details: Array<Callout & { shownAt: [number, number, number] }>
+  sections: Callout[]
+  open: (c: Callout) => void
+}) {
+  // Section marks first: they sit on the ground where they are drawn, and the
+  // detail bubbles step up out of their way.
+  const marks = useMemo(() => sections.flatMap((c) => (c.section ? [{ c, p: c.at }, { c, p: c.section.end }] : [])), [sections])
+  const points = useMemo(() => [...marks.map((m) => m.p), ...details.map((d) => d.shownAt)], [marks, details])
+  const lifts = useScreenLift(points, 46, 48)
+  const lift = (i: number) => (lifts[i] ? { transform: `translateY(${-lifts[i]}px)` } : undefined)
+  return (
+    <>
+      {details.map((c, i) => (
         <Html key={c.id} position={c.shownAt} center zIndexRange={[10, 10]}>
           <button
             type="button"
             className={styles.bubble}
+            style={lift(marks.length + i)}
             onClick={() => open(c)}
             aria-label={`Detail ${c.mark} on sheet ${c.sheet}: ${c.title}${c.count > 1 ? `, typical at ${c.count}` : c.typical ? ', typical' : ''}`}
             title={c.title}
@@ -208,27 +258,24 @@ export default function PrintDetails({ partyWallSpots }: { partyWallSpots: Reado
           </button>
         </Html>
       ))}
-      {!cutting && sections.map((c) => c.section && (
-        <group key={c.id}>
-          <SectionLine from={c.at} to={c.section.end} />
-          {[c.at, c.section.end].map((p, i) => (
-            <Html key={i} position={p} center zIndexRange={[10, 10]}>
-              <button
-                type="button"
-                className={styles.bubble}
-                onClick={() => open(c)}
-                aria-label={`${c.title}, sheet ${c.sheet}: cut the building here`}
-                title={c.title}
-              >
-                <span className={`${styles.ring} ${styles.sectionRing}`}>
-                  <span className={styles.mark}>{c.mark}</span>
-                  <span className={styles.sheet}>{c.sheet}</span>
-                  <Arrow plane={c.section!.plane} />
-                </span>
-              </button>
-            </Html>
-          ))}
-        </group>
+      {sections.map((c) => c.section && <SectionLine key={c.id} from={c.at} to={c.section.end} />)}
+      {marks.map(({ c, p }, i) => (
+        <Html key={`${c.id}:${i}`} position={p} center zIndexRange={[10, 10]}>
+          <button
+            type="button"
+            className={styles.bubble}
+            style={lift(i)}
+            onClick={() => open(c)}
+            aria-label={`${c.title}, sheet ${c.sheet}: cut the building here`}
+            title={c.title}
+          >
+            <span className={`${styles.ring} ${styles.sectionRing}`}>
+              <span className={styles.mark}>{c.mark}</span>
+              <span className={styles.sheet}>{c.sheet}</span>
+              <Arrow plane={c.section!.plane} />
+            </span>
+          </button>
+        </Html>
       ))}
     </>
   )
