@@ -135,6 +135,8 @@ describe('details like a set of prints', () => {
     const out = spreadOut([[f(0, 'a')], [f(0.5, 'b'), f(8, 'b'), f(3, 'b')]])
     expect(out[1].at[0]).toBe(8)
     expect(out[1].count).toBe(3)
+    expect(out[1].typical).toBe(true)
+    expect(out[0].typical).toBe(false)
   })
 
   it('finds what a section plane passes through', () => {

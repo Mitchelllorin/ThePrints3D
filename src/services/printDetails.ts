@@ -54,8 +54,11 @@ export interface Callout {
   /** The sheet it is on: D1, D2 … for details, S1 for sections. */
   sheet: string
   title: string
-  /** How many places the same condition occurs (TYP. when more than one). */
+  /** How many places the same condition occurs, where that is worth a number
+   *  (headers, party walls); 1 for a condition that simply runs everywhere. */
   count: number
+  /** Drawn once and true everywhere else it occurs: TYP. on the bubble. */
+  typical: boolean
   /** Where the bubble sits, world metres. */
   at: [number, number, number]
   /** What gets cut out for the detail. */
@@ -89,6 +92,7 @@ export interface PrintDetailView {
   sheet: string
   title: string
   count: number
+  typical: boolean
   box: WorldBox
   planes: SectionCut['planes']
   /** Where a section is looked at from; a detail frames its box the usual way. */
@@ -234,11 +238,11 @@ const isRafter = (s: MemberSample) => s.layer === 'roof' && /rafter|truss/i.test
 /** Round to a centimetre for grouping "the same condition". */
 const cm = (m: number) => Math.round(m * 100)
 
-export interface Found { kind: DetailKind; title: string; key: string; at: [number, number, number]; box: WorldBox; count: number }
+export interface Found { kind: DetailKind; title: string; key: string; at: [number, number, number]; box: WorldBox; count: number; typical?: boolean }
 
 /** How many of a condition are counted once (anchor bolts come in pairs). */
 function countOf(kind: DetailKind, n: number): number {
-  return kind === 'sill' ? Math.max(1, Math.round(n / 2)) : kind === 'top' || kind === 'eave' ? 1 : n
+  return kind === 'header' || kind === 'party' ? n : 1
 }
 
 /**
@@ -258,7 +262,7 @@ export function spreadOut(groups: Array<Array<Omit<Found, 'count'>>>): Found[] {
         if (d > bestD + 1e-6) { best = f; bestD = d }
       }
     }
-    placed.push({ ...best, count: countOf(best.kind, g.length) })
+    placed.push({ ...best, count: countOf(best.kind, g.length), typical: g.length > 1 })
   }
   return placed
 }
@@ -364,6 +368,7 @@ export function autoCallouts(samples: readonly MemberSample[], partyWallSpots: R
     sheet: sheetFor(i + 1),
     title: f.title,
     count: f.count,
+    typical: !!f.typical,
     at: f.at,
     box: f.box,
   }))
@@ -391,7 +396,7 @@ export function autoSections(samples: readonly MemberSample[]): Callout[] {
   }
   // Cut at x = cx, keep x <= cx, look from +x.
   const xCut = (mark: string): Callout => ({
-    id: `section:${mark}`, kind: 'section', mark, sheet: 'S1', title: `Section ${mark}`, count: 1,
+    id: `section:${mark}`, kind: 'section', mark, sheet: 'S1', title: `Section ${mark}`, count: 1, typical: false,
     at: [cx, y0, b.max[2] + out],
     box: { min: [b.min[0], b.min[1], b.min[2]], max: [cx, b.max[1], b.max[2]] },
     section: {
@@ -401,7 +406,7 @@ export function autoSections(samples: readonly MemberSample[]): Callout[] {
   })
   // Cut at z = cz, keep z <= cz, look from +z.
   const zCut = (mark: string): Callout => ({
-    id: `section:${mark}`, kind: 'section', mark, sheet: 'S1', title: `Section ${mark}`, count: 1,
+    id: `section:${mark}`, kind: 'section', mark, sheet: 'S1', title: `Section ${mark}`, count: 1, typical: false,
     at: [b.max[0] + out, y0, cz],
     box: { min: [b.min[0], b.min[1], b.min[2]], max: [b.max[0], b.max[1], cz] },
     section: {
@@ -450,6 +455,7 @@ export function spotCallout(p: readonly [number, number, number], n: number, sam
     sheet: sheetFor(n),
     title: first ? `At the ${first.text.charAt(0).toLowerCase()}${first.text.slice(1)}` : 'Detail',
     count: 1,
+    typical: false,
     at: [p[0], p[1] + 0.7, p[2]],
     box,
   }
@@ -457,7 +463,7 @@ export function spotCallout(p: readonly [number, number, number], n: number, sam
 
 /** Open a callout: the cut, the keynotes and where the camera stands. */
 export function openCallout(c: Callout, samples: readonly MemberSample[]): PrintDetailView {
-  const base = { id: c.id, kind: c.kind, mark: c.mark, sheet: c.sheet, title: c.title, count: c.count, box: c.box }
+  const base = { id: c.id, kind: c.kind, mark: c.mark, sheet: c.sheet, title: c.title, count: c.count, typical: c.typical, box: c.box }
   if (c.section) {
     return {
       ...base,

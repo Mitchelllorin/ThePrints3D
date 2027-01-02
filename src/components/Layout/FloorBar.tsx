@@ -226,7 +226,7 @@ export function DetailsControls() {
             <span>{printDetail.mark}</span><span>{printDetail.sheet}</span>
           </span>
           <span className={styles.detailTitle} title={printDetail.title}>
-            {printDetail.title}{printDetail.count > 1 ? ` · TYP. at ${printDetail.count}` : ''}
+            {printDetail.title}{printDetail.count > 1 ? ` · TYP. at ${printDetail.count}` : printDetail.typical ? ' · TYP.' : ''}
           </span>
           <button
             type="button"

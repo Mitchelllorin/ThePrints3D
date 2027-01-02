@@ -19,7 +19,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useThree } from '@react-three/fiber'
-import { Html } from '@react-three/drei'
+import { Html, Line } from '@react-three/drei'
 import { useFloorplanLocalStore } from '../../store/useFloorplanLocalStore'
 import { useAppStore } from '../../store/useAppStore'
 import { sectionKeeps } from './sectionCut'
@@ -197,14 +197,14 @@ export default function PrintDetails({ partyWallSpots }: { partyWallSpots: Reado
             type="button"
             className={styles.bubble}
             onClick={() => open(c)}
-            aria-label={`Detail ${c.mark} on sheet ${c.sheet}: ${c.title}${c.count > 1 ? `, typical at ${c.count}` : ''}`}
+            aria-label={`Detail ${c.mark} on sheet ${c.sheet}: ${c.title}${c.count > 1 ? `, typical at ${c.count}` : c.typical ? ', typical' : ''}`}
             title={c.title}
           >
             <span className={styles.ring}>
               <span className={styles.mark}>{c.mark}</span>
               <span className={styles.sheet}>{c.sheet}</span>
             </span>
-            {c.count > 1 && <span className={styles.typ}>TYP.</span>}
+            {c.typical && <span className={styles.typ}>TYP.</span>}
           </button>
         </Html>
       ))}
@@ -244,18 +244,19 @@ function Arrow({ plane }: { plane: readonly [number, number, number, number] }) 
 
 /** The cut line across the plan, dashed, on the ground. It takes no taps. */
 function SectionLine({ from, to }: { from: [number, number, number]; to: [number, number, number] }) {
-  const geo = useMemo(() => {
-    const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...from), new THREE.Vector3(...to)])
-    return g
-  }, [from, to])
-  const line = useMemo(() => {
-    const l = new THREE.Line(geo, new THREE.LineDashedMaterial({ color: '#38bdf8', dashSize: 0.35, gapSize: 0.2, depthTest: false, transparent: true }))
-    l.computeLineDistances()
-    l.renderOrder = 998
-    l.raycast = () => {}
-    l.userData.noPick = true
-    return l
-  }, [geo])
-  useEffect(() => () => { geo.dispose(); (line.material as THREE.Material).dispose() }, [geo, line])
-  return <primitive object={line} />
+  return (
+    <Line
+      points={[from, to]}
+      color="#38bdf8"
+      lineWidth={2.5}
+      dashed
+      dashSize={0.4}
+      gapSize={0.22}
+      depthTest={false}
+      transparent
+      renderOrder={998}
+      raycast={() => null}
+      userData={{ noPick: true }}
+    />
+  )
 }

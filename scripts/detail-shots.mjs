@@ -51,7 +51,7 @@ async function run(tag, viewport, mobile) {
   await shot('Before, the house built')
 
   log(`${tag} RESULT Details button on the floor bar`, (await click(p, /Show detail bubbles/, 'label', 15000)) ? 'PASS' : 'FAIL')
-  await p.waitForTimeout(2500)
+  await p.waitForTimeout(4000)
   const bubbles = await p.evaluate(() => [...document.querySelectorAll('button[aria-label^="Detail "], button[aria-label^="Section "]')].map((e) => e.getAttribute('aria-label')))
   log(`${tag} bubbles`, bubbles)
   log(`${tag} RESULT header bubble shows`, bubbles.some((l) => /header/i.test(l)) ? 'PASS' : 'FAIL')
