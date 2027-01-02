@@ -303,7 +303,10 @@ async function stick(F, Tn) {
   const P = Math.hypot(F, Tn)
   let dx = 0, dy = 0
   if (P > 1e-3) { const mag = Math.pow(Math.min(P, 1), 1 / TH); dx = (Tn / P) * mag * STICK; dy = (-F / P) * mag * STICK }
-  if (!touching.has('L')) await thumbDown('L', SL[0], SL[1])
+  if (!touching.has('L')) {
+    await thumbDown('L', SL[0], SL[1])
+    if (!globalThis.__checked) { globalThis.__checked = 1; note('stick seen by Walk', await p.evaluate(async () => (await import('/src/store/useWalkStore.ts')).walkLive.stick)) }
+  }
   await thumbMove('L', SL[0] + dx, SL[1] + dy)
 }
 let stuck = 0
