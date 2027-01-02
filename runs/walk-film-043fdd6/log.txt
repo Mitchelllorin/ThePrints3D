@@ -1,0 +1,59 @@
+placed [["stairs","",-4.99,2.72,0],["door","",-3.96,-4.57,0],["door","",3.35,4.57,0],["door","",1.22,-1.83,0],["door","",-4.72,-2.13,0],["door","",-0.61,0.92,0],["door","",-0.61,2.74,0],["door","",-2.44,-3.35,0],["door","",-3.96,0.92,0],["door","",-3.2,-2.13,0],["window","",-0.61,-4.57,0],["window","",-5.49,-0.61,0],["window","",-5.49,2.74,0],["window","",-3.96,4.57,0],["window","",-0.61,4.57,0],["window","",5.49,-2.13,0],["window","",-0.61,-4.57,1],["window","",-5.49,-0.61,1],["window","",-5.49,2.74,1],["window","",-3.96,4.57,1],["window","",-0.61,4.57,1],["window","",5.49,-2.13,1]]
+layers now ["structure+","walls-","floors-","ceiling+","doors-windows-","framing+","electrical+","plumbing+","mechanical+","furniture-","annotations+"]
+walk state {"status":"ready","planView":false,"traceMode":false,"walking":false,"top":["Save","Open","Undo","Walk","Zoom in","Zoom out","3D Family","Clear workspace","Reset explode","Open the Arena","Show the whole building","floor 1, tap to show it on its own, hold to fade it","floor 2, tap to show it on its own, hold to fade it"]}
+layers {"floors":164,"framing":1157,"floor-sheeting":41,"roof":438}
+framing box {"minX":-5.55864999638796,"maxX":5.5598499963879595,"minZ":-4.643649996387959,"maxZ":4.646049996387962,"maxY":5.1999999993890516} size 11.12 9.29 want 10.97 9.14
+floors in the entry {"grade":-0.1,"floors":[-9.536743617033494e-10,5.993178784674295]}
+main floor -9.536743617033494e-10
+mark house 0.00
+start camera {"x":9.187857734240904,"y":33.02838030486978,"z":11.789582100934513,"yaw":0.6620034062506912,"pitch":-1.1458252212274782} target [0,0,0]
+mark in-the-door 1.50
+mark walk-on 5.17
+walk button 1
+walking true
+camera in walk {"x":-3.9618,"y":1.5999999990463256,"z":-3.6563999999999988,"yaw":3.140981788351595,"pitch":0}
+stick spots [[140,590],[150,560],[130,610],[160,520],[120,600],[170,600]] look spots [[250,430],[240,400],[260,380],[230,450],[250,470],[220,420]]
+mark entry 5.71
+ahead stand [[1.53,"2×4 tee backer"],[1.57,"2×4 wood stud"],[1.61,"2×4 wood stud"],[1.91,"2×4 wood stud"]]
+stick seen by Walk {"id":1,"x0":140,"y0":590,"x":140,"y":590}
+walk entry 0 at -3.96 -3.65 yaw -2.54 to -2.96 -3.35 d 1.05 stuck 0
+walk entry 0 at -3.87 -3.59 yaw -1.97 to -2.96 -3.35 d 0.94 stuck 0
+walk entry 0 at -3.67 -3.51 yaw -1.82 to -2.96 -3.35 d 0.73 stuck 0
+walk entry 0 at -3.48 -3.46 yaw -1.79 to -2.96 -3.35 d 0.53 stuck 0
+walk entry 0 at -3.33 -3.43 yaw -1.78 to -2.96 -3.35 d 0.39 stuck 0
+walk entry 0 at -3.22 -3.41 yaw -1.78 to -2.96 -3.35 d 0.27 stuck 0
+reached entry 1 of 1 in 74 frames
+mark header 8.79
+mark great-room 11.63
+walk great-room 0 at -2.95 -3.37 yaw -1.62 to -1.89 -3.35 d 1.06 stuck 0
+walk great-room 0 at -2.58 -3.36 yaw -1.59 to -1.89 -3.35 d 0.69 stuck 0
+walk great-room 1 at -2.21 -3.35 yaw -1.68 to -1.07 -2.44 d 1.47 stuck 0
+walk great-room 1 at -1.99 -3.28 yaw -2.2 to -1.07 -2.44 d 1.25 stuck 0
+walk great-room 1 at -1.72 -3.07 yaw -2.32 to -1.07 -2.44 d 0.91 stuck 0
+walk great-room 1 at -1.45 -2.82 yaw -2.35 to -1.07 -2.44 d 0.54 stuck 0
+walk great-room 2 at -1.22 -2.57 yaw -2.63 to -0.61 -1.07 d 1.62 stuck 0
+walk great-room 2 at -1.06 -2.27 yaw -2.76 to -0.61 -1.07 d 1.29 stuck 0
+walk great-room 2 at -0.92 -1.92 yaw -2.79 to -0.61 -1.07 d 0.91 stuck 0
+walk great-room 2 at -0.79 -1.56 yaw -2.79 to -0.61 -1.07 d 0.53 stuck 0
+walk great-room 3 at -0.69 -1.27 yaw -2.93 to -0.61 -0.73 d 0.54 stuck 0
+walk great-room 3 at -0.65 -1.11 yaw -3.01 to -0.61 -0.73 d 0.38 stuck 0
+walk great-room 3 at -0.64 -0.99 yaw -3.03 to -0.61 -0.73 d 0.26 stuck 0
+reached great-room 4 of 4 in 157 frames
+mark look-up 18.17
+mark up-a-floor 21.17
+up a floor button 1 true
+upstairs camera {"x":-0.6297611541896645,"y":4.3599999904632565,"z":-0.9314613062942525,"yaw":-3.0322564097408407,"pitch":-5.811323644522304e-17}
+mark upstairs-walk 21.88
+walk upstairs 0 at -0.63 -0.93 yaw -2.43 to -0.61 -1.52 d 0.59 stuck 0
+walk upstairs 0 at -0.63 -0.93 yaw -1.77 to -0.61 -1.52 d 0.59 stuck 0
+walk upstairs 0 at -0.63 -0.93 yaw -1.12 to -0.61 -1.52 d 0.59 stuck 0
+walk upstairs 0 at -0.61 -0.95 yaw -0.46 to -0.61 -1.52 d 0.57 stuck 0
+walk upstairs 1 at -0.57 -1.15 yaw -0.01 to -0.61 -2.13 d 0.99 stuck 0
+walk upstairs 1 at -0.57 -1.4 yaw 0.05 to -0.61 -2.13 d 0.73 stuck 0
+walk upstairs 1 at -0.58 -1.6 yaw 0.06 to -0.61 -2.13 d 0.53 stuck 0
+walk upstairs 1 at -0.58 -1.75 yaw 0.06 to -0.61 -2.13 d 0.38 stuck 0
+walk upstairs 1 at -0.59 -1.86 yaw 0.07 to -0.61 -2.13 d 0.27 stuck 0
+reached upstairs 2 of 2 in 110 frames
+mark roof 26.46
+mark end 29.79
+stuck frames 0 page errors 0
