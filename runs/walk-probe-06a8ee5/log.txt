@@ -1,0 +1,203 @@
+layers now ["structure+","walls-","floors-","ceiling+","doors-windows-","framing+","electrical+","plumbing+","mechanical+","furniture-","annotations+"]
+walk state {"status":"ready","planView":false,"traceMode":false,"walking":false,"top":["Save","Open","Undo","Walk","Zoom in","Zoom out","3D Family","Clear workspace","Reset explode","Open the Arena","Show the whole building","floor 1, tap to show it on its own, hold to fade it","floor 2, tap to show it on its own, hold to fade it"]}
+layers {"floors":164,"framing":1157,"floor-sheeting":41,"roof":438}
+framing box {"minX":-5.55864999638796,"maxX":5.5598499963879595,"minZ":-4.643649996387959,"maxZ":4.646049996387962,"maxY":5.1999999993890516} size 11.12 9.29 want 10.97 9.14
+floors in the entry {"grade":-0.1,"floors":[-9.536743617033494e-10,5.993178784674295]}
+main floor -9.536743617033494e-10
+mark house 0.00
+start camera {"x":8.970271415254341,"y":33.02838030486978,"z":11.955969496280789,"yaw":0.643677428139027,"pitch":-1.1458252212274775} target [0,0,0]
+mark in-the-door 1.50
+mark walk-on 4.67
+walk button 1
+walking true
+camera in walk {"x":-3.9618,"y":1.5999999990463256,"z":-3.8392799999999982,"yaw":3.140981788351595,"pitch":0}
+mark entry 5.21
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+walk entry 1 at -3.96 -3.84 yaw 3.14 to -2.99 -3.35 d 1.09 stuck 0
+reached entry 1 of 2 in 720 frames
+mark header 35.21
+mark great-room 38.04
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+walk great-room 0 at -3.96 -3.84 yaw 3.14 to -1.89 -3.35 d 2.13 stuck 0
+reached great-room 0 of 3 in 720 frames
+mark kitchen 68.04
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+walk kitchen 0 at -3.96 -3.84 yaw 3.14 to -0.61 1.46 d 6.27 stuck 0
+reached kitchen 0 of 2 in 720 frames
+mark look-up 98.04
+mark end 101.04
+stuck frames 0 page errors 0
