@@ -102,6 +102,27 @@ const HIDDEN: Lift = [0, -1]
 /** Half a mark's width: how far in from the canvas edge a mark is kept whole. */
 const EDGE_PX = 16
 
+/**
+ * Where a mark goes when its own spot is taken: the nearest clear spot round it,
+ * up first (a print's bubbles sit above their part), then to the sides, then
+ * below, a step further out each ring. Kept inside the canvas, and below the top
+ * band where the controls live. If nowhere is clear it stays on its own spot.
+ */
+const RINGS: ReadonlyArray<readonly [number, number]> = [[0, -1], [1, 0], [-1, 0], [1, -1], [-1, -1], [0, 1], [1, 1], [-1, 1]]
+function clearSpot(x: number, y: number, placed: Array<[number, number]>, minPx: number, stepPx: number, w: number, h: number, top: number): [number, number] {
+  const free = (px: number, py: number) => px >= EDGE_PX && px <= w - EDGE_PX && py >= top && py <= h - EDGE_PX
+    && !placed.some(([qx, qy]) => Math.hypot(qx - px, qy - py) < minPx)
+  if (free(x, y)) return [x, y]
+  for (let r = 1; r <= 5; r++) {
+    for (const [ox, oy] of RINGS) {
+      const px = x + ox * r * stepPx
+      const py = y + oy * r * stepPx
+      if (free(px, py)) return [px, py]
+    }
+  }
+  return [x, y]
+}
+
 function useScreenLift(points: ReadonlyArray<readonly [number, number, number]>, minPx: number, stepPx: number, keepWhole = true): Lift[] {
   const { camera, size } = useThree()
   const [lifts, setLifts] = useState<Lift[]>([])
@@ -118,10 +139,9 @@ function useScreenLift(points: ReadonlyArray<readonly [number, number, number]>,
       // rather than piled against the edge on top of the controls.
       if (!keepWhole && (x0 < EDGE_PX || x0 > size.width - EDGE_PX)) return HIDDEN
       const x = Math.min(size.width - EDGE_PX, Math.max(EDGE_PX, x0))
-      let dy = 0
-      for (let t = 0; t < 6 && placed.some(([px, py]) => Math.hypot(px - x, py - (y - dy)) < minPx); t++) dy += stepPx
-      placed.push([x, y - dy])
-      return [Math.round(x - x0), dy]
+      const [nx, ny] = clearSpot(x, y, placed, minPx, stepPx, size.width, size.height, keepWhole ? size.height * 0.14 : 0)
+      placed.push([nx, ny])
+      return [Math.round(nx - x0), Math.round(y - ny)]
     })
     const key = out.map((l) => l.join(':')).join(',')
     if (key !== last.current) { last.current = key; setLifts(out) }
