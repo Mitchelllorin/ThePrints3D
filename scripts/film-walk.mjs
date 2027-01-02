@@ -146,10 +146,19 @@ async function clickText(re, timeout = 60000) {
 }
 await clickText(/^Launch$/)
 await p.waitForTimeout(3000)
-await clickText(/Other ways to start/)
-await clickText(/Three-Bed Ranch/)
-await clickText(/Show it built/)
+await clickText(/Show me a finished one/)
 await p.waitForTimeout(30000)
+// The job at framing stage: siding, wrap and the doors and windows off, so the
+// frame is what you walk through (the same switches as Layers).
+await p.evaluate(async () => {
+  const ui = (await import('/src/store/useUISettingsStore.ts')).useUISettingsStore
+  ui.getState().set({ claddingVisible: false, wrapVisible: false })
+  const app = window.__appStore.getState()
+  const l = app.layers.find((x) => x.id === 'doors-windows')
+  if (l && l.visible) app.toggleLayer('doors-windows')
+})
+await p.waitForTimeout(8000)
+note('layers now', await p.evaluate(() => window.__appStore.getState().layers.map((l) => l.id + (l.visible ? '+' : '-'))))
 await p.screenshot({ path: join(OUT, 'a-built.png') })
 
 // Walk needs a framed model in the 3D view (model ready, not the plan, not tracing).
@@ -171,7 +180,7 @@ if (!(await p.locator('button[aria-label="Walk"]').count())) {
 }
 
 // Where the plan sits in the world: the wall framing's footprint is the plan's
-// 44' x 28' rectangle (plan x = world x, plan y = world z).
+// 36' x 30' rectangle (Two-Storey with Garage) (plan x = world x, plan y = world z).
 const FT = 0.3048
 const geo = await p.evaluate(async () => {
   const { st } = await window.__r3f()
@@ -199,23 +208,21 @@ const geo = await p.evaluate(async () => {
   return { box, layers }
 })
 note('layers', geo.layers)
-note('framing box', geo.box, 'size', +(geo.box.maxX - geo.box.minX).toFixed(2), +(geo.box.maxZ - geo.box.minZ).toFixed(2), 'want', +(44 * FT).toFixed(2), +(28 * FT).toFixed(2))
+note('framing box', geo.box, 'size', +(geo.box.maxX - geo.box.minX).toFixed(2), +(geo.box.maxZ - geo.box.minZ).toFixed(2), 'want', +(36 * FT).toFixed(2), +(30 * FT).toFixed(2))
 const B = geo.box
 const CX = (B.minX + B.maxX) / 2, CZ = (B.minZ + B.maxZ) / 2
-const W = (xFt, yFt) => [CX + (xFt - 22) * FT, CZ + (yFt - 14) * FT]
-const floorY = await p.evaluate(async ([x, z]) => {
+const W = (xFt, yFt) => [CX + (xFt - 18) * FT, CZ + (yFt - 15) * FT]
+const floorsHere = await p.evaluate(async ([x, z]) => {
   const { st } = await window.__r3f()
-  const T = st.camera.position.constructor
-  const rc = new st.raycaster.constructor()
-  rc.set(new T(x, 2.2, z), new T(0, -1, 0))
-  rc.camera = st.camera
-  const meshes = []
-  st.scene.traverse((o) => { if ((o.isMesh || o.isInstancedMesh) && o.visible && !o.isLine2 && !o.isLineSegments2) meshes.push(o) })
-  const h = rc.intersectObjects(meshes, false)
-  return h.map((h) => [+h.point.y.toFixed(3), h.object.userData?.info || h.object.parent?.userData?.info || h.object.type])
-}, W(6, 22))
-note('ray down in the living room', floorY.slice(0, 6))
-const FLOOR = floorY.length ? floorY[0][0] : 0
+  const { WalkWorld } = await import('/src/components/Viewer3D/walk/walkCollision.ts')
+  const { GRADE_Y } = await import('/src/services/gradeSurface.ts')
+  const w = new WalkWorld(); w.refresh(st.scene)
+  return { grade: GRADE_Y, floors: w.floors(x, z, 2.0) }
+}, W(5, 4))
+note('floors in the entry', floorsHere)
+const mains = floorsHere.floors.filter((y) => y >= floorsHere.grade - 0.05).sort((a, b) => a - b)
+const FLOOR = mains.length ? mains[0] : 0
+note('main floor', FLOOR)
 const EYE = FLOOR + 1.6
 
 await setupFingers()
@@ -229,8 +236,8 @@ note('start camera', c0, 'target', tgt0)
 {
   const d = [c0.x - tgt0[0], c0.y - tgt0[1], c0.z - tgt0[2]]
   const r = Math.hypot(d[0], d[2]), a0 = Math.atan2(d[0], d[2])
-  // Swing round to the front of the house (plan y = 28 is the front, +z).
-  const front = Math.atan2(W(6, 40)[0] - tgt0[0], W(6, 40)[1] - tgt0[2])
+  // Swing round to the front of the house (plan y = 0 is the front, -z).
+  const front = Math.atan2(W(5, -14)[0] - tgt0[0], W(5, -14)[1] - tgt0[2])
   const N = 36
   await frame(N, async (i) => {
     const k = ease((i + 1) / N)
@@ -244,13 +251,13 @@ mark('in-the-door')
 {
   const s = await cam()
   const P0 = [s.x, s.y, s.z]
-  const [ox, oz] = W(6, 35)
+  const [ox, oz] = W(5, -7)
   const P1 = [ox, EYE + 0.7, oz]
-  const [ex, ez] = W(6, 26.4)
+  const [ex, ez] = W(5, 1.4)
   const P2 = [ex, EYE, ez]
-  const [ax, az] = W(6, 25.4)
+  const [ax, az] = W(5, 2.4)
   const L0 = tgt0
-  const [lx, lz] = W(6, 18)
+  const [lx, lz] = W(5, 10)
   const L1 = [lx, EYE - 0.1, lz]
   const N = 72
   await frame(N, async (i) => {
@@ -259,8 +266,7 @@ mark('in-the-door')
     const kl = ease(Math.min(1, (i + 1) / (N * 0.6)))
     await setCam([bz(0), bz(1), bz(2)], [lerp(L0[0], L1[0], kl), lerp(L0[1], L1[1], kl), lerp(L0[2], L1[2], kl)])
   })
-  // Stand just inside, looking down the living room.
-  await setCam(P2, [ax, EYE, az])
+  globalThis.__standAt = [P2, [ax, FLOOR + 1.0, az]]
 }
 await frame(4)
 await p.screenshot({ path: join(OUT, 'c-inside.png') })
@@ -269,7 +275,18 @@ mark('walk-on')
 const walkBtn = p.locator('button[aria-label="Walk"]').first()
 note('walk button', await walkBtn.count())
 if (!(await walkBtn.count())) { note('no Walk button, stopping'); done(); await b.close(); process.exit(1) }
-await tap(...(await centre(walkBtn)), 10)
+{
+  // The thumb goes to Walk; just before it lands, the orbit camera's target is
+  // set on the spot to stand (Walk stands you where the orbit camera looks).
+  const [bx, by] = await centre(walkBtn)
+  thumbs.T = { x: bx, y: by, down: true, at: frameNo }
+  await frame(3)
+  await setCam(...globalThis.__standAt)
+  await p.mouse.move(bx, by); await p.mouse.down(); await p.waitForTimeout(40); await p.mouse.up()
+  thumbs.T = { x: bx, y: by, down: false, at: frameNo }
+  await p.waitForTimeout(500)
+  await frame(10)
+}
 note('walking', await p.evaluate(async () => (await import('/src/store/useWalkStore.ts')).useWalkStore.getState().walking))
 note('camera in walk', await cam())
 await p.screenshot({ path: join(OUT, 'd-walk.png') })
@@ -325,21 +342,19 @@ async function lookUp(rad, holdFrames, inFrames = 20, outFrames = 18) {
   await frame(4)
 }
 
-// The route, in plan feet: down the living room, into the hall, along it, into bed 3.
-mark('living')
-await walkTo([[6, 22], [6, 18.6]], { name: 'living' })
-mark('hall-header')
-await lookUp(0.38, 20)
-await p.screenshot({ path: join(OUT, 'e-hall-header.png') })
-mark('hall')
-await walkTo([[6, 15.5], [10, 15.5], [22.6, 15.5], [24, 15.5]], { name: 'hall', pace: 0.55 })
-mark('bed3-turn')
-await walkTo([[24, 13.6], [24, 11]], { name: 'bed3-door', pace: 0.45 })
-mark('bed3')
-await walkTo([[24, 6]], { name: 'bed3', pace: 0.45 })
-await p.screenshot({ path: join(OUT, 'f-bed3.png') })
+// The route, in plan feet: the entry, through to the great room, into the kitchen.
+mark('entry')
+await walkTo([[5, 3.6], [8.2, 4]], { name: 'entry', pace: 0.5 })
+mark('header')
+await lookUp(0.36, 18)
+await p.screenshot({ path: join(OUT, 'e-header.png') })
+mark('great-room')
+await walkTo([[11.8, 4], [14.5, 7], [16, 15.6]], { name: 'great-room', pace: 0.55 })
+mark('kitchen')
+await walkTo([[16, 19.8], [16, 21.4]], { name: 'kitchen', pace: 0.45 })
+await p.screenshot({ path: join(OUT, 'f-kitchen.png') })
 mark('look-up')
-await lookUp(0.75, 30, 30, 0)
+await lookUp(0.8, 30, 30, 0)
 await p.screenshot({ path: join(OUT, 'g-ceiling.png') })
 mark('end')
 await frame(16)
