@@ -208,6 +208,9 @@ export function DetailsControls() {
   const setDetailsOn = useFloorplanLocalStore((s) => s.setDetailsOn)
   const printDetail = useFloorplanLocalStore((s) => s.printDetail)
   const setPrintDetail = useFloorplanLocalStore((s) => s.setPrintDetail)
+  // The hint says how once; after the first detail opens it gets out of the way
+  // of the bubbles that land near the edge.
+  const shownHow = useFloorplanLocalStore((s) => s.detailOpened)
   return (
     <>
       <button
@@ -243,7 +246,7 @@ export function DetailsControls() {
           )}
         </div>
       )}
-      {detailsOn && !printDetail && (
+      {detailsOn && !printDetail && !shownHow && (
         <span className={styles.floorKey}>Tap a bubble or any spot</span>
       )}
     </>

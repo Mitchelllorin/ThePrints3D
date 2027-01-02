@@ -332,6 +332,8 @@ interface FloorplanLocalState {
   detailsOn: boolean
   /** The detail or section open now, or null. Takes over the cut while open. */
   printDetail: PrintDetailView | null
+  /** A detail has been opened at least once (the how-to hint goes after that). */
+  detailOpened: boolean
   /** Details the user made by tapping a spot, numbered after the app's own. */
   spotCallouts: Callout[]
   /** When true, the selected wall's framing spreads apart to show its members. */
@@ -667,6 +669,7 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   cutShowsCeiling: false,
   detailsOn: false,
   printDetail: null,
+  detailOpened: false,
   spotCallouts: [],
   wallDetailExplode: false,
   selectedArea: null,
@@ -826,7 +829,7 @@ export const useFloorplanLocalStore = create<FloorplanLocalState>((set, get) => 
   setCutShowsCeiling: (v) => set({ cutShowsCeiling: v }),
   // Turning Details off closes the one that is open: the bubble it came from is gone.
   setDetailsOn: (v) => set(v ? { detailsOn: true } : { detailsOn: false, printDetail: null }),
-  setPrintDetail: (v) => set({ printDetail: v }),
+  setPrintDetail: (v) => set(v ? { printDetail: v, detailOpened: true } : { printDetail: null }),
   addSpotCallout: (c) => set((s) => ({ spotCallouts: [...s.spotCallouts.filter((x) => x.id !== c.id), c].slice(-24) })),
   setWallDetailExplode: (v) => set({ wallDetailExplode: v }),
   // One panel at a time: every opener sets activePanel and clears the rest.
