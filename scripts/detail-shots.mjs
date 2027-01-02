@@ -101,10 +101,12 @@ async function run(tag, viewport, mobile) {
   // Any spot: tap the model a little off the middle.
   const c = await p.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.left + r.width * 0.45, y: r.top + r.height * 0.55 } })
   let spot = null
-  for (const [dx, dy] of [[0, 0], [-30, 20], [30, -20], [0, 40], [-50, -30], [40, 30], [-20, -50]]) {
+  for (const [dx, dy] of [[0, 0], [-30, 20], [30, -20], [0, 40], [-50, -30], [40, 30], [-20, -50], [60, 60], [-60, 60], [0, 90], [-70, -70], [70, -40]]) {
     // Only on the model itself, not on a bubble.
-    const on = await p.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [c.x + dx, c.y + dy])
-    if (on !== 'CANVAS') continue
+    // A phone's tap snaps to a control near the finger, so keep clear of every bubble.
+    const clear = await p.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName === 'CANVAS'
+      && [...document.querySelectorAll('button')].every((b) => { const r = b.getBoundingClientRect(); return r.width < 1 || x < r.left - 30 || x > r.right + 30 || y < r.top - 30 || y > r.bottom + 30 }), [c.x + dx, c.y + dy])
+    if (!clear) continue
     if (mobile) await p.touchscreen.tap(c.x + dx, c.y + dy)
     else await p.mouse.click(c.x + dx, c.y + dy)
     await p.waitForTimeout(3000)
