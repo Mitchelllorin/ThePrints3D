@@ -48,7 +48,9 @@ describe('a steel stud ground floor under the wood', () => {
     expect(floorFramingFamily(walls(), 2)).toBe('wood')
     expect(s().setFloorFraming(id, 0, 'wood')).toBeGreaterThan(10)
     expect(floorFramingFamily(walls(), 0)).toBe('wood')
-  })
+    // Builds a whole 4 storey building and reframes two floors: on a shared
+    // GitHub runner this runs past vitest's 5 s default now and then.
+  }, 20_000)
 })
 
 describe('the parkade ramp is a placed object', () => {
