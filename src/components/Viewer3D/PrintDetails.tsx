@@ -96,11 +96,13 @@ function spread<T extends { at: [number, number, number] }>(items: T[], near: nu
 const SCRATCH = new THREE.Vector3()
 
 type Lift = readonly [number, number]
+/** A lift that means: not drawn. */
+const HIDDEN: Lift = [0, -1]
 
 /** Half a mark's width: how far in from the canvas edge a mark is kept whole. */
 const EDGE_PX = 16
 
-function useScreenLift(points: ReadonlyArray<readonly [number, number, number]>, minPx: number, stepPx: number): Lift[] {
+function useScreenLift(points: ReadonlyArray<readonly [number, number, number]>, minPx: number, stepPx: number, keepWhole = true): Lift[] {
   const { camera, size } = useThree()
   const [lifts, setLifts] = useState<Lift[]>([])
   const last = useRef('')
@@ -111,7 +113,10 @@ function useScreenLift(points: ReadonlyArray<readonly [number, number, number]>,
     const out = points.map((p): Lift => {
       const v = SCRATCH.set(p[0], p[1], p[2]).project(camera)
       const x0 = ((v.x + 1) / 2) * size.width, y = ((1 - v.y) / 2) * size.height
-      // Kept whole on screen: a mark past the side edge is drawn just inside it.
+      // A bubble past the side edge is drawn just inside it, so it can still be
+      // tapped. A keynote number there is left off (it is still in the list),
+      // rather than piled against the edge on top of the controls.
+      if (!keepWhole && (x0 < EDGE_PX || x0 > size.width - EDGE_PX)) return HIDDEN
       const x = Math.min(size.width - EDGE_PX, Math.max(EDGE_PX, x0))
       let dy = 0
       for (let t = 0; t < 6 && placed.some(([px, py]) => Math.hypot(px - x, py - (y - dy)) < minPx); t++) dy += stepPx
@@ -124,7 +129,7 @@ function useScreenLift(points: ReadonlyArray<readonly [number, number, number]>,
   return lifts
 }
 
-const liftStyle = (l: Lift | undefined) => (l && (l[0] || l[1]) ? { transform: `translate(${l[0]}px, ${-l[1]}px)` } : undefined)
+const liftStyle = (l: Lift | undefined) => (l === HIDDEN ? { visibility: 'hidden' as const } : l && (l[0] || l[1]) ? { transform: `translate(${l[0]}px, ${-l[1]}px)` } : undefined)
 
 const midOf = (c: Callout): [number, number, number] => [
   (c.box.min[0] + c.box.max[0]) / 2, (c.box.min[1] + c.box.max[1]) / 2, (c.box.min[2] + c.box.max[2]) / 2,
@@ -223,7 +228,7 @@ export default function PrintDetails({ partyWallSpots }: { partyWallSpots: Reado
 /** The keynote numbers on the parts of an open detail, lifted clear of each other. */
 function Keynotes({ keynotes }: { keynotes: PrintDetailView['keynotes'] }) {
   const points = useMemo(() => keynotes.map((k) => k.at), [keynotes])
-  const lifts = useScreenLift(points, 22, 22)
+  const lifts = useScreenLift(points, 22, 22, false)
   return (
     <>
       {keynotes.map((k, i) => (
