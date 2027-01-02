@@ -1,0 +1,14 @@
+mark house 0.00
+mark details-on 2.00
+header bubble Detail 1 on sheet D1: LVL header over 5 ft, typical at 4
+mark header 4.17
+opened {"kind":"section","mark":"B","title":"Section B","keynotes":["1 2×4 cap plate","2 2×4 top plate","3 2×4 short stud","4 LVL header","5 2×4 blocking","6 2×4 king stud","7 2×4 wood stud","8 2×4 tee backer","9 2×4 jack stud","10 2×4 bottom plate"]}
+mark back-1 8.25
+mark section 9.58
+opened {"kind":"section","mark":"A","title":"Section A","keynotes":["1 2×4 cap plate","2 2×6 cap plate","3 2×4 top plate","4 2×6 top plate","5 2×4 blocking","6 2×6 blocking","7 2×6 king stud","8 2×6 jack stud","9 2×4 bottom plate","10 2×6 bottom plate"]}
+mark back-2 13.67
+spot [208.79999999999998,384]
+mark spot 15.00
+opened {"kind":"spot","mark":"6","title":"At the 2×4 king stud","keynotes":["1 2×4 blocking","2 2×4 jack stud","3 2×4 king stud","4 2×4 wood stud","5 2×4 bottom plate"]}
+mark end 19.08
+page errors 0
