@@ -183,13 +183,17 @@ const geo = await p.evaluate(async () => {
 note('layers', geo.layers)
 note('framing box', geo.box, 'size', +(geo.box.maxX - geo.box.minX).toFixed(2), +(geo.box.maxZ - geo.box.minZ).toFixed(2), 'want', +(44 * FT).toFixed(2), +(28 * FT).toFixed(2))
 const B = geo.box
-const W = (xFt, yFt) => [B.minX + xFt * FT, B.minZ + yFt * FT]
+const CX = (B.minX + B.maxX) / 2, CZ = (B.minZ + B.maxZ) / 2
+const W = (xFt, yFt) => [CX + (xFt - 22) * FT, CZ + (yFt - 14) * FT]
 const floorY = await p.evaluate(async ([x, z]) => {
   const { st } = await window.__r3f()
   const T = st.camera.position.constructor
   const rc = new st.raycaster.constructor()
   rc.set(new T(x, 2.2, z), new T(0, -1, 0))
-  const h = rc.intersectObjects(st.scene.children, true).filter((h) => h.object.visible)
+  rc.camera = st.camera
+  const meshes = []
+  st.scene.traverse((o) => { if ((o.isMesh || o.isInstancedMesh) && o.visible && !o.isLine2 && !o.isLineSegments2) meshes.push(o) })
+  const h = rc.intersectObjects(meshes, false)
   return h.map((h) => [+h.point.y.toFixed(3), h.object.userData?.info || h.object.parent?.userData?.info || h.object.type])
 }, W(6, 22))
 note('ray down in the living room', floorY.slice(0, 6))
