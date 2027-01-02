@@ -1,0 +1,12 @@
+walk state {"status":"idle","planView":false,"traceMode":false,"walking":false,"top":["Save","Open","Undo","Zoom in","Zoom out","3D Family","Clear workspace","Pick a different plan","Reset explode","Open the Arena"]}
+walk state after {"status":"idle","planView":false,"traceMode":false,"walking":false,"top":["Save","Open","Undo","Zoom in","Zoom out","3D Family","Clear workspace","Pick a different plan","Reset explode","Open the Arena"]}
+walk state after Escape {"status":"idle","planView":false,"traceMode":false,"walking":false,"top":["Save","Open","Undo","Zoom in","Zoom out","3D Family","Clear workspace","Pick a different plan","Reset explode","Open the Arena"]}
+layers {"floors":1,"framing":688}
+framing box {"minX":-6.775650050163268,"maxX":6.775250050163269,"minZ":-4.335650077438354,"maxZ":4.3384500270843525,"maxY":2.439999999389052} size 13.55 8.67 want 13.41 8.53
+ray down in the living room [[0.01,"Mesh"]]
+mark house 0.00
+start camera {"x":5.6364712128513395,"y":35.93280620514051,"z":15.253232579307923,"yaw":0.35396323102953,"pitch":-1.1458252212274787} target [0,0,0]
+mark in-the-door 1.50
+mark walk-on 4.67
+walk button 0
+no Walk button, stopping
