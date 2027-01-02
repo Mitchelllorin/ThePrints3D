@@ -1,7 +1,7 @@
 import { fireSeparationOf } from '../../services/isolateView'
 import { undoLastWallOfRun } from '../../services/runUndo'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import FloorBar from './FloorBar'
+import FloorBar, { DetailsBar } from './FloorBar'
 import { ROOF_SNOW_OPTIONS, DEFAULT_ROOF_SNOW_KPA } from '../../services/rafterSizing'
 import ArenaMark from './ArenaMark'
 import { readTesterUnlock } from '../../services/testerCodes'
@@ -2229,6 +2229,10 @@ export default function WorkspaceLayout() {
           // 48px buttons ran down into the brightness slider.
           <FloorBar floors={availableFloors} />
         )}
+        {/* No floors to pick (a plan shown built straight off the reader):
+            the details still have their switch, at the same edge. */}
+        {hasDrawings && !calibrationMode && !traceMode && availableFloors.length === 0
+          && !(editMode && selectionEdit) && <DetailsBar />}
       </div>
 
       {/* Ambient inference nudge — gentle "snap flush?" prompt, bottom-centre. */}
