@@ -160,6 +160,7 @@ const tapButton = async (label, after) => {
 }
 const opened = () => p.evaluate(() => { const d = window.__floorplanLocalStore.getState().printDetail; return d && { kind: d.kind, mark: d.mark, title: d.title, keynotes: d.keynotes.map((k) => k.n + ' ' + k.text) } })
 
+await setupFinger()
 if (FILM) await p.evaluate(() => window.__filmStart())
 
 // 1. The house, turning slowly.
